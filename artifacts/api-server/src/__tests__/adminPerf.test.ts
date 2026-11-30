@@ -9,6 +9,7 @@ import app from "../app.js";
 import { chicagoToday } from "../services/adminRange.js";
 import { daysQuery } from "../services/adminMetrics.js";
 import { flaggedQuery } from "../services/adminFlagged.js";
+import { cellQuery } from "../services/adminCellQuestions.js";
 
 const MARKER = "adm-perf-";
 const N = 200_000, USERS = 150, CONVS = 3000;
@@ -67,11 +68,11 @@ describe.skipIf(process.env.ADMIN_PERF !== "1")("admin endpoints at 10x volume",
 
   afterAll(cleanup, 1_800_000);
 
-  it.each(["/api/admin/watbot/metrics", "/api/admin/watbot/flagged", "/api/admin/feedback"])("%s answers a 90-day range in under 1 s (median of 3)", async (p) => {
+  it.each(["/api/admin/watbot/metrics", "/api/admin/watbot/flagged", "/api/admin/feedback", "/api/admin/watbot/questions?modelId=p-median-us&messageType=concept_question"])("%s answers a 90-day range in under 1 s (median of 3)", async (p) => {
     const times: number[] = [];
     for (let i = 0; i < 3; i++) {
       const t0 = performance.now();
-      const res = await request(app).get(`${p}?from=${range.from}&to=${range.to}`).set("Cookie", cookie);
+      const res = await request(app).get(`${p}${p.includes("?") ? "&" : "?"}from=${range.from}&to=${range.to}`).set("Cookie", cookie);
       times.push(performance.now() - t0);
       expect(res.status).toBe(200);
     }
@@ -88,5 +89,12 @@ describe.skipIf(process.env.ADMIN_PERF !== "1")("admin endpoints at 10x volume",
     // the nearest-student and re-answer lookups must stay inside the conversation, never walk the whole table by id
     expect(flagged).toContain("IDX_watbot_messages_conversation");
     expect(flagged).not.toMatch(/using watbot_messages_pkey[^\n]*\n\s*Index Cond: \(id [<>]/);
+  }, 60_000);
+
+  it("the cell-questions reply lookup stays inside the conversation index", async () => {
+    const plan = await explain(cellQuery({ ...range, modelId: "p-median-us" }, "concept_question"));
+    console.log(`ADMIN_PERF cell plan:\n${plan}`);
+    expect(plan).toContain("IDX_watbot_messages_conversation");
+    expect(plan).not.toContain("watbot_messages_pkey");
   }, 60_000);
 });

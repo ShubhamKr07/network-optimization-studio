@@ -3,13 +3,14 @@ import { Link } from "wouter";
 import { ArrowLeft } from "lucide-react";
 import { keepPreviousData } from "@tanstack/react-query";
 import {
-  type AdminWatBotMetrics,
+  type AdminWatBotMetrics, type GetAdminWatBotQuestionsMessageType,
   getGetAdminFeedbackQueryKey, getGetAdminWatBotFlaggedQueryKey, getGetAdminWatBotMetricsQueryKey,
   useGetAdminFeedback, useGetAdminWatBotFlagged, useGetAdminWatBotMetrics, useListModels,
 } from "@workspace/api-client-react";
 import { AttentionStrip } from "@/components/admin/AttentionStrip";
 import { BarListCard } from "@/components/admin/BarListCard";
 import { ChartCard, DataTable } from "@/components/admin/ChartCard";
+import type { CellRange } from "@/components/admin/CellQuestions";
 import { Heatmap } from "@/components/admin/Heatmap";
 import { LineCard } from "@/components/admin/LineCard";
 import { Tiles } from "@/components/admin/Tiles";
@@ -102,7 +103,7 @@ export function AdminDashboard() {
                     className={`-mb-px border-b-2 px-3.5 py-2 text-sm ${tab === k ? "border-primary font-semibold" : "border-transparent text-muted-foreground"}`}>{label}</button>
                 ))}
               </div>
-              <div role="tabpanel" className="grid gap-3 md:grid-cols-2"><Panel tab={tab} m={m} modelName={modelName} /></div>
+              <div role="tabpanel" className="grid gap-3 md:grid-cols-2"><Panel tab={tab} m={m} modelName={modelName} range={{ from, to, ...(includeAdmins && { includeAdmins }) }} /></div>
             </>
           )}
         </main>
@@ -113,7 +114,7 @@ export function AdminDashboard() {
   );
 }
 
-function Panel({ tab, m, modelName }: { tab: Tab; m: AdminWatBotMetrics; modelName: (id: string) => string }) {
+function Panel({ tab, m, modelName, range }: { tab: Tab; m: AdminWatBotMetrics; modelName: (id: string) => string; range: CellRange }) {
   const { days, period: p } = m;
   const xs = days.map((d) => dayLabel(d.date));
   const weeks = weekly(days, ["answered", "ratings", "helped", "notices", "costUsd"]);
@@ -126,7 +127,8 @@ function Panel({ tab, m, modelName }: { tab: Tab; m: AdminWatBotMetrics; modelNa
     const counts = rows.map((r) => types.map((t) => m.matrix.filter((c) => c.modelId === r && c.messageType === t).reduce((a, c) => a + c.answered, 0)));
     return <>
       <LineCard id="u1" title="Questions per day" meta="Answered questions" xHead="Day" xs={xs} fmt={num} series={[{ name: "Questions", tone: "olive", values: days.map((d) => d.answered) }]} />
-      <Heatmap rows={rows.map(modelName)} cols={types.map((t) => (t ? MESSAGE_TYPE_LABEL[t] : UNRECORDED))} counts={counts} />
+      <Heatmap rows={rows.map(modelName)} cols={types.map((t) => (t ? MESSAGE_TYPE_LABEL[t] : UNRECORDED))} counts={counts}
+        rowIds={rows} colKeys={types.map((t) => (t ?? "unrecorded") as GetAdminWatBotQuestionsMessageType)} range={range} />
       <BarListCard id="u3" title="Sessions per week" valueHead="Sessions" horizontal={false} fmt={num}
         meta={`Median ${Math.round(p.sessionMedianMinutes)} min · ${+p.sessionMedianQuestions.toFixed(1)} question${p.sessionMedianQuestions === 1 ? "" : "s"} per session · sessions crossing the range edge are cut`}
         items={m.sessionsByWeek.map((w) => [dayLabel(w.weekStart), w.sessions])} />

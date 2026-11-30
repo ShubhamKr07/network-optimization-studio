@@ -415,6 +415,30 @@ export interface AdminFlaggedAnswers {
   items: AdminFlaggedAnswersItemsItem[];
 }
 
+export type AdminCellQuestionsItemsItemAnswer = {
+  text: string;
+  citations: string[];
+} | null;
+
+export type AdminCellQuestionsItemsItemRating = {
+  helped: boolean;
+  reason: string | null;
+  note: string | null;
+} | null;
+
+export type AdminCellQuestionsItemsItem = {
+  at: string;
+  question: string;
+  answer: AdminCellQuestionsItemsItemAnswer;
+  rating: AdminCellQuestionsItemsItemRating;
+};
+
+export interface AdminCellQuestions {
+  total: number;
+  truncated: boolean;
+  items: AdminCellQuestionsItemsItem[];
+}
+
 export type AdminSiteFeedbackItemsItem = {
   id: number;
   body: string;
@@ -2084,6 +2108,43 @@ modelId?: string;
  */
 includeAdmins?: boolean;
 };
+
+export type GetAdminWatBotQuestionsParams = {
+/**
+ * First day, YYYY-MM-DD (Chicago).
+ * @pattern ^\d{4}-\d{2}-\d{2}$
+ */
+from: string;
+/**
+ * Last day, YYYY-MM-DD (Chicago).
+ * @pattern ^\d{4}-\d{2}-\d{2}$
+ */
+to: string;
+/**
+ * The chapter model.
+ */
+modelId: string;
+/**
+ * The message type; `unrecorded` is a null type.
+ */
+messageType: GetAdminWatBotQuestionsMessageType;
+/**
+ * Count admin accounts too. Only the string "true" turns it on.
+ */
+includeAdmins?: boolean;
+};
+
+export type GetAdminWatBotQuestionsMessageType = typeof GetAdminWatBotQuestionsMessageType[keyof typeof GetAdminWatBotQuestionsMessageType];
+
+
+export const GetAdminWatBotQuestionsMessageType = {
+  concept_question: 'concept_question',
+  incorrect_attempt: 'incorrect_attempt',
+  correct_attempt: 'correct_attempt',
+  stuck_or_wants_answer: 'stuck_or_wants_answer',
+  off_topic: 'off_topic',
+  unrecorded: 'unrecorded',
+} as const;
 
 export type GetAdminFeedbackParams = {
 /**

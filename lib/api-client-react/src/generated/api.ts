@@ -20,6 +20,7 @@ import type {
 } from '@tanstack/react-query';
 
 import type {
+  AdminCellQuestions,
   AdminFlaggedAnswers,
   AdminSiteFeedback,
   AdminWatBotMetrics,
@@ -40,6 +41,7 @@ import type {
   GetAdminFeedbackParams,
   GetAdminWatBotFlaggedParams,
   GetAdminWatBotMetricsParams,
+  GetAdminWatBotQuestionsParams,
   GetDatasetParams,
   GetSolveHistoryParams,
   HealthStatus,
@@ -2686,6 +2688,91 @@ export function useGetAdminWatBotFlagged<TData = Awaited<ReturnType<typeof getAd
  ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
 
   const queryOptions = getGetAdminWatBotFlaggedQueryOptions(params,options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+
+
+
+
+
+
+export const getGetAdminWatBotQuestionsUrl = (params: GetAdminWatBotQuestionsParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : value.toString())
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/admin/watbot/questions?${stringifiedParams}` : `/api/admin/watbot/questions`
+}
+
+/**
+ * Admin only. Every non-admin caller, signed out or not, gets 404. Answered student questions for one chapter model and message type (`unrecorded` means no type was recorded), newest first, at most 100. No ids or emails. Dates are America/Chicago calendar days, inclusive; at most 90 days, not in the future.
+ * @summary Questions behind one heatmap cell
+ */
+export const getAdminWatBotQuestions = async (params: GetAdminWatBotQuestionsParams, options?: RequestInit): Promise<AdminCellQuestions> => {
+
+  return customFetch<AdminCellQuestions>(getGetAdminWatBotQuestionsUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetAdminWatBotQuestionsQueryKey = (params?: GetAdminWatBotQuestionsParams,) => {
+    return [
+    `/api/admin/watbot/questions`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getGetAdminWatBotQuestionsQueryOptions = <TData = Awaited<ReturnType<typeof getAdminWatBotQuestions>>, TError = ErrorType<ErrorEnvelope>>(params: GetAdminWatBotQuestionsParams, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getAdminWatBotQuestions>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetAdminWatBotQuestionsQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getAdminWatBotQuestions>>> = ({ signal }) => getAdminWatBotQuestions(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getAdminWatBotQuestions>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type GetAdminWatBotQuestionsQueryResult = NonNullable<Awaited<ReturnType<typeof getAdminWatBotQuestions>>>
+export type GetAdminWatBotQuestionsQueryError = ErrorType<ErrorEnvelope>
+
+
+/**
+ * @summary Questions behind one heatmap cell
+ */
+
+export function useGetAdminWatBotQuestions<TData = Awaited<ReturnType<typeof getAdminWatBotQuestions>>, TError = ErrorType<ErrorEnvelope>>(
+ params: GetAdminWatBotQuestionsParams, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getAdminWatBotQuestions>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getGetAdminWatBotQuestionsQueryOptions(params,options)
 
   const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
 

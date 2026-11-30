@@ -10,12 +10,14 @@ const mockUser = vi.fn();
 const metricsHook = vi.fn();
 const flaggedHook = vi.fn();
 const feedbackHook = vi.fn();
+const questionsHook = vi.fn();
 vi.mock("@workspace/api-client-react", async (orig) => ({
   ...(await orig<typeof import("@workspace/api-client-react")>()),
   useGetCurrentAuthUser: () => mockUser(),
   useGetAdminWatBotMetrics: (...a: unknown[]) => metricsHook(...a),
   useGetAdminWatBotFlagged: (...a: unknown[]) => flaggedHook(...a),
   useGetAdminFeedback: (...a: unknown[]) => feedbackHook(...a),
+  useGetAdminWatBotQuestions: (...a: unknown[]) => questionsHook(...a),
   useListModels: () => ({ data: [{ id: "p-median-us", name: "Chapter 3 p-median" }, { id: "max-coverage-us", name: "Chapter 4 coverage" }] }),
 }));
 vi.mock("@/pages/Landing", () => ({ Landing: () => <div>LandingPage</div> }));
@@ -68,6 +70,51 @@ beforeEach(() => {
   metricsHook.mockReturnValue(ok(metrics));
   flaggedHook.mockReturnValue(ok(flagged));
   feedbackHook.mockReturnValue(ok(feedback));
+  questionsHook.mockReset();
+  questionsHook.mockReturnValue(ok({ total: 2, truncated: false, items: [
+    { at: "2026-11-10T16:00:00.000Z", question: "Why is p fixed?", answer: { text: "Because it opens p sites.", citations: ["Ch 3 p.74"] }, rating: { helped: false, reason: "still_stuck", note: null } },
+  ] }));
+});
+
+describe("/admin heatmap drill-down (QFB-1)", () => {
+  it("clicking a cell opens its questions with the right params, and clicking again closes it", async () => {
+    renderAt("/admin", "admin");
+    expect(screen.queryByTestId("cell-questions")).not.toBeInTheDocument();
+    const cell = screen.getByRole("button", { name: /Chapter 3 p-median, Concept: 18 questions/ });
+    expect(cell).toHaveAttribute("aria-pressed", "false");
+    await userEvent.click(cell);
+    expect(cell).toHaveAttribute("aria-pressed", "true");
+    expect(questionsHook.mock.calls.at(-1)![0]).toEqual({ ...presetRange(30), modelId: "p-median-us", messageType: "concept_question" });
+    const panel = screen.getByTestId("cell-questions");
+    expect(within(panel).getByText(/Chapter 3 p-median × Concept — showing 1 of 2/)).toBeInTheDocument();
+    expect(within(panel).getByText("“Why is p fixed?”")).toBeInTheDocument();
+    expect(within(panel).getByText("Ch 3 p.74")).toBeInTheDocument();
+    await userEvent.click(cell);
+    expect(screen.queryByTestId("cell-questions")).not.toBeInTheDocument();
+  });
+
+  it("the close button closes it, and includeAdmins is passed when on", async () => {
+    renderAt("/admin", "admin");
+    await userEvent.click(screen.getByRole("checkbox", { name: "Include admin accounts" }));
+    await userEvent.click(screen.getByRole("button", { name: /Chapter 3 p-median, Concept: 18 questions/ }));
+    expect(questionsHook.mock.calls.at(-1)![0]).toMatchObject({ includeAdmins: true });
+    await userEvent.click(screen.getByRole("button", { name: "Close questions" }));
+    expect(screen.queryByTestId("cell-questions")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Chapter 3 p-median, Concept: 18 questions/ })).toHaveFocus();
+  });
+
+  it("shows the empty and error states", async () => {
+    renderAt("/admin", "admin");
+    questionsHook.mockReturnValue({ data: { total: 0, truncated: false, items: [] }, isError: false, refetch: vi.fn() });
+    await userEvent.click(screen.getByRole("button", { name: /Chapter 3 p-median, Concept: 18 questions/ }));
+    expect(screen.getByText("No questions in this cell.")).toBeInTheDocument();
+    const refetch = vi.fn();
+    questionsHook.mockReturnValue({ data: undefined, isError: true, refetch });
+    await userEvent.click(screen.getByRole("button", { name: /Chapter 3 p-median, Concept: 18 questions/ }));
+    await userEvent.click(screen.getByRole("button", { name: /Chapter 3 p-median, Concept: 18 questions/ }));
+    await userEvent.click(screen.getByRole("button", { name: "Retry" }));
+    expect(refetch).toHaveBeenCalled();
+  });
 });
 
 describe("/admin include-admins switch", () => {

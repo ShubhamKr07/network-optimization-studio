@@ -1263,6 +1263,62 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorEnvelope'
+  /admin/watbot/questions:
+    get:
+      tags: [Admin]
+      operationId: getAdminWatBotQuestions
+      summary: Questions behind one heatmap cell
+      description: >-
+        Admin only. Every non-admin caller, signed out or not, gets 404.
+        Answered student questions for one chapter model and message type
+        (`unrecorded` means no type was recorded), newest first, at most 100.
+        No ids or emails. Dates are America/Chicago calendar days, inclusive;
+        at most 90 days, not in the future.
+      parameters:
+        - name: from
+          in: query
+          required: true
+          schema: { type: string, pattern: '^\d{4}-\d{2}-\d{2}$' }
+          description: First day, YYYY-MM-DD (Chicago).
+        - name: to
+          in: query
+          required: true
+          schema: { type: string, pattern: '^\d{4}-\d{2}-\d{2}$' }
+          description: Last day, YYYY-MM-DD (Chicago).
+        - name: modelId
+          in: query
+          required: true
+          schema: { type: string }
+          description: The chapter model.
+        - name: messageType
+          in: query
+          required: true
+          schema: { type: string, enum: [concept_question, incorrect_attempt, correct_attempt, stuck_or_wants_answer, off_topic, unrecorded] }
+          description: The message type; `unrecorded` is a null type.
+        - name: includeAdmins
+          in: query
+          required: false
+          schema: { type: boolean, default: false }
+          description: Count admin accounts too. Only the string "true" turns it on.
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminCellQuestions'
+        '404':
+          description: Not found (also returned to every non-admin caller).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '422':
+          description: Invalid date range, unknown modelId or unknown messageType.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
   /admin/feedback:
     get:
       tags: [Admin]
@@ -1948,6 +2004,23 @@ components:
               rating: { type: object, nullable: true, required: [reason, note], properties: { reason: { type: string, nullable: true }, note: { type: string, nullable: true } } }
               report: { type: object, nullable: true, required: [reason, note], properties: { reason: { type: string, nullable: true }, note: { type: string, nullable: true } } }
               reanswer: { type: object, required: [status, text], properties: { status: { type: string, enum: [answered, not_completed, none] }, text: { type: string, nullable: true } } }
+    AdminCellQuestions:
+      type: object
+      required: [total, truncated, items]
+      properties:
+        total: { type: integer }
+        truncated: { type: boolean }
+        items:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [at, question, answer, rating]
+            properties:
+              at: { type: string, format: date-time }
+              question: { type: string }
+              answer: { type: object, nullable: true, required: [text, citations], properties: { text: { type: string }, citations: { type: array, items: { type: string } } } }
+              rating: { type: object, nullable: true, required: [helped, reason, note], properties: { helped: { type: boolean }, reason: { type: string, nullable: true }, note: { type: string, nullable: true } } }
     AdminSiteFeedback:
       type: object
       required: [items, truncated]

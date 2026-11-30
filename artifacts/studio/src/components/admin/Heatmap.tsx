@@ -1,12 +1,23 @@
 import { useEffect, useRef, useState } from "react";
 import { ChartCard } from "./ChartCard";
 import { heatBins, num } from "@/lib/adminMetrics";
+import { CellQuestions, type CellRange } from "./CellQuestions";
+import type { GetAdminWatBotQuestionsMessageType } from "@workspace/api-client-react";
 
 const SHORT: Record<string, string> = { "Incorrect attempt": "Incorrect", "Correct attempt": "Correct" };
 const TINY: Record<string, string> = { Incorrect: "Incorr.", Correct: "Corr.", "Off-topic": "Off-top.", Unrecorded: "Unrec." };
 
-export function Heatmap({ rows, cols, counts }: { rows: string[]; cols: string[]; counts: number[][] }) {
+export function Heatmap({ rows, cols, counts, rowIds, colKeys, range }: {
+  rows: string[]; cols: string[]; counts: number[][];
+  rowIds: string[]; colKeys: GetAdminWatBotQuestionsMessageType[]; range: CellRange;
+}) {
   const [focus, setFocus] = useState<string | null>(null);
+  const [sel, setSel] = useState<{ modelId: string; messageType: string } | null>(null);
+  const cellBtns = useRef<Record<string, HTMLButtonElement | null>>({});
+  const selI = sel ? rowIds.indexOf(sel.modelId) : -1, selJ = sel ? colKeys.indexOf(sel.messageType as GetAdminWatBotQuestionsMessageType) : -1;
+  // a filter change can remove the selected cell; drop the selection rather than show a panel for a cell that is gone
+  useEffect(() => { if (sel && (selI < 0 || selJ < 0)) setSel(null); }, [sel, selI, selJ]);
+  const closePanel = () => { const k = `${selI}-${selJ}`; setSel(null); cellBtns.current[k]?.focus(); };
   const wrap = useRef<HTMLDivElement>(null);
   const [tiny, setTiny] = useState(false);
   useEffect(() => {
@@ -40,10 +51,11 @@ export function Heatmap({ rows, cols, counts }: { rows: string[]; cols: string[]
             {cols.map((c, j) => {
               const b = bins[i * cols.length + j];
               return (
-                <button key={c} type="button" aria-label={`${r}, ${c}: ${counts[i][j]} questions`}
+                <button key={c} type="button" ref={(el) => { cellBtns.current[`${i}-${j}`] = el; }} aria-pressed={selI === i && selJ === j}
+                  onClick={() => setSel(selI === i && selJ === j ? null : { modelId: rowIds[i], messageType: colKeys[j] })} aria-label={`${r}, ${c}: ${counts[i][j]} questions`}
                   onFocus={() => setFocus(`${r} · ${c}: ${num(counts[i][j])} questions`)} onBlur={() => setFocus(null)}
                   onMouseEnter={() => setFocus(`${r} · ${c}: ${num(counts[i][j])} questions`)} onMouseLeave={() => setFocus(null)}
-                  className="h-8 rounded text-xs font-semibold tabular-nums hover:opacity-80"
+                  className={`h-8 rounded text-xs font-semibold tabular-nums hover:opacity-80 ${selI === i && selJ === j ? "ring-2 ring-foreground ring-offset-1" : ""}`}
                   style={b < 0 ? { background: "var(--surface-sunken)", color: "hsl(var(--muted-foreground))" } : { background: `var(--heat-${b})`, color: `var(--heat-ink-${b})` }}>
                   {num(counts[i][j])}
                 </button>
@@ -60,6 +72,9 @@ export function Heatmap({ rows, cols, counts }: { rows: string[]; cols: string[]
         {[0, 1, 2, 3, 4].map((s) => <i key={s} className="inline-block h-3 w-5 rounded-sm" style={{ background: `var(--heat-${s})` }} />)}
         <span>more</span>
       </div>
+      {sel && selI >= 0 && selJ >= 0 && (
+        <CellQuestions key={`${selI}-${selJ}`} modelId={sel.modelId} modelLabel={rows[selI]} messageType={colKeys[selJ]} typeLabel={cols[selJ]} range={range} onClose={closePanel} />
+      )}
     </ChartCard>
   );
 }

@@ -22,7 +22,7 @@ export const blankDay = (date: string) => ({
 });
 
 // Allowlisted messages in range, with their conversation's model and Chicago day.
-const base = (r: AdminRange) => sql`
+export const base = (r: AdminRange) => sql`
   SELECT m.*, c.model_id, ${chicagoDay(sql`m.created_at`)} AS day
   FROM watbot_messages m JOIN watbot_conversations c ON c.id = m.conversation_id JOIN users u ON u.id = m.user_id
   WHERE m.role IN ('student', 'tutor', 'notice') AND ${roleAllowlist(r)} AND ${inRange(sql`m.created_at`, r)} ${model(r)}`;

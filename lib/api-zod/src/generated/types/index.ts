@@ -6,6 +6,10 @@
  * OpenAPI spec version: 0.1.0
  */
 
+export * from './adminCellQuestions';
+export * from './adminCellQuestionsItemsItem';
+export * from './adminCellQuestionsItemsItemAnswer';
+export * from './adminCellQuestionsItemsItemRating';
 export * from './adminFlaggedAnswers';
 export * from './adminFlaggedAnswersItemsItem';
 export * from './adminFlaggedAnswersItemsItemAnswer';
@@ -81,6 +85,8 @@ export * from './forgotPasswordRequest';
 export * from './getAdminFeedbackParams';
 export * from './getAdminWatBotFlaggedParams';
 export * from './getAdminWatBotMetricsParams';
+export * from './getAdminWatBotQuestionsMessageType';
+export * from './getAdminWatBotQuestionsParams';
 export * from './getDatasetModelId';
 export * from './getDatasetParams';
 export * from './getSolveHistoryParams';

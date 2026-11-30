@@ -24,7 +24,7 @@ Out of scope: instructor access, classes and rosters, any Privacy Notice change 
 | D1 | Audience: the owner only. Instructors come in Spec 2. Students never see admin surfaces. |
 | D2 | In the app, live queries, behind an `admin` role. No BI tool, no PostHog warehouse. |
 | D3 | Metric groups: usage, quality, cost, reliability. |
-| D4 | Drill-down: aggregates plus flagged answers. No student email, name, user id or conversation id is ever sent to the page. |
+| D4 | Drill-down: aggregates plus flagged answers. No student email, name, user id or conversation id is ever sent to the page. (2026-11-30, owner) Clicking a heatmap cell lists that cell's questions with their answers and ratings, under 'find and fix errors'; no ids or emails. |
 | D5 | Site feedback (the "Send feedback" pop-up) is included and kept separate from WatBot. It is anonymous and has no chapter. |
 | D6 | Layout: numbers and voices side by side (§6). |
 | D7 | Charts: no categorical colour. Single olive series, the validated olive band ramp for magnitude, grey for context lines, amber only for the spending cap (with icon and words). One axis per chart. Every chart has a Table view. Rates show their n and "–" below n = 5. |
@@ -58,12 +58,12 @@ It follows the pattern of `lockedModelGuards.test.ts`, and includes a non-vacuit
 
 ## 4. API (contract-first; `lib/api-spec/openapi.yaml`, Orval regenerated)
 
-All three are `GET`, admin-only, and read-only.
+All four are `GET`, admin-only, and read-only.
 
 **Query parameters:**
 - `from` and `to` are calendar dates in `America/Chicago` (D8), inclusive. The server turns them into instants with `AT TIME ZONE 'America/Chicago'` and buckets every row by `(created_at AT TIME ZONE 'America/Chicago')::date`. The span is at most 90 days, `from <= to`, and neither may be in the future. Anything else is a 422 with a plain sentence.
 - `modelId` is optional and must be a known model id; an unknown id is a 422.
-- `includeAdmins` — optional; only the string `"true"` adds `admin` to the allowlist; metrics and flagged only.
+- `includeAdmins` — optional; only the string `"true"` adds `admin` to the allowlist; metrics, flagged and questions only.
 
 **WatBot rows** are restricted to users whose `role` is `student` or `instructor` (D9), via a join to `users`. This applies to every query, sessions included, unless `includeAdmins=true` adds `admin` to the allowlist.
 
@@ -106,6 +106,11 @@ Returns counts, not rates, so the studio can bucket by week without losing n. Ea
     - `status` is `answered` (the reply exists), `not_completed` (the claim exists but no tutor row followed, because it failed or stopped) or `none` (no re-answer).
     - `text` is null unless `answered`.
 - **Never included:** user ids, conversation ids, message ids or emails. A test asserts the exact key set, and that a seeded email appears nowhere in the body.
+
+### 4.2a `GET /api/admin/watbot/questions` (QFB-1)
+- **What's included:** answered student questions in range for one `modelId` (required) and `messageType` (required: one of the five types, or `unrecorded` for a null type), newest first, at most 100, plus `total` (the full count) and `truncated`. It uses the same base and filter as the heatmap's matrix count (student rows with status `answered`), so `total` equals the cell number.
+- **Each item carries:** `at`, `question`, `answer` (`{ text, citations }`, labels only, or null when no reply followed) and `rating` (`{ helped, reason, note }` or null). The reply is the first tutor row after the question in the same conversation and before the next student row; the rating is the feedback on that reply.
+- **Never included:** user ids, conversation ids, message ids or emails.
 
 ### 4.3 `GET /api/admin/feedback`
 - Site feedback in range (no `modelId`), newest first, at most 500, plus `truncated`.
@@ -181,7 +186,7 @@ Rules carried from the review:
 ## 7. Privacy
 
 - **No identities:** no email, name, user id or conversation id reaches the browser, and the tests pin each response's key set.
-- **Free text:** student-written notes and site feedback are shown as written. A student could type their own name; this is the one place identifying text can appear. It falls under the Notice's "find and fix errors" and "understand, in aggregate" purposes, and the owner is the only viewer (D1).
+- **Free text:** student-written notes and site feedback are shown as written. A student could type their own name; this is where identifying text can appear. The same goes for the question and answer text in the heatmap drill-down (§4.2a) and in flagged answers, since a student can type identifying text into a question (owner-accepted under "find and fix errors"). It falls under the Notice's "find and fix errors" and "understand, in aggregate" purposes, and the owner is the only viewer (D1).
 - **Aggregates:** active-student numbers are counts, never lists.
 - **No new third-party flow:** nothing new goes to PostHog, Sentry or Anthropic.
 

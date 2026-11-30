@@ -1,12 +1,13 @@
 import { Router, type IRouter } from "express";
 import { and, desc, gte, lt } from "drizzle-orm";
 import { db, feedbackTable } from "@workspace/db";
-import { GetAdminFeedbackResponse, GetAdminWatBotMetricsResponse, GetAdminWatBotFlaggedResponse } from "@workspace/api-zod";
+import { GetAdminFeedbackResponse, GetAdminWatBotMetricsResponse, GetAdminWatBotFlaggedResponse, GetAdminWatBotQuestionsResponse } from "@workspace/api-zod";
 import { logger } from "../lib/logger.js";
 import { requireAdmin } from "../middlewares/auth.js";
 import { parseAdminRange, chicagoStart, chicagoEnd } from "../services/adminRange.js";
 import { getAdminMetrics } from "../services/adminMetrics.js";
 import { getAdminFlagged } from "../services/adminFlagged.js";
+import { getAdminCellQuestions, CELL_TYPES } from "../services/adminCellQuestions.js";
 
 // Every admin endpoint lives on `admin`, and the ONLY way it is reachable is the
 // gated mount below (plan review F4). Never register an admin route on `router`.
@@ -46,6 +47,18 @@ admin.get("/watbot/flagged", async (req, res) => {
   catch {
     logger.error({ step: "admin-watbot-flagged" }, "admin flagged query failed");
     res.status(500).json({ error: "Could not load flagged answers." }); }
+});
+
+admin.get("/watbot/questions", async (req, res) => {
+  const p = parseAdminRange(req.query as Record<string, unknown>, undefined);
+  if (!p.ok) { res.status(422).json({ error: p.error }); return; }
+  const { messageType } = req.query;
+  if (!p.range.modelId) { res.status(422).json({ error: "Choose a chapter model." }); return; }
+  if (typeof messageType !== "string" || !CELL_TYPES.includes(messageType)) { res.status(422).json({ error: "That message type doesn't exist." }); return; }
+  try { res.json(GetAdminWatBotQuestionsResponse.parse(await getAdminCellQuestions(p.range, messageType))); }
+  catch {
+    logger.error({ step: "admin-watbot-questions" }, "admin cell questions query failed");
+    res.status(500).json({ error: "Could not load the questions." }); }
 });
 
 export default router;

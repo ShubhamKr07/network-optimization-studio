@@ -1461,6 +1461,41 @@ export const GetAdminWatBotFlaggedResponse = zod.object({
 
 
 /**
+ * Admin only. Every non-admin caller, signed out or not, gets 404. Answered student questions for one chapter model and message type (`unrecorded` means no type was recorded), newest first, at most 100. No ids or emails. Dates are America/Chicago calendar days, inclusive; at most 90 days, not in the future.
+ * @summary Questions behind one heatmap cell
+ */
+export const getAdminWatBotQuestionsQueryFromRegExp = new RegExp('^\\d{4}-\\d{2}-\\d{2}$');
+export const getAdminWatBotQuestionsQueryToRegExp = new RegExp('^\\d{4}-\\d{2}-\\d{2}$');
+export const getAdminWatBotQuestionsQueryIncludeAdminsDefault = false;
+
+export const GetAdminWatBotQuestionsQueryParams = zod.object({
+  "from": zod.coerce.string().regex(getAdminWatBotQuestionsQueryFromRegExp).describe('First day, YYYY-MM-DD (Chicago).'),
+  "to": zod.coerce.string().regex(getAdminWatBotQuestionsQueryToRegExp).describe('Last day, YYYY-MM-DD (Chicago).'),
+  "modelId": zod.coerce.string().describe('The chapter model.'),
+  "messageType": zod.enum(['concept_question', 'incorrect_attempt', 'correct_attempt', 'stuck_or_wants_answer', 'off_topic', 'unrecorded']).describe('The message type; `unrecorded` is a null type.'),
+  "includeAdmins": zod.coerce.boolean().default(getAdminWatBotQuestionsQueryIncludeAdminsDefault).describe('Count admin accounts too. Only the string \"true\" turns it on.')
+})
+
+export const GetAdminWatBotQuestionsResponse = zod.object({
+  "total": zod.number(),
+  "truncated": zod.boolean(),
+  "items": zod.array(zod.object({
+  "at": zod.coerce.date(),
+  "question": zod.string(),
+  "answer": zod.object({
+  "text": zod.string(),
+  "citations": zod.array(zod.string())
+}).nullable(),
+  "rating": zod.object({
+  "helped": zod.boolean(),
+  "reason": zod.string().nullable(),
+  "note": zod.string().nullable()
+}).nullable()
+}))
+})
+
+
+/**
  * Admin only. Every non-admin caller, signed out or not, gets 404. Dates are America/Chicago calendar days, inclusive; at most 90 days, not in the future.
  * @summary Anonymous site feedback
  */
