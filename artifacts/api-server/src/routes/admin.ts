@@ -41,6 +41,7 @@ admin.get("/watbot/metrics", async (req, res) => {
 });
 
 admin.get("/watbot/flagged", async (req, res) => {
+  // Never parse admin queries with the generated *QueryParams schemas: zod coerce.boolean turns 'false' into true.
   const p = parseAdminRange(req.query as Record<string, unknown>, undefined);
   if (!p.ok) { res.status(422).json({ error: p.error }); return; }
   try { res.json(GetAdminWatBotFlaggedResponse.parse(await getAdminFlagged(p.range))); }
@@ -50,6 +51,7 @@ admin.get("/watbot/flagged", async (req, res) => {
 });
 
 admin.get("/watbot/questions", async (req, res) => {
+  // Never parse admin queries with the generated *QueryParams schemas: zod coerce.boolean turns 'false' into true.
   const p = parseAdminRange(req.query as Record<string, unknown>, undefined);
   if (!p.ok) { res.status(422).json({ error: p.error }); return; }
   const { messageType } = req.query;

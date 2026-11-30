@@ -10,7 +10,7 @@ export function CellQuestions({ modelId, modelLabel, messageType, typeLabel, ran
   modelId: string; modelLabel: string; messageType: GetAdminWatBotQuestionsMessageType; typeLabel: string; range: CellRange; onClose: () => void;
 }) {
   const params = { ...range, modelId, messageType };
-  const q = useGetAdminWatBotQuestions(params, { query: { queryKey: getGetAdminWatBotQuestionsQueryKey(params) } });
+  const q = useGetAdminWatBotQuestions(params, { query: { queryKey: getGetAdminWatBotQuestionsQueryKey(params), retry: false } });
   const d = q.data;
   return (
     <div data-testid="cell-questions" role="region" aria-label={`${modelLabel} × ${typeLabel}`} className="mt-3 border-t border-border pt-3">

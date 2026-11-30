@@ -85,6 +85,7 @@ describe("/admin heatmap drill-down (QFB-1)", () => {
     await userEvent.click(cell);
     expect(cell).toHaveAttribute("aria-pressed", "true");
     expect(questionsHook.mock.calls.at(-1)![0]).toEqual({ ...presetRange(30), modelId: "p-median-us", messageType: "concept_question" });
+    expect(questionsHook.mock.calls.at(-1)![1]).toMatchObject({ query: { retry: false } });
     const panel = screen.getByTestId("cell-questions");
     expect(within(panel).getByText(/Chapter 3 p-median × Concept — showing 1 of 2/)).toBeInTheDocument();
     expect(within(panel).getByText("“Why is p fixed?”")).toBeInTheDocument();
