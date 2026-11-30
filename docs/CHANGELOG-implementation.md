@@ -5976,3 +5976,29 @@ Owner-requested after the ADM rollout. These are two changes, not a spec rewrite
 - **Reviews:** Opus on both tasks (FIX → folded in).
 - **Gates on `qfb` @ `cd7cecb4`** (load ~2, first run): typecheck clean; api-server 2571; studio 3375; solver green; `e2e:gate` 282 expected, 0 unexpected, 0 flaky.
 - **Deploy:** nos-api (the new endpoint), then nos-studio. No schema change.
+
+## Deploy records — ADM, QFA, QFB (2026-11-27 → 2026-11-30)
+
+Every step had its own owner approval, and the Design Upgrade session was told before each push or deploy. All deploys were triggered manually (`trigger: api`); none of the pushes started a build on its own. Checks were run by hand, not with the harness `smoke` command (which signs up a production account), so `deploys.csv` has no rows for these.
+
+- **ADM (pushed `8961e76f..85f57331`, 2026-11-27):**
+  1. **Read-only role audit:** only `student` (179 users).
+  2. **Schema by hand,** per `docs/ops/admin-role.md`: `CK_users_role` `NOT VALID` then `VALIDATE`, and the four indexes `CONCURRENTLY`. Verified: `convalidated = t`, 4 indexes, 0 invalid.
+  3. **nos-api** live 19:38:07 UTC on `85f57331`: health 200; a signed-out `/api/admin/feedback` gives JSON 404 (the old build gave 401); no warn/error logs.
+  4. **nos-studio** live 19:39:18 UTC: the bundle contains the dashboard; `/compare` 200 with root.
+  5. **Admin grant:** guarded `DO` block, exactly 1 row, for the owner's account. The email is not recorded here. Result: 1 admin, 178 students.
+- **QFA (pushed `85f57331..aee1dc02`, 2026-11-27):**
+  - nos-api live 20:40:14 UTC; no warn/error logs.
+  - nos-studio live 20:41:12 UTC: the bundle contains `link-back-to-labs`; `/compare` 200.
+- **QFB (pushed `aee1dc02..fe88e609`, 2026-11-30):**
+  - nos-api live 12:29:46 UTC: health 200; a signed-out `/api/admin/watbot/questions` gives 404; no warn/error logs.
+  - nos-studio live 12:30:44 UTC: the bundle contains the drill-down panel; `/compare` 200.
+- **Rollback marker:** fix forward. The pre-ADM nos-api build is `9e985fe0` and nos-studio `ee6234af`. Rolling nos-api back past `85f57331` while an `admin` account exists would 500 that account's log-ins (spec §3.1), so revoke the role first.
+- **Housekeeping:** three local API servers that ADM and QFA agents had left running were stopped on 2026-11-30. Lesson: sweep the agents' dev-server ports at the end of each bundle.
+- **Retro (`/harness-retro` ADM, QFA, QFB, 2026-11-30):**
+  - **tasks.csv:** git-derived. ADM took 476 min, QFA 29, QFB 90; no reverts; 0 escaped defects.
+  - **permissions.csv:** 0 risky, 0 denials. The "+870 new" for ADM is the known worktree-baseline blind spot, not new grants.
+  - **failures.csv: 14 rows.** The first `zod_strip` row (`format: date` coerced by the generated zod, caught only by e2e); 8 `review_caught`; 5 `flaky_test`. No cause reached two rows without a gate proposal.
+  - **Doc-drift:** stale template paths in `model-integration-precheck.md`, which predate these bundles. Docs-audit PR #48 is still open.
+- **Retirement:** 18 worktrees removed (QA screenshots archived in the session scratchpad, not the repo). 19 branches deleted: 9 with `-d` (ancestors of `origin/main`) and 10 with `-D` (cherry-picked; `git cherry` 0 unmatched, and `qfb2-work`'s one commit is line-identical to `cd7cecb4`).
+- **Follow-ups `6b38f725`:** the generated-schema warning comment is now on every admin route; the cell-questions query fails fast (`retry: false`), red-proven. Ships with the next nos-studio deploy.
