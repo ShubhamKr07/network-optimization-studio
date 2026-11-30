@@ -144,14 +144,30 @@ describe("/admin", () => {
     expect(screen.getByText("Questions answered")).toBeInTheDocument();
     expect(screen.getByRole("tablist", { name: "Metric groups" })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "What students said" })).toBeInTheDocument();
-    expect(screen.getByTestId("link-admin")).toHaveTextContent("Admin");
     expect(screen.getByText(/Days in US Central time/)).toBeInTheDocument();
   });
 
-  it("links back to the student app", () => {
+  it("on /admin the header swaps Admin for a white Back to Labs button, and the title row has no second back link", () => {
     renderAt("/admin", "admin");
-    expect(screen.getByTestId("link-back-to-labs")).toHaveAttribute("href", "/");
-    expect(screen.getByTestId("link-back-to-labs")).toHaveTextContent("Back to labs");
+    expect(screen.queryByTestId("link-admin")).not.toBeInTheDocument();
+    const back = screen.getAllByTestId("link-back-to-labs");
+    expect(back).toHaveLength(1);
+    expect(back[0]).toHaveAttribute("href", "/");
+    expect(back[0]).toHaveTextContent("Back to Labs");
+    expect(back[0].closest("header")).not.toBeNull();
+    expect(within(screen.getByRole("region", { name: "Filters" })).queryByTestId("link-back-to-labs")).toBeNull();
+  });
+
+  it("a student at /admin gets no Back to Labs and no Admin link (404 reveals nothing)", () => {
+    renderAt("/admin", "student");
+    expect(screen.queryByTestId("link-back-to-labs")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("link-admin")).not.toBeInTheDocument();
+  });
+
+  it("on another standard-header page an admin still sees Admin, not Back to Labs", () => {
+    renderAt("/compare", "admin");
+    expect(screen.getByTestId("link-admin")).toHaveTextContent("Admin");
+    expect(screen.queryByTestId("link-back-to-labs")).not.toBeInTheDocument();
   });
 
   it("the Table toggle on Questions per day lists the daily counts", async () => {

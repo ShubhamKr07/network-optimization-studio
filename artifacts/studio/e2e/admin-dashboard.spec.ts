@@ -83,6 +83,24 @@ test("a student at /admin gets not-found and no Admin link in the header", async
   await expect(page.getByTestId("admin-dashboard")).toHaveCount(0);
   await expect(page.getByTestId("text-user-email")).toBeVisible({ timeout: T }); // non-vacuity: signed in
   await expect(page.getByTestId("link-admin")).toHaveCount(0);
+  await expect(page.getByTestId("link-back-to-labs")).toHaveCount(0);
+});
+
+test("QFB-2: /admin header swaps Admin for Back to Labs, keeps its base height, and the title is 20% larger", async ({ page }) => {
+  await login(page, adminEmail);
+  await page.goto("/admin");
+  const back = page.getByTestId("link-back-to-labs");
+  await expect(back).toHaveAttribute("href", "/", { timeout: T });
+  await expect(page.getByTestId("link-admin")).toHaveCount(0);
+  await expect(back).toHaveCSS("background-color", "rgb(255, 255, 255)");
+  await expect(page.getByTestId("button-logout")).toHaveCSS("background-color", "rgb(255, 255, 255)");
+  const title = page.locator("header .scnd-display").first();
+  await expect(title).toHaveCSS("font-size", "16.8px");
+  // base (aee1dc02) measured 62.5px at 1440 and 390; must not grow
+  const h = (await page.locator("header").first().boundingBox())!.height;
+  expect(h).toBeLessThanOrEqual(62.5);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect.poll(async () => (await page.locator("header").first().boundingBox())!.height).toBeLessThanOrEqual(62.5);
 });
 
 test("choosing the seeded chapter re-scopes the tiles and the voice column together", async ({ page }) => {

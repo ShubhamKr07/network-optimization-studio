@@ -5,6 +5,7 @@ import userEvent from "@testing-library/user-event";
 const mockNavigate = vi.fn();
 vi.mock("wouter", () => ({
   useLocation: () => ["/", mockNavigate],
+  useRoute: () => [false],
 }));
 
 const mockSetQueryData = vi.fn();

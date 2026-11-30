@@ -1,8 +1,7 @@
 import { ReactNode } from "react";
-import { Link, useLocation } from "wouter";
+import { Link, useLocation, useRoute } from "wouter";
 import { useQueryClient } from "@tanstack/react-query";
 import { useLogoutUser, getGetCurrentAuthUserQueryKey } from "@workspace/api-client-react";
-import { Button } from "@/components/ui/button";
 import { AppFooter } from "@/components/AppFooter";
 import coverUrl from "@/assets/book-cover.jpg";
 import { DeveloperCredit } from "@/components/DeveloperCredit";
@@ -24,8 +23,12 @@ interface AppShellProps {
   isAdmin?: boolean;
 }
 
+// QFB-2 — white buttons on the dark band: ink-900 on white is ~17:1; the green ring + band-coloured offset stays visible on #181A15.
+const whiteBtn = "inline-flex h-8 items-center rounded-md border border-[color:var(--ink-300)] bg-white px-3 max-sm:px-2 text-sm max-sm:text-xs font-medium text-[color:var(--ink-900)] transition-colors hover:bg-[color:var(--green-400)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--green-400)] focus-visible:ring-offset-2 focus-visible:ring-offset-[color:var(--surface-band)] disabled:pointer-events-none disabled:opacity-60";
+
 export function AppShell({ userEmail, children, heroTitle, hero, isAdmin }: AppShellProps) {
   const [, navigate] = useLocation();
+  const [onAdmin] = useRoute("/admin");
   const queryClient = useQueryClient();
   const logoutUser = useLogoutUser();
 
@@ -115,20 +118,20 @@ export function AppShell({ userEmail, children, heroTitle, hero, isAdmin }: AppS
 
   return (
     <div className="h-screen flex flex-col overflow-hidden">
-      <header className="scnd-band flex-shrink-0 flex items-center gap-3 px-4 py-3">
+      <header className="scnd-band flex-shrink-0 flex items-center gap-3 max-sm:gap-2 px-4 max-sm:px-3 py-3">
         <div className="flex-1 min-w-0">
           {heroTitle
             ? <div className="scnd-display text-lg font-semibold" style={{ color: "var(--green-400)" }}>{heroTitle}</div>
-            : <div className="scnd-display text-sm font-semibold" style={{ color: "var(--surface-band-fg)" }}>Network Design Labs</div>}
-          <div className="scnd-kicker opacity-80">Offered by Michael Watson</div>
+            : <div className="scnd-display text-[16.8px] leading-5 font-semibold" style={{ color: "var(--surface-band-fg)" }}>Network Design Labs</div>}
+          <div className="scnd-kicker opacity-80 max-sm:tracking-[0.06em]">Offered by Michael Watson</div>
         </div>
         <span className="text-sm max-sm:sr-only" title={userEmail} style={{ color: "var(--ink-300)" }} data-testid="text-user-email">{userEmail}</span>
-        {isAdmin && <Link href="/admin" data-testid="link-admin" className="text-sm hover:underline" style={{ color: "var(--ink-300)" }}>Admin</Link>}
-        <Button variant="ghost" size="sm" onClick={handleLogout} data-testid="button-logout"
-          className="hover:bg-white/10 hover:text-[color:var(--surface-band-fg)]"
-          style={{ color: "var(--ink-300)" }}>
+        {isAdmin && (onAdmin
+          ? <Link href="/" data-testid="link-back-to-labs" className={whiteBtn}>Back to Labs</Link>
+          : <Link href="/admin" data-testid="link-admin" className={whiteBtn}>Admin</Link>)}
+        <button type="button" onClick={handleLogout} disabled={logoutUser.isPending} data-testid="button-logout" className={whiteBtn}>
           Log out
-        </Button>
+        </button>
       </header>
       {/* COSM-5 — one relative wrapper owns the scroll area's stacking
           context (the home page's backdrop now lives in the hero branch above). */}
