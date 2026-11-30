@@ -5961,3 +5961,18 @@ Owner-requested after the ADM rollout. These are two changes, not a spec rewrite
   - studio 3370/3370; pytest 369;
   - `e2e:gate` 281 expected, 0 unexpected, 0 flaky (started at load 5).
 - **Deploy:** nos-api (the new parameter), then nos-studio. No schema change.
+
+## QFB — admin dashboard quick fixes, round 2 (2026-11-30)
+
+- **QFB-1 `b987fd7e`:** clicking a "Chapter × message type" heatmap cell lists that cell's questions in a panel under the chart. Owner privacy decision: allowed under "find and fix errors"; no ids or emails. Spec D4, §4.2a and §7 updated.
+  - New endpoint `GET /api/admin/watbot/questions` (`modelId` and `messageType` required, `includeAdmins` optional) on the gated sub-router.
+  - `total` reuses the metrics `base()`, so it equals the cell count.
+  - The newest 100 are cut first; the reply/rating lookup is bounded to the conversation by `created_at` and stops at the next student row.
+  - Review fixes: a test for the next-student-row rule (red with the `NOT EXISTS` removed); separate `count(*)` (was `count(*) OVER ()`, which forced per-row lookups); selection keyed by cell, not index; ✕ returns focus; the always-"answered" `status` field removed.
+  - 10× perf, run alone: questions 43 ms, metrics 797 ms, flagged 21 ms, feedback 5 ms. The EXPLAIN uses `IDX_watbot_messages_conversation`, with no pkey walk.
+- **QFB-2 `cd7cecb4`:** on `/admin` the header shows a white "Back to Labs" button where "Admin" was (the title-row link is removed). "Log out" is white too. "Network Design Labs" is 14 → 16.8px (+20%) at the same 62.5px header height; `max-sm` rules keep 390px on one line.
+  - Contrast: 17.56:1 for the white buttons, 7.61:1 for the focus ring.
+  - Review fix (anti-enumeration): a student at `/admin` saw "Back to Labs" on the 404, revealing the route. Now `isAdmin && (onAdmin ? … : …)` with wouter `useRoute`, plus RTL and e2e checks.
+- **Reviews:** Opus on both tasks (FIX → folded in).
+- **Gates on `qfb` @ `cd7cecb4`** (load ~2, first run): typecheck clean; api-server 2571; studio 3375; solver green; `e2e:gate` 282 expected, 0 unexpected, 0 flaky.
+- **Deploy:** nos-api (the new endpoint), then nos-studio. No schema change.
