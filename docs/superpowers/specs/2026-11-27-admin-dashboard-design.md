@@ -2,7 +2,7 @@
 
 Date: 2026-11-27 · Status: approved with changes 2026-11-27 (D8 US Central); adversarial review folded (F1–F5); privacy decision (a), keep as designed; database change: keep both · Branch: `admin-dash-spec` (off `main` `8961e76f`)
 
-Spec 1 of 2. Spec 2 (later, separate) adds classes, rosters, instructor accounts and the Privacy Notice change that would let an instructor see their own students. This spec builds the owner-only dashboard so Spec 2 can add an instructor scope without reworking it.
+**Owner decision (2026-12-05): the console is for web admins only. Spec 2 (classes, rosters, instructor access, the Privacy Notice change) is skipped, not deferred.** Access is the `admin` role granted to individual site operators per `docs/ops/admin-role.md`, never to instructors or students. The original framing was "Spec 1 of 2"; the sections below that mention Spec 2 are kept as history.
 
 Approved inputs: the brainstorming decisions and the design page (2026-11-26), the dataviz review folded into it, and the interactive prototype (`.lavish/watbot-admin-dashboard-prototype.html`, local and uncommitted; made-up data) that passed Impeccable's finish review with verdict **ship** and that the owner approved for spec writing on 2026-11-27.
 
@@ -21,7 +21,7 @@ Out of scope: instructor access, classes and rosters, any Privacy Notice change 
 
 | # | Decision |
 |---|---|
-| D1 | Audience: the owner only. Instructors come in Spec 2. Students never see admin surfaces. |
+| D1 | Audience: web admins only (site operators holding the `admin` role). Instructors and students never see admin surfaces. *(2026-12-05: was "the owner only; instructors come in Spec 2". Spec 2 is skipped.)* |
 | D2 | In the app, live queries, behind an `admin` role. No BI tool, no PostHog warehouse. |
 | D3 | Metric groups: usage, quality, cost, reliability. |
 | D4 | Drill-down: aggregates plus flagged answers. No student email, name, user id or conversation id is ever sent to the page. (2026-11-30, owner) Clicking a heatmap cell lists that cell's questions with their answers and ratings, under 'find and fix errors'; no ids or emails. |
@@ -127,7 +127,7 @@ Returns counts, not rates, so the studio can bucket by week without losing n. Ea
   - The plan records `EXPLAIN` output showing index use.
   - If it misses, add a short server-side cache for the response, keyed by filters; don't add a materialised view.
 
-### 4.5 Spec 2 hook
+### 4.5 Spec 2 hook (moot: Spec 2 skipped 2026-12-05)
 The WatBot queries take one internal "which students" condition, today "every non-admin user". Spec 2 adds an instructor scope ("students in my classes") at that single point. No other preparation is built now.
 
 ## 5. Metric presentation (dataviz-reviewed)

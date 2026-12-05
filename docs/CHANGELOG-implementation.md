@@ -6002,3 +6002,10 @@ Every step had its own owner approval, and the Design Upgrade session was told b
   - **Doc-drift:** stale template paths in `model-integration-precheck.md`, which predate these bundles. Docs-audit PR #48 is still open.
 - **Retirement:** 18 worktrees removed (QA screenshots archived in the session scratchpad, not the repo). 19 branches deleted: 9 with `-d` (ancestors of `origin/main`) and 10 with `-D` (cherry-picked; `git cherry` 0 unmatched, and `qfb2-work`'s one commit is line-identical to `cd7cecb4`).
 - **Follow-ups `6b38f725`:** the generated-schema warning comment is now on every admin route; the cell-questions query fails fast (`retry: false`), red-proven. Ships with the next nos-studio deploy.
+
+## Admin console scope — web admins only (2026-12-05)
+
+- **Owner decision:** the `/admin` console is for web admins only. **Spec 2 (classes, rosters, instructor access, the Privacy Notice change) is skipped, not deferred.**
+- **Docs updated:** spec header, D1 and §4.5 (`docs/superpowers/specs/2026-11-27-admin-dashboard-design.md`), and the audience lines in `artifacts/studio/PRODUCT.md`.
+- **No code change.** The `instructor` role stays reserved in the contract and the `CK_users_role` CHECK. Removing it would mean a schema change and an Orval regen to delete a value no row uses: overkill for no behaviour change.
+- **Production:** a second web admin was granted on 2026-11-30 with the runbook's guarded one-row `DO` block, after the owner confirmed the account's email. Production has 2 admins and 179 students. Identities are not recorded in this public repo.

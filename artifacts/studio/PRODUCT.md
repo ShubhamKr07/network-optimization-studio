@@ -9,8 +9,7 @@ web
 ## Users
 
 - **Students** of Prof. Michael Watson's supply-chain network design course work the textbook's labs: build a facility-location scenario, solve it with a real optimizer, compare scenarios, and ask WatBot, the course tutor. (From the PRD and the app's copy; the owner confirmed the course and the book's role.)
-- **The owner/operator** runs the app and watches how it is used. Admin surfaces (the WatBot and feedback dashboard, 2026-11-26) serve the owner now and instructors later.
-- **Instructors** are a planned audience for admin surfaces, scoped to their own classes (classes and rosters are not built yet).
+- **Web admins** (the site operators) run the app and watch how it is used. Admin surfaces (the WatBot and feedback dashboard, 2026-11-26) serve web admins only: instructors and students never get them (owner decision, 2026-12-05).
 - **Students never see admin surfaces** (owner, 2026-11-26).
 
 ## Product Purpose
