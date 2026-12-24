@@ -2,7 +2,9 @@
 
 Date: 2026-11-27 · Status: approved with changes 2026-11-27 (D8 US Central); adversarial review folded (F1–F5); privacy decision (a), keep as designed; database change: keep both · Branch: `admin-dash-spec` (off `main` `8961e76f`)
 
-**Owner decision (2026-12-05): the console is for web admins only. Spec 2 (classes, rosters, instructor access, the Privacy Notice change) is skipped, not deferred.** Access is the `admin` role granted to individual site operators per `docs/ops/admin-role.md`, never to instructors or students. The original framing was "Spec 1 of 2"; the sections below that mention Spec 2 are kept as history.
+**Owner decision (2026-12-05, restated 2026-12-24): the console is for exactly two web admins, the owner and the course author. No other instructor gets it.** Access is the `admin` role granted to those individual site operators per `docs/ops/admin-role.md`, never to other instructors or students.
+
+**Spec 2 revived (2026-12-24) as the Instructor Panel.** The 2026-12-05 "skipped" status is withdrawn. Spec 2 is now the instructor plan: a separate `/instructor` surface (cohorts, insights, pedagogy) behind its own gate, never part of this console. Its inputs: the PRD (`docs/superpowers/specs/2026-12-04-instructor-panel-prd.md`), the interactive prototype (`docs/superpowers/specs/assets/2026-12-04-instructor-panel-prototype.html`, synthetic data) and the surface brief (`artifacts/studio/.impeccable/surfaces/src-pages-instructor-instructorpanel-tsx.md`). A full Spec 2 design spec is still to be written. Sections below that mention Spec 2 are history unless marked.
 
 Approved inputs: the brainstorming decisions and the design page (2026-11-26), the dataviz review folded into it, and the interactive prototype (`.lavish/watbot-admin-dashboard-prototype.html`, local and uncommitted; made-up data) that passed Impeccable's finish review with verdict **ship** and that the owner approved for spec writing on 2026-11-27.
 
@@ -21,7 +23,7 @@ Out of scope: instructor access, classes and rosters, any Privacy Notice change 
 
 | # | Decision |
 |---|---|
-| D1 | Audience: web admins only (site operators holding the `admin` role). Instructors and students never see admin surfaces. *(2026-12-05: was "the owner only; instructors come in Spec 2". Spec 2 is skipped.)* |
+| D1 | Audience: web admins only (site operators holding the `admin` role). Instructors and students never see admin surfaces. *(2026-12-05: was "the owner only; instructors come in Spec 2". 2026-12-24: exactly two web admins, the owner and the course author; instructors get the separate Instructor Panel, Spec 2, not this console.)* |
 | D2 | In the app, live queries, behind an `admin` role. No BI tool, no PostHog warehouse. |
 | D3 | Metric groups: usage, quality, cost, reliability. |
 | D4 | Drill-down: aggregates plus flagged answers. No student email, name, user id or conversation id is ever sent to the page. (2026-11-30, owner) Clicking a heatmap cell lists that cell's questions with their answers and ratings, under 'find and fix errors'; no ids or emails. |
@@ -127,8 +129,8 @@ Returns counts, not rates, so the studio can bucket by week without losing n. Ea
   - The plan records `EXPLAIN` output showing index use.
   - If it misses, add a short server-side cache for the response, keyed by filters; don't add a materialised view.
 
-### 4.5 Spec 2 hook (moot: Spec 2 skipped 2026-12-05)
-The WatBot queries take one internal "which students" condition, today "every non-admin user". Spec 2 adds an instructor scope ("students in my classes") at that single point. No other preparation is built now.
+### 4.5 Spec 2 hook (revised 2026-12-24)
+The WatBot queries take one internal "which students" condition, today "every non-admin user". Spec 2 is now the separate Instructor Panel, so this console never gains an instructor scope. The panel's cohort-scoped queries may reuse this single condition ("students in my cohort"), as the PRD's A1 and §10 reuse the console's queries and chart components. No other preparation is built now.
 
 ## 5. Metric presentation (dataviz-reviewed)
 

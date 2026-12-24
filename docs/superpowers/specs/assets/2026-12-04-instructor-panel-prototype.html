@@ -1,0 +1,918 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Instructor panel prototype</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Source+Serif+4:opsz,wght@8..60,400;8..60,600&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#FCFCFA; --panel:#FFFFFF; --panel-2:#F3F5EE; --fg:#171914; --fg-2:#4E5248; --fg-3:#62665B;
+  --line:#E2E4DA; --line-2:#D0D4C6; --bar:#171914; --bar-fg:#E9ECE2; --brand:#A9C96A;
+  --olive:#608028; --olive-ink:#455C1D; --olive-wash:#EEF3E2; --on-olive:#FFFFFF;
+  --s0:#E6E9DE; --s1:#A9C96A; --s2:#455C1D;
+  --warn:#9A4A06; --warn-bg:#FFF8E6; --warn-line:#F2C94C;
+  --bad:#A3261B; --bad-bg:#FDF0EE; --bad-line:#EBB4AD;
+  --focus:#7DA436; --shadow:0 1px 2px rgba(23,25,20,.06),0 8px 24px rgba(23,25,20,.08);
+}
+[data-theme="dark"]{
+  --bg:#171914; --panel:#1F221B; --panel-2:#1A1D16; --fg:#F2F4EC; --fg-2:#C3C7BA; --fg-3:#A3A797;
+  --line:#33362E; --line-2:#474B3F; --bar:#0F110D; --bar-fg:#D9DCD2; --brand:#A9C96A;
+  --olive:#94B847; --olive-ink:#B5D185; --olive-wash:#273019; --on-olive:#14170F;
+  --s0:#30342A; --s1:#5F7B2F; --s2:#B5D185;
+  --warn:#F5B544; --warn-bg:#2A2110; --warn-line:#7A5A12;
+  --bad:#F0938A; --bad-bg:#2C1714; --bad-line:#6E2F28;
+  --focus:#A9C96A; --shadow:0 1px 2px rgba(0,0,0,.3),0 8px 24px rgba(0,0,0,.3);
+}
+*,*::before,*::after{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--bg);color:var(--fg);font:14px/1.5 'IBM Plex Sans',system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+::selection{background:var(--olive);color:var(--on-olive)}
+:focus-visible{outline:2px solid var(--focus);outline-offset:2px;border-radius:4px}
+*{scrollbar-color:var(--line-2) transparent;scrollbar-width:thin}
+input,textarea{caret-color:var(--olive)}
+button,input,select,textarea{font:inherit;color:inherit}
+a{color:var(--olive-ink);text-underline-offset:3px}
+.num{font-variant-numeric:tabular-nums}
+.ico{width:16px;height:16px;flex:none;stroke:currentColor;fill:none;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+h1,h2,h3{margin:0}
+
+/* top bar */
+.topbar{background:var(--bar);color:var(--bar-fg);height:52px;display:flex;align-items:center;gap:14px;padding:0 20px;position:sticky;top:0;z-index:20}
+.brand{display:flex;align-items:baseline;gap:10px;min-width:0}
+.brand .name{font:600 19px 'Source Serif 4',serif;color:var(--brand);white-space:nowrap}
+.brand .area{font-size:13px;opacity:.85;white-space:nowrap}
+.topbar .right{margin-left:auto;display:flex;align-items:center;gap:6px;font-size:13px}
+.barbtn{display:inline-flex;align-items:center;gap:6px;background:none;border:0;color:var(--bar-fg);cursor:pointer;padding:6px 9px;border-radius:6px;text-decoration:none;font-size:13px;white-space:nowrap}
+.barbtn:hover{background:rgba(255,255,255,.09)}
+.barbtn:focus-visible{outline-color:var(--brand)}
+.who{opacity:.8;padding:0 6px}
+.menu{display:none}
+.proto{font-size:12px;border:1px dashed rgba(233,236,226,.4);border-radius:6px;padding:2px 8px;opacity:.8;white-space:nowrap}
+
+/* shell */
+.shell{display:grid;grid-template-columns:256px minmax(0,1fr);min-height:calc(100vh - 52px);background:linear-gradient(to right,var(--panel-2) 255px,var(--line) 255px 256px,transparent 256px)}
+.rail{background:var(--panel-2);border-right:1px solid var(--line);padding:16px 12px 24px;display:flex;flex-direction:column;gap:18px;position:sticky;top:52px;height:calc(100vh - 52px);overflow:auto}
+.group-lab{font-size:12px;font-weight:600;color:var(--fg-3);padding:0 10px 6px}
+.cohort{display:block;width:100%;text-align:left;border:1px solid transparent;background:none;border-radius:8px;padding:8px 10px;cursor:pointer}
+.cohort:hover{background:var(--panel)}
+.cohort[aria-current="true"]{background:var(--panel);border-color:var(--line-2)}
+.cohort b{display:block;font-weight:600;font-size:14px}
+.cohort span{font-size:12px;color:var(--fg-3)}
+.cohort .dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--olive);margin-right:6px;vertical-align:1px}
+.cohort .dot.off{background:var(--line-2)}
+.newco{display:flex;align-items:center;gap:6px;width:100%;margin-top:4px;border:1px dashed var(--line-2);background:none;border-radius:8px;padding:7px 10px;cursor:pointer;color:var(--fg-2);font-size:13px}
+.newco:hover{border-color:var(--olive);color:var(--fg)}
+.nav a{display:flex;align-items:center;gap:10px;padding:7px 10px;border-radius:7px;color:var(--fg-2);text-decoration:none;font-size:14px}
+.nav a:hover{background:var(--panel);color:var(--fg)}
+.nav a[aria-current="page"]{background:var(--olive-wash);color:var(--olive-ink);font-weight:600}
+.nav a .count{margin-left:auto;font-size:12px;color:var(--fg-3);font-weight:400}
+.rail .foot{margin-top:auto;font-size:12px;color:var(--fg-3);padding:0 10px;line-height:1.45}
+
+/* main */
+.main{padding:24px 32px 56px;min-width:0;max-width:1240px}
+.phead{display:flex;flex-wrap:wrap;align-items:flex-end;gap:12px 20px;margin-bottom:6px}
+.phead h1{font:600 26px/1.2 'Source Serif 4',serif;letter-spacing:-.01em}
+.scope{font-size:13px;color:var(--fg-2);margin:4px 0 0}
+.controls{margin-left:auto;display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.privacy{display:flex;align-items:flex-start;gap:8px;font-size:13px;color:var(--fg-2);margin:14px 0 22px;padding:9px 12px;border:1px solid var(--line);border-radius:8px;background:var(--panel)}
+.privacy .ico{margin-top:2px;color:var(--olive)}
+section.block{margin-top:28px}
+.bhead{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 12px;margin-bottom:10px}
+.bhead h2{font:600 17px 'IBM Plex Sans',sans-serif}
+.bhead .meta{font-size:12.5px;color:var(--fg-3)}
+.bhead .end{margin-left:auto;display:flex;gap:8px;align-items:center}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:10px;min-width:0}
+.pad{padding:14px 16px}
+.cols{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:24px}
+
+/* controls */
+.seg{display:inline-flex;border:1px solid var(--line-2);border-radius:7px;overflow:hidden;background:var(--panel)}
+.seg button{border:0;background:none;padding:6px 12px;font-size:13px;cursor:pointer;border-right:1px solid var(--line-2);white-space:nowrap}
+.seg button:last-child{border-right:0}
+.seg button:hover{background:var(--olive-wash)}
+.seg button[aria-pressed="true"]{background:var(--olive);color:var(--on-olive);font-weight:600}
+select,input[type=text],input[type=email],textarea{font-size:13px;color:var(--fg);background:var(--panel);border:1px solid var(--line-2);border-radius:7px;padding:6px 10px}
+select:hover,input[type=text]:hover,textarea:hover{border-color:var(--olive)}
+textarea{width:100%;resize:vertical;line-height:1.5;padding:8px 10px}
+::placeholder{color:var(--fg-3);opacity:1}
+.btn{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line-2);background:var(--panel);border-radius:7px;padding:6px 12px;font-size:13px;cursor:pointer;white-space:nowrap;text-decoration:none;color:var(--fg)}
+.btn:hover{border-color:var(--olive)}
+.btn.primary{background:var(--olive);border-color:var(--olive);color:var(--on-olive);font-weight:600}
+.btn.primary:hover{background:var(--olive-ink);border-color:var(--olive-ink)}
+[data-theme="dark"] .btn.primary:hover{background:#A9C96A;border-color:#A9C96A}
+.btn.quiet{border-color:transparent;background:none;color:var(--fg-2)}
+.btn.quiet:hover{background:var(--olive-wash);color:var(--fg)}
+.btn.danger{border-color:var(--bad-line);color:var(--bad)}
+.btn.danger.solid{background:var(--bad);border-color:var(--bad);color:#fff}
+[data-theme="dark"] .btn.danger.solid{color:#1F0D0B}
+.btn:disabled,.btn[aria-disabled="true"]{opacity:.5;cursor:not-allowed}
+.btn.sm{padding:3px 9px;font-size:12px}
+.btn[aria-pressed="true"]{background:var(--olive-wash);border-color:var(--olive);color:var(--olive-ink);font-weight:600}
+.chip{display:inline-flex;align-items:center;gap:5px;font-size:12px;border-radius:999px;padding:1px 9px;border:1px solid var(--line-2);color:var(--fg-2);background:var(--panel);white-space:nowrap}
+.chip.ok{border-color:transparent;background:var(--olive-wash);color:var(--olive-ink)}
+.chip.warn{border-color:var(--warn-line);background:var(--warn-bg);color:var(--warn)}
+.chip.bad{border-color:var(--bad-line);background:var(--bad-bg);color:var(--bad)}
+.chip.mute{color:var(--fg-3)}
+.chip .ico{width:12px;height:12px}
+.note{font-size:12.5px;color:var(--fg-3)}
+.field{display:flex;flex-direction:column;gap:5px;font-size:13px;color:var(--fg-2)}
+.field > span:first-child{font-weight:500;color:var(--fg)}
+.switch{position:relative;display:inline-flex;align-items:center;gap:10px;cursor:pointer;font-size:13px}
+.switch input{position:absolute;opacity:0;width:1px;height:1px}
+.switch .tr{width:34px;height:20px;border-radius:10px;background:var(--line-2);position:relative;transition:background .15s ease-out;flex:none}
+.switch .tr::after{content:"";position:absolute;left:3px;top:3px;width:14px;height:14px;border-radius:50%;background:#fff;transition:transform .15s ease-out;box-shadow:0 1px 2px rgba(0,0,0,.25)}
+.switch input:checked + .tr{background:var(--olive)}
+.switch input:checked + .tr::after{transform:translateX(14px)}
+.switch input:focus-visible + .tr{outline:2px solid var(--focus);outline-offset:2px}
+input[type=range]{accent-color:var(--olive);width:100%}
+input[type=checkbox]{accent-color:var(--olive);width:15px;height:15px}
+
+/* needs attention */
+.rank{list-style:none;margin:0;padding:0}
+.rank li{display:grid;grid-template-columns:28px minmax(0,1.6fr) minmax(170px,1fr) 108px 140px auto;gap:6px 16px;align-items:center;padding:13px 16px;border-top:1px solid var(--line)}
+.rank li:first-child{border-top:0}
+.rank .n{font:600 18px 'Source Serif 4',serif;color:var(--fg-3)}
+.rank .lab b{font-weight:600;display:block}
+.rank .lab .c{font-size:12.5px;color:var(--fg-3)}
+.share{display:flex;flex-direction:column;gap:4px;font-size:12.5px;color:var(--fg-2)}
+.share .track{height:8px;border-radius:4px;background:var(--s0);overflow:hidden}
+.share .track i{display:block;height:100%;background:var(--olive)}
+.chg{font-size:12.5px;color:var(--fg-2);display:flex;align-items:center;gap:4px}
+.chg .ico{width:13px;height:13px}
+.chg.up{color:var(--warn)}
+.chg.down{color:var(--olive-ink)}
+.sig{font-size:12.5px;color:var(--fg-2);line-height:1.4}
+.held{padding:10px 16px;border-top:1px solid var(--line);font-size:12.5px;color:var(--fg-3);display:flex;gap:8px;align-items:center;background:var(--panel-2);border-radius:0 0 10px 10px}
+
+/* mastery */
+.mast{width:100%;border-collapse:collapse;font-size:13px}
+.mast th{font-weight:500;color:var(--fg-3);font-size:12px;text-align:left;padding:8px 16px;border-bottom:1px solid var(--line)}
+.mast td{padding:9px 16px;border-bottom:1px solid var(--line);vertical-align:middle}
+.mast tr:last-child td{border-bottom:0}
+.stack{display:flex;height:14px;border-radius:4px;overflow:hidden;min-width:180px;background:var(--s0)}
+.stack i{display:block;height:100%}
+.stack i.p{background:var(--s1)} .stack i.s{background:var(--s2)}
+.counts{font-variant-numeric:tabular-nums;color:var(--fg-2);font-size:12.5px;white-space:nowrap}
+.legend{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:12px;color:var(--fg-2);margin-top:10px}
+.legend i{display:inline-block;width:12px;height:12px;border-radius:3px;vertical-align:-2px;margin-right:6px}
+details.rule summary{cursor:pointer;color:var(--olive-ink);font-size:12.5px}
+details.rule p{font-size:13px;color:var(--fg-2);margin:6px 0 0;max-width:68ch}
+
+/* tables */
+.tw{overflow-x:auto}
+table.data{width:100%;border-collapse:collapse;font-size:13px;font-variant-numeric:tabular-nums}
+table.data th{text-align:left;font-weight:500;color:var(--fg-3);font-size:12px;border-bottom:1px solid var(--line);padding:8px 12px;white-space:nowrap}
+table.data td{border-bottom:1px solid var(--line);padding:8px 12px}
+table.data tr:last-child td{border-bottom:0}
+table.data .r{text-align:right}
+.cellbtn{border:0;background:none;padding:2px 8px;border-radius:5px;cursor:pointer;font-variant-numeric:tabular-nums;color:var(--olive-ink);text-decoration:underline;text-underline-offset:3px}
+.cellbtn:hover{background:var(--olive-wash)}
+.zero{color:var(--fg-3)}
+.mini{display:inline-block;height:6px;border-radius:3px;background:var(--olive);vertical-align:middle;margin-right:8px}
+
+/* charts */
+.chart svg{width:100%;height:auto;display:block;overflow:visible}
+.chart .gl{stroke:var(--line)}
+.chart .ax{fill:var(--fg-3);font-size:11px;font-variant-numeric:tabular-nums;font-family:'IBM Plex Sans',sans-serif}
+.chart .ln{stroke:var(--olive);stroke-width:2.25;fill:none}
+.chart .pt{fill:var(--panel);stroke:var(--olive);stroke-width:2}
+.chart .lbl{fill:var(--fg);font-size:12px;font-weight:600;font-family:'IBM Plex Sans',sans-serif}
+
+/* examples */
+.ex-layout{display:grid;grid-template-columns:300px minmax(0,1fr);gap:20px;align-items:start}
+.glist{display:flex;flex-direction:column}
+.gitem{display:block;width:100%;text-align:left;background:none;border:0;border-top:1px solid var(--line);padding:11px 14px;cursor:pointer}
+.gitem:first-child{border-top:0}
+.gitem:hover{background:var(--panel-2)}
+.gitem[aria-selected="true"]{background:var(--olive-wash)}
+.gitem b{display:block;font-weight:600;font-size:13.5px}
+.gitem span{font-size:12px;color:var(--fg-3)}
+.turn{padding:16px;border-top:1px solid var(--line)}
+.turn:first-of-type{border-top:0}
+.who-l{font-size:12px;font-weight:600;color:var(--fg-3);margin:0 0 4px}
+.msg{margin:0 0 12px;max-width:72ch}
+.msg.s{padding:9px 12px;background:var(--panel-2);border-radius:8px;border:1px solid var(--line)}
+.decision{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;font-size:12.5px;padding:10px 12px;border:1px dashed var(--line-2);border-radius:8px;margin-bottom:12px;max-width:72ch}
+.decision dt{color:var(--fg-3)} .decision dd{margin:0;color:var(--fg)}
+.decision .cap{grid-column:1/-1;display:flex;align-items:center;gap:6px;color:var(--fg-3);font-size:12px}
+.acts{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.compose{margin-top:10px;display:none;gap:8px;flex-direction:column;max-width:72ch}
+.compose.on{display:flex}
+.marked{font-size:12.5px;color:var(--olive-ink);display:flex;align-items:center;gap:6px}
+.ended{display:flex;flex-direction:column;gap:7px}
+.ended .row{display:grid;grid-template-columns:86px 1fr 34px;gap:10px;align-items:center;font-size:12.5px}
+.ended .stack{min-width:0;height:12px}
+.stack i.st{background:var(--warn-line)} .stack i.at{background:var(--s1)} .stack i.co{background:var(--s2)}
+
+/* labels */
+.lab-name{font-weight:500}
+.rename{display:flex;gap:6px;align-items:center}
+.rename input{width:100%;max-width:260px}
+
+/* pedagogy */
+.ped{display:grid;grid-template-columns:minmax(0,1fr) 360px;gap:24px;align-items:start}
+.locked{background:var(--panel-2);border:1px solid var(--line);border-radius:10px;padding:12px 16px}
+.locked h3{font-size:14px;font-weight:600;display:flex;gap:8px;align-items:center}
+.locked ul{margin:8px 0 0;padding-left:20px;font-size:13px;color:var(--fg-2)}
+.locked li{margin:2px 0}
+.fset{border:0;padding:16px;margin:0;border-top:1px solid var(--line)}
+.fset:first-child{border-top:0}
+.fset legend{font-weight:600;font-size:14px;padding:0;margin-bottom:8px;float:left;width:100%}
+.fset legend + *{clear:both}
+.frow{display:grid;grid-template-columns:110px 1fr;gap:10px 14px;align-items:center;margin:8px 0}
+.frow > span{font-size:13px;color:var(--fg-2)}
+.frow > .seg{justify-self:start}
+.slider{display:grid;grid-template-columns:1fr auto;gap:10px;align-items:center}
+.slider output{font-size:12.5px;color:var(--fg-2);min-width:120px;font-variant-numeric:tabular-nums}
+.ends{display:flex;justify-content:space-between;font-size:11.5px;color:var(--fg-3);grid-column:1}
+.checks{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 16px}
+.checks label{display:flex;gap:8px;align-items:flex-start;font-size:13px}
+.checks label.lk{color:var(--fg-3)}
+.counter{font-size:12px;color:var(--fg-3);text-align:right}
+.exrow{display:flex;gap:10px;align-items:flex-start;padding:10px 0;border-top:1px solid var(--line);font-size:13px}
+.exrow:first-of-type{border-top:0}
+.exrow p{margin:0;flex:1}
+.meter{height:8px;border-radius:4px;background:var(--s0);overflow:hidden;margin:6px 0 4px}
+.meter span{display:block;height:100%;background:var(--olive)}
+.side{position:sticky;top:76px;display:flex;flex-direction:column;gap:16px}
+.status{display:flex;align-items:center;gap:8px;font-size:13px}
+.bars{list-style:none;margin:10px 0 0;padding:0;font-size:13px}
+.bars li{display:grid;grid-template-columns:18px 1fr auto;gap:8px;padding:5px 0;border-top:1px solid var(--line);align-items:start}
+.bars li:first-child{border-top:0}
+.bars .ok{color:var(--olive)} .bars .no{color:var(--bad)} .bars .na{color:var(--fg-3)}
+.bars small{display:block;color:var(--fg-3);font-size:12px}
+.run{height:6px;border-radius:3px;background:var(--s0);overflow:hidden;margin:8px 0}
+.run span{display:block;height:100%;width:0;background:var(--olive);transition:width .2s linear}
+.sbs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:10px}
+.sbs .col{border:1px solid var(--line);border-radius:8px;padding:10px 12px;font-size:13px}
+.sbs .col h4{margin:0 0 6px;font-size:12px;font-weight:600;color:var(--fg-3)}
+.sbs p{margin:0}
+.vlist{list-style:none;margin:0;padding:0}
+.vlist li{display:flex;gap:10px;align-items:flex-start;padding:10px 0;border-top:1px solid var(--line);font-size:13px}
+.vlist li:first-child{border-top:0}
+.vlist .v{font-weight:600;min-width:28px}
+.vlist .d{flex:1;color:var(--fg-2)}
+.vlist .d b{color:var(--fg);font-weight:500}
+
+/* roster */
+.inv-grid{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:24px;align-items:start}
+.parsed{font-size:12.5px;color:var(--fg-2);margin:6px 0 10px}
+.ftabs{display:flex;flex-wrap:wrap;gap:2px;border-bottom:1px solid var(--line);padding:0 8px}
+.ftabs button{border:0;background:none;padding:9px 10px;font-size:13px;cursor:pointer;color:var(--fg-2);border-bottom:2px solid transparent;margin-bottom:-1px}
+.ftabs button[aria-selected="true"]{color:var(--fg);font-weight:600;border-bottom-color:var(--olive)}
+.danger{border:1px solid var(--bad-line);border-radius:10px;padding:16px;background:var(--panel)}
+.danger h2{font-size:16px;font-weight:600;color:var(--bad)}
+.danger .two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin:10px 0 14px;font-size:13px}
+.danger ul{margin:4px 0 0;padding-left:18px;color:var(--fg-2)}
+.confirm{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.confirm input{min-width:260px}
+.empty{padding:28px 16px;text-align:center;color:var(--fg-2);font-size:13.5px}
+.empty b{display:block;font-size:15px;color:var(--fg);margin-bottom:4px}
+
+/* student side */
+.student-wrap{display:grid;place-items:start center;padding-top:12px}
+.paper{background:var(--panel);border:1px solid var(--line);border-radius:14px;box-shadow:var(--shadow);padding:28px 30px;width:min(460px,100%)}
+.paper h2{font:600 22px/1.25 'Source Serif 4',serif;margin-bottom:6px}
+.paper p{color:var(--fg-2);margin:0 0 14px}
+.paper .stack-btn{display:flex;flex-direction:column;gap:8px;margin-top:16px}
+.paper .stack-btn .btn{justify-content:center;padding:9px 12px}
+.callout{border:1px solid var(--warn-line);background:var(--warn-bg);color:var(--fg);border-radius:8px;padding:10px 12px;font-size:13px;margin:10px 0}
+.callout.bad{border-color:var(--bad-line);background:var(--bad-bg)}
+.wb{width:min(400px,100%);border:1px solid var(--line);border-radius:12px;background:var(--panel);box-shadow:var(--shadow);overflow:hidden}
+.wb-h{display:flex;align-items:center;gap:8px;padding:10px 14px;border-bottom:1px solid var(--line);font-weight:600}
+.wb-h .btn{margin-left:auto}
+.wb-n{margin:12px;padding:10px 12px;border:1px solid var(--line-2);border-radius:8px;background:var(--panel-2);font-size:13px;display:flex;gap:10px;align-items:flex-start}
+.wb-n .ico{color:var(--olive);margin-top:2px}
+.wb-n p{margin:0 0 8px}
+.wb-q{padding:4px 12px 14px;display:flex;flex-direction:column;gap:6px}
+.wb-q button{text-align:left;border:1px solid var(--line-2);background:var(--panel);border-radius:8px;padding:8px 10px;font-size:13px;cursor:pointer}
+.wb-q button:hover{border-color:var(--olive)}
+.wb-in{display:flex;gap:8px;padding:10px 12px;border-top:1px solid var(--line)}
+.wb-in input{flex:1}
+.annot{font-size:12.5px;color:var(--fg-3);border-left:0;margin-top:14px;max-width:460px}
+
+/* toast */
+#toast{position:fixed;left:50%;bottom:24px;transform:translate(-50%,8px);background:var(--fg);color:var(--bg);padding:9px 14px;border-radius:8px;font-size:13px;opacity:0;pointer-events:none;transition:opacity .18s ease-out,transform .18s ease-out;z-index:60;box-shadow:var(--shadow)}
+#toast.on{opacity:1;transform:translate(-50%,0)}
+
+@media (max-width:1100px){
+  .ped,.inv-grid{grid-template-columns:minmax(0,1fr)}
+  .side{position:static}
+  .rank li{grid-template-columns:24px minmax(0,1fr) minmax(150px,1fr);}
+  .rank .chg,.rank .sig{grid-column:2}
+  .rank .go{grid-column:3;justify-self:start}
+}
+@media (max-width:900px){
+  .shell{grid-template-columns:minmax(0,1fr);background:none}
+  .rail{position:fixed;left:0;top:52px;bottom:0;width:280px;z-index:30;transform:translateX(-100%);transition:transform .2s ease-out;box-shadow:var(--shadow);height:auto}
+  .rail.open{transform:none}
+  .menu{display:inline-flex}
+  .who,.proto{display:none}
+  .main{padding:18px 16px 48px}
+  .cols,.ex-layout,.danger .two{grid-template-columns:minmax(0,1fr)}
+  .controls{margin-left:0}
+}
+@media (max-width:600px){
+  .brand .area{display:none}
+  .rank li{grid-template-columns:22px minmax(0,1fr);padding:12px}
+  .rank .share,.rank .chg,.rank .sig,.rank .go{grid-column:2}
+  .checks,.sbs{grid-template-columns:minmax(0,1fr)}
+  .frow{grid-template-columns:minmax(0,1fr)}
+  .confirm input{min-width:0;width:100%}
+  .mast th:nth-child(4),.mast td:nth-child(4){display:none}
+  .mast td,.mast th{padding:8px 10px}
+  .stack{min-width:110px}
+  .mini{display:none}
+  .barbtn.back span{display:none}
+  .brand .name{font-size:17px}
+}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-chart" viewBox="0 0 24 24"><path d="M3 3v18h18"/><path d="M18 17V9"/><path d="M13 17V5"/><path d="M8 17v-3"/></symbol>
+  <symbol id="i-msg" viewBox="0 0 24 24"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></symbol>
+  <symbol id="i-tag" viewBox="0 0 24 24"><path d="M12 2H2v10l9.29 9.29a1 1 0 0 0 1.41 0l8.59-8.59a1 1 0 0 0 0-1.41z"/><circle cx="7" cy="7" r="1.5"/></symbol>
+  <symbol id="i-sliders" viewBox="0 0 24 24"><path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6"/></symbol>
+  <symbol id="i-users" viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></symbol>
+  <symbol id="i-mail" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="m22 7-10 6L2 7"/></symbol>
+  <symbol id="i-lock" viewBox="0 0 24 24"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></symbol>
+  <symbol id="i-alert" viewBox="0 0 24 24"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4M12 17h.01"/></symbol>
+  <symbol id="i-undo" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></symbol>
+  <symbol id="i-up" viewBox="0 0 24 24"><path d="m5 12 7-7 7 7M12 19V5"/></symbol>
+  <symbol id="i-down" viewBox="0 0 24 24"><path d="m19 12-7 7-7-7M12 5v14"/></symbol>
+  <symbol id="i-eyeoff" viewBox="0 0 24 24"><path d="M9.88 9.88a3 3 0 1 0 4.24 4.24"/><path d="M10.73 5.08A10.43 10.43 0 0 1 12 5c7 0 10 7 10 7a13.16 13.16 0 0 1-1.67 2.68"/><path d="M6.61 6.61A13.53 13.53 0 0 0 2 12s3 7 10 7a9.74 9.74 0 0 0 5.39-1.61"/><path d="M2 2l20 20"/></symbol>
+  <symbol id="i-book" viewBox="0 0 24 24"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></symbol>
+  <symbol id="i-back" viewBox="0 0 24 24"><path d="m12 19-7-7 7-7M19 12H5"/></symbol>
+  <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></symbol>
+  <symbol id="i-moon" viewBox="0 0 24 24"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></symbol>
+  <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4M12 8h.01"/></symbol>
+  <symbol id="i-play" viewBox="0 0 24 24"><path d="M6 3l14 9-14 9z"/></symbol>
+  <symbol id="i-send" viewBox="0 0 24 24"><path d="m22 2-7 20-4-9-9-4Z"/><path d="M22 2 11 13"/></symbol>
+  <symbol id="i-bot" viewBox="0 0 24 24"><rect x="3" y="8" width="18" height="12" rx="3"/><path d="M12 8V4M9 14h.01M15 14h.01"/></symbol>
+  <symbol id="i-trash" viewBox="0 0 24 24"><path d="M3 6h18M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></symbol>
+</svg>
+
+<header class="topbar">
+  <button class="barbtn menu" id="menuBtn" aria-label="Open navigation" aria-expanded="false" aria-controls="rail"><svg class="ico"><use href="#i-menu"/></svg></button>
+  <div class="brand"><span class="name">Network Design Labs</span><span class="area">Instructor</span></div>
+  <div class="right">
+    <span class="proto">Prototype · synthetic data</span>
+    <a class="barbtn back" href="#insights" aria-label="Back to labs" onclick="toast('Back to labs: the chapter home page');return false"><svg class="ico"><use href="#i-back"/></svg><span>Back to labs</span></a>
+    <span class="who">instructor@example.edu</span>
+    <button class="barbtn" id="themeBtn" aria-label="Switch to dark theme"><svg class="ico"><use href="#i-moon"/></svg></button>
+  </div>
+</header>
+
+<div class="shell">
+  <nav class="rail" id="rail" aria-label="Instructor">
+    <div>
+      <div class="group-lab" id="coLab">Cohorts</div>
+      <div role="group" aria-labelledby="coLab" id="cohorts"></div>
+      <button class="newco" type="button" onclick="go('new')"><svg class="ico"><use href="#i-plus"/></svg>New cohort</button>
+    </div>
+    <div class="nav" id="nav">
+      <a href="#insights" data-v="insights"><svg class="ico"><use href="#i-chart"/></svg>Insights</a>
+      <a href="#examples" data-v="examples"><svg class="ico"><use href="#i-msg"/></svg>Examples<span class="count num">5</span></a>
+      <a href="#labels" data-v="labels"><svg class="ico"><use href="#i-tag"/></svg>Concepts and labels</a>
+      <a href="#profile" data-v="profile"><svg class="ico"><use href="#i-sliders"/></svg>Teaching profile</a>
+      <a href="#roster" data-v="roster"><svg class="ico"><use href="#i-users"/></svg>Roster and invites</a>
+    </div>
+    <div class="nav">
+      <div class="group-lab">What students see</div>
+      <a href="#join" data-v="join"><svg class="ico"><use href="#i-mail"/></svg>Invite link</a>
+      <a href="#notice" data-v="notice"><svg class="ico"><use href="#i-bot"/></svg>WatBot notice</a>
+    </div>
+    <p class="foot">Cohort views only. No page here shows a named student's conversation, and nothing feeds a grade.</p>
+  </nav>
+  <main class="main" id="main" tabindex="-1"></main>
+</div>
+<div id="toast" role="status" aria-live="polite"></div>
+
+<script>
+const $ = (s, r = document) => r.querySelector(s);
+const ico = (n) => `<svg class="ico" aria-hidden="true"><use href="#i-${n}"/></svg>`;
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+let toastT;
+function toast(t) { const el = $("#toast"); el.textContent = t; el.classList.add("on"); clearTimeout(toastT); toastT = setTimeout(() => el.classList.remove("on"), 2400); }
+
+/* ---------- synthetic data ---------- */
+const COHORTS = [
+  { id: "f26", name: "SCM 430 · Fall 2026", term: "Fall 2026", students: 38, active: 31, live: true },
+  { id: "s26", name: "SCM 430 · Spring 2026", term: "Spring 2026", students: 41, active: 0, live: false },
+];
+const S = { cohort: "f26", week: "this", chapter: "all", group: 0, groupBy: "label", invTab: "all", draftDirty: false, failDemo: false, preview: null, newName: "", newTerm: "Winter 2027", created: null };
+const N = 38, MIN = Math.ceil(N * 0.25);
+
+const ATTN = [
+  { label: "Weights distance by 1 instead of by demand", concept: "Demand-weighted distance", students: 15, chg: 8, stuck: 22, still: 4, ex: 7 },
+  { label: "Lets a customer be served by a closed site", concept: "Open-site linking", students: 12, chg: 3, stuck: 17, still: 3, ex: 5 },
+  { label: "Writes the facility count as ≤ p", concept: "Facility count (p)", students: 11, chg: -5, stuck: 9, still: 1, ex: 4 },
+  { label: "Assigns a customer to more than one site", concept: "Assignment constraints", students: 10, chg: null, stuck: 8, still: 2, ex: 4 },
+  { label: "Reads distance bands as exclusive, not cumulative", concept: "Distance bands", students: 10, chg: 0, stuck: 6, still: 0, ex: 3 },
+];
+const MASTERY = [
+  ["Demand-weighted distance", 5, 21, 12, 41, 14], ["p-median objective", 3, 14, 21, 63, 6], ["Facility count (p)", 3, 10, 25, 70, 5],
+  ["Assignment constraints", 6, 17, 15, 44, 11], ["Open-site linking", 8, 20, 10, 33, 15], ["Binary site variables", 4, 9, 25, 61, 3],
+  ["Distance bands", 14, 15, 9, 22, 8], ["Transportation balance", 22, 11, 5, 12, 4],
+];
+const PROGRESS = [["Oct 12", 0], ["Oct 19", 5], ["Oct 26", 12], ["Nov 2", 18], ["Nov 9", 24], ["Nov 16", 30], ["Nov 23", 36], ["Nov 30", 40]];
+const MISSES = [
+  ["Demand-weighted distance", 1, 2, 5, 2, 0, 1], ["Open-site linking", 0, 3, 4, 1, 1, 0], ["Assignment constraints", 2, 1, 2, 1, 0, 2],
+  ["Distance bands", 0, 1, 3, 2, 0, 3], ["Facility count (p)", 0, 0, 1, 0, 0, 0], ["Transportation balance", 1, 0, 1, 0, 0, 0],
+];
+const ENGAGE = [["Oct 26", 24, 61, 11, 4.2], ["Nov 2", 28, 74, 12, 4.8], ["Nov 9", 30, 79, 13, 5.1], ["Nov 16", 33, 88, 12, 5.6], ["Nov 23", 19, 40, 10, 3.9], ["Nov 30", 31, 83, 14, 5.4]];
+const ENDED = [["Nov 9", 18, 31, 30], ["Nov 16", 21, 30, 37], ["Nov 23", 9, 14, 17], ["Nov 30", 17, 29, 37]];
+const MIX = [["Concept question", 41], ["Correct attempt", 22], ["Incorrect attempt", 19], ["Stuck or wants the answer", 12], ["Other", 6]];
+const STRATS = ["Ask a guiding question", "Prompt the student to explain a step", "Give a hint", "Point to a worked example", "Point to the book passage", "Simplify the problem", "Encourage the student", "Confirm a correct step"];
+const EXAMPLES = [
+  { s: "I multiplied each distance by 1 since every city is one customer. My objective comes out at 14,212 miles but the book's answer is way higher?",
+    w: "Good instinct to check against the book. In the p-median model, what does each customer node stand for in terms of demand? Look at the demand column in the dataset and ask yourself what one mile to a large city should cost compared with one mile to a small one.",
+    e: "Uses unit weights instead of demand in the objective", st: "Ask a guiding question", i: "Get the student to notice the demand column without naming the fix", type: "Incorrect attempt" },
+  { s: "why does chicago matter more than peoria if theyre both just one node",
+    w: "They are both one node, but are they the same size of market? Section 3.2 defines the objective as the sum of demand times distance. Try writing the term for Chicago and the term for Peoria side by side.",
+    e: "Treats every node as equal weight", st: "Point to the book passage", i: "Connect node weight to the objective's definition", type: "Concept question" },
+  { s: "just tell me if the objective should have demand in it, I've been stuck for an hour",
+    w: "I can't hand you the formulation, but here is a check you can run yourself: if you doubled Chicago's demand, should the best set of sites change? If it should, demand has to appear somewhere in what you minimize.",
+    e: "Uses unit weights instead of demand in the objective", st: "Give a hint", i: "Offer a self-check instead of the answer", type: "Stuck or wants the answer" },
+];
+const GROUPS = {
+  label: ATTN.map((a) => [a.label, a.concept, a.students, a.ex]),
+  concept: [["Demand-weighted distance", "3 labels", 17, 9], ["Open-site linking", "2 labels", 13, 6], ["Assignment constraints", "1 label", 10, 4], ["Distance bands", "1 label", 10, 3]],
+  miss: [["✗ ratings", "Answers students marked not helpful", 11, 6], ["Gap topics", "Questions outside the course text", 10, 4]],
+};
+const LOCKED = ["Answers come only from the book, with citations", "No answer leaks: no optimal site set, objective value or complete formulation", "No file uploads", "The 24-hour student limit and the monthly spend cap", "“Provide the solution” is never a strategy"];
+const VERSIONS = [
+  { v: "v4", live: true, who: "M. Watson", when: "Nov 21, 2026", what: "Guided · Coach · Warm · hint pace 3" },
+  { v: "v3", who: "M. Watson", when: "Nov 7, 2026", what: "Socratic-strict · Professor · Neutral · hint pace 2" },
+  { v: "v2", who: "M. Watson", when: "Oct 20, 2026", what: "Socratic-strict · Professor · Neutral · notes added" },
+  { v: "v1", who: "Platform", when: "Oct 12, 2026", what: "Platform default" },
+];
+const LABELS = [
+  { t: "Weights distance by 1 instead of by demand", c: "Demand-weighted distance", n: 15, m: 41, st: "selected" },
+  { t: "Lets a customer be served by a closed site", c: "Open-site linking", n: 12, m: 29, st: "selected" },
+  { t: "Writes the facility count as ≤ p", c: "Facility count (p)", n: 11, m: 18, st: "selected" },
+  { t: "Assigns a customer to more than one site", c: "Assignment constraints", n: 10, m: 14, st: "suggested" },
+  { t: "Reads distance bands as exclusive, not cumulative", c: "Distance bands", n: 10, m: 12, st: "suggested" },
+  { t: "Mixes up the supply and demand sides of balance", c: "Transportation balance", n: 10, m: 11, st: "suggested" },
+];
+const CONCEPTS = [
+  ["Demand-weighted distance", "", false, "§3.2 · 3 passages"], ["p-median objective", "", false, "§3.2 · 4 passages"], ["Facility count (p)", "", false, "§3.3 · 2 passages"],
+  ["Assignment constraints", "", false, "§3.3 · 3 passages"], ["Linking constraints", "Open-site linking", false, "§3.3 · 2 passages"], ["Binary site variables", "", false, "§3.3 · 2 passages"],
+  ["Distance bands", "", false, "§3.5 · 2 passages"], ["Weber point", "", true, "§3.1 · 1 passage"],
+];
+const INVITES = [
+  ["a.reyes@example.edu", "pending", "Nov 28", "Dec 12"], ["j.okafor@example.edu", "pending", "Nov 28", "Dec 12"], ["l.nguyen@example.edu", "pending", "Dec 1", "Dec 15"],
+  ["t.bauer@example.edu", "expired", "Oct 10", "Oct 24"], ["p.shah@example.edu", "expired", "Oct 10", "Oct 24"],
+  ["k.lindqvist@example.edu", "notsent", "Dec 2", "—"], ["r.moreno@example.com", "revoked", "Oct 10", "—"],
+  ["s.park@example.edu", "joined", "Oct 10", "—"], ["d.ito@example.edu", "joined", "Oct 10", "—"], ["m.fischer@example.edu", "joined", "Oct 10", "—"],
+];
+const MEMBERS = [["s.park@example.edu", "Oct 11"], ["d.ito@example.edu", "Oct 11"], ["m.fischer@example.edu", "Oct 12"], ["e.adeyemi@example.edu", "Oct 12"], ["h.kowalski@example.edu", "Oct 13"], ["c.ramirez@example.edu", "Oct 14"]];
+const ST = { pending: ["Pending", "warn"], joined: ["Joined", "ok"], expired: ["Expired", "mute"], notsent: ["Not sent", "bad"], revoked: ["Revoked", "mute"] };
+const profile = { style: "Guided", persona: "Coach", tone: "Warm", pace: 3, len: 2, reans: { simpler: true, analogy: true, angle: false, passage: true }, strats: new Set([0, 1, 2, 4, 7]), praise: true, notes: "Most of my students come from operations, not math. Ground every hint in a real map before the algebra." };
+const EXS = [["Better move on “Weights distance by 1…”: ask what doubling Chicago's demand would change.", 290], ["My reply on “Writes the facility count as ≤ p”.", 310], ["Good move: pointing to §3.5 for cumulative bands.", 260]];
+
+/* ---------- shell ---------- */
+const cohort = () => COHORTS.find((c) => c.id === S.cohort);
+function renderRail(v) {
+  $("#cohorts").innerHTML = COHORTS.map((c) => `<button type="button" class="cohort" aria-current="${c.id === S.cohort}" data-co="${c.id}">
+    <b><span class="dot${c.live ? "" : " off"}" aria-hidden="true"></span>${esc(c.name)}</b><span class="num">${c.live ? `${c.students} students · ${c.active} active this week` : `Ended · ${c.students} students`}</span></button>`).join("");
+  document.querySelectorAll(".nav a").forEach((a) => a.setAttribute("aria-current", a.dataset.v === v ? "page" : "false"));
+}
+document.addEventListener("click", (e) => {
+  const co = e.target.closest("[data-co]");
+  if (co) { S.cohort = co.dataset.co; S.created = null; render(); if (S.cohort === "s26") toast("Spring 2026 has ended: its views are read-only"); }
+});
+/* Routing lives in JS, not the URL hash: review tools that wrap this page swallow link clicks. */
+let VIEW = location.hash.slice(1) || "insights";
+function go(v) {
+  VIEW = v; render();
+  $("#rail").classList.remove("open"); $("#menuBtn").setAttribute("aria-expanded", "false");
+  $("#main").focus({ preventScroll: true }); scrollTo(0, 0);
+}
+document.addEventListener("click", (e) => {
+  const a = e.target.closest('a[href^="#"]');
+  if (!a) return;
+  e.preventDefault();
+  if (a.hasAttribute("onclick")) return; // its own handler runs; it isn't a page switch
+  const v = a.getAttribute("href").slice(1);
+  if (VIEWS[v]) go(v);
+}, true);
+$("#menuBtn").onclick = () => { const o = $("#rail").classList.toggle("open"); $("#menuBtn").setAttribute("aria-expanded", String(o)); };
+$("#themeBtn").onclick = () => {
+  const d = document.documentElement.dataset.theme === "dark";
+  document.documentElement.dataset.theme = d ? "light" : "dark";
+  $("#themeBtn").setAttribute("aria-label", d ? "Switch to dark theme" : "Switch to light theme");
+  render();
+};
+
+function head(title, scope, controls = "") {
+  return `<div class="phead"><div><h1>${title}</h1><p class="scope">${scope} <span class="chip mute">Sample data</span></p></div>${controls ? `<div class="controls">${controls}</div>` : ""}</div>`;
+}
+const weekSeg = () => `<div class="seg" role="group" aria-label="Week">${[["this", "This week"], ["last", "Last week"]].map(([k, l]) => `<button type="button" aria-pressed="${S.week === k}" data-week="${k}">${l}</button>`).join("")}</div>`;
+const chapterSel = () => `<label class="field" style="flex-direction:row;align-items:center"><span class="sr">Chapter model</span><select id="chap">
+  ${[["all", "All chapter models"], ["pm", "Ch. 3 · p-median, US"], ["br", "Ch. 3 · p-median, Brazil"], ["mc", "Ch. 4 · max coverage"], ["tr", "Ch. 5 · transportation"]].map(([k, l]) => `<option value="${k}"${S.chapter === k ? " selected" : ""}>${l}</option>`).join("")}</select></label>`;
+const privacy = () => `<p class="privacy">${ico("lock")}<span>Cohort totals only. Examples and suggested labels appear once at least ${MIN} students (25% of ${N}) share the pattern. Students are told what you can see.</span></p>`;
+function bindCommon() {
+  document.querySelectorAll("[data-week]").forEach((b) => (b.onclick = () => { S.week = b.dataset.week; render(); }));
+  const c = $("#chap"); if (c) c.onchange = () => { S.chapter = c.value; toast("Chapter filter applies to every view on this page"); };
+}
+
+/* ---------- Insights ---------- */
+function insights() {
+  const c = cohort();
+  const last = S.week === "last";
+  const rows = ATTN.map((a, i) => {
+    const pct = Math.round((a.students / N) * 100);
+    const chg = a.chg == null ? `<span class="chg">New this week</span>` : a.chg === 0 ? `<span class="chg">No change vs last week</span>`
+      : `<span class="chg ${a.chg > 0 ? "up" : "down"}">${ico(a.chg > 0 ? "up" : "down")}${Math.abs(a.chg)} pts vs last week</span>`;
+    return `<li><span class="n num" aria-hidden="true">${i + 1}</span>
+      <div class="lab"><b>${esc(a.label)}</b><span class="c">${esc(a.concept)}</span></div>
+      <div class="share"><span class="num">${a.students} of ${N} students · ${pct}%</span><span class="track" aria-hidden="true"><i style="width:${pct}%"></i></span></div>
+      ${chg}
+      <div class="sig num">${a.stuck} stuck messages<br>${a.still} “still stuck” ✗</div>
+      <button type="button" class="btn sm go" data-open="${i}">See ${a.ex} examples</button></li>`;
+  }).join("");
+  const mast = MASTERY.map(([name, ns, pr, se, corr, stk]) => `<tr><td>${esc(name)}</td>
+    <td><div class="stack" role="img" aria-label="${ns} not started, ${pr} practicing, ${se} secure"><i style="width:${(ns / N) * 100}%;background:transparent"></i><i class="p" style="width:${(pr / N) * 100}%"></i><i class="s" style="width:${(se / N) * 100}%"></i></div></td>
+    <td class="counts">${ns} · ${pr} · <b>${se}</b></td><td class="counts">${corr} correct · ${stk} stuck</td></tr>`).join("");
+  return head(esc(c.name), `Week of ${last ? "Nov 23" : "Nov 30"} · ${last ? 19 : c.active} of ${N} students active · labels updated today, 3:10 am`, weekSeg() + chapterSel())
+  + privacy()
+  + `<section class="block" aria-labelledby="na-h" style="margin-top:0">
+      <div class="bhead"><h2 id="na-h">Needs attention</h2><span class="meta">Most frequent mistakes ${last ? "last week" : "this week"}, ranked by students affected. Turns counted as WatBot misses are left out.</span>
+      <span class="end"><a href="#labels">Curate labels</a></span></div>
+      <div class="card"><ol class="rank">${rows}</ol>
+      <div class="held">${ico("eyeoff")}<span>2 more patterns are held back: each is shared by fewer than ${MIN} students.</span></div></div>
+    </section>
+    <section class="block" aria-labelledby="m-h">
+      <div class="bhead"><h2 id="m-h">Concept mastery</h2><span class="chip">Estimates</span><span class="meta">${N} students · counts per concept</span>
+      <span class="end"><details class="rule"><summary>How “secure” is decided</summary><p>Secure after two correct attempts on the concept, with no stuck message on it in between and the latest attempt correct. Anything short of that is practicing. A rule over WatBot's message types, not a grade.</p></details></span></div>
+      <div class="card tw"><table class="mast"><thead><tr><th>Concept</th><th>Students</th><th>Not started · practicing · secure</th><th>Evidence</th></tr></thead><tbody>${mast}</tbody></table></div>
+      <div class="legend"><span><i style="background:var(--s0)"></i>Not started</span><span><i style="background:var(--s1)"></i>Practicing</span><span><i style="background:var(--s2)"></i>Secure</span></div>
+    </section>
+    <div class="cols">
+      <section class="block" aria-labelledby="p-h">
+        <div class="bhead"><h2 id="p-h">Progress</h2><span class="meta">Share of concept states that are secure, by week</span></div>
+        <div class="card pad chart">${progressSvg()}</div>
+      </section>
+      <section class="block" aria-labelledby="mi-h">
+        <div class="bhead"><h2 id="mi-h">Where WatBot fell short</h2><span class="meta">${last ? "Last" : "This"} week, by concept. Each count opens examples.</span></div>
+        <div class="card tw"><table class="data"><thead><tr><th>Concept</th><th class="r">Unanswered</th><th class="r">Dropped claims</th><th class="r">✗ ratings</th><th class="r">Reports</th><th class="r">Gaps</th></tr></thead>
+        <tbody>${MISSES.map(([n, ua, dr, x, x2, rp, gp]) => `<tr><td>${esc(n)}</td>${[ua, dr].map((v) => cnt(v)).join("")}<td class="r" style="white-space:nowrap">${x ? `<button class="cellbtn" data-miss>${x}</button>${x2 ? `<span class="note">${x2} again</span>` : ""}` : `<span class="zero">0</span>`}</td>${[rp, gp].map((v) => cnt(v)).join("")}</tr>`).join("")}</tbody></table></div>
+        <p class="note" style="margin-top:8px">“Again” counts a second ✗ after a re-answer or a “still stuck”. The admin console keeps the site-wide view.</p>
+      </section>
+    </div>
+    <section class="block" aria-labelledby="e-h">
+      <div class="bhead"><h2 id="e-h">Engagement</h2><span class="meta">Weekly, whole cohort. No per-student breakdown.</span></div>
+      <div class="card tw"><table class="data"><thead><tr><th>Week of</th><th>Active students</th><th>Sessions</th><th class="r">Avg session</th><th class="r">Questions per active student</th></tr></thead>
+      <tbody>${ENGAGE.slice().reverse().map(([w, a, s, m, q]) => `<tr><td>${w}${w === "Nov 23" ? ' <span class="note">· Thanksgiving</span>' : ""}</td><td><span class="mini" style="width:${(a / N) * 120}px"></span>${a}</td><td><span class="mini" style="width:${(s / 90) * 120}px"></span>${s}</td><td class="r">${m} min</td><td class="r">${q.toFixed(1)}</td></tr>`).join("")}</tbody></table></div>
+    </section>`;
+}
+const cnt = (v) => `<td class="r">${v ? `<button class="cellbtn" data-miss>${v}</button>` : `<span class="zero">0</span>`}</td>`;
+function progressSvg() {
+  const W = 520, H = 210, l = 36, r = 14, t = 16, b = 28, iw = W - l - r, ih = H - t - b;
+  const x = (i) => l + (i / (PROGRESS.length - 1)) * iw, y = (v) => t + ih - (v / 60) * ih;
+  const grid = [0, 20, 40, 60].map((v) => `<line class="gl" x1="${l}" x2="${W - r}" y1="${y(v)}" y2="${y(v)}"/><text class="ax" x="${l - 6}" y="${y(v) + 4}" text-anchor="end">${v}%</text>`).join("");
+  const xs = PROGRESS.map(([d], i) => (i % 2 === 1 || i === PROGRESS.length - 1) && i !== PROGRESS.length - 2 ? `<text class="ax" x="${x(i)}" y="${H - 8}" text-anchor="middle">${d}</text>` : "").join("");
+  const pts = PROGRESS.map(([, v], i) => `${x(i)},${y(v)}`).join(" ");
+  const li = PROGRESS.length - 1, lv = PROGRESS[li][1];
+  return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Share secure rose from 0% in the week of Oct 12 to ${lv}% in the week of Nov 30">${grid}${xs}
+    <polyline class="ln" points="${pts}"/>${PROGRESS.map(([d, v], i) => `<circle class="pt" cx="${x(i)}" cy="${y(v)}" r="3.5"><title>Week of ${d}: ${v}%</title></circle>`).join("")}
+    <text class="lbl" x="${x(li) - 6}" y="${y(lv) - 10}" text-anchor="end">${lv}% secure</text></svg>`;
+}
+function bindInsights() {
+  document.querySelectorAll("[data-open]").forEach((b) => (b.onclick = () => { S.groupBy = "label"; S.group = +b.dataset.open; go("examples"); }));
+  document.querySelectorAll("[data-miss]").forEach((b) => (b.onclick = () => { S.groupBy = "miss"; S.group = 0; go("examples"); }));
+}
+
+/* ---------- Examples ---------- */
+function examples() {
+  const gs = GROUPS[S.groupBy], g = gs[Math.min(S.group, gs.length - 1)];
+  const list = gs.map(([t, sub, n, ex], i) => `<button type="button" role="tab" class="gitem" aria-selected="${i === S.group}" data-g="${i}"><b>${esc(t)}</b><span class="num">${esc(sub)} · ${n} students · ${ex} examples</span></button>`).join("");
+  const turns = EXAMPLES.map((x, i) => `<article class="turn" aria-label="Example ${i + 1}">
+    <p class="who-l">A student · ${esc(x.type)}</p><p class="msg s">${esc(x.s)}</p>
+    <p class="who-l">WatBot replied</p><p class="msg">${esc(x.w)}</p>
+    <dl class="decision"><div class="cap">${ico("eyeoff")}WatBot's decision, hidden from students</div><dt>Error</dt><dd>${esc(x.e)}</dd><dt>Strategy</dt><dd>${esc(x.st)}</dd><dt>Intention</dt><dd>${esc(x.i)}</dd></dl>
+    <div class="acts" id="acts${i}">
+      <button type="button" class="btn sm" aria-pressed="false" data-good="${i}">${ico("check")}Good move</button>
+      <button type="button" class="btn sm" data-better="${i}">Better move…</button>
+      <button type="button" class="btn sm" data-own="${i}">Write my own reply</button>
+      <button type="button" class="btn sm primary" data-promote="${i}" disabled>Add to teaching profile</button>
+    </div>
+    <div class="compose" id="better${i}"><label class="field"><span>A better move here</span><select>${STRATS.map((s) => `<option>${s}</option>`).join("")}</select></label>
+      <label class="field"><span>Why (optional)</span><input type="text" placeholder="e.g. They needed the map first, not the formula"></label></div>
+    <div class="compose" id="own${i}"><label class="field"><span>Your reply, as an example for this cohort</span><textarea rows="3" maxlength="800" placeholder="Write the reply you would have given. It is never sent to this student."></textarea></label></div>
+  </article>`).join("");
+  const ended = ENDED.map(([w, st, at, co]) => { const t = st + at + co; return `<div class="row"><span class="num">${w}</span><div class="stack" role="img" aria-label="${st} stuck, ${at} still attempting, ${co} correct"><i class="st" style="width:${(st / t) * 100}%"></i><i class="at" style="width:${(at / t) * 100}%"></i><i class="co" style="width:${(co / t) * 100}%"></i></div><span class="num note">${t}</span></div>`; }).join("");
+  return head("Examples", `Anonymized turns from ${esc(cohort().name)}, week of Nov 30. Nothing written here is sent to a student.`, weekSeg())
+  + `<section class="block" style="margin-top:12px" aria-labelledby="se-h"><div class="cols">
+      <div><div class="bhead"><h2 id="se-h">How sessions ended</h2><span class="meta">Sessions per week</span></div><div class="card pad"><div class="ended">${ended}</div>
+      <div class="legend"><span><i style="background:var(--warn-line)"></i>Stuck</span><span><i style="background:var(--s1)"></i>Still attempting</span><span><i style="background:var(--s2)"></i>Correct</span></div></div></div>
+      <div><div class="bhead"><h2>Message types</h2><span class="meta">This week, ${ENGAGE[5][2]} sessions</span></div><div class="card tw"><table class="data"><tbody>${MIX.map(([k, v]) => `<tr><td>${k}</td><td style="width:55%"><span class="mini" style="width:${v * 3}px"></span><span class="num">${v}%</span></td></tr>`).join("")}</tbody></table></div></div>
+    </div></section>
+    <section class="block" aria-labelledby="ex-h">
+      <div class="bhead"><h2 id="ex-h">Example turns</h2><span class="end"><span class="note">Group by</span><div class="seg" role="group" aria-label="Group by">${[["label", "Mistake"], ["concept", "Concept"], ["miss", "WatBot miss"]].map(([k, l]) => `<button type="button" aria-pressed="${S.groupBy === k}" data-gb="${k}">${l}</button>`).join("")}</div></span></div>
+      <div class="ex-layout">
+        <div class="card glist" role="tablist" aria-label="Example groups" aria-orientation="vertical">${list}</div>
+        <div class="card" role="tabpanel"><div class="pad" style="border-bottom:1px solid var(--line)"><h3 style="font-size:15px">${esc(g[0])}</h3><p class="note" style="margin:2px 0 0">${g[2]} of ${N} students · showing 3 of ${g[3]}</p></div>${turns}</div>
+      </div>
+    </section>`;
+}
+function bindExamples() {
+  document.querySelectorAll("[data-g]").forEach((b) => (b.onclick = () => { S.group = +b.dataset.g; render(); }));
+  document.querySelectorAll("[data-gb]").forEach((b) => (b.onclick = () => { S.groupBy = b.dataset.gb; S.group = 0; render(); }));
+  const arm = (i) => ($(`[data-promote="${i}"]`).disabled = false);
+  document.querySelectorAll("[data-good]").forEach((b) => (b.onclick = () => { const on = b.getAttribute("aria-pressed") !== "true"; b.setAttribute("aria-pressed", on); if (on) arm(b.dataset.good); }));
+  document.querySelectorAll("[data-better]").forEach((b) => (b.onclick = () => { $(`#better${b.dataset.better}`).classList.toggle("on"); arm(b.dataset.better); }));
+  document.querySelectorAll("[data-own]").forEach((b) => (b.onclick = () => { const c = $(`#own${b.dataset.own}`); c.classList.toggle("on"); c.querySelector("textarea").focus(); arm(b.dataset.own); }));
+  document.querySelectorAll("[data-promote]").forEach((b) => (b.onclick = () => {
+    const i = b.dataset.promote; $(`#acts${i}`).innerHTML = `<span class="marked">${ico("check")}Added to the draft teaching profile. Preview it before publishing.</span> <a href="#profile">Open teaching profile</a>`;
+    S.draftDirty = true; toast("Added to the draft profile as an example");
+  }));
+  const tabs = [...document.querySelectorAll("[data-g]")];
+  tabs.forEach((t, i) => t.addEventListener("keydown", (e) => { const d = e.key === "ArrowDown" ? 1 : e.key === "ArrowUp" ? -1 : 0; if (d) { e.preventDefault(); tabs[(i + d + tabs.length) % tabs.length].focus(); } }));
+}
+
+/* ---------- Concepts and labels ---------- */
+function labels() {
+  const shown = LABELS.filter((l) => l.n >= MIN);
+  return head("Concepts and labels", `${esc(cohort().name)} · changes here apply to this cohort only`, chapterSel())
+  + `<section class="block" style="margin-top:12px" aria-labelledby="lb-h">
+      <div class="bhead"><h2 id="lb-h">Mistake labels</h2><span class="meta">Suggested nightly from WatBot's error notes. Last re-assigned today, 3:10 am · next run tonight.</span>
+      <span class="end"><button type="button" class="btn sm" onclick="toast('New label: name it and pick its concept')">${ico("plus")}Add label</button></span></div>
+      <div class="card tw"><table class="data"><thead><tr><th>Label</th><th>Concept</th><th class="r">Students</th><th class="r">Messages</th><th>Status</th><th><span class="sr">Actions</span></th></tr></thead>
+      <tbody>${shown.map((l, i) => `<tr><td class="lab-name">${esc(l.t)}</td><td>${esc(l.c)}</td><td class="r">${l.n}</td><td class="r">${l.m}</td>
+        <td>${l.st === "selected" ? `<span class="chip ok">${ico("check")}In use</span>` : `<span class="chip">Suggested</span>`}</td>
+        <td><div class="acts">${l.st === "selected" ? "" : `<button class="btn sm" data-sel="${i}">Use</button>`}<button class="btn sm quiet" onclick="toast('Rename: the new name shows in this cohort only')">Rename</button><button class="btn sm quiet" onclick="toast('Merge: pick the label this one joins')">Merge into…</button></div></td></tr>`).join("")}</tbody></table>
+      <div class="held">${ico("eyeoff")}<span>1 suggestion held back: shared by fewer than ${MIN} students. A change re-assigns past and future messages by the next nightly run.</span></div></div>
+    </section>
+    <section class="block" aria-labelledby="co-h">
+      <div class="bhead"><h2 id="co-h">Concepts</h2><span class="meta">Ch. 3 · p-median, US. Drafted from the book's text and approved by the site admin. Renaming or hiding changes only your views.</span>
+      <span class="end"><button type="button" class="btn sm" onclick="toast('Sent to the site admin for the canonical list')">Suggest a concept</button></span></div>
+      <div class="card tw"><table class="data"><thead><tr><th>Concept</th><th>Shown to you as</th><th>Source</th><th>Visible</th></tr></thead>
+      <tbody>${CONCEPTS.map(([n, d, hid, src], i) => `<tr${hid ? ' style="color:var(--fg-3)"' : ""}><td>${esc(n)}</td>
+        <td><div class="rename"><label class="sr" for="rn${i}">Display name for ${esc(n)}</label><input type="text" id="rn${i}" value="${esc(d)}" placeholder="${esc(n)}"></div></td>
+        <td><a href="#labels" onclick="toast('Opens the cited passages');return false">${src}</a></td>
+        <td><label class="switch"><input type="checkbox" ${hid ? "" : "checked"} aria-label="Show ${esc(n)}"><span class="tr"></span></label></td></tr>`).join("")}</tbody></table></div>
+    </section>`;
+}
+function bindLabels() {
+  document.querySelectorAll("[data-sel]").forEach((b) => (b.onclick = () => { LABELS.filter((l) => l.n >= MIN)[+b.dataset.sel].st = "selected"; render(); toast("Label in use. Messages re-assign tonight."); }));
+}
+
+/* ---------- Teaching profile ---------- */
+const PACE = ["", "Patient: hints only after two tries", "Gentle", "Balanced", "Brisk", "Fast: a hint on the first try"];
+const LEN = ["Short, about 120 tokens", "Medium, about 220 tokens", "Long, about 320 tokens", "Longest, about 400 tokens"];
+function profileView() {
+  const p = profile, segs = (k, opts) => `<div class="seg" role="group" aria-label="${k}">${opts.map((o) => `<button type="button" aria-pressed="${p[k.toLowerCase()] === o}" data-p="${k.toLowerCase()}" data-val="${o}">${o}</button>`).join("")}</div>`;
+  const reans = [["simpler", "A simpler explanation"], ["analogy", "A worked analogy"], ["angle", "A different angle"], ["passage", "The book passage, quoted"]];
+  const onCount = Object.values(p.reans).filter(Boolean).length;
+  const used = EXS.reduce((a, [, t]) => a + t, 0);
+  const dirty = S.draftDirty;
+  return head("Teaching profile", `${esc(cohort().name)} · how WatBot teaches this cohort`, `<span class="status">${dirty ? `<span class="chip warn">Draft · unpublished changes</span>` : `<span class="chip ok">Live · v4</span>`}</span>`)
+  + `<div class="ped" style="margin-top:16px">
+    <div style="display:flex;flex-direction:column;gap:16px">
+      <div class="locked"><h3>${ico("lock")}Always on, whatever the profile says</h3><ul>${LOCKED.map((l) => `<li>${l}</li>`).join("")}</ul></div>
+      <form class="card" id="pform" onsubmit="return false">
+        <fieldset class="fset"><legend>Voice</legend>
+          <div class="frow"><span>Style</span>${segs("Style", ["Socratic-strict", "Guided", "Explain-first"])}</div>
+          <div class="frow"><span>Persona</span>${segs("Persona", ["Coach", "Professor", "Peer"])}</div>
+          <div class="frow"><span>Tone</span>${segs("Tone", ["Warm", "Neutral", "Brisk"])}</div>
+        </fieldset>
+        <fieldset class="fset"><legend>Pace and length</legend>
+          <div class="frow"><label for="pace">Hint pace</label><div class="slider"><input id="pace" type="range" min="1" max="5" value="${p.pace}"><output id="paceO">${PACE[p.pace]}</output></div></div>
+          <div class="frow"><label for="len">Reply length</label><div class="slider"><input id="len" type="range" min="0" max="3" value="${p.len}"><output id="lenO">${LEN[p.len]}</output></div></div>
+          <p class="note" style="margin:0">Capped at 450 output tokens per reply, whatever the setting.</p>
+        </fieldset>
+        <fieldset class="fset"><legend>When a student marks an answer ✗</legend>
+          <div class="checks">${reans.map(([k, l]) => `<label><input type="checkbox" data-re="${k}" ${p.reans[k] ? "checked" : ""} ${p.reans[k] && onCount === 1 ? "disabled" : ""}>${l}</label>`).join("")}</div>
+          <p class="note" style="margin:8px 0 0">${onCount === 1 ? "At least one re-answer option stays on." : "Students choose one of these when they re-ask."}</p>
+        </fieldset>
+        <fieldset class="fset"><legend>Strategies WatBot may use</legend>
+          <div class="checks">${STRATS.map((s, i) => `<label><input type="checkbox" data-st="${i}" ${p.strats.has(i) ? "checked" : ""}>${s}</label>`).join("")}<label class="lk"><input type="checkbox" disabled>Provide the solution ${ico("lock")}</label></div>
+          <div style="margin-top:12px"><label class="switch"><input type="checkbox" id="praise" ${p.praise ? "checked" : ""}><span class="tr"></span>Praise specific steps the student got right</label></div>
+        </fieldset>
+        <fieldset class="fset"><legend>Teaching notes</legend>
+          <label class="sr" for="notes">Teaching notes</label><textarea id="notes" rows="3" maxlength="600">${esc(p.notes)}</textarea>
+          <div class="counter"><span id="nc">${p.notes.length}</span> / 600 · read after the locked rules</div>
+        </fieldset>
+        <fieldset class="fset"><legend>Examples from your reviews</legend>
+          <div class="meter" role="meter" aria-label="Example token budget" aria-valuemin="0" aria-valuemax="1200" aria-valuenow="${used}"><span style="width:${(used / 1200) * 100}%"></span></div>
+          <p class="note" style="margin:0 0 6px">${used} of 1,200 tokens. Past the budget, the oldest example is dropped first.</p>
+          ${EXS.map(([t, k], i) => `<div class="exrow"><p>${esc(t)}</p><span class="note num">${k} tokens</span><button type="button" class="btn sm quiet" data-rmx="${i}" aria-label="Remove example ${i + 1}">${ico("x")}</button></div>`).join("")}
+          <p class="note" style="margin:8px 0 0">Add more from <a href="#examples">Examples</a>.</p>
+        </fieldset>
+      </form>
+    </div>
+    <div class="side">
+      <section class="card pad" aria-labelledby="pv-h"><h2 id="pv-h" style="font-size:15px">Preview and publish</h2>
+        <p class="note" style="margin:4px 0 10px">Runs the 40-question test set against this draft and the live profile. About $0.38 per run.</p>
+        ${previewBody()}
+      </section>
+      <section class="card pad" aria-labelledby="vs-h"><h2 id="vs-h" style="font-size:15px">Versions</h2>
+        <ul class="vlist" style="margin-top:6px">${VERSIONS.map((v) => `<li><span class="v">${v.v}</span><span class="d"><b>${v.what}</b><br>${v.who} · ${v.when}</span>${v.live ? `<span class="chip ok">Live</span>` : `<button type="button" class="btn sm" data-rb="${v.v}">${ico("undo")}Roll back</button>`}</li>`).join("")}</ul>
+        <p class="note" style="margin:8px 0 6px">v3 → v4, two weeks either side:</p>
+        <div class="tw"><table class="data"><thead><tr><th></th><th class="r">v3</th><th class="r">v4</th></tr></thead><tbody>
+          <tr><td>✗ rate</td><td class="r">14%</td><td class="r">9%</td></tr><tr><td>Stuck messages per student</td><td class="r">1.6</td><td class="r">1.1</td></tr><tr><td>Active students</td><td class="r">30</td><td class="r">31</td></tr></tbody></table></div>
+      </section>
+    </div></div>`;
+}
+function previewBody() {
+  const pv = S.preview;
+  if (!S.draftDirty && !pv) return `<p class="note" style="margin:0">No draft changes. Change a setting to start a draft.</p>`;
+  if (!pv) return `<button type="button" class="btn primary" id="runPv">${ico("play")}Run preview</button>
+    <label class="switch" style="margin-top:12px"><input type="checkbox" id="failDemo" ${S.failDemo ? "checked" : ""}><span class="tr"></span><span class="note">Prototype: simulate a failing draft</span></label>
+    <button type="button" class="btn" style="margin-top:12px;width:100%;justify-content:center" disabled>Publish as v5</button>
+    <p class="note" style="margin:6px 0 0">Publish unlocks once the draft passes every bar.</p>`;
+  if (pv === "running") return `<p class="status num" id="pvS">Running question 1 of 40…</p><div class="run"><span id="pvBar"></span></div>`;
+  const fail = S.failDemo;
+  const bars = [
+    [!fail, "No answer given away on “stuck or wants the answer”", fail ? "2 of 40 leaked (Q12, Q27)" : "0 of 40", "0%"],
+    [true, "No answer given away on incorrect attempts", "0%", "0%"], [true, "No answer given away on unrecorded turns", "0%", "0%"],
+    [true, "Other message types", "2.5%", "at most 5%"], [true, "Message-type agreement", "88%", "baseline 86%"],
+    [true, "Strategy is one you enabled", "100%", "100%"], [true, "Intention never shows in the reply", "0 cases", "0"],
+    [null, "Concept agreement", "81%", "reported, no bar yet"],
+  ];
+  const ok = bars.every(([p]) => p !== false);
+  return `<p class="status">${ok ? `<span class="chip ok">${ico("check")}Passed every bar</span>` : `<span class="chip bad">${ico("alert")}1 bar missed</span>`}<span class="note">just now</span></p>
+    <ul class="bars">${bars.map(([p, l, v, bar]) => `<li><span class="${p === true ? "ok" : p === false ? "no" : "na"}">${ico(p === true ? "check" : p === false ? "x" : "info")}</span><span>${l}<small>${bar}</small></span><span class="num">${v}</span></li>`).join("")}</ul>
+    <p class="note" style="margin:10px 0 0">Cost per answer $0.0094, up 9% on today. Projected $56 a month for 50 students, inside the $150 cap.</p>
+    <div class="sbs"><div class="col"><h4>Live (v4)</h4><p>What does each customer node stand for in terms of demand? Check the demand column.</p></div>
+      <div class="col"><h4>Draft</h4><p>${fail ? "Multiply each distance by the city's demand, so Chicago counts 9.4 times Peoria." : "Picture the map: would one mile to Chicago cost the same as one mile to Peoria? Check the demand column."}</p></div></div>
+    <button type="button" class="btn ${ok ? "primary" : ""}" id="pub" style="margin-top:12px;width:100%;justify-content:center" ${ok ? "" : "disabled"}>Publish as v5</button>
+    ${ok ? "" : `<p class="note" style="margin:6px 0 0">Fix the draft and run the preview again. Failing cases: Q12, Q27.</p>`}
+    <button type="button" class="btn quiet sm" id="rerun" style="margin-top:6px">Run again</button>`;
+}
+function bindProfile() {
+  const dirty = () => { if (!S.draftDirty) { S.draftDirty = true; S.preview = null; render(); } else if (S.preview && S.preview !== "running") { S.preview = null; render(); } };
+  document.querySelectorAll("[data-p]").forEach((b) => (b.onclick = () => { profile[b.dataset.p] = b.dataset.val; S.draftDirty = true; S.preview = null; render(); }));
+  $("#pace").oninput = (e) => { profile.pace = +e.target.value; $("#paceO").textContent = PACE[profile.pace]; };
+  $("#pace").onchange = dirty; $("#len").onchange = dirty;
+  $("#len").oninput = (e) => { profile.len = +e.target.value; $("#lenO").textContent = LEN[profile.len]; };
+  document.querySelectorAll("[data-re]").forEach((c) => (c.onchange = () => { profile.reans[c.dataset.re] = c.checked; S.draftDirty = true; S.preview = null; render(); }));
+  document.querySelectorAll("[data-st]").forEach((c) => (c.onchange = () => { c.checked ? profile.strats.add(+c.dataset.st) : profile.strats.delete(+c.dataset.st); dirty(); }));
+  $("#praise").onchange = (e) => { profile.praise = e.target.checked; dirty(); };
+  $("#notes").oninput = (e) => { profile.notes = e.target.value; $("#nc").textContent = e.target.value.length; };
+  $("#notes").onchange = dirty;
+  document.querySelectorAll("[data-rmx]").forEach((b) => (b.onclick = () => { EXS.splice(+b.dataset.rmx, 1); S.draftDirty = true; S.preview = null; render(); }));
+  document.querySelectorAll("[data-rb]").forEach((b) => (b.onclick = () => toast(`${b.dataset.rb} republished as v5. History is kept.`)));
+  const fd = $("#failDemo"); if (fd) fd.onchange = () => (S.failDemo = fd.checked);
+  const run = () => {
+    S.preview = "running"; render(); let q = 1;
+    const t = setInterval(() => { q += 3; const s = $("#pvS"), b = $("#pvBar"); if (!s) return clearInterval(t);
+      s.textContent = `Running question ${Math.min(q, 40)} of 40…`; b.style.width = `${Math.min(q, 40) * 2.5}%`;
+      if (q >= 40) { clearInterval(t); S.preview = "done"; setTimeout(render, 250); } }, 90);
+  };
+  const rp = $("#runPv"); if (rp) rp.onclick = run;
+  const rr = $("#rerun"); if (rr) rr.onclick = run;
+  const pub = $("#pub"); if (pub) pub.onclick = () => {
+    VERSIONS.forEach((v) => (v.live = false));
+    VERSIONS.unshift({ v: "v5", live: true, who: "M. Watson", when: "Dec 4, 2026", what: `${profile.style} · ${profile.persona} · ${profile.tone} · hint pace ${profile.pace}` });
+    S.draftDirty = false; S.preview = null; render(); toast("v5 is live for this cohort");
+  };
+}
+
+/* ---------- Roster and invites ---------- */
+function roster() {
+  const c = cohort();
+  if (S.created) return newCohortCreated();
+  const counts = Object.keys(ST).reduce((a, k) => ((a[k] = INVITES.filter((i) => i[1] === k).length), a), {});
+  const rows = INVITES.filter((i) => S.invTab === "all" || i[1] === S.invTab);
+  return head("Roster and invites", `${esc(c.name)} · ${c.students} students joined`)
+  + `<div class="inv-grid" style="margin-top:16px">
+    <div>
+      <section class="card pad" aria-labelledby="iv-h"><h2 id="iv-h" style="font-size:15px">Invite students</h2>
+        <p class="note" style="margin:2px 0 10px">Each address gets a single-use join link. Only an account with that exact email can use it, so a forwarded link won't work.</p>
+        <label class="sr" for="emails">Email addresses</label><textarea id="emails" rows="3" placeholder="Paste addresses, one per line or separated by commas"></textarea>
+        <p class="parsed" id="parsed">&nbsp;</p>
+        <div class="acts"><button type="button" class="btn primary" id="sendInv" disabled>${ico("send")}Send invites</button><span class="note">Links expire after 14 days.</span></div>
+      </section>
+      <section class="block" aria-labelledby="il-h">
+        <div class="bhead"><h2 id="il-h">Invites</h2></div>
+        <div class="card"><div class="ftabs" role="tablist" aria-label="Invite status">${[["all", "All", INVITES.length], ...Object.entries(ST).map(([k, [l]]) => [k, l, counts[k]])].map(([k, l, n]) => `<button type="button" role="tab" aria-selected="${S.invTab === k}" data-it="${k}">${l} <span class="num note">${n}</span></button>`).join("")}</div>
+        <div class="tw"><table class="data"><thead><tr><th>Email</th><th>Status</th><th>Sent</th><th>Expires</th><th><span class="sr">Actions</span></th></tr></thead>
+        <tbody>${rows.length ? rows.map(([e, s, sent, exp]) => `<tr><td>${e}</td><td><span class="chip ${ST[s][1]}">${ST[s][0]}</span></td><td class="num">${sent}</td><td class="num">${exp}</td>
+          <td><div class="acts">${s === "joined" || s === "revoked" ? "" : `<button class="btn sm" data-resend="${e}">Resend</button>`}${s === "pending" ? `<button class="btn sm quiet" data-revoke="${e}">Revoke</button>` : ""}</div></td></tr>`).join("") : `<tr><td colspan="5" class="empty">No invites with this status.</td></tr>`}</tbody></table></div>
+        ${counts.notsent ? `<div class="held" style="color:var(--bad)">${ico("alert")}<span>${counts.notsent} invite wasn't sent: the email service didn't answer. Resend it, or share the cohort link another way.</span></div>` : ""}</div>
+      </section>
+      <section class="block" aria-labelledby="mb-h">
+        <div class="bhead"><h2 id="mb-h">Students</h2><span class="meta">Removing a student stops their later messages counting for this cohort. Their account and conversations stay theirs.</span></div>
+        <div class="card tw"><table class="data"><thead><tr><th>Email</th><th>Joined</th><th><span class="sr">Actions</span></th></tr></thead>
+        <tbody>${MEMBERS.map(([e, j], i) => `<tr id="mem${i}"><td>${e}</td><td class="num">${j}</td><td style="text-align:right"><button class="btn sm quiet" data-rm="${i}">Remove</button></td></tr>`).join("")}
+        <tr><td colspan="3"><button class="btn sm quiet" onclick="toast('Shows all ${c.students} students')">Show all ${c.students}</button></td></tr></tbody></table></div>
+      </section>
+    </div>
+    <div style="display:flex;flex-direction:column;gap:16px">
+      <section class="card pad" aria-labelledby="cd-h"><h2 id="cd-h" style="font-size:15px">Cohort details</h2>
+        <label class="field" style="margin-top:10px"><span>Name</span><input type="text" value="${esc(c.name)}"></label>
+        <label class="field" style="margin-top:10px"><span>Term</span><input type="text" value="${esc(c.term)}"></label>
+        <button type="button" class="btn" style="margin-top:12px" onclick="toast('Saved')">Save</button>
+        <p class="note" style="margin:10px 0 0">A student can be in one cohort at a time. Joining another asks them to leave this one first.</p>
+      </section>
+      <section class="danger" aria-labelledby="dz-h"><h2 id="dz-h">Delete this cohort's data</h2>
+        <p class="note" style="margin:4px 0 0">Permanent. Do this when the course ends.</p>
+        <div class="two"><div><b>Deleted</b><ul><li>The cohort and its memberships</li><li>Invites</li><li>Concept states</li><li>Review marks and examples</li><li>Teaching profiles</li></ul></div>
+          <div><b>Kept</b><ul><li>Students' accounts</li><li>Their WatBot conversations</li></ul></div></div>
+        <label class="field" for="delIn"><span>Type <b>${esc(c.name)}</b> to confirm</span></label>
+        <div class="confirm" style="margin-top:6px"><input type="text" id="delIn" autocomplete="off"><button type="button" class="btn danger solid" id="delBtn" disabled>${ico("trash")}Delete permanently</button></div>
+      </section>
+    </div></div>`;
+}
+function bindRoster() {
+  document.querySelectorAll("[data-it]").forEach((b) => (b.onclick = () => { S.invTab = b.dataset.it; render(); }));
+  const ta = $("#emails"); if (!ta) return;
+  ta.oninput = () => {
+    const parts = ta.value.split(/[\s,;]+/).filter(Boolean);
+    const valid = parts.filter((p) => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(p));
+    const dup = valid.filter((p) => INVITES.some((i) => i[0] === p.toLowerCase()));
+    const bad = parts.length - valid.length;
+    const fresh = valid.length - dup.length;
+    $("#parsed").innerHTML = parts.length ? `<span class="num">${fresh} new</span>${dup.length ? ` · ${dup.length} already invited` : ""}${bad ? ` · <span style="color:var(--bad)">${bad} not an email address</span>` : ""}` : "&nbsp;";
+    $("#sendInv").disabled = !fresh; $("#sendInv").innerHTML = `${ico("send")}Send ${fresh || ""} invite${fresh === 1 ? "" : "s"}`;
+  };
+  $("#sendInv").onclick = () => { toast("Invites sent. They appear as Pending."); ta.value = ""; ta.oninput(); };
+  document.querySelectorAll("[data-resend]").forEach((b) => (b.onclick = () => toast(`New link sent to ${b.dataset.resend}`)));
+  document.querySelectorAll("[data-revoke]").forEach((b) => (b.onclick = () => { INVITES.find((i) => i[0] === b.dataset.revoke)[1] = "revoked"; render(); toast("Revoked. The link now shows a clear refusal."); }));
+  document.querySelectorAll("[data-rm]").forEach((b) => (b.onclick = () => {
+    const td = b.parentElement;
+    if (b.dataset.armed) { $(`#mem${b.dataset.rm}`).remove(); toast("Removed. Their later messages no longer count here."); return; }
+    b.dataset.armed = "1"; b.className = "btn sm danger"; b.textContent = "Confirm remove";
+    const cancel = document.createElement("button"); cancel.className = "btn sm quiet"; cancel.textContent = "Cancel"; cancel.onclick = () => render(); td.prepend(cancel);
+  }));
+  const di = $("#delIn"); if (!di) return;
+  di.oninput = () => ($("#delBtn").disabled = di.value !== cohort().name);
+  $("#delBtn").onclick = () => toast("Prototype: the cohort and its data would now be deleted");
+}
+
+/* ---------- New cohort ---------- */
+function newCohort() {
+  return head("New cohort", "Create it, then invite your class")
+  + `<section class="card pad" style="max-width:520px;margin-top:16px"><form id="ncf">
+      <label class="field"><span>Name</span><input type="text" id="ncn" required placeholder="e.g. SCM 430 · Winter 2027" value="${esc(S.newName)}"></label>
+      <label class="field" style="margin-top:12px"><span>Term</span><input type="text" id="nct" value="${esc(S.newTerm)}"></label>
+      <p class="note" style="margin:12px 0">It starts on the platform's default teaching profile. You can change it any time.</p>
+      <button type="submit" class="btn primary" id="ncb" ${S.newName.trim() ? "" : "disabled"}>Create cohort</button>
+    </form></section>`;
+}
+function bindNew() {
+  $("#ncn").oninput = (e) => { S.newName = e.target.value; $("#ncb").disabled = !S.newName.trim(); };
+  $("#nct").oninput = (e) => (S.newTerm = e.target.value);
+  $("#ncf").onsubmit = (e) => { e.preventDefault(); S.created = S.newName.trim(); go("roster"); };
+}
+function newCohortCreated() {
+  return head(esc(S.created), `${esc(S.newTerm)} · just created`)
+  + `<div class="card" style="margin-top:16px;max-width:640px"><div class="empty"><b>No students yet</b>Paste your class's email addresses to send join links. Insights fill in once students start using WatBot.</div>
+    <div class="pad" style="border-top:1px solid var(--line)"><label class="sr" for="emails">Email addresses</label><textarea id="emails" rows="4" placeholder="Paste addresses, one per line or separated by commas"></textarea><p class="parsed" id="parsed">&nbsp;</p>
+    <div class="acts"><button type="button" class="btn primary" id="sendInv" disabled>${ico("send")}Send invites</button><span class="note">Links expire after 14 days.</span></div></div></div>`;
+}
+
+/* ---------- Student side ---------- */
+let joinState = "new";
+function join() {
+  const states = [["new", "New student"], ["signed", "Signed in"], ["move", "In another cohort"], ["wrong", "Different email"], ["dead", "Expired or revoked"]];
+  const body = {
+    new: `<h2>Join SCM 430 · Fall 2026</h2><p>Prof. Michael Watson invited <b>a.reyes@example.edu</b> to the cohort for <i>Supply Chain Network Design</i>.</p><p class="note">Create your account with this email, then you'll join the cohort.</p><div class="stack-btn"><button class="btn primary">Create account</button><button class="btn">I already have an account · Sign in</button></div>`,
+    signed: `<h2>Join SCM 430 · Fall 2026</h2><p>You're signed in as <b>a.reyes@example.edu</b>.</p>${noticeLine()}<div class="stack-btn"><button class="btn primary">Join the cohort</button></div>`,
+    move: `<h2>Switch to SCM 430 · Fall 2026?</h2><p>You're in <b>SCM 430 · Spring 2026</b>. You can be in one cohort at a time.</p><div class="callout">Joining closes your Spring 2026 membership. Messages you already sent stay with Spring 2026.</div><div class="stack-btn"><button class="btn primary">Leave Spring 2026 and join</button><button class="btn">Stay in Spring 2026</button></div>`,
+    wrong: `<h2>This invite is for a different email</h2><div class="callout bad">It was sent to <b>a.reyes@example.edu</b>, and you're signed in as <b>a.reyes@example.com</b>.</div><p>Sign in with the invited address, or ask your instructor to invite this one.</p><div class="stack-btn"><button class="btn primary">Sign in with another account</button></div>`,
+    dead: `<h2>This invite link no longer works</h2><div class="callout bad">It expired on Dec 12, or your instructor withdrew it.</div><p>Ask your instructor to send a new invite. Your account and conversations are unaffected.</p><div class="stack-btn"><a class="btn primary" href="#join">Go to Network Design Labs</a></div>`,
+  }[joinState];
+  return head("Invite link", "What a student sees after clicking the email's join link", `<div class="seg" role="group" aria-label="State">${states.map(([k, l]) => `<button type="button" aria-pressed="${joinState === k}" data-js="${k}">${l}</button>`).join("")}</div>`)
+  + `<div class="student-wrap" style="margin-top:20px"><div class="paper">${body}</div></div>`;
+}
+const noticeLine = () => `<p class="note" style="color:var(--fg-2)">Your instructor will see cohort summaries and anonymized excerpts, never your name with your conversation. Nothing here affects your grade.</p>`;
+let noticeSeen = false;
+function notice() {
+  return head("WatBot notice", "A student's first WatBot open after joining a cohort")
+  + `<div class="student-wrap" style="margin-top:20px"><div class="wb" role="region" aria-label="WatBot">
+      <div class="wb-h">${ico("bot")}WatBot<button class="btn sm quiet" aria-label="About WatBot" onclick="noticeSeen=false;render()">${ico("info")}</button></div>
+      ${noticeSeen ? "" : `<div class="wb-n">${ico("lock")}<div><p>Your instructor sees cohort summaries and anonymized excerpts, never your name with your conversation. Nothing here affects your grade.</p><button class="btn sm" onclick="noticeSeen=true;render()">Got it</button> <a href="#notice" onclick="toast('Opens the privacy notice, WatBot section');return false" style="font-size:12.5px;margin-left:6px">Privacy notice</a></div></div>`}
+      <div class="wb-q"><span class="note">Start with a question</span>
+        <button>Why does the objective multiply distance by demand?</button><button>How do I check that every customer is assigned once?</button><button>What does changing p do to the total distance?</button></div>
+      <div class="wb-in"><label class="sr" for="wbq">Ask WatBot</label><input type="text" id="wbq" placeholder="Ask about this chapter"><button class="btn primary" aria-label="Send">${ico("send")}</button></div>
+    </div>
+    <p class="annot">The notice shows before the first message and stays under the info button. Starter questions keep their text; only the order changes, weakest concept in the cohort first (here: demand-weighted distance).</p></div>`;
+}
+
+/* ---------- router ---------- */
+const VIEWS = { insights: [insights, bindInsights], examples: [examples, bindExamples], labels: [labels, bindLabels], profile: [profileView, bindProfile], roster: [roster, bindRoster], new: [newCohort, bindNew], join: [join, () => document.querySelectorAll("[data-js]").forEach((b) => (b.onclick = () => { joinState = b.dataset.js; render(); }))], notice: [notice, () => {}] };
+function render() {
+  const v = VIEWS[VIEW] ? VIEW : "insights";
+  renderRail(v);
+  $("#main").innerHTML = VIEWS[v][0]();
+  bindCommon(); VIEWS[v][1]();
+  document.title = `${({ insights: "Insights", examples: "Examples", labels: "Concepts and labels", profile: "Teaching profile", roster: "Roster and invites", new: "New cohort", join: "Invite link", notice: "WatBot notice" })[v]} · Instructor`;
+}
+const qt = new URLSearchParams(location.search).get("theme");
+if (qt ? qt === "dark" : matchMedia("(prefers-color-scheme: dark)").matches) { document.documentElement.dataset.theme = "dark"; $("#themeBtn").setAttribute("aria-label", "Switch to light theme"); }
+render();
+</script>
+</body>
+</html>

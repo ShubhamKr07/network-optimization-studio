@@ -9,7 +9,8 @@ web
 ## Users
 
 - **Students** of Prof. Michael Watson's supply-chain network design course work the textbook's labs: build a facility-location scenario, solve it with a real optimizer, compare scenarios, and ask WatBot, the course tutor. (From the PRD and the app's copy; the owner confirmed the course and the book's role.)
-- **Web admins** (the site operators) run the app and watch how it is used. Admin surfaces (the WatBot and feedback dashboard, 2026-11-26) serve web admins only: instructors and students never get them (owner decision, 2026-12-05).
+- **Web admins** (the site operators: exactly two, the owner and the course author) run the app and watch how it is used. Admin surfaces (the WatBot and feedback dashboard, 2026-11-26) serve web admins only: other instructors and students never get them (owner decision, 2026-12-05, restated 2026-12-24).
+- **Instructors** are the planned audience of the Instructor Panel (`/instructor`, Spec 2, revived 2026-12-24; not built): run their own cohorts, see cohort-level insights, shape WatBot's teaching. Cohort-level only, never a named student's conversation, nothing feeds a grade, and never the admin console. Source: `docs/superpowers/specs/2026-12-04-instructor-panel-prd.md`.
 - **Students never see admin surfaces** (owner, 2026-11-26).
 
 ## Product Purpose

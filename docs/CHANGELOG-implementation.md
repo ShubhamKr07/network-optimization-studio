@@ -6009,3 +6009,10 @@ Every step had its own owner approval, and the Design Upgrade session was told b
 - **Docs updated:** spec header, D1 and §4.5 (`docs/superpowers/specs/2026-11-27-admin-dashboard-design.md`), and the audience lines in `artifacts/studio/PRODUCT.md`.
 - **No code change.** The `instructor` role stays reserved in the contract and the `CK_users_role` CHECK. Removing it would mean a schema change and an Orval regen to delete a value no row uses: overkill for no behaviour change.
 - **Production:** a second web admin was granted on 2026-11-30 with the runbook's guarded one-row `DO` block, after the owner confirmed the account's email. Production has 2 admins and 179 students. Identities are not recorded in this public repo.
+
+## Instructor Panel docs — Spec 2 revived (2026-12-24)
+
+- **Owner decisions (2026-12-24):** (1) the `/admin` console is for exactly two web admins, the owner and the course author; no other instructor gets it. (2) Spec 2 is **revived** as the instructor plan, withdrawing the 2026-12-05 "skipped" status. Spec 2 is now the Instructor Panel: a separate `/instructor` surface, never part of the admin console.
+- **Committed inputs:** the PRD copy `docs/superpowers/specs/2026-12-04-instructor-panel-prd.md` (exported from its claude.ai doc, revision 24), the interactive prototype `docs/superpowers/specs/assets/2026-12-04-instructor-panel-prototype.html` (left sidebar, every page clickable, synthetic data; sample emails moved to `example.edu`/`example.com` for this public repo), the Impeccable surface brief `artifacts/studio/.impeccable/surfaces/src-pages-instructor-instructorpanel-tsx.md`, and `artifacts/studio/.impeccable/config.json` (`buildPath: code`).
+- **Docs updated:** admin-dashboard spec header, D1 and §4.5 (`docs/superpowers/specs/2026-11-27-admin-dashboard-design.md`); the audience lines in `artifacts/studio/PRODUCT.md`.
+- **Not done yet:** the full Spec 2 design spec (normal spec, review and plan flow), the prototype's finish review, and DESIGN.md. No code change; nothing to deploy.
