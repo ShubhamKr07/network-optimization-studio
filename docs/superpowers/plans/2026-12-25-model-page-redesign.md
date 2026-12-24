@@ -8,10 +8,12 @@
 >   git worktree add --lock /Users/shubhamkr/nos-mpr-N -b mpr-N-work <mpr tip>
 >   ```
 >   The lead dispatches **without** `isolation`. The agent's first Bash command is `cd /Users/shubhamkr/nos-mpr-N && git rev-parse --abbrev-ref HEAD`, which must print `mpr-N-work`, else STOP. The lead fast-forwards or cherry-picks each commit onto the bundle branch `model-page-redesign`.
-> - **Roles:** MPR-1 to MPR-8 use `frontend-engineer` (MPR-8 also needs `solver-engineer` for one manifest line plus the precheck). Each is reviewed by the lead on Opus plus `ponytail:ponytail-review`. MPR-9 uses `qa-sdet`, reviewed by a separate `fable` reviewer agent.
+> - **Roles:** MPR-1 to MPR-8a use `frontend-engineer`. MPR-8b uses `solver-engineer` (manifest line + precheck) and `backend-engineer` (export rows). Each is reviewed by the lead on Opus plus `ponytail:ponytail-review`. MPR-9 uses `qa-sdet`, reviewed by a separate `fable` reviewer agent.
 > - **Never delegate to GLM** (root hard rule #10).
 > - Tasks run in the listed order, and every commit is green on its own.
 > - If an agent stalls on the 600 s watchdog, inspect its worktree read-only and resume it with `SendMessage`. Never re-dispatch.
+
+**Review:** a Codex adversarial review (2026-12-25, verdict needs-attention, 3 findings) is folded in. Findings CX1–CX3 are listed in the table below the technical decisions.
 
 **Goal:** implement the approved spec `docs/superpowers/specs/2026-12-25-model-page-redesign-design.md` (owner decisions O1–O12). That means one table standard enforced in the shared table shell, autosave, a result-first model page with stale results kept visible, the WatBot docked layout, and three new Super Model result tabs, binding all eight models.
 
@@ -21,7 +23,7 @@
 - **Autosave:** Phase 6's `lib/autosave.ts` queue, carried over as written.
 - **Per model:** tabs only supply columns and copy.
 
-**Tech stack:** React 18 + Vite, TanStack Query v5 (Orval client, read-only), Tailwind, Leaflet, vitest + RTL (jsdom), Playwright. Python solver untouched, except one manifest field (MPR-8).
+**Tech stack:** React 18 + Vite, TanStack Query v5 (Orval client, read-only), Tailwind, Leaflet, vitest + RTL (jsdom), Playwright. Python solver untouched, except one manifest field (MPR-8b).
 
 ## Global Constraints
 
@@ -31,7 +33,7 @@ Spec §1 and §6.2 bind every task. In addition:
 - The standards bind every existing and future model (O10). Never add per-model alignment, formatting, header wording or toolbar layout. Extend the shared component instead.
 - Desktop (1440) and tablet (768–1180 px) only; no phone layouts (O5).
 - Never hand-edit `lib/api-zod/src/generated/**` or `lib/api-client-react/src/generated/**`. No task here needs a regen.
-- No API, OpenAPI, DB or schema change. MPR-8 changes `solvers/super-model/manifest.json` only, so `nos-api` redeploys with the studio.
+- No OpenAPI, DB or schema change. MPR-8b changes `solvers/super-model/manifest.json` and the server's export row builders (`services/templates.ts`), so it ships as a separate, second push (CX1).
 - Every user-visible write failure goes through `describeWriteError` (`lib/describeWriteError.ts`), never `err.message`.
 - Number formats (spec §4.2):
   - distance: whole numbers, one decimal under 10;
@@ -57,6 +59,12 @@ Spec §1 and §6.2 bind every task. In addition:
   4. `pnpm --filter studio run typecheck:e2e`
 
   Run one suite at a time and never `pkill`. Check `docs/superpowers/flake-registry.md` before calling a failure a regression.
+- **Affected e2e specs per task (CX3):**
+  1. Every e2e spec the task's sweep hits is rewritten **in that task**.
+  2. Those specs are run green locally with the two-server recipe (`artifacts/studio/e2e/CLAUDE.md`), always with `E2E_BASE_URL=http://localhost:<studio-port>`.
+  3. Only then does the lead accept the task.
+
+  MPR-9 is the final full sweep, not the first fix. No guard test is deleted or loosened to make an intermediate commit green.
 - **Commit:**
   1. `[ "$(git rev-parse --abbrev-ref HEAD)" != "main" ] || { echo "ON MAIN — commit refused"; exit 1; }`
   2. Build a static path list `P`, then run `git add -A -- ${=P}` and check that `git diff --cached --name-only` equals `P`.
@@ -79,6 +87,22 @@ Spec §1 and §6.2 bind every task. In addition:
 | D11 | **Compare view** is a new output entity `compare` in the sidebar and `renderTabContent`. It reuses `CostSummaryTab`'s compare row model (`CostSummaryTab.tsx:154-221`), extracted into `components/workspace/tabs/CompareTab.tsx`, so `CostSummaryTab` loses its compare picker. | Spec §3.6. There's one row model and no duplicate. |
 | D12 | **The result card** is `components/workspace/ResultCard.tsx`. It consumes `buildResultNarrative` (`lib/resultNarrative.ts:96`, which already covers every model including `super-model`) for the lead sentence, and the result's objective and status for the facts line. `OutputMapNarrative`'s popover is removed. | O1. It reuses the existing narrative, so there's no new copy engine. |
 | D13 | **WatBot docked:** `WatBotPanel`'s `<aside>` (`WatBotPanel.tsx:44`, `w-[400px]`) becomes 380 px and sits in the body grid's third column at ≥ 1181 px. At ≤ 1180 px it is `fixed inset-y-0 right-0 z-[75] w-[min(420px,100%)]` with a shadow. The sidebar's auto-collapse (`Workspace.tsx:3114`, keyed on `max-width: 1279px`) is retuned to `1180px`. | O6. |
+
+## Codex adversarial review findings (2026-12-25), folded in
+
+| ID | Finding | Resolution |
+|---|---|---|
+| CX1 (high) | MPR-8's manifest change and its studio tabs aren't deploy-atomic. Render can run different revisions briefly. | **Verified and sharpened:**
+- The studio shows result entries from the manifest that `GET /api/models` serves (`Workspace.tsx:1563-1564`, `:4476`).
+- The export route also gates on it (`api-server/src/routes/scenarios.ts:684-689`).
+- So the dangerous order is API first: an old studio would open Flows and Assignments for the Super Model with tabs that can't read its result shape. Studio first is safe, because without the manifest entry the new tabs never appear.
+
+**Resolution:** MPR-8 is split.
+- **MPR-8a** (studio Super branches, dormant) ships in the first push.
+- **MPR-8b** (manifest `outputGrids` + server export support) ships in a **second push** after MPR-8a is verified live.
+- **Rollback:** revert MPR-8b first, then the studio, never the reverse. |
+| CX2 (medium) | `formatDistance` branched on the raw value, so 9.96 rendered "10.0". | Round to 0.1 first, then choose decimals. Boundary tests at ±9.94, ±9.95, ±9.96 and 10 were added to MPR-1 Step 1. |
+| CX3 (medium) | Removing `SolveDialog` was under-scoped: 301 references across 7 source files, 15 unit and RTL test files and 21 e2e specs, with e2e fixes deferred to MPR-9. | Removing the dialog becomes its own task, **MPR-4a**. It carries the full inventory below and owns every hit, including the 21 e2e specs, run green inside the task. The rest of the header work becomes **MPR-4b**. The per-task affected-e2e rule (Global Constraints) applies to every task. |
 
 ## Writer and file inventory (verified on `1bd126e7`)
 
@@ -160,6 +184,14 @@ describe("formatCell (spec §4.2)", () => {
     expect(formatDistance(1.63)).toBe("1.6");
     expect(formatDistance(0)).toBe("0.0");
   });
+  it("distance: decides decimals on the ROUNDED value (CX2)", () => {
+    expect(formatDistance(9.94)).toBe("9.9");
+    expect(formatDistance(9.95)).toBe("10");
+    expect(formatDistance(9.96)).toBe("10");
+    expect(formatDistance(10)).toBe("10");
+    expect(formatDistance(-9.96)).toBe("-10");
+    expect(formatDistance(-9.94)).toBe("-9.9");
+  });
   it("quantity and money: whole, en-US separators", () => {
     expect(formatQuantity(138698)).toBe("138,698");
     expect(formatQuantity(210000000)).toBe("210,000,000");
@@ -184,14 +216,18 @@ Expected: FAIL, `Failed to resolve import "@/components/data-table/formatCell"`.
 // MPR-1 (spec §4.2) — the one place table numbers are formatted. Adapters pass
 // display-unit values (they already convert mi/km); this only formats.
 const nf0 = new Intl.NumberFormat("en-US", { maximumFractionDigits: 0 });
-export const formatDistance = (v: number) => (Math.abs(v) < 10 ? v.toFixed(1) : nf0.format(Math.round(v)));
+// CX2 — decide decimals on the value as it will display (rounded to 0.1), so 9.96 shows "10", never "10.0".
+export const formatDistance = (v: number) => {
+  const r = Math.round(v * 10) / 10;
+  return Math.abs(r) < 10 ? r.toFixed(1) : nf0.format(Math.round(v));
+};
 export const formatQuantity = (v: number) => nf0.format(Math.round(v));
 export const formatMoney = (v: number) => nf0.format(Math.round(v));
 export const formatRate = (v: number) => v.toFixed(2);
 export const formatShare = (v: number) => `${Math.round(v)}%`;
 ```
 
-Run the test again. Expected: PASS (3 tests).
+Run the test again. Expected: PASS (4 tests).
 
 - [ ] **Step 4: Write the failing shell test** (`src/__tests__/DataTable.standard.test.tsx`)
 
@@ -547,22 +583,60 @@ Add `capabilityGrid` / `setCapabilityCell` with the same shape over `plantProduc
 
 - [ ] **Step 1: Re-ground.** Re-run every `rg -n` in Phase 6's "Writer and reader inventory" against the MPR-2 tip, and record the drifted line numbers in this task's report. MPR-1 and MPR-2 moved code in `DataTable` and the tabs; `Workspace.tsx` moved by about 20 lines in MPR-1.
 - [ ] **Step 2: Execute DU-6.1** (the pure `lib/autosave.ts` queue + `autosave.test.ts`) exactly as written, as commit `[MPR-3a] autosave write queue`.
-- [ ] **Step 3: Execute DU-6.2** (Workspace switch-over, Save/`DirtyNavPrompt` removal, Apply rename, `ToolbarSaveSlot` → `ToolbarActionSlot`) as commit `[MPR-3b] …`, with one change: the indicator (Phase 6 D13) renders **inside the scenario chip slot** in the header (`data-testid="autosave-status"`, same states). MPR-4 builds the chip around it; until then it sits where D13 puts it.
+- [ ] **Step 3: Execute DU-6.2** (Workspace switch-over, Save/`DirtyNavPrompt` removal, Apply rename, `ToolbarSaveSlot` → `ToolbarActionSlot`) as commit `[MPR-3b] …`, with one change: the indicator (Phase 6 D13) renders **inside the scenario chip slot** in the header (`data-testid="autosave-status"`, same states). MPR-4b builds the chip around it; until then it sits where D13 puts it.
 - [ ] **Step 4: Execute DU-6.3** (undo: header control + ⌘/Ctrl+Z) as commit `[MPR-3c] …`.
 - [ ] **Step 5:** each sub-commit runs the per-task gate and writes its own changelog entry, `### MPR-3a/b/c`, noting "(Phase 6 DU-6.N)". Record Phase 6 OQ6's analytics meaning change, with the deploy date filled in at deploy time.
 
 ---
 
-### Task MPR-4: header and solving
+### Task MPR-4a: dialog-free solving (CX3)
+
+**Role:** frontend-engineer. **Consumes:** MPR-3's `flushAutosave()` and `autosaveBlockedReason`.
+
+**Contract:** Run optimizer solves directly with the saved Optimization Parameters; there is no `SolveDialog` (D9, O11). One commit, because removing the dialog and every reader of it is one contract.
+
+**Full inventory** (`rg -l "solve-dialog-|SolveDialog|openSolveDialog|solveDialogOpen|reopenSolveDialog"` on `1bd126e7`, 301 hits). Every file below is owned by this task. Re-run the `rg` at task time and add any new hit.
+
+**Source (7):**
+- `pages/Workspace.tsx`
+- `components/workspace/SolveDialog.tsx` (delete)
+- `components/workspace/SolveProgressOverlay.tsx`
+- `components/workspace/tabs/OptimizationParametersTab.tsx`
+- `components/workspace/tabs/BandChipEditor.tsx`
+- `hooks/useDistanceDraft.ts` (comment only)
+- `lib/formatDistanceDisplay.ts` (comment only)
+
+**Unit and RTL (15):**
+- `SolveDialog.test.tsx` (delete; its P, gap and time-limit and blocked-reason cases move to `OptimizationParametersTab.test.tsx` and `Workspace.Header.test.tsx`, so no behaviour loses coverage)
+- `OptimizationParametersTab.test.tsx`, `BandChipEditor.test.tsx`, `useDistanceDraft.test.ts`
+- `noHardcodedDemandHint.test.ts`, `noHardcodedUnitFallback.test.ts` (source guards: repoint to the parameters tab, never loosen)
+- `Workspace.Analytics.test.tsx`, `Workspace.Brazil.test.tsx`, `Workspace.DisplayedInputs.test.tsx`, `Workspace.Integration.test.tsx`, `Workspace.StaleOutputs.test.tsx`, `Workspace.Super.test.tsx`, `Workspace.test.tsx`, `Workspace.TransportCoal.test.tsx`, `Workspace.TwoEchelon.test.tsx`
+
+**e2e (21):** `bundle2-fastfollow`, `chen-bands-units-qa`, `delivery-teaching`, `design-system`, `design-upgrade-p2`, `input-map-v2`, `input-tables-qa`, `jade-ch9-workspace-bundle`, `jade-transport-costs`, `jade-two-echelon`, `max-coverage-objective`, `max-coverage`, `posthog-analytics`, `quick-fixes`, `solve-overlay-contract`, `super-model`, `truthful-status`, `two-echelon`, `workspace-fixups-2`, `workspace-fixups`, `workspace-ux-r1-r9` (all `.spec.ts`).
+
+- [ ] **Step 1: Failing test** in `Workspace.Header.test.tsx`: Run optimizer with no scenario has `title="Create a scenario first"`; with a scenario it starts the solve directly (`POST /solve` mock called, and no element with a testid starting `solve-dialog-` is ever rendered); the overlay's "Adjust & re-solve" opens `optimization-parameters`; "Keep working" closes the overlay and the chip shows "Solving… ".
+- [ ] **Step 2: Implement D9:**
+  - Delete `SolveDialog` and `solveDialogOpen`/`openSolveDialog`/`reopenSolveDialog`.
+  - Rename the run entry point `runOptimizer()`. It awaits `flushAutosave()`, then calls the existing solve runner. Every former `openSolveDialog` caller calls `runOptimizer`, including `StaleOutputBanner`'s `onRunOptimizer`.
+  - Run optimizer's `title` and `aria-describedby` show the first of: "Create a scenario first", `autosaveBlockedReason`, `solveBlockedReason`, `superReadinessBlockedReason`.
+  - Delete `setSidebarCollapsed(true)` from the solve path (F19).
+  - On the overlay, add "Keep working" (O11), and point "Adjust & re-solve" at `optimization-parameters`.
+  - On `OptimizationParametersTab`, delete the in-tab Solve button and add the pointer line "Ready? Use Run optimizer at the top right, or press ⌘ ↵."
+- [ ] **Step 3: Migrate every unit and RTL file** in the inventory. A test that opened the dialog to change P, gap or time now sets them on Optimization Parameters, then clicks Run optimizer. Guards are repointed, never deleted.
+- [ ] **Step 4: Rewrite the 21 e2e specs.** Run them locally with the two-server recipe and `E2E_BASE_URL` set until they are green, then record the pass count.
+- [ ] **Step 5:** run the gate. Changelog `### MPR-4a`, with the hit counts before (301) and after (0, except named historical comments). Commit `[MPR-4a] dialog-free solving; Keep working`.
+
+---
+
+### Task MPR-4b: header
 
 **Role:** frontend-engineer. **Consumes:** MPR-3's `autosave-status` element and `autosaveBlockedReason`.
 
 **Files:**
 - Modify: `pages/Workspace.tsx` (header `:4740-4830`, solve `:3096-3170`, create dialog `:5069-5094`), `components/workspace/SolveProgressOverlay.tsx`
-- Delete: `components/workspace/SolveDialog.tsx` and its tests
 - Create: `components/workspace/SettingsPopover.tsx`, `components/workspace/ScenarioChip.tsx`
 - Modify: `components/UnitToggle.tsx` and `components/ThemeToggle.tsx` (render inside the popover; AppShell's Landing mount unchanged)
-- Test: create `src/__tests__/Workspace.Header.test.tsx`; update every RTL file that opens `solve-dialog-*`
+- Test: extend `src/__tests__/Workspace.Header.test.tsx` (created in MPR-4a)
 
 - [ ] **Step 1: Write failing header tests** (`Workspace.Header.test.tsx`), using the existing Workspace RTL harness (`renderWorkspace` from `Workspace.TabCoverage.test.tsx`'s helpers):
 
@@ -575,12 +649,6 @@ it("moves unit and theme into a gear popover that the gear toggles", async () =>
   expect(screen.getByRole("group", { name: "Distance units" })).toBeTruthy();
   await userEvent.click(gear);
   expect(screen.queryByRole("group", { name: "Distance units" })).toBeNull();
-});
-it("solves without a dialog and names the reason when it can't", async () => {
-  renderWorkspace({ modelId: "p-median-us", scenarios: [] });
-  const run = screen.getByTestId("button-run-optimizer");
-  expect(run).toHaveAttribute("title", "Create a scenario first");
-  expect(screen.queryByTestId("solve-dialog")).toBeNull();
 });
 it("shows Save this run only while viewing an older run", async () => {
   renderWorkspace({ modelId: "p-median-us", runs: 2, viewingRun: 2 });
@@ -598,10 +666,8 @@ Run them and see them fail.
   { name: string; p: number | null; autosaveSlot: ReactNode; solving: { seconds: number } | null }
   ```
   It renders the name (truncated with `title`), a `P n` badge when `p != null`, then `autosaveSlot`, or "Solving… n s" while `solving` is set. Mount it in the header after the title block. Move MPR-3's indicator into `autosaveSlot`.
-- [ ] **Step 4: Solve path (D9).** Delete `SolveDialog` and `solveDialogOpen`. `button-run-optimizer` `onClick` calls the existing solve runner directly, which already awaits `flushAutosave()` (MPR-3) and uses the saved parameters. Its `title` and `aria-describedby` show the first of: "Create a scenario first", `autosaveBlockedReason`, `solveBlockedReason`, `superReadinessBlockedReason`. Delete `setSidebarCollapsed(true)` from the solve-open path (`:3165`, F19).
-- [ ] **Step 5: Progress overlay.**
-  - Add `<Button variant="outline" onClick={onKeepWorking}>Keep working</Button>`. `onKeepWorking` closes the overlay and sets `solving` on the chip until the job settles (O11).
-  - "Adjust & re-solve" calls `goToView("optimization-parameters")`.
+- [ ] **Step 4: (moved to MPR-4a).** Nothing to do here; the dialog removal, Keep working and the Run reason are MPR-4a.
+- [ ] **Step 5: Arrival and timing.**
   - On arrival: `toast({ title: \`Solved · ${qualityLabel} · ${openCount} ${facilityNoun} open\` })`, then open the result map.
   - A cache-hit result shows "Reused saved result (originally X s)", from the result's `runTimeSec` and its cache flag; the Output Map timing line reads the same source (F6).
 - [ ] **Step 6: Header pieces.**
@@ -615,8 +681,8 @@ Run them and see them fail.
     ```
     Remove the per-component `focus-visible:ring-*` overrides in `SidebarTree`, `UnitToggle` and `ThemeToggle` that produce the browser blue or the near-black ring (F16).
 - [ ] **Step 7: Create dialog** (`:5069-5094`, F27, F28): `<Label htmlFor="create-scenario-name">` with the input `id="create-scenario-name"`. The help text reads "Change P and other settings later under Optimization parameters." For models without P: "Change settings later under Optimization parameters."
-- [ ] **Step 8: Number drafts and the P slider** (F23, F29). On `OptimizationParametersTab`, the gap and time-limit fields keep a string draft and validate on blur: "Enter a percentage from 0 to 100." / "Enter a whole number of seconds from 5 to 600." The P slider thumb gets `aria-label="Warehouses to open (P)"`. Delete the in-tab "Solve" button and add the pointer line "Ready? Use Run optimizer at the top right, or press ⌘ ↵."
-- [ ] **Step 9:** run the tests (PASS), then the gate. In the sweep, list every e2e spec using `solve-dialog-*`, `button-unit-*` or `button-theme-*`. Changelog `### MPR-4`. Commit `[MPR-4] header settings popover, scenario chip, dialog-free solve`.
+- [ ] **Step 8: Number drafts and the P slider** (F23, F29). On `OptimizationParametersTab`, the gap and time-limit fields keep a string draft and validate on blur: "Enter a percentage from 0 to 100." / "Enter a whole number of seconds from 5 to 600." The P slider thumb gets `aria-label="Warehouses to open (P)"`. (The in-tab Solve button and the pointer line are MPR-4a.)
+- [ ] **Step 9:** run the tests (PASS), then the gate. Rewrite and run green, in this task, every e2e spec using `button-unit-*`, `button-theme-*` or the subtitle (`rg` at task time). Changelog `### MPR-4b`. Commit `[MPR-4b] header settings popover, scenario chip, shortcuts, focus ring`.
 
 ---
 
@@ -743,23 +809,40 @@ export function ResultCard(props: { narrative: ResultNarrative | null; facts: Re
 
 ---
 
-### Task MPR-8: Super Model Flows, Assignments and Service levels
+### Task MPR-8a: Super Model result tabs in the studio (dormant)
 
-**Roles:** `solver-engineer` (manifest + precheck), then `frontend-engineer` (tabs). One commit, because it is one contract (root "slice by contract").
+**Role:** frontend-engineer.
+
+**Contract (CX1):** the studio can render Flows, Customer assignments and Service levels for `super-model` results. The tabs stay **invisible in production** until MPR-8b's manifest advertises them, because the sidebar and content gates read `outputGrids` from `GET /api/models` (`Workspace.tsx:1563-1564`, `:4476`). The consumer ships before the producer (root Gotcha: "remove consumers before producers", here applied in the adding direction).
+
+**Files:** `components/workspace/tabs/{FlowsTab,AssignmentsTab,ServiceStatsTab}.tsx` (a Super branch, or `components/workspace/super/SuperResultTabs.tsx` if a branch would exceed about 40 lines). Test: `src/__tests__/SuperResultTabs.test.tsx`, with a test manifest that includes the three grids. Also one RTL assertion that, **without** them in the manifest, the Super sidebar shows no Flows, Assignments or Service levels entry. That assertion is the dormancy check.
+
+- [ ] **Step 1: Failing tests** (the fixture and the row counts below).
+- [ ] **Step 2: Implement** on the standard table (kinds and filters as below). Service levels are computed client-side from `details.assignments`.
+- [ ] **Step 3:** run the gate and the affected e2e (`super-model.spec.ts`). Changelog `### MPR-8a`. Commit `[MPR-8a] Super Model result tabs (dormant until manifest)`.
+
+---
+
+### Task MPR-8b: Super Model capability and exports (second push)
+
+**Roles:** `solver-engineer` (manifest + precheck) and `backend-engineer` (export rows). One commit, because the manifest entry and the export route that gates on it are one contract.
+
+**Ships separately:** on its own branch off the bundle, merged and pushed only **after** the first push (MPR-1 to MPR-8a, MPR-9) is verified live (CX1).
+
+**Rollback order:** revert MPR-8b before any studio revert.
 
 **Files:**
 - Modify: `solvers/super-model/manifest.json` (`capabilities.outputGrids`: add `"assignments"`, `"flows"`, `"serviceStats"`)
-- Modify: `components/workspace/tabs/{FlowsTab,AssignmentsTab,ServiceStatsTab}.tsx` (a Super branch, or `components/workspace/super/SuperResultTabs.tsx` if a branch would exceed about 40 lines)
-- Modify: `pages/Workspace.tsx:4476` (mapping already generic; verify)
-- Test: `src/__tests__/SuperResultTabs.test.tsx`, plus the API registry test that pins `/api/models` capabilities
+- Modify: `artifacts/api-server/src/services/templates.ts` (export row builders such as `buildServiceStatsRows` at `:1833`, plus the assignments and flows builders), so `GET /scenarios/:id/export?entity=assignments|flows|serviceStats` returns rows for a `super-model` result instead of failing on its shape
+- Test: api-server export tests for the three entities on a real `super-model` result fixture, plus the API registry test that pins `/api/models` capabilities
 
 - [ ] **Step 1:** run `model-integration-precheck.md` for "new output grid on an existing model". Record each registration point's status in the task report; it is **mandatory**.
-- [ ] **Step 2: Failing test,** using the committed real result shape (`supres3`-style fixture: `details.assignments[]` with `{ customerId, productId, warehouseId, flow, distanceMi }`, `edges[]` with `leg`, `fromId`, `toId`, optional `productId`, `flow`, `distance`):
+- [ ] **Step 2: Failing tests (for MPR-8a; MPR-8b adds the export tests),** using the committed real result shape (`supres3`-style fixture: `details.assignments[]` with `{ customerId, productId, warehouseId, flow, distanceMi }`, `edges[]` with `leg`, `fromId`, `toId`, optional `productId`, `flow`, `distance`):
   - Flows with the leg filter on "Plant → warehouse" shows 12 rows for the P 3 fixture. "Warehouse → customer" shows 100, with Product "All products".
   - Assignments shows 400 rows. The product filter "Family 1" shows 100.
   - Service levels: with the P 3 fixture, `within400` equals the share computed from assignments, asserted against a hand-computed value from the fixture.
 - [ ] **Step 3: Implement** on the standard table: kinds `place`/`text`/`distance`/`band`/`quantity` with units; filters as `FilterMenu` select descriptors (leg, product). Service levels use the shared bar list plus the averages from `metrics.avgDistanceByLeg`.
-- [ ] **Step 4: Gate**, plus `cd artifacts/api-server/src/solver && python3 -m pytest tests/ -x`, `python3 tests/e2e_accuracy.py`, and the registry API test. Changelog `### MPR-8`, recording the deploy note "nos-api + nos-studio together". Commit `[MPR-8] Super Model flows, assignments and service levels`.
+- [ ] **Step 4: Gate**, plus `pnpm --filter api-server test`, `cd artifacts/api-server/src/solver && python3 -m pytest tests/ -x`, `python3 tests/e2e_accuracy.py`, and the registry API test. Run `super-model.spec.ts` locally with this commit's API so the tabs and Downloads appear. Changelog `### MPR-8b`, recording "second push; nos-api; rollback = revert this commit first". Commit `[MPR-8b] Super Model output grids and exports`.
 
 ---
 
@@ -800,5 +883,6 @@ export function ResultCard(props: { narrative: ResultNarrative | null; facts: Re
   2. whole-branch review on the merged state;
   3. PRIV-1 scan, with the push conditional on a clean scan;
   4. push, but only when approved. A push deploys both services (render-ops).
+- [ ] **P3b. Second push (CX1).** After P4 confirms the first push live, merge MPR-8b to `main` (its own approval), review it, and push it (its own approval). Then check `list_deploys`, and open the Super Model's Flows, Assignments and Service levels tabs and their Downloads in production.
 - [ ] **P4. Deploy record.** Check `list_deploys` after the push. Verify both services, plus `/`, `/chapter-3` and `/api/healthz`, and record the result.
 - [ ] **P5. Retro.** Run `/harness-retro MPR` and clean up the worktrees (after `git cherry` proof and owner approval).

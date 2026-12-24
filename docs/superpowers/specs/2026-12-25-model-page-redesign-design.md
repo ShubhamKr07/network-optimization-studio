@@ -266,6 +266,7 @@ The studio shows none of the assignments or flows today (T11). Three new result 
 
 **Registration:**
 - These tabs are gated by `capabilities.outputGrids` in `solvers/super-model/manifest.json` (read at `Workspace.tsx:4476`), so adding them changes a file under `solvers/`. That means a **nos-api** redeploy (root CLAUDE.md, render-ops skill).
+- The export route gates on the same field (`api-server/src/routes/scenarios.ts:684-689`), so the server's export row builders must handle the Super Model result shape too (plan task MPR-8b).
 - `model-integration-precheck.md` is **mandatory** for this task: an output grid is one of its registration points.
 - Super uses its own result field names, so the existing `FlowsTab` and `AssignmentsTab` adapters gain a Super branch, or a Super adapter, behind the same shared table.
 
@@ -299,7 +300,7 @@ Order: MPR-1 → MPR-2 → MPR-3 → MPR-4 to MPR-7 → MPR-8 → MPR-9. MPR-3 g
 - **Code-writing roles** run karpathy and ponytail first, and ponytail-review before committing (root hard rule #12). No GLM (hard rule #10).
 - **Deploy:**
   - nos-studio for everything.
-  - nos-api for MPR-8's manifest change. The two ship together, because the studio's new tabs read the manifest.
+  - nos-api for the Super Model manifest change and its export rows. **Amended 2026-12-25 after the Codex plan review (CX1):** these ship in a **second push**, after the studio, which already carries the dormant tabs, is live. The studio shows result tabs only when `GET /api/models` advertises them, so studio-first is safe and API-first is not. Rollback: revert the manifest change first.
   - No schema change.
   - A push to `main` deploys both services (render-ops skill).
 
