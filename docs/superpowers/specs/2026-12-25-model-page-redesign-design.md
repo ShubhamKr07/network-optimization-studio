@@ -1,6 +1,6 @@
 # Model page redesign and table standard — design
 
-Date: 2026-12-25 · Status: draft for owner review · Branch: `model-page-redesign-spec` (off `main` `9dd6607e`)
+Date: 2026-12-25 · Status: **approved by the owner 2026-12-25** (Lavish review; Q1 and Q2 decided) · Branch: `model-page-redesign-spec` (off `main` `9dd6607e`)
 
 **Approved inputs:**
 - The model page critique: Impeccable dual-agent review of `Workspace.tsx` on `/chapter-3`, 25/40, findings **F1–F42**. Local only: `.lavish/model-page-critique/` and `artifacts/studio/.impeccable/critique/2026-12-24T16-24-28Z__src-pages-workspace-tsx.md`.
@@ -47,6 +47,8 @@ Line numbers below were read on `9dd6607e`; they drift, so the plan re-verifies 
 | O8 | **Prototype on the Super Model** is the reference build. The Chapter 3 version is superseded. | 2026-12-25 |
 | O9 | **Autosave folds into this work**: Phase 6's design, decisions OQ1–OQ8 and D1–D20 carry over unchanged, except where §3.2 says otherwise. The prototype's manual "Save / Discard" bar is therefore **not** built. | 2026-12-25 |
 | O10 | **The standards bind all existing and future models** wherever they share a layout or component. | 2026-12-25 |
+| O11 | **Solve cancel (was Q1): "Keep working".** The overlay can be dismissed and the solve finishes in the background; no backend cancel. | 2026-12-25 |
+| O12 | **Phase 6 plan (was Q2):** `2026-11-23-design-upgrade-phase-6.md` is marked superseded by MPR-3 and kept as the detailed reference. | 2026-12-25 |
 
 ## 3. The model page shell (every model)
 
@@ -118,7 +120,7 @@ The create dialog's label gets `htmlFor` (F28), and its help text reads "Change 
 - **Overlay:** the progress overlay keeps its phase names, elapsed clock, live region and focus return.
 - **Arrival:** when a solve lands, a toast reads "Solved · proven optimal · n warehouses open" (or the model's equivalent), and the view opens on the result map.
 - **Cached result (F6):** "Reused saved result (originally 7.1 s)" replaces "0.0 s", and the result map and Solution summary read one timing source.
-- **F21, the overlay can't be dismissed:** there is no cancel endpoint today (`openapi.yaml` has none), so a true cancel needs a backend change. **Spec default: "Keep working".** It dismisses the overlay while the job finishes in the background, and the scenario chip shows "Solving… n s" until the result lands. The overlay's button says "Keep working", not "Cancel", so it never claims to stop the solver. A real cancel (an API route, a `solve_jobs` status, killing the spawned process) is a separate backend task if the owner wants it (Open question Q1).
+- **F21, the overlay can't be dismissed:** there is no cancel endpoint today (`openapi.yaml` has none), so a true cancel needs a backend change. **Spec default: "Keep working".** It dismisses the overlay while the job finishes in the background, and the scenario chip shows "Solving… n s" until the result lands. The overlay's button says "Keep working", not "Cancel", so it never claims to stop the solver. The owner chose this over a backend cancel (O11).
 - **Inputs:** number inputs keep a string draft and validate on blur, so clearing a field no longer snaps it to 0 or 120 (F23). The P slider gets `aria-label="Warehouses to open (P)"` (F29).
 
 ### 3.6 Results
@@ -301,10 +303,9 @@ Order: MPR-1 → MPR-2 → MPR-3 → MPR-4 to MPR-7 → MPR-8 → MPR-9. MPR-3 g
   - No schema change.
   - A push to `main` deploys both services (render-ops skill).
 
-## 7. Open questions for the owner
+## 7. Open questions
 
-- **Q1. Solve cancel (F21).** The spec default is "Keep working": dismiss the overlay and let the solve finish in the background, with no backend change. A true "Cancel run" that stops the solver needs an API route, a job status and process kill. Keep the default, or add the backend cancel?
-- **Q2. Phase 6 plan file.** With autosave folded in, should `2026-11-23-design-upgrade-phase-6.md` be marked "superseded by MPR-3" (it stays as the detailed reference), or kept as the executing plan with MPR-3 pointing at it?
+None. Q1 and Q2 were decided as O11 and O12.
 
 ## 8. Findings coverage
 

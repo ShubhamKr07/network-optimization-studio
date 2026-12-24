@@ -6027,4 +6027,4 @@ Every step had its own owner approval, and the Design Upgrade session was told b
 
 - **Spec:** `docs/superpowers/specs/2026-12-25-model-page-redesign-design.md`, draft for owner review. Inputs: the Impeccable critique of the model page (25/40, F1–F42), a table audit of all eight models (T1–T11), and the owner-approved prototype committed at `docs/superpowers/specs/assets/2026-12-25-model-page-prototype/` (Super Model sample network, synthetic data, real solver results for P 2–5).
 - **Owner decisions O1–O10:** result first; unit and theme in a settings popover; stale results stay visible; desktop and tablet only; table rules (coordinates behind a Columns menu, fill height with paging past 100, IDs as a second line, multi-product grids); Phase 6 autosave folded in; the standards bind every existing and future model.
-- **Not built yet.** Nine tasks MPR-1 to MPR-9; two open questions (solve cancel, Phase 6 plan status).
+- **Approved 2026-12-25.** O11: solve cancel is "Keep working" (no backend change). O12: the Phase 6 autosave plan is marked superseded by MPR-3. Not built yet: nine tasks MPR-1 to MPR-9.
