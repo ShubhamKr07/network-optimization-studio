@@ -63,7 +63,7 @@ describe("StationsTab on DataTable (SCU-2.P4.14)", () => {
     expect(input).toHaveAttribute("inputmode", "numeric");
     expect(input).not.toHaveAttribute("aria-label");
     expect(input).not.toHaveAttribute("aria-describedby");
-    expect(screen.getByRole("columnheader", { name: /Demand override \(tons\)/ })).toBeInTheDocument();
+    expect(screen.getAllByRole("columnheader", { name: /Demand \(tons\)/ })).toHaveLength(2); // base and added section
     fireEvent.change(input, { target: { value: "900,000.5" } });
     expect(input).toHaveValue("900,000");
   });

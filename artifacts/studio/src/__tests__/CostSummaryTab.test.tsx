@@ -373,13 +373,13 @@ describe("CostSummaryTab — single-scenario view (unchanged)", () => {
     expect(screen.getByTestId("cost-summary-value-weighted-avg-distance")).toHaveTextContent("382.9 mi");
   });
 
-  // Bundle 3, T9 — mono-numbers pass: the numeric objective/distance stats
-  // render in the monospace font; the text-valued Quality row doesn't.
-  it("renders numeric stats with font-mono, text stats without (Bundle 3, T9)", () => {
+  // Bundle 3, T9 → MPR-2 (spec §4.2): numbers are right-aligned tabular figures in the UI face, never monospace.
+  it("renders no monospace spans: numeric stats right-align through the column, not font-mono", () => {
     render(<UnitProvider><ExportProvider value={makeExportProviderValue()}><CostSummaryTab result={result} scenarioId={1} /></ExportProvider></UnitProvider>);
-    expect(screen.getByTestId("cost-summary-value-objective").querySelector(".font-mono")).not.toBeNull(); // SCU-2.P3.7: mono span inside the <td>
-    expect(screen.getByTestId("cost-summary-value-weighted-avg-distance").querySelector(".font-mono")).not.toBeNull();
-    expect(screen.getByTestId("cost-summary-value-quality").querySelector(".font-mono")).toBeNull();
+    for (const id of ["objective", "weighted-avg-distance", "quality"]) {
+      expect(screen.getByTestId(`cost-summary-value-${id}`).querySelector(".font-mono")).toBeNull();
+      expect(screen.getByTestId(`cost-summary-value-${id}`)).toHaveClass("text-right", "tabular-nums");
+    }
   });
 });
 

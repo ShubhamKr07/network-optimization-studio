@@ -1,15 +1,15 @@
-import { formatCoord } from "@/lib/formatLocation";
 import { useState } from "react";
 import type { WarehouseCandidate, Scenario } from "@workspace/api-client-react";
 import type { WarehouseOverride } from "@/components/tables/WarehouseTable";
 import { Button } from "@/components/ui/button";
 import { AlertTriangle } from "lucide-react";
 import { completenessCountForWarehouse, idCollisionMessageForWarehouse, type PrecheckErrorLike } from "@/lib/precheckDisplay";
-import { warehouseStatusPresentation } from "@/components/workspace/map/statusPresentation";
 import { CreateEntityDialog } from "@/components/workspace/map/dialogs/CreateEntityDialog";
 import { DataTable } from "@/components/data-table/DataTable";
 import type { ColumnDef } from "@/components/data-table/types";
 import { useEntityFileMenus } from "@/components/data-table/useEntityFileMenus";
+import { placeColumns, placeSearch } from "@/components/data-table/entityColumns";
+import { HEADER } from "@/components/data-table/vocabulary";
 import { DeleteRowButton, DraftNumberInput, READ_ONLY_TITLE, StatusToggle } from "@/components/data-table/entityCells";
 
 // B5.2 — matches `addedWarehouseSchema` in
@@ -93,10 +93,12 @@ interface WarehousesTabProps {
    * capacity input, status button, delete button and the "+ Add" trigger —
    * base AND added rows — is disabled. Defaults false. */
   disabled?: boolean;
+  /** Capacity column unit: the chapter's demand unit. */
+  demandUnit?: "tons" | "units";
 }
 
 /** One effective row: a base candidate merged with its override, or an added entity. */
-interface WarehouseRow {
+export interface WarehouseRow {
   id: string;
   /** Added rows show their display code (pre-T9 data falls back to the uid). */
   displayId: string;
@@ -108,6 +110,113 @@ interface WarehouseRow {
   capacity: number | null | undefined;
   status: Status;
   added: boolean;
+}
+
+/** MPR-2 — table-only status words (spec §4.2); the stored values and the map's vocabulary are unchanged. */
+const STATUS_LABEL: Record<Status, string> = { active: "Candidate", forced_open: "Force open", inactive: "Excluded" };
+
+export interface WarehouseColumnCtx {
+  header: string;
+  hasStateColumn: boolean;
+  hasZip: boolean;
+  showCapacity: boolean;
+  demandUnit: string;
+  disabled: boolean;
+  precheckErrors: PrecheckErrorLike[];
+  upsertBase: (id: string, patch: Partial<WarehouseOverride>) => void;
+  upsertAdded: (id: string, patch: Partial<AddedWarehouse>) => void;
+  onDelete?: (id: string) => void;
+}
+
+/** The column set for the base (`added` false) or added section. Pure: registered in `TABLE_TABS`. */
+export function warehouseColumns(c: WarehouseColumnCtx, added: boolean): ColumnDef<WarehouseRow>[] {
+  return [
+    ...placeColumns<WarehouseRow>({
+      header: c.header,
+      showState: c.hasStateColumn,
+      stateFilter: c.hasStateColumn ? "select" : undefined,
+      hasZip: !added && c.hasZip,
+      adornment: !added
+        ? undefined
+        : r => {
+            const missing = completenessCountForWarehouse(c.precheckErrors, r.id);
+            const collision = idCollisionMessageForWarehouse(c.precheckErrors, r.id);
+            return missing != null || collision ? (
+              <span
+                title={
+                  collision ??
+                  `Missing distances to ${missing} customer${missing === 1 ? "" : "s"} — see the Distances tab, or download/upload a template.`
+                }
+                data-testid={`warning-precheck-added-warehouse-${r.id}`}
+                className="inline-flex items-center gap-0.5 text-2xs text-warning bg-warning-bg border border-warning-border rounded px-1"
+              >
+                <AlertTriangle className="w-3 h-3" />
+                {collision ? "ID collision" : `Missing ${missing} distance${missing === 1 ? "" : "s"}`}
+              </span>
+            ) : null;
+          },
+    }),
+    ...(c.showCapacity
+      ? [
+          {
+            id: "capacity",
+            header: HEADER.capacity,
+            kind: "editNumber",
+            unit: c.demandUnit,
+            value: r => r.capacity ?? null,
+            cell: r => (
+              <DraftNumberInput
+                value={r.capacity}
+                // base: integer (WarehouseTable's parseInt); added: decimal (the added section's parseFloat)
+                parse={raw => (raw === "" ? null : Math.max(0, (added ? parseFloat(raw) : parseInt(raw, 10)) || 0))}
+                onCommit={capacity => (added ? c.upsertAdded(r.id, { capacity }) : c.upsertBase(r.id, { capacity }))}
+                disabled={c.disabled}
+                placeholder="uniform"
+                testId={added ? `input-added-wh-capacity-${r.id}` : `input-wh-capacity-${r.id}`}
+              />
+            ),
+          } satisfies ColumnDef<WarehouseRow>,
+        ]
+      : []),
+    {
+      id: "status",
+      header: HEADER.status,
+      kind: "status",
+      // The filter option value is the table label (e2e ticks `checkbox-filter-status-Force open`).
+      value: r => STATUS_LABEL[r.status],
+      cell: r => (
+        <StatusToggle
+          options={STATUSES}
+          value={r.status}
+          labelOf={s => STATUS_LABEL[s]}
+          activeClassOf={statusActiveClass}
+          onChange={status => (added ? c.upsertAdded(r.id, { status }) : c.upsertBase(r.id, { status }))}
+          disabled={c.disabled}
+          testIdOf={s => (added ? `button-added-wh-${r.id}-${s}` : `button-wh-${r.id}-${s}`)}
+        />
+      ),
+    },
+    ...(added
+      ? [
+          {
+            id: "delete",
+            header: "",
+            sortable: false,
+            kind: "actions",
+            filter: false,
+            value: () => null,
+            cell: r => (
+              <DeleteRowButton
+                label={`Delete added warehouse ${r.id}`}
+                onClick={() => c.onDelete?.(r.id)}
+                disabled={c.disabled}
+                testId={`button-delete-added-warehouse-${r.id}`}
+              />
+            ),
+          } satisfies ColumnDef<WarehouseRow>,
+        ]
+      : []),
+  ];
 }
 
 // A1.1 → SCU-2.P4.10 (spec B2.1–B2.4, B2.8, D2) — the Warehouses tab (and,
@@ -132,6 +241,7 @@ export function WarehousesTab({
   enableFilters = false,
   disabled = false,
   modelId,
+  demandUnit = "units",
 }: WarehousesTabProps) {
   const files = useEntityFileMenus({ entity, testIdEntity: entity, modelId, scenarioId, onImportApplied, enableFilters });
   const [adding, setAdding] = useState(false);
@@ -184,142 +294,20 @@ export function WarehousesTab({
   ];
 
   // Rebuilt every render: cells close over live props (see DistancesTab).
-  const idColumn = (added: boolean): ColumnDef<WarehouseRow> => ({
-    id: "id",
-    header: "ID",
-    kind: "text",
-    filter: "text",
-    value: r => r.displayId,
-    cellClassName: "font-mono text-xs whitespace-nowrap min-w-[6rem]",
-    cell: r => {
-      if (!added) return r.displayId;
-      const missing = completenessCountForWarehouse(precheckErrors, r.id);
-      const collision = idCollisionMessageForWarehouse(precheckErrors, r.id);
-      return (
-        <div className="flex items-center gap-1">
-          {r.displayId}
-          {(missing != null || collision) && (
-            <span
-              title={
-                collision ??
-                `Missing distances to ${missing} customer${missing === 1 ? "" : "s"} — see the Distances tab, or download/upload a template.`
-              }
-              data-testid={`warning-precheck-added-warehouse-${r.id}`}
-              className="inline-flex items-center gap-0.5 text-2xs text-warning bg-warning-bg border border-warning-border rounded px-1"
-            >
-              <AlertTriangle className="w-3 h-3" />
-              {collision ? "ID collision" : `Missing ${missing} distance${missing === 1 ? "" : "s"}`}
-            </span>
-          )}
-        </div>
-      );
-    },
-  });
-  const commonColumns = (added: boolean): ColumnDef<WarehouseRow>[] => [
-    idColumn(added),
-    { id: "city", header: "City", kind: "text", filter: "text", value: r => r.city, cellClassName: "text-xs", cell: r => r.city },
-    ...(hasStateColumn
-      ? [
-          {
-            id: "state",
-            header: "State",
-            kind: "text",
-            filter: "select",
-            value: r => r.state || null,
-            cellClassName: "text-xs",
-            cell: r => r.state,
-          } satisfies ColumnDef<WarehouseRow>,
-        ]
-      : []),
-    {
-      id: "lat",
-      header: "Latitude",
-      kind: "number",
-      value: r => r.lat,
-      cellClassName: "text-xs font-mono",
-      cell: r => formatCoord(r.lat),
-    },
-    {
-      id: "lng",
-      header: "Longitude",
-      kind: "number",
-      value: r => r.lng,
-      cellClassName: "text-xs font-mono",
-      cell: r => formatCoord(r.lng),
-    },
-  ];
-  const hasZip = candidates.some(w => w.zip);
-  const zipColumn: ColumnDef<WarehouseRow> = {
-    id: "zip",
-    header: "Zip",
-    kind: "text",
-    filter: "text",
-    value: r => r.zip ?? null,
-    cellClassName: "text-xs font-mono",
-    cell: r => r.zip ?? "—",
+  const ctx: WarehouseColumnCtx = {
+    header: entity === "refineries" ? HEADER.refinery : HEADER.warehouse,
+    hasStateColumn,
+    hasZip: candidates.some(w => w.zip),
+    showCapacity,
+    demandUnit,
+    disabled,
+    precheckErrors,
+    upsertBase,
+    upsertAdded,
+    onDelete: onDeleteWarehouse,
   };
-  const capacityColumn = (added: boolean): ColumnDef<WarehouseRow> => ({
-    id: "capacity",
-    header: "Capacity",
-    kind: "number",
-    value: r => r.capacity ?? null,
-    cell: r => (
-      <DraftNumberInput
-        value={r.capacity}
-        // base: integer (WarehouseTable's parseInt); added: decimal (the added section's parseFloat)
-        parse={raw => (raw === "" ? null : Math.max(0, (added ? parseFloat(raw) : parseInt(raw, 10)) || 0))}
-        onCommit={capacity => (added ? upsertAdded(r.id, { capacity }) : upsertBase(r.id, { capacity }))}
-        disabled={disabled}
-        placeholder="uniform"
-        testId={added ? `input-added-wh-capacity-${r.id}` : `input-wh-capacity-${r.id}`}
-      />
-    ),
-  });
-  const statusColumn = (added: boolean): ColumnDef<WarehouseRow> => ({
-    id: "status",
-    header: "Status",
-    kind: "enum",
-    // The filter option value is the presentation LABEL (e2e ticks `checkbox-filter-status-Fixed-Open`).
-    value: r => warehouseStatusPresentation[r.status].label,
-    cell: r => (
-      <StatusToggle
-        options={STATUSES}
-        value={r.status}
-        labelOf={s => warehouseStatusPresentation[s].label}
-        activeClassOf={statusActiveClass}
-        onChange={status => (added ? upsertAdded(r.id, { status }) : upsertBase(r.id, { status }))}
-        disabled={disabled}
-        testIdOf={s => (added ? `button-added-wh-${r.id}-${s}` : `button-wh-${r.id}-${s}`)}
-      />
-    ),
-  });
-  const baseColumns: ColumnDef<WarehouseRow>[] = [
-    ...commonColumns(false),
-    ...(hasZip ? [zipColumn] : []),
-    ...(showCapacity ? [capacityColumn(false)] : []),
-    statusColumn(false),
-  ];
-  const addedColumns: ColumnDef<WarehouseRow>[] = [
-    ...commonColumns(true),
-    ...(showCapacity ? [capacityColumn(true)] : []),
-    statusColumn(true),
-    {
-      id: "delete",
-      header: "",
-      sortable: false,
-      kind: "text",
-      filter: false,
-      value: () => null,
-      cell: r => (
-        <DeleteRowButton
-          label={`Delete added warehouse ${r.id}`}
-          onClick={() => onDeleteWarehouse?.(r.id)}
-          disabled={disabled}
-          testId={`button-delete-added-warehouse-${r.id}`}
-        />
-      ),
-    },
-  ];
+  const baseColumns = warehouseColumns(ctx, false);
+  const addedColumns = warehouseColumns(ctx, true);
 
   const addTrigger = onAddedWarehousesChange != null && (
     <Button
@@ -341,6 +329,9 @@ export function WarehousesTab({
         rows={rows}
         rowKey={r => `${r.added ? "added" : "base"}:${r.id}`}
         columns={baseColumns}
+        tableId={entity}
+        countNoun={entity}
+        search={placeSearch}
         testIds={{
           toolbar: `${entity}-tab-toolbar`,
           pagerPrev: `button-${entity}-prev`,

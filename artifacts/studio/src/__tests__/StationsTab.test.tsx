@@ -43,8 +43,7 @@ describe("StationsTab", () => {
   it("renders the real StationTable with the dataset's stations (not a placeholder)", () => {
     render(<StationsTab stations={stations} overrides={[]} onChange={vi.fn()} />);
     expect(screen.getByText("S1")).toBeInTheDocument();
-    expect(screen.getByText("Chicago")).toBeInTheDocument();
-    expect(screen.getByText("IL")).toBeInTheDocument();
+    expect(screen.getByText("Chicago, IL")).toBeInTheDocument(); // place cell: "City, ST" over the ID
     expect(screen.queryByTestId("tab-content-placeholder")).not.toBeInTheDocument();
   });
 
@@ -254,11 +253,15 @@ describe("StationsTab — add/delete added stations (Task 30)", () => {
       <StationsTab stations={stations} overrides={[]} onChange={vi.fn()} addedStations={added} onAddedStationsChange={vi.fn()} onDeleteStation={vi.fn()} />,
     );
     const row = screen.getByTestId("row-added-station-SNEW");
-    expect(row).toHaveTextContent("Newtown");
-    expect(row).toHaveTextContent("NC");
+    expect(row).toHaveTextContent("Newtown, NC");
+    // Coordinates are optional columns, hidden until the Columns menu turns them on (spec §4.3).
+    expect(row).not.toHaveTextContent("35.5000");
+    fireEvent.click(screen.getByRole("button", { name: /Columns/ }));
+    fireEvent.click(screen.getByLabelText("Latitude"));
+    fireEvent.click(screen.getByLabelText("Longitude"));
     expect(row).toHaveTextContent("35.5000");
     expect(row).toHaveTextContent("-80.2000");
-    expect(screen.queryByText("Zip")).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("ZIP")).not.toBeInTheDocument(); // no ZIP data, no ZIP option
   });
 });
 

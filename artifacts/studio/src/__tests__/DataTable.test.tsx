@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { useState } from "react";
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { DataTable } from "@/components/data-table/DataTable";
+import { DataTable as BaseDataTable } from "@/components/data-table/DataTable";
 import { StatusToggle } from "@/components/data-table/entityCells";
 import { ToolbarSaveSlot } from "@/components/data-table/ToolbarSaveSlot";
 import type { ColumnDef, DataTableFocus, DataTableProps } from "@/components/data-table/types";
@@ -14,6 +14,11 @@ interface Row {
   added?: boolean;
 }
 
+// MPR-2 — countNoun is required; these tests are about the shell's mechanics, not the count line.
+function DataTable<T>(props: Omit<DataTableProps<T>, "countNoun"> & { countNoun?: string }) {
+  return <BaseDataTable<T> countNoun="rows" {...props} />;
+}
+
 const makeRows = (n: number, prefix = "C"): Row[] =>
   Array.from({ length: n }, (_, i) => ({ id: `${prefix}${i + 1}`, city: `City${i + 1}`, demand: (i + 1) * 10 }));
 
@@ -23,13 +28,14 @@ const columns: ColumnDef<Row>[] = [
   {
     id: "demand",
     header: "Demand",
-    kind: "number",
+    kind: "quantity",
+    unit: null,
     value: r => r.demand,
     cell: r => r.demand,
     cellTestId: r => `cell-demand-${r.id}`,
     cellClassName: "font-mono",
   },
-  { id: "region", header: "Region", kind: "enum", value: () => "east", cell: () => "east", hidden: true },
+  { id: "region", header: "Region", kind: "status", value: () => "east", cell: () => "east", hidden: true },
 ];
 
 function renderTable(props: Partial<DataTableProps<Row>> = {}) {
@@ -164,7 +170,8 @@ describe("DataTable — filter", () => {
   });
 
   it("count testid renders an always-visible 'filtered of total' counter", () => {
-    renderTable({ rows: makeRows(4), testIds: { count: "text-x-count" } });
+    // countNoun "" is the no-noun form: "N of M".
+    renderTable({ rows: makeRows(4), testIds: { count: "text-x-count" }, countNoun: "" });
     expect(screen.getByTestId("text-x-count")).toHaveTextContent("4 of 4");
   });
 

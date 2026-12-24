@@ -3,7 +3,7 @@ export function PlaceCell({ name, id }: { name: string; id: string }) {
   return (
     <span className="block leading-tight">
       <span className="block font-medium">{name}</span>
-      <span className="block font-mono text-xs text-muted-foreground">{id}</span>
+      <span className="block whitespace-nowrap font-mono text-xs text-muted-foreground">{id}</span>
     </span>
   );
 }

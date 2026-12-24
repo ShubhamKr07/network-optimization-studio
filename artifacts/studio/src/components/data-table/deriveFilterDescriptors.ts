@@ -7,7 +7,7 @@
 
 import { EMPTY_FILTER_VALUE } from "@/lib/useTableFilters";
 import type { ColumnFilterDescriptor, ColumnFilterType } from "@/lib/useTableFilters";
-import type { CellValue, ColumnDef } from "./types";
+import { NUMERIC_KINDS, type CellValue, type ColumnDef } from "./types";
 
 export const FILTER_ROW_THRESHOLD = 10;
 export const SELECT_DISTINCT_MAX = 20;
@@ -19,8 +19,8 @@ function isEmpty(v: CellValue): boolean {
 function resolveType<T>(column: ColumnDef<T>, rows: T[]): ColumnFilterType {
   if (column.filter === "range") return "number";
   if (column.filter === "select" || column.filter === "text") return column.filter;
-  if (column.kind === "number") return "number";
-  if (column.kind === "enum") return "select";
+  if (NUMERIC_KINDS.has(column.kind)) return "number";
+  if (column.kind === "status" || column.kind === "band") return "select";
   const distinct = new Set<string>();
   for (const row of rows) {
     const v = column.value(row);

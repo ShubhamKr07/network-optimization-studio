@@ -47,9 +47,8 @@ describe("PlantsTab", () => {
   it("renders the base plants read-only, with id/city/state/lat/lng and NO status/capacity column", () => {
     render(<PlantsTab plants={plants} />);
     expect(screen.getByTestId("plants-tab")).toBeInTheDocument();
-    expect(screen.getByText("Daggar Hills")).toBeInTheDocument();
-    expect(screen.getByText("Cunnamulla")).toBeInTheDocument();
-    expect(screen.getAllByText("QLD").length).toBeGreaterThan(0);
+    expect(screen.getByText("Daggar Hills, QLD")).toBeInTheDocument(); // place cell: "City, ST" over the ID
+    expect(screen.getByText("Cunnamulla, QLD")).toBeInTheDocument();
     expect(screen.queryByText("Capacity")).not.toBeInTheDocument();
     expect(screen.queryByText("Status")).not.toBeInTheDocument();
   });
@@ -211,7 +210,7 @@ describe("PlantsTab — base table + inline add-section always render together (
     expect(screen.getByTestId("plants-tab-toolbar")).toBeInTheDocument();
     expect(screen.getByTestId("button-download-plants")).toBeInTheDocument();
     expect(screen.getByTestId("button-import-plants")).toBeInTheDocument();
-    expect(screen.getByText("Daggar Hills")).toBeInTheDocument();
+    expect(screen.getByText("Daggar Hills, QLD")).toBeInTheDocument();
     expect(screen.getByTestId("added-plants-section")).toBeInTheDocument();
     expect(screen.getByTestId("button-add-plant-row")).toBeInTheDocument();
   });
@@ -227,7 +226,7 @@ describe("PlantsTab — base table + inline add-section always render together (
     await userEvent.click(screen.getByTestId("button-add-plant-row"));
     expect(screen.getByTestId("create-entity-dialog")).toBeInTheDocument();
     expect(screen.getByTestId("plants-tab")).toBeInTheDocument();
-    expect(screen.getByText("Daggar Hills")).toBeInTheDocument();
+    expect(screen.getByText("Daggar Hills, QLD")).toBeInTheDocument();
   });
 });
 
@@ -287,12 +286,12 @@ describe("PlantsTab — FilterMenu, two independent tables (B7)", () => {
 
     const user = userEvent.setup();
     await user.click(screen.getByTestId("button-filter-menu-trigger"));
-    await user.type(screen.getByTestId("input-filter-city"), "AddedCity1");
+    await user.type(screen.getByTestId("input-filter-place"), "AddedCity1");
 
     // "AddedCity1" matches AddedCity1 and AddedCity10/11 (substring) — 3 rows.
     expect(within(screen.getByTestId("added-plants-section")).getAllByTestId(/^row-added-plant-/).length).toBe(3);
     // ...and the base plants (no match) are filtered out too — one menu, both sections.
-    expect(screen.queryByText("Daggar Hills")).not.toBeInTheDocument();
+    expect(screen.queryByText("Daggar Hills, QLD")).not.toBeInTheDocument();
   });
 
   // T8 (Workspace fixups 2, item 3) — PlantsTab already mounts the base

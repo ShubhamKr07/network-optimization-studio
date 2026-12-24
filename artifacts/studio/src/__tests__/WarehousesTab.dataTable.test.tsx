@@ -48,13 +48,12 @@ function renderTab(props: Partial<React.ComponentProps<typeof WarehousesTab>> = 
 }
 
 describe("WarehousesTab on DataTable (SCU-2.P4.10)", () => {
-  it("DU-2.6: the ID column never wraps and keeps a 6rem floor (class assertion; real layout is verified in DU-2.9)", () => {
+  it("DU-2.6 → MPR-2: the ID is the place cell's quiet second line, it never wraps, and there is no separate ID column", () => {
     renderTab();
-    const th = screen.getAllByRole("columnheader").find(h => h.textContent === "ID")!;
-    const idx = Array.from(th.parentElement!.children).indexOf(th);
-    const cell = screen.getByText("WH1").closest("td")!;
-    expect(Array.from(cell.parentElement!.children).indexOf(cell)).toBe(idx);
-    expect(cell).toHaveClass("whitespace-nowrap", "min-w-[6rem]");
+    expect(screen.getAllByRole("columnheader").map(h => h.textContent)).not.toContain("ID");
+    const id = screen.getByText("WH1");
+    expect(id).toHaveClass("whitespace-nowrap", "font-mono");
+    expect(id.previousElementSibling).toHaveClass("font-medium"); // the name sits above it
   });
 
   it("emits every testid in the matrix map (base + added, toolbar, menus)", () => {
@@ -95,24 +94,27 @@ describe("WarehousesTab on DataTable (SCU-2.P4.10)", () => {
     expect(screen.getAllByTestId("button-filter-menu-trigger")).toHaveLength(1);
     fireEvent.click(screen.getByTestId("button-filter-menu-trigger"));
     expect(screen.getByTestId("text-filter-count")).toHaveTextContent("11 of 11");
-    fireEvent.click(screen.getByTestId("checkbox-filter-status-Fixed-Open"));
+    fireEvent.click(screen.getByTestId("checkbox-filter-status-Force open"));
     expect(screen.getByTestId("text-filter-count")).toHaveTextContent("1 of 11");
     expect(screen.getByTestId("button-wh-WH2-forced_open")).toBeInTheDocument();
     expect(screen.queryByTestId("row-added-warehouse-aw-1")).toBeNull();
     fireEvent.click(screen.getByTestId("button-clear-all-filters"));
-    fireEvent.change(screen.getByTestId("input-filter-city"), { target: { value: "denver" } });
+    fireEvent.change(screen.getByTestId("input-filter-place"), { target: { value: "denver" } });
     expect(screen.getByTestId("row-added-warehouse-aw-1")).toBeInTheDocument();
     expect(screen.queryByTestId("button-wh-WH1-active")).toBeNull();
   });
 
-  it("numbers right-aligned (lat, lng, capacity); header texts unchanged; JADE-like capacityMode none drops Capacity", () => {
+  it("one place column, Capacity right-aligned with its unit, coordinates behind the Columns menu; capacityMode none drops Capacity", () => {
     const { unmount } = renderTab();
     const headers = screen.getAllByRole("columnheader").map(h => h.textContent);
-    expect(headers.slice(0, 7)).toEqual(["ID", "City", "State", "Latitude", "Longitude", "Capacity", "Status"]);
-    expect(screen.getAllByRole("columnheader")[3]).toHaveClass("text-right");
+    expect(headers.slice(0, 3)).toEqual(["Warehouse", "Capacity (units)", "Status"]); // base section; the added section repeats them
+    expect(screen.getAllByRole("columnheader")[1]).toHaveClass("text-right");
+    fireEvent.click(screen.getByRole("button", { name: /Columns/ }));
+    expect(screen.getByLabelText("Latitude")).not.toBeChecked();
+    expect(screen.getByLabelText("Longitude")).not.toBeChecked();
     unmount();
     renderTab({ capacityMode: "none" });
-    expect(screen.getAllByRole("columnheader").map(h => h.textContent)).not.toContain("Capacity");
+    expect(screen.getAllByRole("columnheader").map(h => h.textContent).slice(0, 2)).toEqual(["Warehouse", "Status"]);
   });
 
   it("history read-only (D2): base AND added capacity, status, delete and the add trigger are disabled", () => {

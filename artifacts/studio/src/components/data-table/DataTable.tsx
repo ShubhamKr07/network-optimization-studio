@@ -75,7 +75,7 @@ function sortRows<T>(rows: T[], sort: SortState | null, columns: ColumnDef<T>[],
 }
 
 // MPR-1 (spec §4.2) — alignment is the shell's job: numeric kinds right with tabular figures.
-const align = (k: ColumnKind) => (NUMERIC_KINDS.has(k) ? "text-right tabular-nums" : "text-left");
+const align = (k: ColumnKind) => (NUMERIC_KINDS.has(k) ? "text-right tabular-nums" : k === "actions" ? "text-right" : "text-left");
 
 export function DataTable<T>({
   rows,

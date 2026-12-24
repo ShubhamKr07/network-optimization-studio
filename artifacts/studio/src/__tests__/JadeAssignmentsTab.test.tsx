@@ -65,10 +65,10 @@ describe("JadeAssignmentsTab", () => {
     expect(screen.getByTestId("jade-assignments-empty")).toBeInTheDocument();
   });
 
-  it("renders exact columns in order: Customer, Assigned Warehouse, Products, Distance, Distance Band", () => {
+  it("renders exact columns in order: Customer, Warehouse, Products, Distance, Distance band", () => {
     render(<JadeAssignmentsTab result={twoRowsResult} dataset={dataset} bands={bands} scenarioId={1} />);
     const headers = screen.getAllByRole("columnheader").map(h => h.textContent);
-    expect(headers).toEqual(["Customer", "Assigned Warehouse", "Products", "Distance", "Distance Band"]);
+    expect(headers).toEqual(["Customer", "Warehouse", "Products", "Distance", "Distance band"]);
   });
 
   it("renders one row per customer (DU-4.4): row count equals customer count, not product x customer pairs", () => {
@@ -111,7 +111,7 @@ describe("JadeAssignmentsTab", () => {
       const l2 = screen.getByTestId("line-jadeassignment-customer-1-product-2");
       expect(l1).toHaveTextContent("Product Family 1");
       expect(l1).toHaveTextContent("Chicago - IL");
-      expect(l1).toHaveTextContent("42.1 mi");
+      expect(l1).toHaveTextContent("42 mi"); // whole numbers (spec §4.2)
       expect(l1).toHaveTextContent(bandRangeLabel(assignBandOrOverflow(42.1, bands), bands, "mi"));
       expect(l2).toHaveTextContent("Dallas - TX");
       expect(l2).toHaveTextContent(bandRangeLabel(assignBandOrOverflow(1200, bands), bands, "mi"));
@@ -197,10 +197,10 @@ describe("JadeAssignmentsTab", () => {
     expect(row).not.toHaveTextContent("ac-1");
   });
 
-  it("formats Distance with .toFixed(1) and the distanceUnit suffix", () => {
+  it("formats Distance as a bare whole number (the unit is in the header)", () => {
     render(<JadeAssignmentsTab result={twoRowsResult} dataset={dataset} bands={bands} distanceUnit="mi" scenarioId={1} />);
-    const row = screen.getByTestId("row-jadeassignment-customer-1");
-    expect(row).toHaveTextContent("42.1 mi");
+    expect(screen.getByTestId("cell-jadeassignment-distance-customer-1")).toHaveTextContent(/^42$/);
+    expect(screen.getByRole("columnheader", { name: /Distance \(mi\)/ })).toBeInTheDocument();
   });
 
   // chen-bands-units, Part D "No fallback unit — reads": no `distanceUnit`
@@ -307,7 +307,7 @@ describe("JadeAssignmentsTab", () => {
 
     it("shows the '{filteredCount} of {totalCount}' count line, always", () => {
       render(<JadeAssignmentsTab result={twoRowsResult} dataset={dataset} bands={bands} scenarioId={1} />);
-      expect(screen.getByTestId("text-jadeassignments-count")).toHaveTextContent("2 of 2");
+      expect(screen.getByTestId("text-jadeassignments-count")).toHaveTextContent("2 customers");
     });
 
     it("filtering via the FilterMenu narrows the visible rows and updates the count line", async () => {
@@ -316,9 +316,9 @@ describe("JadeAssignmentsTab", () => {
       await user.click(screen.getByTestId("button-filter-menu-trigger"));
       const popover = screen.getByTestId("filter-menu-popover");
       await user.type(within(popover).getByTestId("input-filter-customer"), "customer-1");
-      expect(screen.getByTestId("text-jadeassignments-count")).toHaveTextContent("of 11");
+      expect(screen.getByTestId("text-jadeassignments-count")).toHaveTextContent("of 11 customers");
       // "customer-1" and "customer-10" both contain the substring "customer-1".
-      expect(screen.getByTestId("text-jadeassignments-count").textContent).toMatch(/^[12] of 11$/);
+      expect(screen.getByTestId("text-jadeassignments-count").textContent).toMatch(/^[12] of 11 customers$/);
     });
   });
 
@@ -398,7 +398,7 @@ describe("JadeAssignmentsTab", () => {
       await user.click(within(popover).getByTestId("checkbox-filter-warehouse-Chicago - IL"));
       // Activate a band-range filter — "≤ 250 mi" matches 2 of those 6 rows.
       await user.click(within(popover).getByTestId("checkbox-filter-band-≤ 250 mi"));
-      expect(screen.getByTestId("text-jadeassignments-count")).toHaveTextContent("2 of 11");
+      expect(screen.getByTestId("text-jadeassignments-count")).toHaveTextContent("2 of 11 customers");
 
       // Edit the live distance bands — simulates the band editor changing
       // boundaries out from under an already-mounted table. Same reasoning
@@ -410,7 +410,7 @@ describe("JadeAssignmentsTab", () => {
 
       // Band filter cleared (its checkbox unchecked, count reflects only the
       // surviving Warehouse filter: all 6 wh-11 rows), Warehouse filter intact.
-      expect(screen.getByTestId("text-jadeassignments-count")).toHaveTextContent("6 of 11");
+      expect(screen.getByTestId("text-jadeassignments-count")).toHaveTextContent("6 of 11 customers");
       expect(within(popover).getByTestId("checkbox-filter-band-≤ 500 mi")).not.toBeChecked();
       expect(within(popover).getByTestId("checkbox-filter-warehouse-Chicago - IL")).toBeChecked();
     });
@@ -544,8 +544,8 @@ describe("JadeAssignmentsTab on DataTable — testid map (SCU-2.P3.3)", () => {
     for (const col of ["customer", "warehouse", "products", "distance", "band"]) {
       expect(within(tab).getByTestId(`cell-jadeassignment-${col}-${key}`).tagName).toBe("TD");
     }
-    expect(within(tab).getByTestId("text-jadeassignments-count")).toHaveTextContent("2 of 2");
-    expect(within(tab).getByTestId("cell-jadeassignment-distance-" + key)).toHaveTextContent("42.1 mi");
+    expect(within(tab).getByTestId("text-jadeassignments-count")).toHaveTextContent("2 customers");
+    expect(within(tab).getByTestId("cell-jadeassignment-distance-" + key)).toHaveTextContent(/^42$/);
     fireEvent.click(within(tab).getByTestId("button-download-jadeassignments"));
     expect(screen.getByTestId("button-download-jadeassignments-csv")).toBeInTheDocument();
     expect(screen.getByTestId("button-download-jadeassignments-json")).toBeInTheDocument();
@@ -563,7 +563,7 @@ describe("JadeAssignmentsTab on DataTable — testid map (SCU-2.P3.3)", () => {
   it("thead th texts stay exactly the e2e contract; Products and Distance are right-aligned", () => {
     render(<JadeAssignmentsTab result={twoRowsResult} dataset={dataset} bands={bands} distanceUnit="mi" scenarioId={1} />);
     const heads = [...screen.getByTestId("jade-assignments-tab").querySelectorAll("thead th")];
-    expect(heads.map(h => h.textContent)).toEqual(["Customer", "Assigned Warehouse", "Products", "Distance", "Distance Band"]);
+    expect(heads.map(h => h.textContent)).toEqual(["Customer", "Warehouse", "Products", "Distance (mi)", "Distance band"]);
     expect(heads.map(h => h.classList.contains("text-right"))).toEqual([false, false, true, true, false]);
   });
 
@@ -577,7 +577,7 @@ describe("JadeAssignmentsTab on DataTable — testid map (SCU-2.P3.3)", () => {
     fireEvent.click(screen.getByTestId("button-jadeassignments-next"));
     expect(screen.getByTestId("jadeassignments-page-indicator")).toHaveTextContent("Page 2 of 2");
     expect(screen.getByTestId("row-jadeassignment-customer-101")).toBeInTheDocument();
-    expect(screen.getByTestId("text-jadeassignments-count")).toHaveTextContent("101 of 101");
+    expect(screen.getByTestId("text-jadeassignments-count")).toHaveTextContent("101 customers");
   });
 
   it("filter descriptor keys and types: warehouse/band select, customer text, products/distance range", async () => {

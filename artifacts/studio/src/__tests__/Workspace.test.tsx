@@ -423,16 +423,16 @@ describe("Workspace — Warehouses tab", () => {
     renderWorkspace();
     fireEvent.click(screen.getByTestId("sidebar-input-warehouses"));
     expect(screen.getByText("CHI")).toBeInTheDocument();
-    expect(screen.getByText("Chicago")).toBeInTheDocument();
-    expect(screen.getByText("IL")).toBeInTheDocument();
+    expect(screen.getByText("Chicago, IL")).toBeInTheDocument(); // place cell: "City, ST" over the ID
     expect(screen.queryByTestId("tab-content-placeholder")).not.toBeInTheDocument();
   });
 
   it("applies DD-6's label mapping in the Workspace tab", () => {
     renderWorkspace();
     fireEvent.click(screen.getByTestId("sidebar-input-warehouses"));
-    expect(screen.getAllByText("Potential").length).toBeGreaterThan(0);
-    expect(screen.getAllByText("Fixed-Open").length).toBeGreaterThan(0);
+    // MPR-2: the table's words are Candidate / Force open / Excluded (the map keeps its own legend words).
+    expect(screen.getAllByText("Candidate").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("Force open").length).toBeGreaterThan(0);
   });
 
   it("Save is disabled when nothing changed, and no mutation fires just from opening the tab", () => {
@@ -479,8 +479,7 @@ describe("Workspace — Customers tab", () => {
     renderWorkspace();
     fireEvent.click(screen.getByTestId("sidebar-input-customers"));
     expect(screen.getByText("C1")).toBeInTheDocument();
-    expect(screen.getByText("New York")).toBeInTheDocument();
-    expect(screen.getByText("NY")).toBeInTheDocument();
+    expect(screen.getByText("New York, NY")).toBeInTheDocument();
     expect(screen.queryByTestId("tab-content-placeholder")).not.toBeInTheDocument();
   });
 
@@ -627,7 +626,7 @@ describe("Workspace — output grid tabs (Phase C, Task 3)", () => {
     render(<Workspace modelId="delivery-teaching-us" userEmail="student@example.com" />);
     fireEvent.click(screen.getByTestId("sidebar-output-open-warehouses"));
     expect(await screen.findByTestId("open-warehouse-row-W1")).toBeInTheDocument();
-    expect(screen.getByText("Demand Served")).toBeInTheDocument();
+    expect(screen.getByRole("columnheader", { name: /Demand served/ })).toBeInTheDocument();
     expect(screen.queryByText("Total Flow")).not.toBeInTheDocument();
     expect(screen.queryByText("Utilization")).not.toBeInTheDocument();
     expect(screen.getByTestId("open-warehouse-row-W1")).not.toHaveTextContent("%");
@@ -1348,8 +1347,8 @@ describe("Workspace — delivery-teaching-us Delivery Costs tab (Task 11)", () =
       renderDeliveryWorkspace();
       fireEvent.click(screen.getByTestId("sidebar-input-deliveryCosts"));
       const cells = within(screen.getByTestId("row-deliverycost-CHI-C1")).getAllByRole("cell");
-      expect(cells[0]).toHaveTextContent("CHI · Chicago, IL");
-      expect(cells[1]).toHaveTextContent("C1 · New York, NY");
+      expect(cells[0]).toHaveTextContent(/^Chicago, ILCHI$/);
+      expect(cells[1]).toHaveTextContent(/^New York, NYC1$/);
     });
 
     it("WQF-C5: Apply writes Base × m for every filtered row in ONE whole-input save", () => {
@@ -3580,7 +3579,7 @@ describe("Workspace — Chen Input-Map parity + all gates (C4.13)", () => {
     renderChen();
     fireEvent.click(screen.getByTestId("sidebar-input-warehouses"));
     expect(screen.getByText("CHI")).toBeInTheDocument();
-    expect(screen.getByText("Chicago")).toBeInTheDocument();
+    expect(screen.getByText("Chicago, IL")).toBeInTheDocument();
     expect(screen.queryByTestId("tab-content-placeholder")).not.toBeInTheDocument();
     expect(screen.getByTestId("button-save")).toBeInTheDocument();
   });
@@ -3590,7 +3589,7 @@ describe("Workspace — Chen Input-Map parity + all gates (C4.13)", () => {
     renderChen();
     fireEvent.click(screen.getByTestId("sidebar-input-customers"));
     expect(screen.getByText("C1")).toBeInTheDocument();
-    expect(screen.getByText("New York")).toBeInTheDocument();
+    expect(screen.getByText("New York, NY")).toBeInTheDocument();
     expect(screen.queryByTestId("tab-content-placeholder")).not.toBeInTheDocument();
     expect(screen.getByTestId("button-save")).toBeInTheDocument();
   });

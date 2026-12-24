@@ -22,22 +22,49 @@ const NET = net({
 });
 
 describe("SuperTableTab", () => {
-  it("editing a capacity cell calls onChange with the new number", () => {
+  it("MPR-2 (spec §4.4): plant capability is a grid — one row per plant, one column per product, plus cost and Total", () => {
+    render(<SuperTableTab network={NET} table="plantProducts" rows={rows} onChange={vi.fn()} readOnly={false} options={options} />);
+    expect(screen.getAllByRole("columnheader").map(h => h.textContent)).toEqual(["Plant", "K1 (units)", "K2 (units)", "Cost per unit ($)", "Total (units)"]);
+    expect(screen.getAllByTestId(/^super-row-plantProducts-/)).toHaveLength(1); // one plant
+    expect(screen.getByTestId("super-capability-p1-k1")).toHaveValue(5);
+    expect(screen.getByTestId("super-capability-p1-k2")).toHaveValue(7);
+    expect(screen.getByTestId("super-row-plantProducts-p1")).toHaveTextContent("12"); // Total
+  });
+  it("editing a capacity cell writes the matching long row, in place", () => {
     const onChange = vi.fn();
     render(<SuperTableTab network={NET} table="plantProducts" rows={rows} onChange={onChange} readOnly={false} options={options} />);
-    fireEvent.change(screen.getByTestId('super-plantProducts-["p1","k1"]-capacity'), { target: { value: "9" } });
+    fireEvent.change(screen.getByTestId("super-capability-p1-k1"), { target: { value: "9" } });
     expect(onChange).toHaveBeenCalledWith([{ ...rows[0], capacity: 9 }, rows[1]]);
+  });
+  it("editing a product with no stored row creates it; the cost cell writes to all of the plant's rows", () => {
+    const onChange = vi.fn();
+    const { rerender } = render(<SuperTableTab network={NET} table="plantProducts" rows={[rows[0]]} onChange={onChange} readOnly={false} options={options} />);
+    fireEvent.change(screen.getByTestId("super-capability-p1-k2"), { target: { value: "4" } });
+    expect(onChange).toHaveBeenLastCalledWith([rows[0], { plantId: "p1", productId: "k2", capacity: 4, costPerUnit: 1 }]);
+    rerender(<SuperTableTab network={NET} table="plantProducts" rows={rows} onChange={onChange} readOnly={false} options={options} />);
+    fireEvent.change(screen.getByTestId("super-capability-p1-cost"), { target: { value: "3" } });
+    expect(onChange).toHaveBeenLastCalledWith([{ ...rows[0], costPerUnit: 3 }, { ...rows[1], costPerUnit: 3 }]);
+  });
+  it("demand is a grid over customers; an edit creates the long row and read-only disables the cells", () => {
+    const net2 = net({ products: NET.products, customers: [{ id: "c1", city: "Reno", state: "NV", lat: 0, lng: 0 }] });
+    const onChange = vi.fn();
+    const { rerender } = render(<SuperTableTab network={net2} table="demand" rows={[]} onChange={onChange} readOnly={false} options={options} />);
+    expect(screen.getByText("Reno, NV")).toBeInTheDocument(); // place cell
+    fireEvent.change(screen.getByTestId("super-demand-c1-k2"), { target: { value: "25" } });
+    expect(onChange).toHaveBeenCalledWith([{ customerId: "c1", productId: "k2", demand: 25 }]);
+    rerender(<SuperTableTab network={net2} table="demand" rows={[]} onChange={onChange} readOnly options={options} />);
+    expect(screen.getByTestId("super-demand-c1-k2")).toBeDisabled();
   });
   it("composite keys are collision-free when an id contains '|'", () => {
     const onChange = vi.fn();
     const clash = [
-      { plantId: "a|b", productId: "c", capacity: 1, costPerUnit: 0 },
-      { plantId: "a", productId: "b|c", capacity: 2, costPerUnit: 0 },
+      { fromId: "a|b", toId: "c", miles: 1 },
+      { fromId: "a", toId: "b|c", miles: 2 },
     ];
-    render(<SuperTableTab network={NET} table="plantProducts" rows={clash} onChange={onChange} readOnly={false} options={options} />);
-    fireEvent.click(screen.getByTestId('super-plantProducts-["a|b","c"]-delete'));
+    render(<SuperTableTab network={NET} table="distanceOverrides" rows={clash} onChange={onChange} readOnly={false} options={{ fromIds: ["a|b", "a"], toIds: ["c", "b|c"] }} />);
+    fireEvent.click(screen.getByTestId('super-distanceOverrides-["a|b","c"]-delete'));
     expect(onChange).toHaveBeenCalledWith([clash[1]]);
-    expect(screen.getByTestId('super-plantProducts-["a","b|c"]-delete')).toBeInTheDocument();
+    expect(screen.getByTestId('super-distanceOverrides-["a","b|c"]-delete')).toBeInTheDocument();
   });
   it("the Add button is tab-specific and the blank '+ Add row' is gone", () => {
     render(<SuperTableTab network={NET} table="plantProducts" rows={rows} onChange={vi.fn()} readOnly={false} options={options} />);
@@ -84,9 +111,10 @@ describe("SuperTableTab", () => {
   });
   it("delete on a composite table drops exactly that row", () => {
     const onChange = vi.fn();
-    render(<SuperTableTab network={NET} table="plantProducts" rows={rows} onChange={onChange} readOnly={false} options={options} />);
-    fireEvent.click(screen.getByTestId('super-plantProducts-["p1","k1"]-delete'));
-    expect(onChange).toHaveBeenCalledWith([rows[1]]);
+    const ov = [{ fromId: "p1", toId: "w1", miles: 3 }, { fromId: "w1", toId: "c1", miles: 4 }];
+    render(<SuperTableTab network={NET} table="distanceOverrides" rows={ov} onChange={onChange} readOnly={false} options={{ fromIds: ["p1", "w1"], toIds: ["w1", "c1"] }} />);
+    fireEvent.click(screen.getByTestId('super-distanceOverrides-["p1","w1"]-delete'));
+    expect(onChange).toHaveBeenCalledWith([ov[1]]);
   });
   it("entity delete is delegated to onDelete, and readOnly disables everything", () => {
     const onDelete = vi.fn();
@@ -99,54 +127,70 @@ describe("SuperTableTab", () => {
   });
     it("QFX-4 regression: sorted descending, an edit and a delete each hit the intended underlying row", () => {
       const three = [
-        { plantId: "p1", productId: "k1", capacity: 5, costPerUnit: 1 },
-        { plantId: "p1", productId: "k2", capacity: 7, costPerUnit: 2 },
-        { plantId: "p1", productId: "k3", capacity: 6, costPerUnit: 3 },
+        { fromId: "p1", toId: "k1", miles: 5 },
+        { fromId: "p1", toId: "k2", miles: 7 },
+        { fromId: "p1", toId: "k3", miles: 6 },
       ];
       const spy = vi.fn();
       function Harness() {
         const [rs, setRs] = useState<Record<string, unknown>[]>(three);
-        return <SuperTableTab network={NET} table="plantProducts" rows={rs} onChange={next => { spy(next); setRs(next); }} readOnly={false}
-          options={{ productIds: ["k1", "k2", "k3"], plantIds: ["p1"] }} />;
+        return <SuperTableTab network={NET} table="distanceOverrides" rows={rs} onChange={next => { spy(next); setRs(next); }} readOnly={false}
+          options={{ fromIds: ["p1"], toIds: ["k1", "k2", "k3"] }} />;
       }
       render(<Harness />);
-      const order = () => screen.getAllByTestId(/^super-row-plantProducts-/).map(tr => tr.getAttribute("data-testid"));
-      const cap = screen.getByRole("columnheader", { name: "Capacity" });
-      fireEvent.click(within(cap).getByRole("button"));
-      fireEvent.click(within(cap).getByRole("button"));
-      expect(cap).toHaveAttribute("aria-sort", "descending");
+      const order = () => screen.getAllByTestId(/^super-row-distanceOverrides-/).map(tr => tr.getAttribute("data-testid"));
+      const dist = screen.getByRole("columnheader", { name: /Distance/ });
+      fireEvent.click(within(dist).getByRole("button"));
+      fireEvent.click(within(dist).getByRole("button"));
+      expect(dist).toHaveAttribute("aria-sort", "descending");
       expect(order()).toEqual([
-        'super-row-plantProducts-["p1","k2"]', 'super-row-plantProducts-["p1","k3"]', 'super-row-plantProducts-["p1","k1"]',
+        'super-row-distanceOverrides-["p1","k2"]', 'super-row-distanceOverrides-["p1","k3"]', 'super-row-distanceOverrides-["p1","k1"]',
       ]);
 
       // Edit the row DISPLAYED second (k3 = original index 2), not original index 1.
-      fireEvent.change(screen.getByTestId('super-plantProducts-["p1","k3"]-capacity'), { target: { value: "1" } });
-      expect(spy).toHaveBeenLastCalledWith([three[0], three[1], { ...three[2], capacity: 1 }]);
+      fireEvent.change(screen.getByTestId('super-distanceOverrides-["p1","k3"]-miles'), { target: { value: "1" } });
+      expect(spy).toHaveBeenLastCalledWith([three[0], three[1], { ...three[2], miles: 1 }]);
       // QFX-R1 — the order is frozen while editing: the edited row does not jump.
       expect(order()).toEqual([
-        'super-row-plantProducts-["p1","k2"]', 'super-row-plantProducts-["p1","k3"]', 'super-row-plantProducts-["p1","k1"]',
+        'super-row-distanceOverrides-["p1","k2"]', 'super-row-distanceOverrides-["p1","k3"]', 'super-row-distanceOverrides-["p1","k1"]',
       ]);
 
       // Delete the row DISPLAYED first (k2 = original index 1), not original index 0.
-      fireEvent.click(screen.getByTestId('super-plantProducts-["p1","k2"]-delete'));
-      expect(spy).toHaveBeenLastCalledWith([three[0], { ...three[2], capacity: 1 }]);
-      // A delete changes the row set, so the sort is recomputed (k1 capacity 5 > k3 capacity 1).
-      expect(order()).toEqual(['super-row-plantProducts-["p1","k1"]', 'super-row-plantProducts-["p1","k3"]']);
+      fireEvent.click(screen.getByTestId('super-distanceOverrides-["p1","k2"]-delete'));
+      expect(spy).toHaveBeenLastCalledWith([three[0], { ...three[2], miles: 1 }]);
+      // A delete changes the row set, so the sort is recomputed (k1 distance 5 > k3 distance 1).
+      expect(order()).toEqual(['super-row-distanceOverrides-["p1","k1"]', 'super-row-distanceOverrides-["p1","k3"]']);
     });
 
     it("the delete column header is not sortable", () => {
-      render(<SuperTableTab network={NET} table="plantProducts" rows={rows} onChange={vi.fn()} readOnly={false} options={options} />);
+      render(<SuperTableTab network={NET} table="distanceOverrides" rows={[{ fromId: "p1", toId: "w1", miles: 3 }]} onChange={vi.fn()} readOnly={false} options={{ fromIds: ["p1"], toIds: ["w1"] }} />);
       const heads = screen.getAllByRole("columnheader");
       expect(within(heads[heads.length - 1]).queryByRole("button")).toBeNull();
       expect(heads[heads.length - 1]).not.toHaveAttribute("aria-sort");
     });
 });
 
+describe("SuperTableTab status words (MPR-2)", () => {
+  it("warehouses read Candidate / Force open / Excluded; customers Active / Excluded; stored values unchanged", () => {
+    const onChange = vi.fn();
+    const { unmount } = render(<SuperTableTab network={NET} table="warehouses" rows={[{ id: "W1", lat: 1, lng: 2, status: "active" }]} onChange={onChange} readOnly={false} />);
+    for (const word of ["Candidate", "Force open", "Excluded"]) expect(screen.getByText(word)).toBeInTheDocument();
+    fireEvent.click(screen.getByText("Force open"));
+    expect(onChange).toHaveBeenCalledWith([{ id: "W1", lat: 1, lng: 2, status: "forced_open" }]);
+    unmount();
+    render(<SuperTableTab network={NET} table="customers" rows={[{ id: "C9", lat: 1, lng: 2, status: "active" }]} onChange={vi.fn()} readOnly={false} />);
+    expect(screen.getByText("Active")).toBeInTheDocument();
+    expect(screen.getByText("Excluded")).toBeInTheDocument();
+  });
+});
+
 describe("SuperDistancesTab", () => {
   it("QFX-7: location tables have no Name column or Add-form name field; products keep Name", () => {
     const onChange = vi.fn();
     const { unmount } = render(<SuperTableTab network={NET} table="plants" rows={[{ id: "PL-1", city: "Ashland", state: "KY", lat: 1, lng: 2 }]} onChange={onChange} readOnly={false} />);
-    expect(screen.getByTestId("super-plants-PL-1-city")).toBeInTheDocument();
+    // MPR-2: city and state are plain text (edits go through the row dialog), not inputs.
+    expect(screen.getByTestId("cell-super-plants-PL-1-city")).toHaveTextContent("Ashland");
+    expect(screen.queryByTestId("super-plants-PL-1-city")).not.toBeInTheDocument();
     expect(screen.queryByTestId("super-plants-PL-1-name")).not.toBeInTheDocument();
     expect(screen.queryByText("Name")).not.toBeInTheDocument();
     fireEvent.click(screen.getByTestId("super-plants-add"));

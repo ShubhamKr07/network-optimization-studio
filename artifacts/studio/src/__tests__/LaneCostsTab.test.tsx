@@ -631,7 +631,7 @@ describe("LaneCostsTab — chen-bands-units Task 12: display-unit draft contract
         canonicalUnit="mi"
       />,
     );
-    expect(screen.getByText("Cost (mi)")).toBeInTheDocument();
+    expect(screen.getByRole("columnheader", { name: /Cost \(mi\)/ })).toBeInTheDocument();
   });
 
   it("an incomplete draft ('5.') never commits, even on blur", () => {

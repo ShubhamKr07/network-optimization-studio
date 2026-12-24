@@ -113,7 +113,7 @@ describe("DeliveryCostsTab on DataTable (SCU-2.P4.7)", () => {
     expect(screen.getByTestId("row-deliverycost-W1-C1")).toHaveClass("bg-warning-bg");
     expect(screen.getByTestId("row-deliverycost-W2-C2")).not.toHaveClass("bg-warning-bg");
     const headers = within(screen.getByTestId("delivery-costs-tab")).getAllByRole("columnheader");
-    expect(headers.map(h => h.textContent)).toEqual(["From", "To", "Base", "Cost", ""]);
+    expect(headers.map(h => h.textContent)).toEqual(["From", "To", "Base (mi)", "Cost (mi)", ""]);
     expect(headers[2]).toHaveClass("text-right");
     expect(headers[3]).toHaveClass("text-right");
   });

@@ -8,11 +8,10 @@ import type { ReactNode } from "react";
 /** Drives alignment (numeric kinds → right) and filter auto-derivation (B2.2). MPR-1 (spec §4.2). */
 export type ColumnKind =
   | "text" | "name" | "place" | "distance" | "quantity" | "money" | "rate" | "share"
-  | "band" | "status" | "editNumber" | "reference" | "actions"
-  | "number" /** @deprecated D1, removed in MPR-2 */ | "enum" /** @deprecated D1 */;
+  | "band" | "status" | "editNumber" | "reference" | "actions";
 
 export const NUMERIC_KINDS: ReadonlySet<ColumnKind> = new Set<ColumnKind>(
-  ["distance", "quantity", "money", "rate", "share", "editNumber", "number"],
+  ["distance", "quantity", "money", "rate", "share", "editNumber"],
 );
 
 /** Explicit filter override. "range" maps to `useTableFilters`' "number". */
@@ -140,7 +139,7 @@ export interface DataTableProps<T> {
   /** Rendered inside the root after the pager (e.g. CostSummary's bands note). */
   footer?: ReactNode;
   /** Plural noun for the toolbar count: "4 plants" unfiltered, "1 of 4 plants" filtered. Without it: "N of M". */
-  countNoun?: string;
+  countNoun: string;
   /** WQF-C5 — rendered in the toolbar after `toolbar.extra`, given every row that matches the current filter
    * across ALL pages (before sort and paging) — for bulk actions such as Delivery Costs' Base multiplier. */
   renderToolbarAction?: (filteredRows: T[]) => ReactNode;

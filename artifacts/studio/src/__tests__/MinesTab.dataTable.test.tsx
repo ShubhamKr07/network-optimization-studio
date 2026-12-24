@@ -58,7 +58,7 @@ describe("MinesTab on DataTable (SCU-2.P4.13)", () => {
         .getAllByRole("columnheader")
         .map(h => h.textContent)
         .slice(0, 6),
-    ).toEqual(["ID", "City", "State", "Latitude", "Longitude", "Capacity override (tons)"]);
+    ).toEqual(["Mine", "Capacity (tons)", "Mine", "Capacity (tons)", ""]); // base section, then the added section's
   });
 
   it("history read-only (D2): base + added capacity, delete and the add trigger are disabled", () => {

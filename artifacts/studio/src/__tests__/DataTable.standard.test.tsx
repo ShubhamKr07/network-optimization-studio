@@ -42,4 +42,14 @@ describe("DataTable standard (spec §4.1–4.3)", () => {
     fireEvent.click(screen.getByRole("button", { name: "Clear search" }));
     expect(screen.getAllByRole("row").length).toBeGreaterThan(2);
   });
+  it("MPR-2: the actions kind right-aligns, and every numeric kind derives a range filter (no select)", async () => {
+    const withActions: ColumnDef<R>[] = [
+      ...cols,
+      { id: "act", header: "", kind: "actions", sortable: false, filter: false, cell: () => "x", value: () => null },
+    ];
+    render(<DataTable rows={rows} rowKey={r => r.id} columns={withActions} countNoun="customers" testIds={{ table: "t" }} />);
+    expect(screen.getAllByRole("columnheader").at(-1)!.className).toContain("text-right");
+    fireEvent.click(screen.getByTestId("button-filter-menu-trigger"));
+    expect(screen.getByTestId("input-filter-flow-min")).toBeTruthy(); // quantity -> range
+  });
 });

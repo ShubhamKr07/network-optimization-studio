@@ -50,7 +50,7 @@ describe("TransportCostsTab on DataTable (SCU-2.P4.8)", () => {
   it("numbers are right-aligned; header texts unchanged", () => {
     renderTab();
     const headers = within(screen.getByTestId("transport-costs-tab")).getAllByRole("columnheader");
-    expect(headers.map(h => h.textContent)).toEqual(["Leg", "Rate ($/ton-mi)", "Min ($/ton)"]);
+    expect(headers.map(h => h.textContent)).toEqual(["Leg", "Rate ($/ton-mi)", "Minimum ($/ton)"]);
     expect(headers[1]).toHaveClass("text-right");
     expect(headers[2]).toHaveClass("text-right");
     expect(headers[0]).not.toHaveClass("text-right");

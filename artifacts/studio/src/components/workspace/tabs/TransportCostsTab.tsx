@@ -5,6 +5,7 @@ import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { DataTable } from "@/components/data-table/DataTable";
 import type { ColumnDef } from "@/components/data-table/types";
+import { HEADER } from "@/components/data-table/vocabulary";
 import { useDisplayUnit } from "@/contexts/UnitContext";
 import { useDistanceDraft, type DraftConversion } from "@/hooks/useDistanceDraft";
 import { stripGrouping } from "@/lib/formatDistanceDisplay";
@@ -116,7 +117,7 @@ function TransportCostField({
   const error = liveError ?? rejected;
 
   return (
-    <div className="flex flex-col gap-0.5">
+    <div className="flex flex-col items-end gap-0.5">
       <Input
         type="text"
         inputMode="decimal"
@@ -133,7 +134,7 @@ function TransportCostField({
           if (e.key === "Enter") draft.commit();
           else if (e.key === "Escape") draft.discard();
         }}
-        className="h-8 w-full min-w-28 text-sm font-mono text-center"
+        className="h-7 w-[13ch] text-xs text-right tabular-nums"
         data-testid={inputTestId}
       />
       {error && (
@@ -143,6 +144,85 @@ function TransportCostField({
       )}
     </div>
   );
+}
+
+export type Leg = {
+  key: "ic" | "ob";
+  label: string;
+  lane: string;
+  rateField: "icTransCost" | "obTransCost";
+  minField: "icMinTrans" | "obMinTrans";
+};
+
+export interface TransportCostColumnCtx {
+  canonicalUnit: CanonicalUnit | null;
+  transportCosts: TransportCosts;
+  rateConvert: DraftConversion;
+  rateLabel: string | null;
+  disabled: boolean;
+  scenarioId?: number;
+  commitField: (field: keyof TransportCosts, incoming: number, convert: DraftConversion) => void;
+}
+
+/** Pure column set, registered in `TABLE_TABS`. */
+export function transportCostColumns(c: TransportCostColumnCtx): ColumnDef<Leg>[] {
+  return [
+    {
+      id: "leg",
+      header: HEADER.leg,
+      kind: "name",
+      value: leg => leg.label,
+      cell: leg => (
+        <>
+          <div className="font-medium">{leg.label}</div>
+          <div className="text-muted-foreground">{leg.lane}</div>
+        </>
+      ),
+    },
+    {
+      id: "rate",
+      header: HEADER.rate,
+      unit: c.rateLabel || null,
+      headerTestId: "label-transport-rate-unit-head",
+      kind: "editNumber",
+      value: leg => c.transportCosts[leg.rateField],
+      cell: leg => (
+        <TransportCostField
+          canonicalUnit={c.canonicalUnit}
+          value={c.transportCosts[leg.rateField]}
+          max={UI_RATE_MAX}
+          convert={c.rateConvert}
+          disabled={c.disabled}
+          resetKey={c.scenarioId}
+          onCommitValid={v => c.commitField(leg.rateField, v, c.rateConvert)}
+          inputTestId={`input-transport-${leg.key}-rate`}
+          errorTestId={`error-transport-${leg.key}-rate`}
+          label={`${leg.label} rate`}
+        />
+      ),
+    },
+    {
+      id: "min",
+      header: HEADER.minimum,
+      unit: "$/ton",
+      kind: "editNumber",
+      value: leg => c.transportCosts[leg.minField],
+      cell: leg => (
+        <TransportCostField
+          canonicalUnit={c.canonicalUnit}
+          value={c.transportCosts[leg.minField]}
+          max={UI_MIN_CHARGE_MAX}
+          convert={IDENTITY_CONVERSION}
+          disabled={c.disabled}
+          resetKey={c.scenarioId}
+          onCommitValid={v => c.commitField(leg.minField, v, IDENTITY_CONVERSION)}
+          inputTestId={`input-transport-${leg.key}-min`}
+          errorTestId={`error-transport-${leg.key}-min`}
+          label={`${leg.label} minimum charge`}
+        />
+      ),
+    },
+  ];
 }
 
 export function TransportCostsTab({
@@ -193,82 +273,19 @@ export function TransportCostsTab({
     onChange({ ...transportCosts, [field]: incoming });
   }
 
-  type Leg = {
-    key: "ic" | "ob";
-    label: string;
-    lane: string;
-    rateField: "icTransCost" | "obTransCost";
-    minField: "icMinTrans" | "obMinTrans";
-  };
   const legs: Leg[] = [
     { key: "ic", label: "Inbound", lane: "plant → warehouse", rateField: "icTransCost", minField: "icMinTrans" },
     { key: "ob", label: "Outbound", lane: "warehouse → customer", rateField: "obTransCost", minField: "obMinTrans" },
   ];
 
-  // SCU-2.P4.8 (B2.1) — the two fixed rows render through the shared
-  // DataTable (no filter or pager at 2 rows; numbers centred). No Upload /
-  // Download (spec scope). History read-only was already wired (`disabled`).
-  const columns: ColumnDef<Leg>[] = [
-    {
-      id: "leg",
-      header: "Leg",
-      kind: "text",
-      value: leg => leg.label,
-      cellClassName: "text-xs",
-      cell: leg => (
-        <>
-          <div className="font-medium">{leg.label}</div>
-          <div className="text-muted-foreground">{leg.lane}</div>
-        </>
-      ),
-    },
-    {
-      id: "rate",
-      header: `Rate${rateLabel ? ` (${rateLabel})` : ""}`,
-      headerTestId: "label-transport-rate-unit-head",
-      kind: "number",
-      value: leg => transportCosts[leg.rateField],
-      cell: leg => (
-        <TransportCostField
-          canonicalUnit={canonicalUnit}
-          value={transportCosts[leg.rateField]}
-          max={UI_RATE_MAX}
-          convert={rateConvert}
-          disabled={disabled}
-          resetKey={scenarioId}
-          onCommitValid={v => commitField(leg.rateField, v, rateConvert)}
-          inputTestId={`input-transport-${leg.key}-rate`}
-          errorTestId={`error-transport-${leg.key}-rate`}
-          label={`${leg.label} rate`}
-        />
-      ),
-    },
-    {
-      id: "min",
-      header: "Min ($/ton)",
-      kind: "number",
-      value: leg => transportCosts[leg.minField],
-      cell: leg => (
-        <TransportCostField
-          canonicalUnit={canonicalUnit}
-          value={transportCosts[leg.minField]}
-          max={UI_MIN_CHARGE_MAX}
-          convert={IDENTITY_CONVERSION}
-          disabled={disabled}
-          resetKey={scenarioId}
-          onCommitValid={v => commitField(leg.minField, v, IDENTITY_CONVERSION)}
-          inputTestId={`input-transport-${leg.key}-min`}
-          errorTestId={`error-transport-${leg.key}-min`}
-          label={`${leg.label} minimum charge`}
-        />
-      ),
-    },
-  ];
+  const columns = transportCostColumns({ canonicalUnit, transportCosts, rateConvert, rateLabel, disabled, scenarioId, commitField });
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-3 p-4" data-testid="transport-costs-tab">
       <DataTable<Leg>
         rows={legs}
+        tableId="transport-costs"
+        countNoun="legs"
         rowKey={leg => leg.key}
         columns={columns}
         testIds={{ row: leg => `row-transport-${leg.key}` }}

@@ -16,6 +16,8 @@ import { useDisplayUnit } from "@/contexts/UnitContext";
 import { cellCapacity, isCellEnabled, type CapabilityOverride } from "@/lib/jadeCapability";
 import { Switch } from "@/components/ui/switch";
 import { DataTable } from "@/components/data-table/DataTable";
+import { formatQuantity } from "@/components/data-table/formatCell";
+import { HEADER } from "@/components/data-table/vocabulary";
 import { DownloadMenu } from "@/components/data-table/DownloadMenu";
 import type { ColumnDef } from "@/components/data-table/types";
 import { EntityIdCell } from "@/components/tables/EntityIdCell";
@@ -166,27 +168,27 @@ function renderPlantCell(
 // derived filters now also include a Remaining-capacity range (spec B2.2:
 // descriptors come from every column; today it had none). Built per render
 // because the Plant cell depends on `identityById`.
-function plantProductionColumns(identityById: Record<string, EntityIdentity> | undefined): ColumnDef<PlantProductionRow>[] {
+export function plantProductionColumns(identityById: Record<string, EntityIdentity> | undefined): ColumnDef<PlantProductionRow>[] {
   return [
     {
       id: "plant",
-      header: "Plant",
-      kind: "enum",
-      cellClassName: "text-xs",
+      header: HEADER.plant,
+      kind: "place",
+      filter: "select",
       value: r => r.plantLabel,
       cell: r => renderPlantCell(r.plantId, r.plantLabel, identityById),
     },
-    { id: "product", header: "Product", kind: "enum", cellClassName: "text-xs", value: r => r.productLabel, cell: r => r.productLabel },
-    { id: "actual", header: "Actual production", kind: "number", cellClassName: "text-xs font-mono", value: r => r.actual, cell: r => r.actual.toLocaleString() },
-    { id: "capacity", header: "Enabled capacity", kind: "number", cellClassName: "text-xs font-mono", value: r => r.capacity, cell: r => r.capacity.toLocaleString() },
+    { id: "product", header: HEADER.product, kind: "text", filter: "select", value: r => r.productLabel, cell: r => r.productLabel },
+    { id: "actual", header: HEADER.actualProduction, unit: "tons", kind: "quantity", value: r => r.actual, cell: r => formatQuantity(r.actual) },
+    { id: "capacity", header: HEADER.enabledCapacity, unit: "tons", kind: "quantity", value: r => r.capacity, cell: r => formatQuantity(r.capacity) },
     {
       // DU-4.4 (Q11) — utilization replaces remaining capacity; "—" where there is no capacity.
       id: "utilization",
-      header: "Utilization %",
-      kind: "number",
-      cellClassName: "text-xs font-mono",
+      header: HEADER.utilization,
+      unit: "%",
+      kind: "share",
       value: r => utilizationPct(r),
-      cell: r => `${utilizationPct(r) ?? "—"}${r.capacity > 0 ? "%" : ""}`,
+      cell: r => utilizationPct(r) ?? "—",
     },
   ];
 }
@@ -416,6 +418,8 @@ export function ServiceStatsTab({
             rows={visiblePlantProductionRows}
             rowKey={r => `${r.plantId}|${r.productId}`}
             columns={plantProductionCols}
+            tableId="service-stats"
+            countNoun="plant–products"
             testIds={{
               row: r => `row-plant-production-${r.plantId}-${r.productId}`,
               pager: "plant-production-pager",

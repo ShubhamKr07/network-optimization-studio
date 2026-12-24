@@ -1,5 +1,6 @@
 import { useMemo, useState, type ReactNode } from "react";
-import { formatDistanceDisplay } from "@/lib/formatDistanceDisplay";
+import { formatDistance } from "@/components/data-table/formatCell";
+import { HEADER } from "@/components/data-table/vocabulary";
 import type { Dataset, SolveResult } from "@workspace/api-client-react";
 import { DataTable } from "@/components/data-table/DataTable";
 import { DownloadMenu } from "@/components/data-table/DownloadMenu";
@@ -133,7 +134,7 @@ interface JadeAssignmentLine {
 }
 
 // DU-4.4 — one row per customer. `warehouseId` null = split across warehouses.
-interface JadeAssignmentRow {
+export interface JadeAssignmentRow {
   key: string;
   customerId: string;
   customerLabel: string;
@@ -193,6 +194,81 @@ function renderJadeEntityCell(
   return fallbackLabel;
 }
 
+export interface JadeAssignmentColumnCtx {
+  effectiveBands: number[];
+  bandsKey: string;
+  unit: ReturnType<typeof useDisplayUnit>;
+  distanceUnit?: CanonicalUnit | null;
+  identityById?: Record<string, EntityIdentity>;
+}
+
+/** Pure column set, registered in `TABLE_TABS`. */
+export function jadeAssignmentColumns(c: JadeAssignmentColumnCtx): ColumnDef<JadeAssignmentRow>[] {
+  const { effectiveBands, bandsKey, unit, distanceUnit, identityById } = c;
+  const canonicalResolved = distanceUnit != null;
+  const resolvedUnitLabel = canonicalResolved ? unit.effectiveUnit(distanceUnit) : null;
+  // `bandRangeLabel` takes display-unit boundaries; the band INDEX was assigned in canonical space.
+  const displayBands = canonicalResolved ? effectiveBands.map(b => unit.toDisplay(b, distanceUnit)) : effectiveBands;
+  return [
+    {
+      id: "customer",
+      header: HEADER.customer,
+      kind: "place",
+      filter: "text", // pinned: today's descriptor type
+      cellTestId: r => `cell-jadeassignment-customer-${r.key}`,
+      value: r => r.customerLabel,
+      cell: r => renderJadeEntityCell(r.customerId, r.customerLabel, identityById),
+    },
+    {
+      id: "warehouse",
+      header: HEADER.warehouse,
+      filterLabel: "Warehouse",
+      kind: "place",
+      filter: "select", // pinned: today's descriptor type, even above 20 warehouses
+      cellTestId: r => `cell-jadeassignment-warehouse-${r.key}`,
+      value: r => r.warehouseLabel,
+      cell: r =>
+        r.warehouseId === null ? (
+          <SplitDisclosure
+            row={r}
+            renderLine={l => (
+              <>
+                {l.productLabel} → {l.warehouseLabel} ·{" "}
+                {canonicalResolved ? `${formatDistance(unit.toDisplay(l.distance, distanceUnit))} ${resolvedUnitLabel}` : "—"} ·{" "}
+                {canonicalResolved ? <BandLabel index={l.bandIndex} bands={displayBands} unit={resolvedUnitLabel!} /> : "—"}
+              </>
+            )}
+          />
+        ) : (
+          renderJadeEntityCell(r.warehouseId, r.warehouseLabel, identityById)
+        ),
+    },
+    { id: "products", header: HEADER.products, unit: null, kind: "quantity", cellTestId: r => `cell-jadeassignment-products-${r.key}`, value: r => r.lines.length, cell: r => r.lines.length },
+    {
+      id: "distance",
+      header: HEADER.distance,
+      unit: resolvedUnitLabel,
+      kind: "distance",
+      cellTestId: r => `cell-jadeassignment-distance-${r.key}`,
+      // Filter range is in the DISPLAY unit — the number the student reads in the cell.
+      value: r => (canonicalResolved && r.distance !== null ? unit.toDisplay(r.distance, distanceUnit) : null),
+      filterResetKey: unit.pref,
+      cell: r => (canonicalResolved && r.distance !== null ? formatDistance(unit.toDisplay(r.distance, distanceUnit)) : "—"),
+    },
+    {
+      id: "band",
+      header: HEADER.distanceBand,
+      kind: "band",
+      cellTestId: r => `cell-jadeassignment-band-${r.key}`,
+      // DU-2.2 — filter value and cell both read the one range label (index assigned in canonical space).
+      value: r => (canonicalResolved && r.bandIndex !== null ? bandRangeLabel(r.bandIndex, displayBands, resolvedUnitLabel!) : "—"),
+      cell: r => (canonicalResolved && r.bandIndex !== null ? <BandLabel index={r.bandIndex} bands={displayBands} unit={resolvedUnitLabel!} /> : "—"),
+      // Workspace fixups T7 item 5 — a bands/unit change clears ONLY this filter.
+      filterResetKey: `${bandsKey}|${distanceUnit ?? ""}|${unit.pref}`,
+    },
+  ];
+}
+
 // SCU-2.P3.3 (spec B2.1/B2.2/B2.4) — rendered by the shared DataTable: the
 // local PAGE_SIZE/Pager are replaced by the shell's (same literals); filter
 // menu > 10 rows with today's descriptor keys/types; Download ▾ CSV/JSON.
@@ -240,69 +316,11 @@ export function JadeAssignmentsTab({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [result, dataset, displayedInputs, bandsKey]);
 
-  const columns = useMemo<ColumnDef<JadeAssignmentRow>[]>(() => {
-    // `bandRangeLabel` takes display-unit boundaries; the band INDEX was assigned in canonical space.
-    const displayBands = canonicalResolved ? effectiveBands.map(b => unit.toDisplay(b, distanceUnit)) : effectiveBands;
-    return [
-      {
-        id: "customer",
-        header: "Customer",
-        kind: "text",
-        filter: "text", // pinned: today's descriptor type
-        cellTestId: r => `cell-jadeassignment-customer-${r.key}`,
-        value: r => r.customerLabel,
-        cell: r => renderJadeEntityCell(r.customerId, r.customerLabel, identityById),
-      },
-      {
-        id: "warehouse",
-        header: "Assigned Warehouse",
-        filterLabel: "Warehouse",
-        kind: "text",
-        filter: "select", // pinned: today's descriptor type, even above 20 warehouses
-        cellTestId: r => `cell-jadeassignment-warehouse-${r.key}`,
-        value: r => r.warehouseLabel,
-        cell: r =>
-          r.warehouseId === null ? (
-            <SplitDisclosure
-              row={r}
-              renderLine={l => (
-                <>
-                  {l.productLabel} → {l.warehouseLabel} ·{" "}
-                  {canonicalResolved ? `${formatDistanceDisplay(unit.toDisplay(l.distance, distanceUnit))} ${resolvedUnitLabel}` : "—"} ·{" "}
-                  {canonicalResolved ? <BandLabel index={l.bandIndex} bands={displayBands} unit={resolvedUnitLabel!} /> : "—"}
-                </>
-              )}
-            />
-          ) : (
-            renderJadeEntityCell(r.warehouseId, r.warehouseLabel, identityById)
-          ),
-      },
-      { id: "products", header: "Products", kind: "number", cellTestId: r => `cell-jadeassignment-products-${r.key}`, value: r => r.lines.length, cell: r => r.lines.length },
-      {
-        id: "distance",
-        header: "Distance",
-        kind: "number",
-        cellClassName: "font-mono",
-        cellTestId: r => `cell-jadeassignment-distance-${r.key}`,
-        // Filter range is in the DISPLAY unit — the number the student reads in the cell.
-        value: r => (canonicalResolved && r.distance !== null ? unit.toDisplay(r.distance, distanceUnit) : null),
-        filterResetKey: unit.pref,
-        cell: r => (canonicalResolved && r.distance !== null ? `${formatDistanceDisplay(unit.toDisplay(r.distance, distanceUnit))} ${resolvedUnitLabel}` : "—"),
-      },
-      {
-        id: "band",
-        header: "Distance Band",
-        kind: "enum",
-        cellTestId: r => `cell-jadeassignment-band-${r.key}`,
-        // DU-2.2 — filter value and cell both read the one range label (index assigned in canonical space).
-        value: r => (canonicalResolved && r.bandIndex !== null ? bandRangeLabel(r.bandIndex, displayBands, resolvedUnitLabel!) : "—"),
-        cell: r => (canonicalResolved && r.bandIndex !== null ? <BandLabel index={r.bandIndex} bands={displayBands} unit={resolvedUnitLabel!} /> : "—"),
-        // Workspace fixups T7 item 5 — a bands/unit change clears ONLY this filter.
-        filterResetKey: `${bandsKey}|${distanceUnit ?? ""}|${unit.pref}`,
-      },
-    ];
+  const columns = useMemo(
+    () => jadeAssignmentColumns({ effectiveBands, bandsKey, unit, distanceUnit, identityById }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [bandsKey, distanceUnit, unit.pref, identityById]);
+    [bandsKey, distanceUnit, unit.pref, identityById],
+  );
 
   if (!result) {
     return (
@@ -319,6 +337,8 @@ export function JadeAssignmentsTab({
           rows={rows}
           rowKey={r => r.key}
           columns={columns}
+          tableId="jade-assignments"
+          countNoun="customers"
           testIds={{
             row: r => `row-jadeassignment-${r.key}`,
             count: "text-jadeassignments-count",

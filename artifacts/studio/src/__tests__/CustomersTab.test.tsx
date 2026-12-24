@@ -47,8 +47,7 @@ describe("CustomersTab", () => {
   it("renders the real CustomerTable with the dataset's customers (not a placeholder)", () => {
     render(<CustomersTab customers={customers} overrides={[]} onChange={vi.fn()} />);
     expect(screen.getByText("C1")).toBeInTheDocument();
-    expect(screen.getByText("New York")).toBeInTheDocument();
-    expect(screen.getByText("NY")).toBeInTheDocument();
+    expect(screen.getByText("New York, NY")).toBeInTheDocument(); // place cell: "City, ST" over the ID
     expect(screen.getByText("C2")).toBeInTheDocument();
     expect(screen.queryByTestId("tab-content-placeholder")).not.toBeInTheDocument();
   });
@@ -316,11 +315,15 @@ describe("CustomersTab — add/delete added customers (B5.2)", () => {
       />,
     );
     const row = screen.getByTestId("row-added-customer-NEWC");
-    expect(row).toHaveTextContent("Denver");
-    expect(row).toHaveTextContent("CO");
+    expect(row).toHaveTextContent("Denver, CO");
+    // Coordinates are optional columns, hidden until the Columns menu turns them on (spec §4.3).
+    expect(row).not.toHaveTextContent("39.7400");
+    fireEvent.click(screen.getByRole("button", { name: /Columns/ }));
+    fireEvent.click(screen.getByLabelText("Latitude"));
+    fireEvent.click(screen.getByLabelText("Longitude"));
     expect(row).toHaveTextContent("39.7400");
     expect(row).toHaveTextContent("-104.9900");
-    expect(screen.queryByText("Zip")).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("ZIP")).not.toBeInTheDocument(); // no ZIP data, no ZIP option
   });
 });
 
@@ -571,8 +574,8 @@ describe("CustomersTab — per-product demand (Chapter 9 JADE, T11)", () => {
       />,
     );
     expect(screen.getByTestId("customer-product-table")).toBeInTheDocument();
-    expect(screen.getByText("Copper (tons)")).toBeInTheDocument();
-    expect(screen.getByText("Aluminum (tons)")).toBeInTheDocument();
+    expect(screen.getByRole("columnheader", { name: /Copper \(tons\)/ })).toBeInTheDocument();
+    expect(screen.getByRole("columnheader", { name: /Aluminum \(tons\)/ })).toBeInTheDocument();
     // SCU-2.P4.11 (B2.9) — FormattedNumberInput: a text input with grouped display.
     expect(screen.getByTestId("input-customer-demand-customer-1-product-1")).toHaveValue("10");
     expect(screen.getByTestId("input-customer-demand-customer-1-product-2")).toHaveValue("20");
@@ -715,15 +718,13 @@ describe("CustomersTab — per-product demand (Chapter 9 JADE, T11)", () => {
 describe("CustomersTab — hasStateColumn (Chen's Cosmetics, no state data)", () => {
   it("omitting hasStateColumn (default true) keeps the State column — unchanged behavior", () => {
     render(<CustomersTab customers={customers} overrides={[]} onChange={vi.fn()} />);
-    expect(screen.getByText("State")).toBeInTheDocument();
-    expect(screen.getByText("NY")).toBeInTheDocument();
+    expect(screen.getByText("New York, NY")).toBeInTheDocument(); // state is part of the place name
   });
 
   it("hasStateColumn=false drops the State column header and cells from the base table", () => {
     render(<CustomersTab customers={customers} overrides={[]} onChange={vi.fn()} hasStateColumn={false} />);
-    expect(screen.queryByText("State")).not.toBeInTheDocument();
-    expect(screen.queryByText("NY")).not.toBeInTheDocument();
-    // City still renders.
+    expect(screen.queryByText("New York, NY")).not.toBeInTheDocument();
+    // City still renders, without its state.
     expect(screen.getByText("New York")).toBeInTheDocument();
   });
 
@@ -820,14 +821,14 @@ describe("CustomersTab — enableFilters (B7, opt-in shared FilterMenu)", () => 
   it("enableFilters=true shows the FilterMenu and narrows the base table once rows exceed 10", async () => {
     render(<CustomersTab customers={manyCustomers} overrides={[]} onChange={vi.fn()} enableFilters />);
     expect(screen.getByTestId("button-filter-menu-trigger")).toBeInTheDocument();
-    expect(screen.getByText("City5")).toBeInTheDocument();
+    expect(screen.getByText("City5, NY")).toBeInTheDocument();
 
     const user = userEvent.setup();
     await user.click(screen.getByTestId("button-filter-menu-trigger"));
-    await user.type(screen.getByTestId("input-filter-city"), "City5");
+    await user.type(screen.getByTestId("input-filter-place"), "City5");
 
-    expect(screen.getByText("City5")).toBeInTheDocument();
-    expect(screen.queryByText("City1")).not.toBeInTheDocument();
+    expect(screen.getByText("City5, NY")).toBeInTheDocument();
+    expect(screen.queryByText("City1, NY")).not.toBeInTheDocument();
   });
 });
 

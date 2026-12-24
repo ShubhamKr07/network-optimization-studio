@@ -113,14 +113,15 @@ test.describe("QFX quick fixes", () => {
     await registerAndGoHome(page);
     const id = await createSuperScenario(page);
     try {
-      // The Warehouses tab has per-row selects only for select-kind columns; Plant products carries the plantId/productId selects.
-      await page.getByTestId("sidebar-input-plantProducts").click({ timeout: HEADER_TIMEOUT });
-      await expect(page.getByTestId("super-tab-plantProducts")).toBeVisible({ timeout: HEADER_TIMEOUT });
-      expectChevron(await selectStyles(page), "plantProducts (light)");
+      // The Warehouses tab has per-row selects only for select-kind columns; MPR-2 turned plant capability into a grid
+      // (no selects), so the Distances override table carries the From/To selects.
+      await page.getByTestId("sidebar-input-distances").click({ timeout: HEADER_TIMEOUT });
+      await expect(page.getByTestId("super-tab-distanceOverrides")).toBeVisible({ timeout: HEADER_TIMEOUT });
+      expectChevron(await selectStyles(page), "distances (light)");
 
       await page.evaluate(() => document.documentElement.classList.add("dark"));
       expect(await page.evaluate(() => document.documentElement.classList.contains("dark"))).toBe(true);
-      expectChevron(await selectStyles(page), "plantProducts (dark)");
+      expectChevron(await selectStyles(page), "distances (dark)");
       await page.evaluate(() => document.documentElement.classList.remove("dark"));
 
       // Run Optimizer dialog: the super model's renders no selects today. If one is added it must get the chevron
@@ -313,7 +314,8 @@ test.describe("QFX quick fixes", () => {
       await dialog2.getByTestId("super-add-costPerUnit").fill("2.5");
       await dialog2.getByTestId("super-add-confirm").click({ timeout: HEADER_TIMEOUT });
       await expect(page.getByTestId("super-add-dialog")).toHaveCount(0, { timeout: HEADER_TIMEOUT });
-      await expect(page.getByTestId(`super-row-plantProducts-${JSON.stringify(["plant-1", "product-2"])}`)).toBeVisible({ timeout: HEADER_TIMEOUT });
+      // MPR-2: capability is a grid, so the new long row shows up as the plant's product-2 cell.
+      await expect(page.getByTestId("super-capability-plant-1-product-2")).toHaveValue("1234", { timeout: HEADER_TIMEOUT });
 
       await page.getByTestId("button-save").click({ timeout: HEADER_TIMEOUT });
       await expect

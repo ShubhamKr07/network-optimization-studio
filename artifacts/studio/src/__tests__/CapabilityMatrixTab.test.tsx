@@ -39,8 +39,8 @@ describe("CapabilityMatrixTab", () => {
       />,
     );
     expect(screen.getByTestId("capability-matrix-tab")).toBeInTheDocument();
-    expect(screen.getByText("Copper (tons)")).toBeInTheDocument();
-    expect(screen.getByText("Aluminum (tons)")).toBeInTheDocument();
+    expect(screen.getByRole("columnheader", { name: /Copper \(tons\)/ })).toBeInTheDocument();
+    expect(screen.getByRole("columnheader", { name: /Aluminum \(tons\)/ })).toBeInTheDocument();
     // Diagonal on.
     expect(screen.getByTestId("checkbox-capability-plant-1-product-1")).toHaveAttribute("aria-checked", "true");
     expect(screen.getByTestId("checkbox-capability-plant-2-product-2")).toHaveAttribute("aria-checked", "true");

@@ -169,7 +169,7 @@ describe("CustomersTab on DataTable (SCU-2.P4.11)", () => {
     expect(screen.getAllByTestId("button-filter-menu-trigger")).toHaveLength(1);
     fireEvent.click(screen.getByTestId("button-filter-menu-trigger"));
     expect(screen.getByTestId("input-filter-state")).toBeInTheDocument();
-    fireEvent.change(screen.getByTestId("input-filter-city"), { target: { value: "denver" } });
+    fireEvent.change(screen.getByTestId("input-filter-place"), { target: { value: "denver" } });
     expect(screen.getByTestId("row-added-customer-ac-1")).toBeInTheDocument();
     expect(screen.queryByTestId("input-customer-demand-C1")).toBeNull();
   });
@@ -239,7 +239,7 @@ describe("CustomersTab JADE per-product on DataTable (SCU-2.P4.11)", () => {
     const baseHeaders = within(screen.getByTestId("customer-product-table"))
       .getAllByRole("columnheader")
       .map(h => h.textContent);
-    expect(baseHeaders).toEqual(["ID", "City", "State", "Latitude", "Longitude", "Copper (tons)", "Aluminum (tons)", "Status"]);
+    expect(baseHeaders).toEqual(["Customer", "Copper (tons)", "Aluminum (tons)", "Status"]);
   });
 
   it("history read-only (D2) now covers JADE base AND added per-product demand + status (was live)", () => {

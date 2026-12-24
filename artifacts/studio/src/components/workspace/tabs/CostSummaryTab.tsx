@@ -165,9 +165,6 @@ interface CompareRow {
   label: ReactNode;
   /** The CSV metric label — carries the unit when the value has one. */
   csvLabel: string | null;
-  /** SCU-2.P3.8 — per-row monospace (DataTable owns padding/alignment). */
-  labelMono?: boolean;
-  mono: boolean;
   testId: (scenarioId: number) => string;
   cells: CompareCell[];
 }
@@ -180,12 +177,12 @@ interface CompareRow {
 interface SummaryRow {
   label: string;
   value: string;
-  mono: boolean;
   testId: string;
   unverified?: boolean;
 }
 
-function summaryColumns(ownName: string): ColumnDef<SummaryRow>[] {
+/** Pure column set, registered in `TABLE_TABS`. The value header is the scenario's own name (allow-listed in tableStandard.test.ts). */
+export function summaryColumns(ownName: string): ColumnDef<SummaryRow>[] {
   return [
     {
       id: "metric",
@@ -202,15 +199,16 @@ function summaryColumns(ownName: string): ColumnDef<SummaryRow>[] {
       id: "value",
       header: ownName,
       headerTestId: "cost-summary-single-column",
-      // Numbers are centred (B2.1); never filtered (spec B2.2 exception).
-      kind: "number",
+      // Pre-formatted money / distance / count strings, units in the text; never filtered (spec B2.2 exception).
+      kind: "money",
+      unit: null,
       filter: false,
       sortable: false,
       cellTestId: r => r.testId,
       value: r => r.value,
       cell: r => (
         <>
-          {r.mono ? <span className="font-mono">{r.value}</span> : r.value}
+          {r.value}
           {r.unverified && <UnverifiedInfo />}
         </>
       ),
@@ -233,18 +231,19 @@ function compareColumns(scenarios: Array<{ id: number; name: string }>): ColumnD
       filter: false,
       cellClassName: "text-muted-foreground",
       value: r => (typeof r.label === "string" ? r.label : r.csvLabel),
-      cell: r => (r.labelMono ? <span className="font-mono">{r.label}</span> : r.label),
+      cell: r => r.label,
     },
     ...scenarios.map((sc, col): ColumnDef<CompareRow> => ({
       id: `scenario-${sc.id}`,
       header: sc.name,
       headerTestId: `cost-summary-compare-column-${sc.id}`,
-      kind: "number",
+      kind: "money",
+      unit: null,
       filter: false,
       sortable: false,
       cellTestId: r => r.testId(sc.id),
       value: r => r.cells[col].raw,
-      cell: r => (r.mono ? <span className="font-mono">{r.cells[col].display}</span> : r.cells[col].display),
+      cell: r => r.cells[col].display,
     })),
   ];
 }
@@ -531,7 +530,7 @@ export function CostSummaryTab({ result, scenarioId, modelId, scenarios = [], is
       : modelId != null && canonicalDistanceUnit != null
         ? formatObjective(modelId, objectiveMode, result.objective, canonicalDistanceUnit, unit)
         : formatChenObjective(result.objective, objectiveMode) ?? result.objective.toLocaleString("en-US");
-    const rows: Array<[string, string, boolean, string?]> = [["Objective", objectiveText, true]];
+    const rows: Array<[string, string, string?]> = [["Objective", objectiveText]];
     // CH4O-10 (decisions 5-8) — Chapter 4's high-service-cutoff/coverage%/
     // covered-demand rows, moved here from Service Stats. Envelope-shape
     // gate, not a modelId check -- the convention this codebase already
@@ -548,9 +547,9 @@ export function CostSummaryTab({ result, scenarioId, modelId, scenarios = [], is
         // The SOLVED SNAPSHOT's cutoff, never localInputs: a student who
         // edits the cutoff without re-solving must still see which cutoff
         // produced the numbers beside it.
-        ["High service cutoff", formatDistance(ch4?.highServiceDistMi, canonicalDistanceUnit, unit), true, "cost-summary-high-service-cutoff"],
-        ["% of demand within high service", noIncumbent || ch4?.coveragePct == null ? "—" : `${ch4.coveragePct.toFixed(2)} %`, true, "cost-summary-coverage-pct"],
-        ["Total demand within high service", noIncumbent ? "—" : (ch4?.coveredDemand ?? 0).toLocaleString(), true, "cost-summary-covered-demand"],
+        ["High service cutoff", formatDistance(ch4?.highServiceDistMi, canonicalDistanceUnit, unit), "cost-summary-high-service-cutoff"],
+        ["% of demand within high service", noIncumbent || ch4?.coveragePct == null ? "—" : `${ch4.coveragePct.toFixed(2)} %`, "cost-summary-coverage-pct"],
+        ["Total demand within high service", noIncumbent ? "—" : (ch4?.coveredDemand ?? 0).toLocaleString(), "cost-summary-covered-demand"],
       );
     }
     // CH4OS — Model 1's result rides along on a sequential run, including an
@@ -559,7 +558,6 @@ export function CostSummaryTab({ result, scenarioId, modelId, scenarios = [], is
       rows.push([
         ch4.model1?.optimal === false ? "Best coverable demand found (Model 1)" : "Max coverable demand (Model 1)",
         ch4.maxCoverableDemand.toLocaleString(),
-        true,
         "cost-summary-max-coverable-demand",
       ]);
     }
@@ -567,18 +565,18 @@ export function CostSummaryTab({ result, scenarioId, modelId, scenarios = [], is
     if (isSuper) {
       for (const [key, label, kind] of SUPER_METRIC_ROWS) {
         const v = superMetric(result, key);
-        rows.push([label, v == null ? "—" : kind === "money" ? money(v) : formatDistance(v, canonicalDistanceUnit, unit), true]);
+        rows.push([label, v == null ? "—" : kind === "money" ? money(v) : formatDistance(v, canonicalDistanceUnit, unit)]);
       }
     }
     if (!isSuper && result.metrics.inboundCost != null) {
-      rows.push(["Inbound cost", formatMoney(result.metrics.inboundCost), true]);
+      rows.push(["Inbound cost", formatMoney(result.metrics.inboundCost)]);
     }
     if (!isSuper && result.metrics.outboundCost != null) {
-      rows.push(["Outbound cost", formatMoney(result.metrics.outboundCost), true]);
+      rows.push(["Outbound cost", formatMoney(result.metrics.outboundCost)]);
     }
     if (!isSuper) rows.push(
       [showCoverageRows ? "Avg distance to customers" : "Weighted avg. distance",
-       noIncumbent ? "—" : formatDistance(result.metrics.weightedAvgDistance, canonicalDistanceUnit, unit), true],
+       noIncumbent ? "—" : formatDistance(result.metrics.weightedAvgDistance, canonicalDistanceUnit, unit)],
     );
     // QFX-5 — Chapter 5's % of demand per distance band (+ overflow). Skipped
     // while the unit is unresolved: labels would all be "—" (the row key).
@@ -588,17 +586,17 @@ export function CostSummaryTab({ result, scenarioId, modelId, scenarios = [], is
       const exclusive = exclusiveBands(result);
       [...ch5Boundaries, OVERFLOW_BAND].forEach((band, i) => {
         const coverage = exclusive?.find(b => b.band === band);
-        rows.push([labels[i], coverage ? `${coverage.percent}%` : "—", true, `cost-summary-band-${band}`]);
+        rows.push([labels[i], coverage ? `${coverage.percent}%` : "—", `cost-summary-band-${band}`]);
       });
     }
     rows.push(
-      ["Runtime", `${result.runTimeSec.toFixed(2)}s`, true],
+      ["Runtime", `${result.runTimeSec.toFixed(2)}s`],
       // B4.1 — the truthful outcome (never the raw solver `result.quality`,
       // which was hardcoded "optimal" pre-B2 regardless of a gap/time-limit
       // stop). This is the live, reachable rendering path — every chapter
       // routes through Workspace.tsx, never Studio.tsx.
-      ["Quality", resultQualityText(result), false],
-      ["Solver", result.solverUsed, false],
+      ["Quality", resultQualityText(result)],
+      ["Solver", result.solverUsed],
     );
     // ch9-tc-9 (point 12) — the four rates this result was SOLVED AT. Gated
     // on modelId, not metric presence (see solvedAtRates' own comment).
@@ -607,10 +605,10 @@ export function CostSummaryTab({ result, scenarioId, modelId, scenarios = [], is
       const suffix = legacy ? ` ${LEGACY_RATE_LABEL}` : "";
       const rl = rateUnitLabel(canonicalDistanceUnit, unit);
       rows.push(
-        [`Inbound rate${rl ? ` (${rl})` : ""}`, `${formatRate(rates.icTransCost, canonicalDistanceUnit, unit)}${suffix}`, true, "cost-summary-rate-ic"],
-        [`Inbound min ($/ton)`, `${rates.icMinTrans.toLocaleString("en-US")}${suffix}`, true, "cost-summary-min-ic"],
-        [`Outbound rate${rl ? ` (${rl})` : ""}`, `${formatRate(rates.obTransCost, canonicalDistanceUnit, unit)}${suffix}`, true, "cost-summary-rate-ob"],
-        [`Outbound min ($/ton)`, `${rates.obMinTrans.toLocaleString("en-US")}${suffix}`, true, "cost-summary-min-ob"],
+        [`Inbound rate${rl ? ` (${rl})` : ""}`, `${formatRate(rates.icTransCost, canonicalDistanceUnit, unit)}${suffix}`, "cost-summary-rate-ic"],
+        [`Inbound min ($/ton)`, `${rates.icMinTrans.toLocaleString("en-US")}${suffix}`, "cost-summary-min-ic"],
+        [`Outbound rate${rl ? ` (${rl})` : ""}`, `${formatRate(rates.obTransCost, canonicalDistanceUnit, unit)}${suffix}`, "cost-summary-rate-ob"],
+        [`Outbound min ($/ton)`, `${rates.obMinTrans.toLocaleString("en-US")}${suffix}`, "cost-summary-min-ob"],
       );
     }
 
@@ -623,10 +621,9 @@ export function CostSummaryTab({ result, scenarioId, modelId, scenarios = [], is
     // keeps "Solver" (compare has no room for it and it's near-constant),
     // and compare keeps its Open-facilities + per-band rows. Only the shell
     // and typography are shared.
-    const summaryRows: SummaryRow[] = rows.map(([label, value, mono, testId]) => ({
+    const summaryRows: SummaryRow[] = rows.map(([label, value, testId]) => ({
       label,
       value,
-      mono,
       testId: testId ?? `cost-summary-value-${label.toLowerCase().replace(/[^a-z]+/g, "-")}`,
       unverified: label === "Quality" && classifyResultOutcome(result) === "legacy_unverified",
     }));
@@ -650,6 +647,8 @@ export function CostSummaryTab({ result, scenarioId, modelId, scenarios = [], is
             rows={summaryRows}
             rowKey={r => r.label}
             columns={summaryColumns(ownName)}
+            tableId="cost-summary"
+            countNoun="metrics"
             testIds={{ table: "cost-summary-list" }}
           />
         </div>
@@ -692,7 +691,7 @@ export function CostSummaryTab({ result, scenarioId, modelId, scenarios = [], is
   // column and leaves its neighbour frozen. Do not "fix" this. The CSV takes
   // the solver's raw objective (deviation 11).
   pushRow(
-    { key: "objective", label: "Objective", csvLabel: "Objective", mono: true, testId: id => `cost-summary-compare-objective-${id}` },
+    { key: "objective", label: "Objective", csvLabel: "Objective", testId: id => `cost-summary-compare-objective-${id}` },
     s => noIncumbentFor(s)
       ? { raw: null, display: resultQualityText(s.result!) }
       : {
@@ -707,21 +706,21 @@ export function CostSummaryTab({ result, scenarioId, modelId, scenarios = [], is
   // lets a cross-mode (coverage + min_distance) selection reach them.
   if (compareShowCoverageRows) {
     pushRow(
-      { key: "high-service-cutoff", label: "High service cutoff", csvLabel: `High service cutoff${unitSuffix}`, mono: true, testId: id => `cost-summary-compare-high-service-cutoff-${id}` },
+      { key: "high-service-cutoff", label: "High service cutoff", csvLabel: `High service cutoff${unitSuffix}`, testId: id => `cost-summary-compare-high-service-cutoff-${id}` },
       s => {
         const v = (s.result!.details as { highServiceDistMi?: number } | undefined)?.highServiceDistMi;
         return typeof v === "number" ? { raw: toDisplayOrNull(v), display: formatDistance(v, canonicalDistanceUnit, unit) } : EMPTY;
       },
     );
     pushRow(
-      { key: "coverage-pct", label: "% of demand within high service", csvLabel: "% of demand within high service", mono: true, testId: id => `cost-summary-compare-coverage-pct-${id}` },
+      { key: "coverage-pct", label: "% of demand within high service", csvLabel: "% of demand within high service", testId: id => `cost-summary-compare-coverage-pct-${id}` },
       s => {
         const v = (s.result!.details as { coveragePct?: number } | undefined)?.coveragePct;
         return typeof v === "number" && !noIncumbentFor(s) ? { raw: v, display: `${v.toFixed(2)} %` } : EMPTY;
       },
     );
     pushRow(
-      { key: "covered-demand", label: "Total demand within high service", csvLabel: "Total demand within high service", mono: true, testId: id => `cost-summary-compare-covered-demand-${id}` },
+      { key: "covered-demand", label: "Total demand within high service", csvLabel: "Total demand within high service", testId: id => `cost-summary-compare-covered-demand-${id}` },
       s => {
         const v = (s.result!.details as { coveredDemand?: number } | undefined)?.coveredDemand;
         return typeof v === "number" && !noIncumbentFor(s) ? { raw: v, display: v.toLocaleString() } : EMPTY;
@@ -734,7 +733,7 @@ export function CostSummaryTab({ result, scenarioId, modelId, scenarios = [], is
   // never "the maximum" (spec §5) — the "(best found)" suffix is display-only.
   if (compareScenarios.some(s => typeof (s.result!.details as { maxCoverableDemand?: unknown } | undefined)?.maxCoverableDemand === "number")) {
     pushRow(
-      { key: "max-coverable-demand", label: "Max coverable demand (Model 1)", csvLabel: "Max coverable demand (Model 1)", mono: true, testId: id => `cost-summary-compare-max-coverable-demand-${id}` },
+      { key: "max-coverable-demand", label: "Max coverable demand (Model 1)", csvLabel: "Max coverable demand (Model 1)", testId: id => `cost-summary-compare-max-coverable-demand-${id}` },
       s => {
         const d = s.result!.details as { maxCoverableDemand?: number; model1?: { optimal?: boolean } } | undefined;
         return typeof d?.maxCoverableDemand === "number"
@@ -751,7 +750,7 @@ export function CostSummaryTab({ result, scenarioId, modelId, scenarios = [], is
     for (const [key, label, kind] of SUPER_METRIC_ROWS) {
       const suffix = kind === "dist" ? unitSuffix : "";
       pushRow(
-        { key, label, csvLabel: `${label}${suffix}`, mono: true, testId: id => `cost-summary-compare-${key}-${id}` },
+        { key, label, csvLabel: `${label}${suffix}`, testId: id => `cost-summary-compare-${key}-${id}` },
         s => {
           const v = superMetric(s.result!, key);
           if (v == null) return EMPTY;
@@ -764,13 +763,13 @@ export function CostSummaryTab({ result, scenarioId, modelId, scenarios = [], is
   }
   if (!isSuperCompare && compareScenarios.some(s => s.result!.metrics.inboundCost != null)) {
     pushRow(
-      { key: "inbound", label: "Inbound cost", csvLabel: "Inbound cost", mono: true, testId: id => `cost-summary-compare-inbound-${id}` },
+      { key: "inbound", label: "Inbound cost", csvLabel: "Inbound cost", testId: id => `cost-summary-compare-inbound-${id}` },
       s => s.result!.metrics.inboundCost != null ? { raw: s.result!.metrics.inboundCost, display: formatMoney(s.result!.metrics.inboundCost) } : EMPTY,
     );
   }
   if (!isSuperCompare && compareScenarios.some(s => s.result!.metrics.outboundCost != null)) {
     pushRow(
-      { key: "outbound", label: "Outbound cost", csvLabel: "Outbound cost", mono: true, testId: id => `cost-summary-compare-outbound-${id}` },
+      { key: "outbound", label: "Outbound cost", csvLabel: "Outbound cost", testId: id => `cost-summary-compare-outbound-${id}` },
       s => s.result!.metrics.outboundCost != null ? { raw: s.result!.metrics.outboundCost, display: formatMoney(s.result!.metrics.outboundCost) } : EMPTY,
     );
   }
@@ -782,28 +781,28 @@ export function CostSummaryTab({ result, scenarioId, modelId, scenarios = [], is
     const rateRaw = (rate: number) =>
       canonicalDistanceUnit == null ? null : rateConversion(unit).toDisplay(rate, canonicalDistanceUnit);
     pushRow(
-      { key: "rate-ic", label: `Inbound rate${rateSuffix}`, csvLabel: `Inbound rate${rateSuffix}`, mono: true, testId: id => `cost-summary-compare-rate-ic-${id}` },
+      { key: "rate-ic", label: `Inbound rate${rateSuffix}`, csvLabel: `Inbound rate${rateSuffix}`, testId: id => `cost-summary-compare-rate-ic-${id}` },
       s => {
         const { rates, legacy } = solvedAtRates(s.result);
         return { raw: rateRaw(rates.icTransCost), display: <>{formatRate(rates.icTransCost, canonicalDistanceUnit, unit)}{legacy && legacyNote}</> };
       },
     );
     pushRow(
-      { key: "min-ic", label: "Inbound min ($/ton)", csvLabel: "Inbound min ($/ton)", mono: true, testId: id => `cost-summary-compare-min-ic-${id}` },
+      { key: "min-ic", label: "Inbound min ($/ton)", csvLabel: "Inbound min ($/ton)", testId: id => `cost-summary-compare-min-ic-${id}` },
       s => {
         const { rates, legacy } = solvedAtRates(s.result);
         return { raw: rates.icMinTrans, display: <>{rates.icMinTrans.toLocaleString("en-US")}{legacy && legacyNote}</> };
       },
     );
     pushRow(
-      { key: "rate-ob", label: `Outbound rate${rateSuffix}`, csvLabel: `Outbound rate${rateSuffix}`, mono: true, testId: id => `cost-summary-compare-rate-ob-${id}` },
+      { key: "rate-ob", label: `Outbound rate${rateSuffix}`, csvLabel: `Outbound rate${rateSuffix}`, testId: id => `cost-summary-compare-rate-ob-${id}` },
       s => {
         const { rates, legacy } = solvedAtRates(s.result);
         return { raw: rateRaw(rates.obTransCost), display: <>{formatRate(rates.obTransCost, canonicalDistanceUnit, unit)}{legacy && legacyNote}</> };
       },
     );
     pushRow(
-      { key: "min-ob", label: "Outbound min ($/ton)", csvLabel: "Outbound min ($/ton)", mono: true, testId: id => `cost-summary-compare-min-ob-${id}` },
+      { key: "min-ob", label: "Outbound min ($/ton)", csvLabel: "Outbound min ($/ton)", testId: id => `cost-summary-compare-min-ob-${id}` },
       s => {
         const { rates, legacy } = solvedAtRates(s.result);
         return { raw: rates.obMinTrans, display: <>{rates.obMinTrans.toLocaleString("en-US")}{legacy && legacyNote}</> };
@@ -813,7 +812,7 @@ export function CostSummaryTab({ result, scenarioId, modelId, scenarios = [], is
 
   const distanceLabel = `${compareShowCoverageRows ? "Avg distance to customers" : "Weighted avg. distance"}${unitSuffix}`;
   if (!isSuperCompare) pushRow(
-    { key: "distance", label: distanceLabel, csvLabel: distanceLabel, mono: true, testId: id => `cost-summary-compare-distance-${id}` },
+    { key: "distance", label: distanceLabel, csvLabel: distanceLabel, testId: id => `cost-summary-compare-distance-${id}` },
     s => noIncumbentFor(s)
       ? EMPTY
       : { raw: toDisplayOrNull(s.result!.metrics.weightedAvgDistance), display: formatDistanceValueOnly(s.result!.metrics.weightedAvgDistance, canonicalDistanceUnit, unit) },
@@ -826,7 +825,7 @@ export function CostSummaryTab({ result, scenarioId, modelId, scenarios = [], is
   // shows — never raw ids — so the export reads like the table.
   if (supportsFacilityStatus) {
     pushRow(
-      { key: "open-facilities", label: "Open facilities", csvLabel: "Open facilities", mono: false, testId: id => `cost-summary-compare-open-facilities-cities-${id}` },
+      { key: "open-facilities", label: "Open facilities", csvLabel: "Open facilities", testId: id => `cost-summary-compare-open-facilities-cities-${id}` },
       s => {
         const ids = [...openFacilityIds(s.result!)].sort();
         const identity = locationById ? buildEntityIdentityById(modelId, dataset, s.inputs) : null;
@@ -857,11 +856,11 @@ export function CostSummaryTab({ result, scenarioId, modelId, scenarios = [], is
   }
 
   pushRow(
-    { key: "runtime", label: "Runtime", csvLabel: "Runtime (s)", mono: true, testId: id => `cost-summary-compare-runtime-${id}` },
+    { key: "runtime", label: "Runtime", csvLabel: "Runtime (s)", testId: id => `cost-summary-compare-runtime-${id}` },
     s => ({ raw: s.result!.runTimeSec, display: `${s.result!.runTimeSec.toFixed(2)}s` }),
   );
   pushRow(
-    { key: "quality", label: "Quality", csvLabel: "Quality", mono: false, testId: id => `cost-summary-compare-quality-${id}` },
+    { key: "quality", label: "Quality", csvLabel: "Quality", testId: id => `cost-summary-compare-quality-${id}` },
     s => ({
       raw: resultQualityText(s.result!),
       display: (
@@ -885,8 +884,6 @@ export function CostSummaryTab({ result, scenarioId, modelId, scenarios = [], is
         label: labels[i],
         // Unit unresolved -> every label is "—"; omit rather than emit duplicate metric cells.
         csvLabel: unitLabel == null ? null : `${labels[i]} (%)`,
-        labelMono: true,
-        mono: true,
         testId: id => `cost-summary-compare-band-${band}-${id}`,
         cells: exclusiveByColumn.map(rows => {
           const coverage = rows?.find(b => b.band === band);
@@ -918,6 +915,8 @@ export function CostSummaryTab({ result, scenarioId, modelId, scenarios = [], is
           rows={compareRows}
           rowKey={r => r.key}
           columns={compareColumns(compareScenarios)}
+          tableId="cost-summary-compare"
+          countNoun="metrics"
           footer={
             !sharedBands && (
               <p className="text-xs text-muted-foreground p-2" data-testid="cost-summary-compare-bands-note">

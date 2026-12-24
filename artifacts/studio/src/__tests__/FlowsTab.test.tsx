@@ -97,7 +97,7 @@ describe("FlowsTab", () => {
     it("shows a Distance placeholder header and no row value — never a guessed 'mi' — when distanceUnit is not resolved", () => {
       render(<FlowsTab result={transportResult} scenarioId={1} />);
       expect(screen.getByText("Distance")).toBeInTheDocument();
-      expect(screen.queryByText("Distance (mi)")).not.toBeInTheDocument();
+      expect(screen.queryByRole("columnheader", { name: /Distance \(mi\)/ })).not.toBeInTheDocument();
       expect(screen.queryByText(/^Distance \(/)).not.toBeInTheDocument();
       const row = screen.getByTestId("flow-row-KY-CHI");
       expect(row).not.toHaveTextContent("300");
@@ -106,14 +106,14 @@ describe("FlowsTab", () => {
 
     it("renders the Distance header and value in mi when explicitly resolved", () => {
       render(<FlowsTab result={transportResult} scenarioId={1} distanceUnit="mi" />);
-      expect(screen.getByText("Distance (mi)")).toBeInTheDocument();
+      expect(screen.getByRole("columnheader", { name: /Distance \(mi\)/ })).toBeInTheDocument();
       expect(screen.getByTestId("flow-row-KY-CHI")).toHaveTextContent("300");
     });
 
     it("renders the Distance header and value in km (never mi) for a Chen-like distanceUnit", () => {
       render(<FlowsTab result={transportResult} scenarioId={1} distanceUnit="km" />);
-      expect(screen.getByText("Distance (km)")).toBeInTheDocument();
-      expect(screen.queryByText("Distance (mi)")).not.toBeInTheDocument();
+      expect(screen.getByRole("columnheader", { name: /Distance \(km\)/ })).toBeInTheDocument();
+      expect(screen.queryByRole("columnheader", { name: /Distance \(mi\)/ })).not.toBeInTheDocument();
     });
 
     it("does not affect the non-distance Flow value when the unit is unresolved", () => {
@@ -285,7 +285,7 @@ describe("FlowsTab on DataTable — testid map (SCU-2.P3.4)", () => {
   it("keeps header order (Product only when present) and right-aligns Distance/Flow", () => {
     render(<FlowsTab result={transportResult} scenarioId={1} distanceUnit="mi" />);
     const heads = screen.getAllByRole("columnheader");
-    expect(heads.map(h => h.textContent)).toEqual(["From", "To", "Distance (mi)", "Flow"]);
+    expect(heads.map(h => h.textContent)).toEqual(["From", "To", "Distance (mi)", "Flow (units)"]);
     expect(heads.map(h => h.classList.contains("text-right"))).toEqual([false, false, true, true]);
   });
 
@@ -306,7 +306,7 @@ describe("FlowsTab on DataTable — testid map (SCU-2.P3.4)", () => {
     try {
       render(<FlowsTab result={transportResult} scenarioId={1} distanceUnit="mi" />);
       expect(screen.getByRole("columnheader", { name: "Distance (km)" })).toBeInTheDocument();
-      expect(screen.getByTestId("flow-row-KY-CHI")).toHaveTextContent("482.8");
+      expect(screen.getByTestId("flow-row-KY-CHI")).toHaveTextContent("483");
     } finally {
       window.localStorage.removeItem("nos:display-unit-pref");
     }

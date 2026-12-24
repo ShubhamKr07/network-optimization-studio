@@ -598,7 +598,7 @@ test.describe("DU-4.5 — DU-4.4 collapse (desktop, keyboard)", () => {
     const s = await splitScenario(page);
     try {
       await openAssignments(page, s.id);
-      await expect(page.getByTestId("text-jadeassignments-count")).toHaveText(`${s.distinctCustomers} of ${s.distinctCustomers}`, { timeout: T });
+      await expect(page.getByTestId("text-jadeassignments-count")).toHaveText(`${s.distinctCustomers} customers`, { timeout: T });
       const rowCount = await page.locator('[data-testid^="row-jadeassignment-"]').count();
       expect(rowCount, "rows on page 1 (one per customer, not per product)").toBe(Math.min(100, s.distinctCustomers));
 
@@ -688,8 +688,8 @@ test.describe("DU-4.5 — DU-4.4 collapse (desktop, keyboard)", () => {
       // Plant Production.
       await openTab(page, "sidebar-output-service-stats", "plant-production-section");
       const section = page.getByTestId("plant-production-section");
-      const headers = await section.locator("thead th").allInnerTexts();
-      expect(headers).toEqual(["Plant", "Product", "Actual production", "Enabled capacity", "Utilization %"]);
+      const headers = (await section.locator("thead th").allInnerTexts()).map(h => h.replace(/\s+/g, " "));
+      expect(headers).toEqual(["Plant", "Product", "Actual production (tons)", "Enabled capacity (tons)", "Utilization (%)"]);
       expect(headers).not.toContain("Remaining capacity");
       const prodRows = page.locator('[data-testid^="row-plant-production-"]');
       await expect(prodRows).toHaveCount(enabled, { timeout: T }); // default hides exactly the disabled plant-products
@@ -707,7 +707,7 @@ test.describe("DU-4.5 — DU-4.4 collapse (desktop, keyboard)", () => {
         const cap = num(await cells.nth(3).innerText());
         const util = (await cells.nth(4).innerText()).trim();
         expect(cap, "enabled row has capacity").toBeGreaterThan(0);
-        expect(util).toBe(`${Math.round((actual / cap) * 100)}%`);
+        expect(util).toBe(`${Math.round((actual / cap) * 100)}`); // MPR-2: bare number, the % is in the header
         const rowId = (await row.getAttribute("data-testid"))!.replace("row-plant-production-", "");
         const [plantId, productId] = [rowId.split("-product-")[0], `product-${rowId.split("-product-")[1]}`];
         const fromEdges = result.edges.filter(e => e.leg === "plant_to_warehouse" && e.fromId === plantId && e.productId === productId).reduce((s, e) => s + e.flow, 0);

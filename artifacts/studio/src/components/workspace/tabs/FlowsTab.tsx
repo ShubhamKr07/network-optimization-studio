@@ -1,5 +1,4 @@
 import { useMemo } from "react";
-import { formatDistanceDisplay } from "@/lib/formatDistanceDisplay";
 import type { Edge, SolveResult } from "@workspace/api-client-react";
 import { useExport } from "@/contexts/ExportContext";
 import { EntityIdCell } from "@/components/tables/EntityIdCell";
@@ -7,7 +6,11 @@ import { DataTable } from "@/components/data-table/DataTable";
 import { DownloadMenu } from "@/components/data-table/DownloadMenu";
 import type { ColumnDef } from "@/components/data-table/types";
 import type { EntityIdentity } from "@/lib/entityIdentity";
-import { entityFilterText } from "@/lib/formatLocation";
+import { entityFilterText, formatCityState } from "@/lib/formatLocation";
+import { formatDistance, formatQuantity } from "@/components/data-table/formatCell";
+import { PlaceCell } from "@/components/data-table/PlaceCell";
+import { HEADER } from "@/components/data-table/vocabulary";
+import type { Chapter } from "@/lib/chapters";
 import { useDisplayUnit } from "@/contexts/UnitContext";
 import type { CanonicalUnit } from "@workspace/units";
 
@@ -37,6 +40,8 @@ interface FlowsTabProps {
    * it. Already a "rich" table (shows both id and location whenever
    * `locationById` has an entry, at any row count) — no `>10` gate applied. */
   identityById?: Record<string, EntityIdentity>;
+  /** Flow column unit: the chapter's demand unit. */
+  demandUnit?: Chapter["demandUnit"];
 }
 
 // JADE-only "City, ST" primary + id mono sub-label, mirroring
@@ -47,12 +52,7 @@ interface FlowsTabProps {
 function idCell(id: string, locationById: Record<string, { city: string; state: string }> | undefined) {
   const loc = locationById?.[id];
   if (!loc) return id;
-  return (
-    <div className="flex flex-col">
-      <span>{loc.city}, {loc.state}</span>
-      <span className="font-mono text-2xs text-muted-foreground">{id}</span>
-    </div>
-  );
+  return <PlaceCell name={formatCityState(loc.city, loc.state)} id={id} />;
 }
 
 // workspace-fixups-2, T10 (item 2) — compatibility resolver: prefer the new
@@ -76,6 +76,39 @@ function resolveCell(
     );
   }
   return idCell(id, locationById);
+}
+
+export interface FlowColumnCtx {
+  locationById?: Record<string, { city: string; state: string }>;
+  identityById?: Record<string, EntityIdentity>;
+  hasProduct: boolean;
+  unit: ReturnType<typeof useDisplayUnit>;
+  distanceUnit?: CanonicalUnit | null;
+  demandUnit: Chapter["demandUnit"];
+}
+
+/** Pure column set, registered in `TABLE_TABS`. */
+export function flowColumns(c: FlowColumnCtx): ColumnDef<Edge>[] {
+  const { unit, distanceUnit } = c;
+  const resolved = distanceUnit != null;
+  const cols: ColumnDef<Edge>[] = [
+    { id: "from", header: HEADER.from, kind: "place", value: e => entityFilterText(e.fromId, e.fromId, c.locationById, c.identityById), cell: e => resolveCell(e.fromId, c.locationById, c.identityById) },
+    { id: "to", header: HEADER.to, kind: "place", value: e => entityFilterText(e.toId, e.toId, c.locationById, c.identityById), cell: e => resolveCell(e.toId, c.locationById, c.identityById) },
+  ];
+  if (c.hasProduct) cols.push({ id: "product", header: HEADER.product, kind: "text", filter: "select", value: e => e.productId ?? null, cell: e => e.productId ?? "—" });
+  cols.push(
+    {
+      id: "distance",
+      header: HEADER.distance,
+      unit: resolved ? unit.effectiveUnit(distanceUnit) : null,
+      kind: "distance",
+      value: e => (resolved ? unit.toDisplay(e.distance, distanceUnit) : null),
+      filterResetKey: unit.pref,
+      cell: e => (resolved ? formatDistance(unit.toDisplay(e.distance, distanceUnit)) : "—"),
+    },
+    { id: "flow", header: HEADER.flow, unit: c.demandUnit, kind: "quantity", value: e => e.flow, cell: e => formatQuantity(e.flow) },
+  );
+  return cols;
 }
 
 // C6.1 — the transport-coal/two-echelon equivalent of Customer Assignments.
@@ -105,37 +138,20 @@ function flowRowKey(e: Edge): string {
 // SCU-2.P3.4 (spec B2.1/B2.2/B2.4) — rendered by the shared DataTable: filter
 // menu > 10 rows, pager > 50, number columns centred, Download ▾ CSV/JSON
 // (server `flows`).
-export function FlowsTab({ result, scenarioId, locationById, identityById, distanceUnit }: FlowsTabProps) {
+export function FlowsTab({ result, scenarioId, locationById, identityById, distanceUnit, demandUnit = "units" }: FlowsTabProps) {
   const unit = useDisplayUnit();
   const { download, disabledReasonFor } = useExport();
   const canonicalResolved = distanceUnit != null;
-  const distanceHeaderLabel = canonicalResolved ? `Distance (${unit.effectiveUnit(distanceUnit)})` : "Distance";
   const rows = useMemo(() => (result ? flowRows(result) : []), [result]);
   // jade-T14 — Product column only when at least one row carries a productId
   // (data-driven, never gated on modelId).
   const hasProduct = rows.some(r => r.productId != null);
 
-  const columns = useMemo<ColumnDef<Edge>[]>(() => {
-    const cols: ColumnDef<Edge>[] = [
-      { id: "from", header: "From", kind: "text", value: e => entityFilterText(e.fromId, e.fromId, locationById, identityById), cell: e => resolveCell(e.fromId, locationById, identityById) },
-      { id: "to", header: "To", kind: "text", value: e => entityFilterText(e.toId, e.toId, locationById, identityById), cell: e => resolveCell(e.toId, locationById, identityById) },
-    ];
-    if (hasProduct) cols.push({ id: "product", header: "Product", kind: "enum", value: e => e.productId ?? null, cell: e => e.productId ?? "—" });
-    cols.push(
-      {
-        id: "distance",
-        header: distanceHeaderLabel,
-        kind: "number",
-        cellClassName: "font-mono",
-        value: e => (canonicalResolved ? unit.toDisplay(e.distance, distanceUnit) : null),
-        filterResetKey: unit.pref,
-        cell: e => (canonicalResolved ? formatDistanceDisplay(unit.toDisplay(e.distance, distanceUnit)) : "—"),
-      },
-      { id: "flow", header: "Flow", kind: "number", cellClassName: "font-mono", value: e => e.flow, cell: e => e.flow.toLocaleString() },
-    );
-    return cols;
+  const columns = useMemo(
+    () => flowColumns({ locationById, identityById, hasProduct, unit, distanceUnit, demandUnit }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [locationById, identityById, hasProduct, distanceHeaderLabel, canonicalResolved, distanceUnit, unit.pref]);
+    [locationById, identityById, hasProduct, canonicalResolved, distanceUnit, unit.pref, demandUnit],
+  );
 
   if (!result) {
     return <div className="p-4 text-sm text-muted-foreground" data-testid="flows-empty">No solved result yet.</div>;
@@ -148,6 +164,8 @@ export function FlowsTab({ result, scenarioId, locationById, identityById, dista
           rows={rows}
           rowKey={flowRowKey}
           columns={columns}
+          tableId="flows"
+          countNoun="flows"
           testIds={{
             row: e => `flow-row-${flowRowKey(e)}`,
             pager: "flows-pager",

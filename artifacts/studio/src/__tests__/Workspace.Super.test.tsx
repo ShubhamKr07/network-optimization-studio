@@ -137,10 +137,18 @@ describe("Workspace — super-model input tabs (SM-7)", () => {
     }
   });
 
-  it("plantProducts tab shows the sample's 16 rows", () => {
+  it("MPR-2: plantProducts tab shows the sample's 16 stored rows as a 4-plant x 4-product grid", () => {
     renderWorkspace();
     fireEvent.click(screen.getByTestId("sidebar-input-plantProducts"));
-    expect(rowCount("plantProducts")).toBe(16);
+    expect(rowCount("plantProducts")).toBe(4);
+    expect(screen.getAllByTestId(/^super-capability-plant-\d+-product-\d+$/)).toHaveLength(16);
+    expect(screen.getByTestId("super-capability-plant-1-product-1")).toHaveValue(210000000);
+    expect(screen.getByTestId("super-capability-plant-1-product-2")).toHaveValue(0);
+  });
+  it("MPR-2: demand tab shows the sample's 400 stored rows as a 100-customer grid", () => {
+    renderWorkspace();
+    fireEvent.click(screen.getByTestId("sidebar-input-demand"));
+    expect(screen.getByTestId("super-demand-customer-1-product-1")).toHaveValue(32007.5);
   });
 
   it("deleting product-1 states the referencing count and cascades on confirm", () => {
@@ -153,10 +161,13 @@ describe("Workspace — super-model input tabs (SM-7)", () => {
     fireEvent.click(screen.getByTestId("super-delete-confirm-button"));
     expect(rowCount("products")).toBe(3);
     fireEvent.click(screen.getByTestId("sidebar-input-plantProducts"));
-    expect(rowCount("plantProducts")).toBe(12);
+    // The grid keeps its 4 plants; the deleted product's column and its stored rows are gone (12 left).
+    expect(rowCount("plantProducts")).toBe(4);
+    expect(screen.queryByTestId("super-capability-plant-1-product-1")).toBeNull();
+    expect(screen.getAllByTestId(/^super-capability-plant-\d+-product-\d+$/)).toHaveLength(12);
     fireEvent.click(screen.getByTestId("sidebar-input-demand"));
-    const demandRowIds = [...document.querySelectorAll('[data-testid^="super-row-demand-"]')].map(e => e.getAttribute("data-testid")!);
-    expect(demandRowIds.filter(t => t.endsWith(',"product-1"]'))).toHaveLength(0);
+    expect(screen.queryByTestId("super-demand-customer-1-product-1")).toBeNull();
+    expect(screen.getByTestId("super-demand-customer-1-product-2")).toBeInTheDocument();
   });
 
   it("SM2-2: deleting a customer on the map uses the cascade confirmation with its row count, and Save shows", () => {

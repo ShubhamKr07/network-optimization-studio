@@ -1,4 +1,3 @@
-import { formatCoord } from "@/lib/formatLocation";
 import { useState } from "react";
 import type { Plant, Scenario } from "@workspace/api-client-react";
 import { Button } from "@/components/ui/button";
@@ -6,6 +5,8 @@ import { CreateEntityDialog } from "@/components/workspace/map/dialogs/CreateEnt
 import { DataTable } from "@/components/data-table/DataTable";
 import type { ColumnDef } from "@/components/data-table/types";
 import { useEntityFileMenus } from "@/components/data-table/useEntityFileMenus";
+import { placeColumns, placeSearch } from "@/components/data-table/entityColumns";
+import { HEADER } from "@/components/data-table/vocabulary";
 import { DeleteRowButton, READ_ONLY_TITLE } from "@/components/data-table/entityCells";
 
 // T11 — matches `jadeInputsSchema`'s `addedPlants[]` shape exactly
@@ -52,7 +53,7 @@ interface PlantsTabProps {
 }
 
 /** One effective row: a base dataset plant (read-only) or an added plant. */
-interface PlantRow {
+export interface PlantRow {
   id: string;
   /** Base: `name ?? id` (unchanged); added: `displayCode ?? id`. Also the ID filter value. */
   displayId: string;
@@ -61,6 +62,33 @@ interface PlantRow {
   lat: number;
   lng: number;
   added: boolean;
+}
+
+/** Pure column set, registered in `TABLE_TABS`. */
+export function plantColumns(added: boolean, readOnly: boolean, onDelete?: (id: string) => void): ColumnDef<PlantRow>[] {
+  return [
+    ...placeColumns<PlantRow>({ header: HEADER.plant, stateFilter: "text" }),
+    ...(added
+      ? [
+          {
+            id: "delete",
+            header: "",
+            sortable: false,
+            kind: "actions",
+            filter: false,
+            value: () => null,
+            cell: r => (
+              <DeleteRowButton
+                label={`Delete added plant ${r.id}`}
+                onClick={() => onDelete?.(r.id)}
+                disabled={readOnly}
+                testId={`button-delete-added-plant-${r.id}`}
+              />
+            ),
+          } satisfies ColumnDef<PlantRow>,
+        ]
+      : []),
+  ];
 }
 
 // T11 → SCU-2.P4.12 (spec B2.1–B2.4, B2.8, D2) — JADE's Plants tab on the
@@ -108,62 +136,8 @@ export function PlantsTab({
     })),
   ];
 
-  const columns: ColumnDef<PlantRow>[] = [
-    {
-      id: "id",
-      header: "ID",
-      kind: "text",
-      filter: "text",
-      value: r => r.displayId,
-      cellClassName: "font-mono text-xs whitespace-nowrap min-w-[6rem]",
-      cell: r => r.displayId,
-    },
-    { id: "city", header: "City", kind: "text", filter: "text", value: r => r.city, cellClassName: "text-xs", cell: r => r.city },
-    {
-      id: "state",
-      header: "State",
-      kind: "text",
-      filter: "text",
-      value: r => r.state || null,
-      cellClassName: "text-xs",
-      cell: r => r.state,
-    },
-    {
-      id: "lat",
-      header: "Latitude",
-      kind: "number",
-      value: r => r.lat,
-      cellClassName: "text-xs font-mono",
-      cell: r => formatCoord(r.lat),
-    },
-    {
-      id: "lng",
-      header: "Longitude",
-      kind: "number",
-      value: r => r.lng,
-      cellClassName: "text-xs font-mono",
-      cell: r => formatCoord(r.lng),
-    },
-  ];
-  const addedColumns: ColumnDef<PlantRow>[] = [
-    ...columns,
-    {
-      id: "delete",
-      header: "",
-      sortable: false,
-      kind: "text",
-      filter: false,
-      value: () => null,
-      cell: r => (
-        <DeleteRowButton
-          label={`Delete added plant ${r.id}`}
-          onClick={() => onDeletePlant?.(r.id)}
-          disabled={readOnly}
-          testId={`button-delete-added-plant-${r.id}`}
-        />
-      ),
-    },
-  ];
+  const columns = plantColumns(false, readOnly);
+  const addedColumns = plantColumns(true, readOnly, onDeletePlant);
 
   const addTrigger = onAddedPlantsChange != null && (
     <Button
@@ -185,6 +159,9 @@ export function PlantsTab({
         rows={rows}
         rowKey={r => `${r.added ? "added" : "base"}:${r.id}`}
         columns={columns}
+        tableId="plants"
+        countNoun="plants"
+        search={placeSearch}
         testIds={{
           toolbar: "plants-tab-toolbar",
           pagerPrev: "button-plants-prev",

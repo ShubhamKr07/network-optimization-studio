@@ -2,6 +2,9 @@ import { useMemo } from "react";
 import type { SolveResult } from "@workspace/api-client-react";
 import { useExport } from "@/contexts/ExportContext";
 import { formatCityState } from "@/lib/formatLocation";
+import { formatQuantity } from "@/components/data-table/formatCell";
+import { HEADER } from "@/components/data-table/vocabulary";
+import type { Chapter } from "@/lib/chapters";
 import { DataTable } from "@/components/data-table/DataTable";
 import { DownloadMenu } from "@/components/data-table/DownloadMenu";
 import type { ColumnDef } from "@/components/data-table/types";
@@ -57,9 +60,11 @@ interface OpenWarehousesTabProps {
    * component's output is byte-unchanged for any caller that never passes
    * it. */
   identityById?: Record<string, EntityIdentity>;
+  /** Demand served unit: the chapter's demand unit. */
+  demandUnit?: Chapter["demandUnit"];
 }
 
-interface OpenWarehouseRow {
+export interface OpenWarehouseRow {
   warehouseId: string;
   totalFlow: number;
   utilization: number | null;
@@ -133,10 +138,52 @@ function resolveWarehouseIdentity(
   return { displayId: codeById[id] ?? id, location: locationById?.[id] };
 }
 
+export interface OpenWarehouseColumnCtx {
+  codeById: Record<string, string>;
+  locationById?: Record<string, { city: string; state: string }>;
+  identityById?: Record<string, EntityIdentity>;
+  showUtilization: boolean;
+  demandUnit: Chapter["demandUnit"];
+}
+
+/** Pure column set, registered in `TABLE_TABS`. */
+export function openWarehouseColumns(c: OpenWarehouseColumnCtx): ColumnDef<OpenWarehouseRow>[] {
+  const identity = (r: OpenWarehouseRow) => resolveWarehouseIdentity(r.warehouseId, c.codeById, c.locationById, c.identityById);
+  const cols: ColumnDef<OpenWarehouseRow>[] = [
+    {
+      id: "warehouse",
+      header: HEADER.warehouse,
+      kind: "place",
+      // Pinned: today's descriptor is free text (matrix §5.5), never a select.
+      filter: "text",
+      value: r => {
+        const { displayId, location } = identity(r);
+        return location ? `${formatCityState(location.city, location.state)} ${displayId}` : displayId;
+      },
+      cell: r => {
+        const { displayId, location } = identity(r);
+        return <EntityIdCell entityId={r.warehouseId} displayId={displayId} location={location} />;
+      },
+    },
+    { id: "flow", header: HEADER.demandServed, unit: c.demandUnit, kind: "quantity", value: r => r.totalFlow, cell: r => formatQuantity(r.totalFlow) },
+  ];
+  if (c.showUtilization) {
+    cols.push({
+      id: "utilization",
+      header: HEADER.utilization,
+      unit: "%",
+      kind: "share",
+      value: r => r.utilization,
+      cell: r => (r.utilization != null ? String(Math.round(r.utilization)) : "—"),
+    });
+  }
+  return cols;
+}
+
 // SCU-2.P3.1 (spec B2.1/B2.2/B2.4) — rendered by the shared DataTable: filter
 // menu on every model once > 10 rows (the JADE-only `enableFilters` opt-in is
 // gone), pager > 50, number columns centred, Download ▾ CSV/JSON (server).
-export function OpenWarehousesTab({ result, scenarioId, displayedInputs, locationById, identityById }: OpenWarehousesTabProps) {
+export function OpenWarehousesTab({ result, scenarioId, displayedInputs, locationById, identityById, demandUnit = "units" }: OpenWarehousesTabProps) {
   const { download, disabledReasonFor } = useExport();
   const rows = useMemo(() => (result ? openWarehouseRows(result) : []), [result]);
   // jade-T14 — an explicit EMPTY `capacityModes` array (JADE's uncapacitated,
@@ -148,45 +195,10 @@ export function OpenWarehousesTab({ result, scenarioId, displayedInputs, locatio
   const showUtilization = !showDemandServed && displayedInputs?.capacityMode !== "none";
   const codeById = useMemo(() => displayCodeById(displayedInputs), [displayedInputs]);
 
-  const columns = useMemo<ColumnDef<OpenWarehouseRow>[]>(() => {
-    const identity = (r: OpenWarehouseRow) => resolveWarehouseIdentity(r.warehouseId, codeById, locationById, identityById);
-    const cols: ColumnDef<OpenWarehouseRow>[] = [
-      {
-        id: "warehouse",
-        header: "Warehouse",
-        kind: "text",
-        // Pinned: today's descriptor is free text (matrix §5.5), never a select.
-        filter: "text",
-        value: r => {
-          const { displayId, location } = identity(r);
-          return location ? `${formatCityState(location.city, location.state)} ${displayId}` : displayId;
-        },
-        cell: r => {
-          const { displayId, location } = identity(r);
-          return <EntityIdCell entityId={r.warehouseId} displayId={displayId} location={location} />;
-        },
-      },
-      {
-        id: "flow",
-        header: showDemandServed ? "Demand Served" : "Total Flow",
-        kind: "number",
-        cellClassName: "font-mono",
-        value: r => r.totalFlow,
-        cell: r => r.totalFlow.toLocaleString(),
-      },
-    ];
-    if (showUtilization) {
-      cols.push({
-        id: "utilization",
-        header: "Utilization",
-        kind: "number",
-        cellClassName: "font-mono",
-        value: r => r.utilization,
-        cell: r => (r.utilization != null ? `${Math.round(r.utilization)}%` : "—"),
-      });
-    }
-    return cols;
-  }, [codeById, locationById, identityById, showDemandServed, showUtilization]);
+  const columns = useMemo(
+    () => openWarehouseColumns({ codeById, locationById, identityById, showUtilization, demandUnit }),
+    [codeById, locationById, identityById, showUtilization, demandUnit],
+  );
 
   if (!result) {
     return <div className="p-4 text-sm text-muted-foreground" data-testid="open-warehouses-empty">No solved result yet.</div>;
@@ -199,6 +211,8 @@ export function OpenWarehousesTab({ result, scenarioId, displayedInputs, locatio
           rows={rows}
           rowKey={r => r.warehouseId}
           columns={columns}
+          tableId="open-warehouses"
+          countNoun="warehouses"
           testIds={{
             row: r => `open-warehouse-row-${r.warehouseId}`,
             pager: "open-warehouses-pager",

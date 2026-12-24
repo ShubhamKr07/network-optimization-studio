@@ -1,4 +1,4 @@
-import { render as rtlRender, screen, fireEvent } from "@testing-library/react";
+import { render as rtlRender, screen, fireEvent, within } from "@testing-library/react";
 import { AllProviders } from "@/__tests__/helpers/renderWithExportProvider";
 import userEvent from "@testing-library/user-event";
 import { describe, it, expect, vi, beforeEach } from "vitest";
@@ -25,6 +25,8 @@ function render(
 // percent). Row text concatenates label + percent ("200–400 mi15%"), so a
 // bare toHaveTextContent("0%") would also match "10%"/"100%".
 // DU-2.2: the label cell now nests BandLabel's spans, so the percent cell is the row's LAST span.
+// MPR-2: Plant Production's Utilization is a bare number under an "(%)" header — read the row's last cell exactly.
+const lastCell = (row: HTMLElement) => within(row).getAllByRole("cell").at(-1)!;
 const percentOf = (testId: string) => { const spans = screen.getByTestId(testId).querySelectorAll("span"); return spans[spans.length - 1]?.textContent; };
 
 beforeEach(() => {
@@ -314,10 +316,10 @@ describe("ServiceStatsTab", () => {
       expect(screen.getAllByTestId(/^row-plant-production-/)).toHaveLength(16);
     });
 
-    it("has no 'Remaining capacity' header; it is 'Utilization %'", () => {
+    it("has no 'Remaining capacity' header; it is 'Utilization (%)'", () => {
       renderJade();
       const heads = [...screen.getByTestId("plant-production-section").querySelectorAll("thead th")].map(h => h.textContent);
-      expect(heads).toContain("Utilization %");
+      expect(heads).toContain("Utilization (%)");
       expect(heads).not.toContain("Remaining capacity");
     });
 
@@ -328,7 +330,7 @@ describe("ServiceStatsTab", () => {
       expect(row).toHaveTextContent("Product 3");
       expect(row).toHaveTextContent("0"); // actual
       expect(row).toHaveTextContent("210,000,000"); // capacity
-      expect(row).toHaveTextContent(`${Math.round((0 / 210_000_000) * 100)}%`); // utilization
+      expect(lastCell(row)).toHaveTextContent(new RegExp(`^${Math.round((0 / 210_000_000) * 100)}$`)); // utilization
     });
 
     it("shows a disabled row with capacity 0 and utilization '—' (p2/product-1, no override) once toggled on", async () => {
@@ -344,7 +346,7 @@ describe("ServiceStatsTab", () => {
       const row = screen.getByTestId("row-plant-production-p1-product-1");
       expect(row).toHaveTextContent("800"); // 500 + 300
       expect(row).toHaveTextContent("210,000,000"); // base diagonal capacity
-      expect(row).toHaveTextContent(`${Math.round((800 / 210_000_000) * 100)}%`); // utilization
+      expect(lastCell(row)).toHaveTextContent(new RegExp(`^${Math.round((800 / 210_000_000) * 100)}$`)); // utilization
     });
 
     it("uses the JADE_ENABLED_CAPACITY fallback (210,000,000) for an enabled base off-diagonal override, not the base cell's own 0 capacity", () => {
@@ -903,7 +905,7 @@ describe("ServiceStatsTab Plant Production on DataTable — testid map (SCU-2.P3
     expect(section).toHaveTextContent("Plant Production");
     expect(section).toContainElement(screen.getByTestId("button-filter-menu-trigger"));
     const heads = [...section.querySelectorAll("thead th")];
-    expect(heads.map(h => h.textContent)).toEqual(["Plant", "Product", "Actual production", "Enabled capacity", "Utilization %"]);
+    expect(heads.map(h => h.textContent)).toEqual(["Plant", "Product", "Actual production (tons)", "Enabled capacity (tons)", "Utilization (%)"]);
     expect(heads.map(h => h.classList.contains("text-right"))).toEqual([false, false, true, true, true]);
   });
 
@@ -912,7 +914,7 @@ describe("ServiceStatsTab Plant Production on DataTable — testid map (SCU-2.P3
     await userEvent.click(screen.getByTestId("switch-show-disabled-plant-products"));
     expect(screen.getAllByTestId(/^row-plant-production-/)).toHaveLength(16);
     expect(screen.getByTestId("row-plant-production-p1-product-1").tagName).toBe("TR");
-    expect(screen.getByTestId("row-plant-production-p1-product-1")).toHaveTextContent(`${Math.round((400 / 1000) * 100)}%`); // 400 produced of 1000 capacity
+    expect(lastCell(screen.getByTestId("row-plant-production-p1-product-1"))).toHaveTextContent(new RegExp(`^${Math.round((400 / 1000) * 100)}$`)); // 400 produced of 1000 capacity
     expect(screen.getByTestId("row-plant-production-p1-product-2")).toHaveTextContent("—");
   });
 

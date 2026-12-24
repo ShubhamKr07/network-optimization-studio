@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from "react";
+import { useMemo, useRef, useState, type ReactNode } from "react";
 import { AlertTriangle } from "lucide-react";
 import type { Scenario } from "@workspace/api-client-react";
 import { useGetReferenceDistances, getGetReferenceDistancesQueryKey } from "@workspace/api-client-react";
@@ -9,12 +9,14 @@ import { Spinner } from "@/components/ui/spinner";
 import { DataTable } from "@/components/data-table/DataTable";
 import type { ColumnDef } from "@/components/data-table/types";
 import { DeleteRowButton, READ_ONLY_TITLE } from "@/components/data-table/entityCells";
+import { formatDistance, formatRate } from "@/components/data-table/formatCell";
+import { HEADER } from "@/components/data-table/vocabulary";
 import { useEntityFileMenus } from "@/components/data-table/useEntityFileMenus";
 import { entityFilterText } from "@/lib/formatLocation";
 import { EntityIdCell } from "@/components/tables/EntityIdCell";
 import { useDisplayUnit } from "@/contexts/UnitContext";
 import { useDistanceDraft } from "@/hooks/useDistanceDraft";
-import { formatDistanceDisplay, stripGrouping } from "@/lib/formatDistanceDisplay";
+import { stripGrouping } from "@/lib/formatDistanceDisplay";
 import { laneCostPerTon, minChargeBinds, TEXTBOOK_TRANSPORT_COSTS, type TransportCosts } from "@/lib/transportCosts";
 
 // jade-T15 — Chapter 9 JADE's Distances tab: single `distances.json` covering
@@ -203,7 +205,7 @@ function JadeDistanceOverrideCell({
     trimmed !== "" && (numeric === null || Number.isNaN(numeric) || numeric <= 0) ? "Distance must be a positive number." : null;
 
   return (
-    <div className="flex flex-col gap-0.5">
+    <div className="flex flex-col items-end gap-0.5">
       {/* text (not type="number") — a native number input's own
           sanitization silently strips a malformed string like "12abc" to
           "" before onChange ever fires. */}
@@ -221,7 +223,7 @@ function JadeDistanceOverrideCell({
           else if (e.key === "Escape") draft.discard();
         }}
         aria-invalid={error ? "true" : undefined}
-        className={`h-7 text-xs w-full min-w-24 font-mono text-center ${error ? "border-destructive" : ""}`}
+        className={`h-7 text-xs w-[13ch] text-right tabular-nums ${error ? "border-destructive" : ""}`}
         data-testid={inputTestId}
       />
       {error && (
@@ -241,12 +243,157 @@ function tripleKey(leg: string, fromId: string, toId: string): string {
 // `base === null` means there's genuinely no reference pair for this
 // (leg, fromId, toId) — either it's a scenario-local added-entity pair, or
 // the model has no reference matrix at all (referenceCapable false).
-interface MergedRow {
+export interface MergedRow {
   leg: JadeLeg;
   fromId: string;
   toId: string;
   base: number | null;
   override?: JadeDistanceOverride;
+}
+
+export interface JadeDistanceColumnCtx {
+  unit: string | null;
+  pref: string;
+  canonicalUnit: CanonicalUnit | null;
+  readOnly: boolean;
+  scenarioId?: number;
+  searchText: (id: string) => string;
+  resolvedDisplayId: (id: string) => string;
+  resolvedLocation: (id: string) => { city: string; state: string } | undefined;
+  fromRoleId: (leg: JadeLeg) => Set<string>;
+  toRoleId: (leg: JadeLeg) => Set<string>;
+  displayNumber: (v: number | null | undefined) => number | null;
+  baseCell: (r: MergedRow) => ReactNode;
+  laneCost: (r: MergedRow) => { cost: number; binds: boolean } | null;
+  isChangedRow: (r: MergedRow) => boolean;
+  commitOverride: (r: MergedRow, canonicalValue: number) => void;
+  clearOverride: (r: MergedRow) => void;
+}
+
+/** Pure column set, registered in `TABLE_TABS`. */
+export function jadeDistanceColumns(c: JadeDistanceColumnCtx): ColumnDef<MergedRow>[] {
+  return [
+    {
+      id: "from",
+      header: HEADER.from,
+      kind: "place",
+      filter: "text",
+      value: r => c.searchText(r.fromId),
+      cell: r => (
+        <div className="flex items-center gap-1">
+          <EntityIdCell entityId={r.fromId} displayId={c.resolvedDisplayId(r.fromId)} location={c.resolvedLocation(r.fromId)} />
+          {!c.fromRoleId(r.leg).has(r.fromId) && (
+            <span title="Unknown ID for this leg's From role" data-testid={`warning-unknown-from-${r.leg}-${r.fromId}-${r.toId}`}>
+              <AlertTriangle className="w-3 h-3 text-warning" />
+            </span>
+          )}
+        </div>
+      ),
+    },
+    {
+      id: "to",
+      header: HEADER.to,
+      kind: "place",
+      filter: "text",
+      value: r => c.searchText(r.toId),
+      cell: r => (
+        <div className="flex items-center gap-1">
+          <EntityIdCell entityId={r.toId} displayId={c.resolvedDisplayId(r.toId)} location={c.resolvedLocation(r.toId)} />
+          {!c.toRoleId(r.leg).has(r.toId) && (
+            <span title="Unknown ID for this leg's To role" data-testid={`warning-unknown-to-${r.leg}-${r.fromId}-${r.toId}`}>
+              <AlertTriangle className="w-3 h-3 text-warning" />
+            </span>
+          )}
+        </div>
+      ),
+    },
+    {
+      id: "base",
+      header: HEADER.base,
+      unit: c.unit,
+      kind: "distance",
+      filterResetKey: c.pref,
+      value: r => c.displayNumber(r.base),
+      cell: r => c.baseCell(r),
+    },
+    {
+      id: "override",
+      header: HEADER.override,
+      unit: c.unit,
+      kind: "editNumber",
+      filterResetKey: c.pref,
+      value: r => c.displayNumber(r.override?.distance),
+      cell: r => (
+        <div className="flex items-center justify-end gap-1.5">
+          <JadeDistanceOverrideCell
+            canonicalUnit={c.canonicalUnit}
+            currentValue={r.override?.distance}
+            resetKey={`${c.scenarioId ?? ""}:${r.override ? "1" : "0"}`}
+            onCommitValid={v => c.commitOverride(r, v)}
+            inputTestId={`input-jadedistance-${r.leg}-${r.fromId}-${r.toId}`}
+            errorTestId={`text-jadedistance-error-${r.leg}-${r.fromId}-${r.toId}`}
+            readOnly={c.readOnly}
+          />
+          {r.override?.estimated && (
+            <span
+              className="text-2xs text-info bg-info-bg border border-info-border rounded px-1"
+              data-testid={`badge-jadedistance-estimated-${r.leg}-${r.fromId}-${r.toId}`}
+            >
+              Estimated
+            </span>
+          )}
+          {c.isChangedRow(r) && (
+            <span
+              className="text-2xs text-warning bg-warning-bg border border-warning-border rounded px-1"
+              data-testid={`badge-jadedistance-changed-${r.leg}-${r.fromId}-${r.toId}`}
+            >
+              Changed
+            </span>
+          )}
+        </div>
+      ),
+    },
+    {
+      id: "cost",
+      header: HEADER.cost,
+      unit: "$/ton",
+      kind: "rate",
+      value: r => c.laneCost(r)?.cost ?? null,
+      cellTestId: r => `cell-jadedistance-cost-${r.leg}-${r.fromId}-${r.toId}`,
+      cell: r => {
+        const lc = c.laneCost(r);
+        return lc == null ? "—" : formatRate(lc.cost);
+      },
+    },
+    {
+      id: "min",
+      header: HEADER.minimum,
+      kind: "text",
+      value: r => (c.laneCost(r)?.binds ? "min" : null),
+      cell: r =>
+        c.laneCost(r)?.binds && (
+          <span
+            className="text-2xs text-muted-foreground bg-muted border border-border rounded px-1"
+            title="The minimum charge, not the rate, is what this lane pays"
+            data-testid={`badge-jadedistance-min-${r.leg}-${r.fromId}-${r.toId}`}
+          >
+            min
+          </span>
+        ),
+    },
+    {
+      id: "remove",
+      header: "",
+      sortable: false,
+      kind: "actions",
+      filter: false,
+      value: () => null,
+      cell: r =>
+        (r.override || r.base == null) && (
+          <DeleteRowButton label={`Remove distance override ${r.fromId} → ${r.toId} (${LEG_LABEL[r.leg]})`} onClick={() => c.clearOverride(r)} disabled={c.readOnly} testId={`button-remove-jadedistance-${r.leg}-${r.fromId}-${r.toId}`} />
+        ),
+    },
+  ];
 }
 
 // SCU-2.P4.5 (B2.1/B2.2) — rendered by the shared DataTable: FilterMenu
@@ -411,7 +558,7 @@ export function JadeDistancesTab({
     }
     if (referenceCapable && referenceQuery.isError) return "unavailable";
     if (r.base == null) return "—";
-    return formatDistanceDisplay(toDisplay(r.base, canonicalUnit));
+    return formatDistance(toDisplay(r.base, canonicalUnit));
   }
 
   function fromRoleId(leg: JadeLeg): Set<string> {
@@ -433,132 +580,10 @@ export function JadeDistancesTab({
     v == null || canonicalUnit == null ? null : toDisplay(v, canonicalUnit);
 
   // Rebuilt every render: cells close over live props (see DistancesTab).
-  const columns: ColumnDef<MergedRow>[] = [
-    {
-      id: "from",
-      header: "From",
-      kind: "text",
-      filter: "text",
-      value: r => searchText(r.fromId),
-      cellClassName: "text-xs",
-      cell: r => (
-        <div className="flex items-center gap-1">
-          <EntityIdCell entityId={r.fromId} displayId={resolvedDisplayId(r.fromId)} location={resolvedLocation(r.fromId)} />
-          {!fromRoleId(r.leg).has(r.fromId) && (
-            <span title="Unknown ID for this leg's From role" data-testid={`warning-unknown-from-${r.leg}-${r.fromId}-${r.toId}`}>
-              <AlertTriangle className="w-3 h-3 text-warning" />
-            </span>
-          )}
-        </div>
-      ),
-    },
-    {
-      id: "to",
-      header: "To",
-      kind: "text",
-      filter: "text",
-      value: r => searchText(r.toId),
-      cellClassName: "text-xs",
-      cell: r => (
-        <div className="flex items-center gap-1">
-          <EntityIdCell entityId={r.toId} displayId={resolvedDisplayId(r.toId)} location={resolvedLocation(r.toId)} />
-          {!toRoleId(r.leg).has(r.toId) && (
-            <span title="Unknown ID for this leg's To role" data-testid={`warning-unknown-to-${r.leg}-${r.fromId}-${r.toId}`}>
-              <AlertTriangle className="w-3 h-3 text-warning" />
-            </span>
-          )}
-        </div>
-      ),
-    },
-    {
-      id: "base",
-      header: unitSuffix("Base"),
-      filterLabel: "Base",
-      kind: "number",
-      filterResetKey: pref,
-      value: r => displayNumber(r.base),
-      cellClassName: "font-mono text-xs",
-      cell: r => baseCell(r),
-    },
-    {
-      id: "override",
-      header: unitSuffix("Override"),
-      filterLabel: "Override",
-      kind: "number",
-      filterResetKey: pref,
-      value: r => displayNumber(r.override?.distance),
-      cell: r => (
-        <div className="flex items-center justify-center gap-1.5">
-          <JadeDistanceOverrideCell
-            canonicalUnit={canonicalUnit}
-            currentValue={r.override?.distance}
-            resetKey={`${scenarioId ?? ""}:${r.override ? "1" : "0"}`}
-            onCommitValid={v => commitOverride(r, v)}
-            inputTestId={`input-jadedistance-${r.leg}-${r.fromId}-${r.toId}`}
-            errorTestId={`text-jadedistance-error-${r.leg}-${r.fromId}-${r.toId}`}
-            readOnly={readOnly}
-          />
-          {r.override?.estimated && (
-            <span
-              className="text-2xs text-info bg-info-bg border border-info-border rounded px-1"
-              data-testid={`badge-jadedistance-estimated-${r.leg}-${r.fromId}-${r.toId}`}
-            >
-              Estimated
-            </span>
-          )}
-          {isChangedRow(r) && (
-            <span
-              className="text-2xs text-warning bg-warning-bg border border-warning-border rounded px-1"
-              data-testid={`badge-jadedistance-changed-${r.leg}-${r.fromId}-${r.toId}`}
-            >
-              Changed
-            </span>
-          )}
-        </div>
-      ),
-    },
-    {
-      id: "cost",
-      header: "$/ton",
-      kind: "number",
-      value: r => laneCost(r)?.cost ?? null,
-      cellClassName: "font-mono text-xs",
-      cellTestId: r => `cell-jadedistance-cost-${r.leg}-${r.fromId}-${r.toId}`,
-      cell: r => {
-        const c = laneCost(r);
-        return c == null ? "—" : c.cost.toFixed(2);
-      },
-    },
-    {
-      id: "min",
-      header: "Min?",
-      kind: "enum",
-      value: r => (laneCost(r)?.binds ? "min" : null),
-      cellClassName: "text-xs",
-      cell: r =>
-        laneCost(r)?.binds && (
-          <span
-            className="text-2xs text-muted-foreground bg-muted border border-border rounded px-1"
-            title="The minimum charge, not the rate, is what this lane pays"
-            data-testid={`badge-jadedistance-min-${r.leg}-${r.fromId}-${r.toId}`}
-          >
-            min
-          </span>
-        ),
-    },
-    {
-      id: "remove",
-      header: "",
-      sortable: false,
-      kind: "text",
-      filter: false,
-      value: () => null,
-      cell: r =>
-        (r.override || r.base == null) && (
-          <DeleteRowButton label={`Remove distance override ${r.fromId} → ${r.toId} (${LEG_LABEL[r.leg]})`} onClick={() => clearOverride(r)} disabled={readOnly} testId={`button-remove-jadedistance-${r.leg}-${r.fromId}-${r.toId}`} />
-        ),
-    },
-  ];
+  const columns = jadeDistanceColumns({
+    unit, pref, canonicalUnit, readOnly, scenarioId, searchText, resolvedDisplayId, resolvedLocation,
+    fromRoleId, toRoleId, displayNumber, baseCell, laneCost, isChangedRow, commitOverride, clearOverride,
+  });
 
   function handleAddRow() {
     const fromId = newFrom.trim();
@@ -665,17 +690,19 @@ export function JadeDistancesTab({
         Cancel
       </Button>
     </div>
-  ) : (
+  ) : null;
+
+  const addButton = !addingRow && (
     <Button
       size="sm"
       variant="outline"
-      className="h-7 px-2 text-xs mt-2"
+      className="h-7 px-2 text-xs"
       onClick={() => setAddingRow(true)}
       disabled={readOnly}
       title={readOnly ? READ_ONLY_TITLE : undefined}
       data-testid="button-add-jadedistance-row"
     >
-      + Add row
+      + Add distance override
     </Button>
   );
 
@@ -693,7 +720,10 @@ export function JadeDistancesTab({
         pageIndicator: "jadedistances-page-indicator",
         empty: "jade-distances-tab-empty",
       }}
-      toolbar={{ upload: files.upload, download: files.download }}
+      toolbar={{ upload: files.upload, download: files.download, add: addButton }}
+      tableId="jade-distances"
+      countNoun="distances"
+      search={r => `${searchText(r.fromId)} ${searchText(r.toId)}`}
       loading={referenceCapable && referenceQuery.isLoading}
       // Q6 — the leg is a group header, not a column (one filter/sort/pager across both legs).
       sections={(Object.keys(LEG_LABEL) as JadeLeg[]).map(leg => ({
@@ -703,7 +733,7 @@ export function JadeDistancesTab({
         includes: (r: MergedRow) => r.leg === leg,
       }))}
       emptyState={
-        <p className="text-sm text-muted-foreground">No distance overrides yet — add one below, or upload a CSV/JSON file.</p>
+        <p className="text-sm text-muted-foreground">No distance overrides yet — use "+ Add distance override" above, or upload a CSV/JSON file.</p>
       }
       // Jump-to-it (today's behaviour): clear filters, page to the first
       // matching row of the unfiltered list, scroll it into view. A jump requested

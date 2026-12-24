@@ -3811,6 +3811,7 @@ export function Workspace({ modelId, userEmail, writeLimitBytes = MAX_IMPORT_BYT
           // every model above 10 rows and no longer reads this.
           enableFilters={modelId === "two-echelon-jade-us"}
           modelId={modelId}
+          demandUnit={chapterForModelId(modelId)?.demandUnit ?? "units"}
           // chen-bands-units follow-up (QA defect) — decision 1h's "ordinary
           // editors are disabled while browsing history" was only enforced
           // at the write layer (`updateInputsField`'s no-op above); this
@@ -4057,6 +4058,13 @@ export function Workspace({ modelId, userEmail, writeLimitBytes = MAX_IMPORT_BYT
       if (!localInputs) return <span className="text-muted-foreground" data-testid="tab-content-loading">Loading…</span>;
       const rowsOf = (k: string) => (Array.isArray(localInputs[k]) ? (localInputs[k] as Record<string, unknown>[]) : []);
       const idsOf = (k: string) => rowsOf(k).map(r => String(r.id));
+      // Reference selects list names with the ID as a hint (spec §4.2).
+      const superLabels: Record<string, string> = {};
+      for (const k of ["products", "plants", "warehouses", "customers"])
+        for (const r of rowsOf(k)) {
+          const nm = k === "products" ? r.name : r.city ? `${String(r.city)}${r.state ? `, ${String(r.state)}` : ""}` : null;
+          if (nm) superLabels[String(r.id)] = String(nm);
+        }
       if (e === "products" || e === "plants" || e === "warehouses" || e === "customers" || e === "plantProducts" || e === "demand") {
         return (
           <SuperTableTab
@@ -4065,7 +4073,7 @@ export function Workspace({ modelId, userEmail, writeLimitBytes = MAX_IMPORT_BYT
             onChange={rows => updateInputsField(e, rows)}
             onDelete={row => isEntityTable(e) && !isBrowsingHistoryNow && setSuperDeleteTarget({ table: e, id: String(row.id) })}
             readOnly={isBrowsingHistoryNow}
-            options={{ productIds: idsOf("products"), plantIds: idsOf("plants"), customerIds: idsOf("customers") }}
+            options={{ productIds: idsOf("products"), plantIds: idsOf("plants"), customerIds: idsOf("customers"), labels: superLabels }}
             network={localInputs as SuperInputsLike}
           />
         );
@@ -4085,6 +4093,7 @@ export function Workspace({ modelId, userEmail, writeLimitBytes = MAX_IMPORT_BYT
             plantIds={idsOf("plants")}
             warehouseIds={idsOf("warehouses")}
             customerIds={idsOf("customers")}
+            labels={superLabels}
             network={localInputs as SuperInputsLike}
           />
         );
@@ -4524,6 +4533,7 @@ export function Workspace({ modelId, userEmail, writeLimitBytes = MAX_IMPORT_BYT
             )}
             locationById={jadeOutputLocationById ?? chenOutputLocationById}
             identityById={outputIdentityById}
+            demandUnit={chapterForModelId(modelId)?.demandUnit ?? "units"}
           />
         );
       // jade-INT (#4/#5, spec §5) — JADE gets its own product-level
@@ -4559,6 +4569,7 @@ export function Workspace({ modelId, userEmail, writeLimitBytes = MAX_IMPORT_BYT
             locationById={jadeOutputLocationById ?? chenOutputLocationById}
             distanceUnit={canonicalUnit}
             identityById={outputIdentityById}
+            demandUnit={chapterForModelId(modelId)?.demandUnit ?? "units"}
           />
         );
       // T5 — Solution Summary compare (R6+R8). `scenarios` is the same-model
@@ -4599,7 +4610,7 @@ export function Workspace({ modelId, userEmail, writeLimitBytes = MAX_IMPORT_BYT
           />
         );
       if (activeView.entity === "flows")
-        return <FlowsTab result={result} scenarioId={currentScenario!.id} locationById={jadeOutputLocationById} identityById={outputIdentityById} distanceUnit={canonicalUnit} />;
+        return <FlowsTab result={result} scenarioId={currentScenario!.id} locationById={jadeOutputLocationById} identityById={outputIdentityById} distanceUnit={canonicalUnit} demandUnit={chapterForModelId(modelId)?.demandUnit ?? "units"} />;
       // T3 wired ServiceStatsTab's modelId prop (R9's per-model distance
       // unit) but left this call site unwired — closing that gap here.
       // jade-INT (#4/#5, spec §6) — JADE-only Plant Production snapshot

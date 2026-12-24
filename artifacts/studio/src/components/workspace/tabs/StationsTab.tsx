@@ -1,4 +1,3 @@
-import { formatCoord } from "@/lib/formatLocation";
 import type { Chapter } from "@/lib/chapters";
 import { useState } from "react";
 import type { Scenario } from "@workspace/api-client-react";
@@ -10,6 +9,8 @@ import { CreateEntityDialog } from "@/components/workspace/map/dialogs/CreateEnt
 import { DataTable } from "@/components/data-table/DataTable";
 import type { ColumnDef } from "@/components/data-table/types";
 import { useEntityFileMenus } from "@/components/data-table/useEntityFileMenus";
+import { placeColumns, placeSearch } from "@/components/data-table/entityColumns";
+import { HEADER } from "@/components/data-table/vocabulary";
 import { DeleteRowButton, DemandCell, READ_ONLY_TITLE } from "@/components/data-table/entityCells";
 
 interface StationRow {
@@ -63,7 +64,7 @@ interface StationsTabProps {
 }
 
 /** One effective row: a base station with its demand override, or an added station. */
-interface StationTableRow {
+export interface StationTableRow {
   id: string;
   displayId: string;
   city: string;
@@ -74,6 +75,85 @@ interface StationTableRow {
   /** Base: the override only (blank = base demand, unchanged); added: the stored demand. */
   demand: number | null;
   added: boolean;
+}
+
+export interface StationColumnCtx {
+  precheckErrors: PrecheckErrorLike[];
+  readOnly: boolean;
+  demandUnit: Chapter["demandUnit"];
+  hasZip: boolean;
+  upsertBase: (id: string, demand: number | null) => void;
+  upsertAdded: (id: string, demand: number) => void;
+  onDelete?: (id: string) => void;
+}
+
+/** Pure column set, registered in `TABLE_TABS`. */
+export function stationColumns(c: StationColumnCtx, added: boolean): ColumnDef<StationTableRow>[] {
+  return [
+    ...placeColumns<StationTableRow>({
+      header: HEADER.station,
+      stateFilter: "text",
+      hasZip: !added && c.hasZip,
+      adornment: !added
+        ? undefined
+        : r => {
+            const missing = completenessCountForStation(c.precheckErrors, r.id);
+            const collision = idCollisionMessageForStation(c.precheckErrors, r.id);
+            return missing > 0 || collision ? (
+              <span
+                title={
+                  collision ??
+                  `${missing} mine${missing === 1 ? " lacks" : "s lack"} a lane cost to this station — see the Lane costs tab, or download/upload a template.`
+                }
+                data-testid={`warning-precheck-added-station-${r.id}`}
+                className="inline-flex items-center gap-0.5 text-2xs text-warning bg-warning-bg border border-warning-border rounded px-1"
+              >
+                <AlertTriangle className="w-3 h-3" />
+                {collision ? "ID collision" : `Missing ${missing} lane cost${missing === 1 ? "" : "s"}`}
+              </span>
+            ) : null;
+          },
+    }),
+    {
+      id: "demand",
+      header: HEADER.demand,
+      kind: "editNumber",
+      unit: c.demandUnit,
+      value: r => r.demand,
+      cell: r => (
+        <DemandCell
+          value={r.demand}
+          integer
+          clearCommits={!added}
+          onCommit={v => (added ? v !== null && c.upsertAdded(r.id, v) : c.upsertBase(r.id, v))}
+          disabled={c.readOnly}
+          title={c.readOnly ? READ_ONLY_TITLE : undefined}
+          placeholder={added ? undefined : "base demand"}
+          testId={added ? `input-added-station-demand-${r.id}` : `input-station-demand-${r.id}`}
+        />
+      ),
+    },
+    ...(added
+      ? [
+          {
+            id: "delete",
+            header: "",
+            sortable: false,
+            kind: "actions",
+            filter: false,
+            value: () => null,
+            cell: r => (
+              <DeleteRowButton
+                label={`Delete added station ${r.id}`}
+                onClick={() => c.onDelete?.(r.id)}
+                disabled={c.readOnly}
+                testId={`button-delete-added-station-${r.id}`}
+              />
+            ),
+          } satisfies ColumnDef<StationTableRow>,
+        ]
+      : []),
+  ];
 }
 
 // Task 30 → SCU-2.P4.14 (spec B2.1–B2.4, B2.8, B2.9, D2) — transport-coal's
@@ -131,122 +211,9 @@ export function StationsTab({
     })),
   ];
 
-  const location = (added: boolean): ColumnDef<StationTableRow>[] => [
-    {
-      id: "id",
-      header: "ID",
-      kind: "text",
-      filter: "text",
-      value: r => r.displayId,
-      cellClassName: "font-mono text-xs whitespace-nowrap min-w-[6rem]",
-      cell: r => {
-        if (!added) return r.displayId;
-        const missing = completenessCountForStation(precheckErrors, r.id);
-        const collision = idCollisionMessageForStation(precheckErrors, r.id);
-        return (
-          <div className="flex items-center gap-1">
-            {r.displayId}
-            {(missing > 0 || collision) && (
-              <span
-                title={
-                  collision ??
-                  `${missing} mine${missing === 1 ? " lacks" : "s lack"} a lane cost to this station — see the Lane costs tab, or download/upload a template.`
-                }
-                data-testid={`warning-precheck-added-station-${r.id}`}
-                className="inline-flex items-center gap-0.5 text-2xs text-warning bg-warning-bg border border-warning-border rounded px-1"
-              >
-                <AlertTriangle className="w-3 h-3" />
-                {collision ? "ID collision" : `Missing ${missing} lane cost${missing === 1 ? "" : "s"}`}
-              </span>
-            )}
-          </div>
-        );
-      },
-    },
-    { id: "city", header: "City", kind: "text", filter: "text", value: r => r.city, cellClassName: "text-xs", cell: r => r.city },
-    {
-      id: "state",
-      header: "State",
-      kind: "text",
-      filter: "text",
-      value: r => r.state || null,
-      cellClassName: "text-xs",
-      cell: r => r.state,
-    },
-    {
-      id: "lat",
-      header: "Latitude",
-      kind: "number",
-      value: r => r.lat,
-      cellClassName: "text-xs font-mono",
-      cell: r => formatCoord(r.lat),
-    },
-    {
-      id: "lng",
-      header: "Longitude",
-      kind: "number",
-      value: r => r.lng,
-      cellClassName: "text-xs font-mono",
-      cell: r => formatCoord(r.lng),
-    },
-  ];
-  const demand = (added: boolean): ColumnDef<StationTableRow> => ({
-    id: "demand",
-    header: added ? "Demand" : "Demand override (tons)",
-    filterLabel: "Demand",
-    kind: "number",
-    value: r => r.demand,
-    cell: r => (
-      <DemandCell
-        value={r.demand}
-        integer
-        clearCommits={!added}
-        onCommit={v => (added ? v !== null && upsertAdded(r.id, v) : upsertBase(r.id, v))}
-        disabled={readOnly}
-        title={readOnly ? READ_ONLY_TITLE : undefined}
-        placeholder={added ? undefined : "base demand"}
-        testId={added ? `input-added-station-demand-${r.id}` : `input-station-demand-${r.id}`}
-      />
-    ),
-  });
-  const hasZip = stations.some(s => s.zip);
-  const baseColumns: ColumnDef<StationTableRow>[] = [
-    ...location(false),
-    ...(hasZip
-      ? [
-          {
-            id: "zip",
-            header: "Zip",
-            kind: "text",
-            filter: "text",
-            value: r => r.zip ?? null,
-            cellClassName: "text-xs font-mono",
-            cell: r => r.zip ?? "—",
-          } satisfies ColumnDef<StationTableRow>,
-        ]
-      : []),
-    demand(false),
-  ];
-  const addedColumns: ColumnDef<StationTableRow>[] = [
-    ...location(true),
-    demand(true),
-    {
-      id: "delete",
-      header: "",
-      sortable: false,
-      kind: "text",
-      filter: false,
-      value: () => null,
-      cell: r => (
-        <DeleteRowButton
-          label={`Delete added station ${r.id}`}
-          onClick={() => onDeleteStation?.(r.id)}
-          disabled={readOnly}
-          testId={`button-delete-added-station-${r.id}`}
-        />
-      ),
-    },
-  ];
+  const ctx: StationColumnCtx = { precheckErrors, readOnly, demandUnit, upsertBase, upsertAdded, onDelete: onDeleteStation, hasZip: stations.some(s => s.zip) };
+  const baseColumns = stationColumns(ctx, false);
+  const addedColumns = stationColumns({ ...ctx, hasZip: false }, true);
 
   const addTrigger = onAddedStationsChange != null && (
     <Button
@@ -268,6 +235,9 @@ export function StationsTab({
         rows={rows}
         rowKey={r => `${r.added ? "added" : "base"}:${r.id}`}
         columns={baseColumns}
+        tableId="stations"
+        countNoun="stations"
+        search={placeSearch}
         testIds={{
           toolbar: "stations-tab-toolbar",
           pagerPrev: "button-stations-prev",

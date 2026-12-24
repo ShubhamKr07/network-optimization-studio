@@ -1,10 +1,14 @@
 import { useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { DataTable } from "@/components/data-table/DataTable";
+import type { ColumnDef } from "@/components/data-table/types";
 import { READ_ONLY_TITLE } from "@/components/data-table/entityCells";
 import type { SuperInputsLike, SuperTable } from "@/lib/superNetwork";
 import { superRowKey } from "@/lib/superFiles";
-import { isEntityTable, superColumns, type Item, type Row, type SuperOptions } from "./superTables";
+import {
+  capabilityGrid, capabilityGridRows, demandGrid, demandGridRows, gridColumns, isEntityTable, setCapabilityCell, setCapabilityCost,
+  setDemandCell, superColumns, type CapabilityRow, type DemandRow, type GridRow, type Item, type Row, type SuperOptions,
+} from "./superTables";
 import { DownloadMenu, type DownloadFormat } from "@/components/data-table/DownloadMenu";
 import { toast } from "@/hooks/use-toast";
 import { downloadBlob } from "@/lib/clientCsv";
@@ -13,6 +17,11 @@ import { superTableToFile } from "@/lib/superFiles";
 import { SuperTableUploadDialog } from "./SuperTableUploadDialog";
 import { SUPER_ADD_FORMS, superAddDisabledReason } from "./superAddForms";
 import { SuperAddRowDialog } from "./SuperAddRowDialog";
+
+const COUNT_NOUN: Record<SuperTable, string> = {
+  products: "products", plants: "plants", warehouses: "warehouses", customers: "customers",
+  plantProducts: "plants", demand: "customers", distanceOverrides: "distances",
+};
 
 const menuIds = (table: SuperTable, verb: "upload" | "download"): Record<DownloadFormat, string> =>
   ({ csv: `super-${table}-${verb}-csv`, json: `super-${table}-${verb}-json`, xlsx: `super-${table}-${verb}-xlsx` });
@@ -40,6 +49,25 @@ export function SuperTableTab({ table, rows, onChange, onDelete, readOnly, optio
     (i, key, value) => onChange(rows.map((r, j) => (j === i ? { ...r, [key]: value } : r))),
     it => (isEntityTable(table) && onDelete ? onDelete(it.r) : onChange(rows.filter((_, j) => j !== it.i))),
   );
+  // Spec §4.4 — capability and demand are grids over the stored long rows; edits write the matching row.
+  const isGrid = table === "plantProducts" || table === "demand";
+  // The long rows, typed once: the grids are views over them.
+  const capRows = rows as unknown as CapabilityRow[];
+  const demandRows = rows as unknown as DemandRow[];
+  const products = net.products as { id: string; name: string }[];
+  const gridRows = useMemo<GridRow[]>(() => {
+    if (table === "plantProducts") return capabilityGridRows(capabilityGrid({ products, plants: net.plants as { id: string }[], plantProducts: capRows }));
+    if (table === "demand") return demandGridRows(demandGrid({ products, customers: net.customers as { id: string }[], demand: demandRows }));
+    return [];
+  }, [table, products, net, capRows, demandRows]);
+  const gridCols = isGrid
+    ? gridColumns({
+        table, products, readOnly,
+        places: (table === "plantProducts" ? net.plants : net.customers) as { id: string }[],
+        edit: (id, productId, v) => onChange(table === "plantProducts" ? setCapabilityCell(capRows, id, productId, v) : setDemandCell(demandRows, id, productId, v)),
+        editCost: (id, v) => onChange(setCapabilityCost(capRows, id, v)),
+      })
+    : [];
   // QFX-2b — per-table files. Upload writes only the draft (via onChange), through the Replace/Merge dialog.
   const [uploadFormat, setUploadFormat] = useState<DownloadFormat | null>(null);
   async function handleDownload(format: DownloadFormat) {
@@ -52,11 +80,13 @@ export function SuperTableTab({ table, rows, onChange, onDelete, readOnly, optio
   }
   return (
     <div className="flex min-h-0 flex-1 flex-col" data-testid={`super-tab-${table}`}>
-      <DataTable
-        rows={items}
-        rowKey={it => String(it.i)}
-        columns={columns}
-        testIds={{ row: it => `super-row-${table}-${superRowKey(table, it.r)}`, empty: `super-${table}-empty` }}
+      <DataTable<Item | GridRow>
+        rows={isGrid ? gridRows : items}
+        rowKey={it => ("i" in it ? String(it.i) : it.id)}
+        columns={(isGrid ? gridCols : columns) as ColumnDef<Item | GridRow>[]}
+        tableId={`super-${table}`}
+        countNoun={COUNT_NOUN[table]}
+        testIds={{ row: it => (isGrid ? `super-row-${table}-${(it as GridRow).id}` : `super-row-${table}-${superRowKey(table, (it as Item).r)}`), empty: `super-${table}-empty` }}
         emptyState={<p className="text-sm text-muted-foreground p-4">No rows yet.</p>}
         toolbar={{
           upload: (

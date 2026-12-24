@@ -106,7 +106,7 @@ describe("JadeDistancesTab on DataTable (SCU-2.P4.5)", () => {
   it("numbers right-aligned (Base, Override, $/ton)", () => {
     renderTab();
     const headers = within(screen.getByTestId("section-leg-plant_to_warehouse")).getAllByRole("columnheader");
-    expect(headers.map(h => h.textContent)).toEqual(["From", "To", "Base (mi)", "Override (mi)", "$/ton", "Min?", ""]);
+    expect(headers.map(h => h.textContent)).toEqual(["From", "To", "Base (mi)", "Override (mi)", "Cost ($/ton)", "Minimum", ""]);
     for (const i of [2, 3, 4]) expect(headers[i]).toHaveClass("text-right");
   });
 

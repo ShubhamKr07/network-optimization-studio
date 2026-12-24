@@ -48,19 +48,17 @@ describe("WarehousesTab", () => {
   it("renders the real WarehouseTable with the dataset's warehouses (not a placeholder)", () => {
     render(<WarehousesTab warehouses={warehouses} overrides={[]} capacityMode="none" onChange={vi.fn()} />);
     expect(screen.getByText("CHI")).toBeInTheDocument();
-    expect(screen.getByText("Chicago")).toBeInTheDocument();
-    expect(screen.getByText("IL")).toBeInTheDocument();
+    expect(screen.getByText("Chicago, IL")).toBeInTheDocument(); // place cell: "City, ST" over the ID
     expect(screen.getByText("LA")).toBeInTheDocument();
     expect(screen.queryByTestId("tab-content-placeholder")).not.toBeInTheDocument();
   });
 
-  it("applies DD-6's label mapping (Potential / Fixed-Open / Inactive), not the raw enum", () => {
+  it("MPR-2: the status control reads Candidate / Force open / Excluded, not the raw enum or the map's words", () => {
     render(<WarehousesTab warehouses={warehouses} overrides={[]} capacityMode="none" onChange={vi.fn()} />);
-    expect(screen.getAllByText("Potential").length).toBeGreaterThan(0);
-    expect(screen.getAllByText("Fixed-Open").length).toBeGreaterThan(0);
-    expect(screen.getAllByText("Inactive").length).toBeGreaterThan(0);
-    expect(screen.queryByText("Active")).not.toBeInTheDocument();
-    expect(screen.queryByText("Forced open")).not.toBeInTheDocument();
+    expect(screen.getAllByText("Candidate").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("Force open").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("Excluded").length).toBeGreaterThan(0);
+    for (const old of ["Potential", "Fixed-Open", "Inactive", "Active", "Forced open"]) expect(screen.queryByText(old)).not.toBeInTheDocument();
   });
 
   it("calls onChange with an upserted override when a status button is clicked", () => {
@@ -135,10 +133,10 @@ describe("WarehousesTab", () => {
       await userEvent.click(screen.getByTestId("button-filter-menu-trigger"));
       await userEvent.type(screen.getByTestId("input-filter-id"), "WH1");
       // "WH1" matches WH1, WH10, WH11 (substring match).
-      expect(screen.getByText("City1")).toBeInTheDocument();
-      expect(screen.getByText("City10")).toBeInTheDocument();
-      expect(screen.getByText("City11")).toBeInTheDocument();
-      expect(screen.queryByText("City2")).not.toBeInTheDocument();
+      expect(screen.getByText("City1, IL")).toBeInTheDocument();
+      expect(screen.getByText("City10, IL")).toBeInTheDocument();
+      expect(screen.getByText("City11, IL")).toBeInTheDocument();
+      expect(screen.queryByText("City2, IL")).not.toBeInTheDocument();
     });
   });
 
@@ -189,7 +187,7 @@ describe("WarehousesTab — Chapter 9 JADE (T11, capability-driven, no code chan
   it("renders the status select with NO Capacity column when capacityMode is none (JADE's only capacity mode)", () => {
     render(<WarehousesTab warehouses={jadeWarehouses} overrides={[]} capacityMode="none" onChange={vi.fn()} />);
     expect(screen.queryByText("Capacity")).not.toBeInTheDocument();
-    expect(screen.getAllByText("Potential").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("Candidate").length).toBeGreaterThan(0);
     expect(screen.getByTestId("button-wh-wh-11-forced_open")).toBeInTheDocument();
   });
 });
@@ -543,11 +541,15 @@ describe("WarehousesTab — add/delete added warehouses (B5.2)", () => {
       />,
     );
     const row = screen.getByTestId("row-added-warehouse-NEWWH");
-    expect(row).toHaveTextContent("Denver");
-    expect(row).toHaveTextContent("CO");
+    expect(row).toHaveTextContent("Denver, CO");
+    // Coordinates are optional columns: hidden until the Columns menu turns them on (spec §4.3).
+    expect(row).not.toHaveTextContent("39.7400");
+    fireEvent.click(screen.getByRole("button", { name: /Columns/ }));
+    fireEvent.click(screen.getByLabelText("Latitude"));
+    fireEvent.click(screen.getByLabelText("Longitude"));
     expect(row).toHaveTextContent("39.7400");
     expect(row).toHaveTextContent("-104.9900");
-    expect(screen.queryByText("Zip")).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("ZIP")).not.toBeInTheDocument(); // no ZIP data, no ZIP option
   });
 });
 
@@ -812,15 +814,13 @@ describe("WarehousesTab — base table + inline add-section always render togeth
 describe("WarehousesTab — hasStateColumn (Chen's Cosmetics, no state data)", () => {
   it("omitting hasStateColumn (default true) keeps the State column — unchanged behavior", () => {
     render(<WarehousesTab warehouses={warehouses} overrides={[]} capacityMode="none" onChange={vi.fn()} />);
-    expect(screen.getByText("State")).toBeInTheDocument();
-    expect(screen.getByText("IL")).toBeInTheDocument();
+    expect(screen.getByText("Chicago, IL")).toBeInTheDocument(); // state is part of the place name
   });
 
   it("hasStateColumn=false drops the State column header and cells from the base table", () => {
     render(<WarehousesTab warehouses={warehouses} overrides={[]} capacityMode="none" onChange={vi.fn()} hasStateColumn={false} />);
-    expect(screen.queryByText("State")).not.toBeInTheDocument();
-    expect(screen.queryByText("IL")).not.toBeInTheDocument();
-    // City still renders.
+    expect(screen.queryByText("Chicago, IL")).not.toBeInTheDocument();
+    // City still renders, without its state.
     expect(screen.getByText("Chicago")).toBeInTheDocument();
   });
 

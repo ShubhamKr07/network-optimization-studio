@@ -168,7 +168,7 @@ test.describe("Chapter 9 — JADE Multi-Product Two-Echelon", () => {
       // Paginated (`pagedRows`) — a DOM row count only reflects the current
       // page, so assert the total via the tab's own counter instead.
       await expect(page.getByTestId("text-jadeassignments-count"))
-        .toContainText("of 100", { timeout: HEADER_TIMEOUT }); // one row per customer (DU-4.4)
+        .toContainText("100 customers", { timeout: HEADER_TIMEOUT }); // one row per customer (DU-4.4)
         // SCU-2.P3.3 / MPR-1 — 100 customer rows fit one 100-row page (no pager);
         // Download ▾ exports all 400 product-level rows (JADE v3 shape, with unit).
         await expect(page.getByTestId("jadeassignments-page-indicator")).toHaveCount(0);

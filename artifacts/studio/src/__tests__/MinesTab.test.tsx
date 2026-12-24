@@ -43,8 +43,7 @@ describe("MinesTab", () => {
   it("renders the real MineTable with the dataset's mines (not a placeholder)", () => {
     render(<MinesTab mines={mines} overrides={[]} onChange={vi.fn()} />);
     expect(screen.getByText("M1")).toBeInTheDocument();
-    expect(screen.getByText("Gillette")).toBeInTheDocument();
-    expect(screen.getByText("WY")).toBeInTheDocument();
+    expect(screen.getByText("Gillette, WY")).toBeInTheDocument(); // place cell: "City, ST" over the ID
     expect(screen.queryByTestId("tab-content-placeholder")).not.toBeInTheDocument();
   });
 
@@ -255,11 +254,15 @@ describe("MinesTab — add/delete added mines (Task 30)", () => {
       <MinesTab mines={mines} overrides={[]} onChange={vi.fn()} addedMines={added} onAddedMinesChange={vi.fn()} onDeleteMine={vi.fn()} />,
     );
     const row = screen.getByTestId("row-added-mine-MNEW");
-    expect(row).toHaveTextContent("Bristol");
-    expect(row).toHaveTextContent("VA");
+    expect(row).toHaveTextContent("Bristol, VA");
+    // Coordinates are optional columns, hidden until the Columns menu turns them on (spec §4.3).
+    expect(row).not.toHaveTextContent("36.6000");
+    fireEvent.click(screen.getByRole("button", { name: /Columns/ }));
+    fireEvent.click(screen.getByLabelText("Latitude"));
+    fireEvent.click(screen.getByLabelText("Longitude"));
     expect(row).toHaveTextContent("36.6000");
     expect(row).toHaveTextContent("-82.1900");
-    expect(screen.queryByText("Zip")).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("ZIP")).not.toBeInTheDocument(); // no ZIP data, no ZIP option
   });
 });
 

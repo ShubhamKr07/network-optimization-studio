@@ -136,7 +136,8 @@ async function saveViaHeader(page: Page): Promise<void> {
  * strict-mode single-element requirement. */
 function rowByFirstCellId(page: Page, id: string) {
   return page.locator("table tbody tr").filter({
-    has: page.locator("td:first-child", { hasText: new RegExp(`^${id}$`) }),
+    // MPR-2: the first cell is a place cell ("City, ST" over the ID); match the ID line only.
+    has: page.locator("td:first-child .font-mono", { hasText: new RegExp(`^${id}$`) }),
   });
 }
 

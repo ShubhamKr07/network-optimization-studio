@@ -10,12 +10,116 @@ import { DeleteRowButton, DistanceValueCell, READ_ONLY_TITLE } from "@/component
 import { useDistanceDraft } from "@/hooks/useDistanceDraft";
 import { useEntityFileMenus } from "@/components/data-table/useEntityFileMenus";
 import { EntityIdCell } from "@/components/tables/EntityIdCell";
+import { HEADER } from "@/components/data-table/vocabulary";
 import { useDisplayUnit } from "@/contexts/UnitContext";
 
 export interface LaneCostOverride {
   fromId: string;
   toId: string;
   cost: number;
+}
+
+export interface LaneCostColumnCtx {
+  unit: string | null;
+  pref: string;
+  canonicalUnit: CanonicalUnit | null;
+  toDisplay: (v: number, unit: CanonicalUnit) => number;
+  readOnly: boolean;
+  scenarioId?: number;
+  resolvedDisplayId: (id: string) => string;
+  resolvedLocation: (id: string) => { city: string; state: string } | undefined;
+  mineIdSet: Set<string>;
+  stationIdSet: Set<string>;
+  isChanged: (o: LaneCostOverride) => boolean;
+  commitCost: (fromId: string, toId: string, canonicalValue: number) => void;
+  removeRow: (fromId: string, toId: string) => void;
+}
+
+/** Pure column set, registered in `TABLE_TABS`. */
+export function laneCostColumns(c: LaneCostColumnCtx): ColumnDef<LaneCostOverride>[] {
+  return [
+    {
+      id: "from",
+      header: HEADER.mine,
+      filterLabel: "From",
+      kind: "place",
+      filter: "text",
+      value: o => c.resolvedDisplayId(o.fromId),
+      cell: o => (
+        <div className="flex items-center gap-1">
+          <EntityIdCell entityId={o.fromId} displayId={c.resolvedDisplayId(o.fromId)} location={c.resolvedLocation(o.fromId)} />
+          {!c.mineIdSet.has(o.fromId) && (
+            <span
+              title="Unknown mine ID — not found in this scenario's mines"
+              data-testid={`warning-unknown-from-${o.fromId}-${o.toId}`}
+            >
+              <AlertTriangle className="w-3 h-3 text-warning" />
+            </span>
+          )}
+        </div>
+      ),
+    },
+    {
+      id: "to",
+      header: HEADER.station,
+      filterLabel: "To",
+      kind: "place",
+      filter: "text",
+      value: o => c.resolvedDisplayId(o.toId),
+      cell: o => (
+        <div className="flex items-center gap-1">
+          <EntityIdCell entityId={o.toId} displayId={c.resolvedDisplayId(o.toId)} location={c.resolvedLocation(o.toId)} />
+          {!c.stationIdSet.has(o.toId) && (
+            <span
+              title="Unknown station ID — not found in this scenario's stations"
+              data-testid={`warning-unknown-to-${o.fromId}-${o.toId}`}
+            >
+              <AlertTriangle className="w-3 h-3 text-warning" />
+            </span>
+          )}
+        </div>
+      ),
+    },
+    {
+      id: "cost",
+      header: HEADER.cost,
+      unit: c.unit,
+      kind: "editNumber",
+      filterResetKey: c.pref,
+      value: o => (c.canonicalUnit == null ? null : c.toDisplay(o.cost, c.canonicalUnit)),
+      cell: o => (
+        <div className="flex items-center justify-end gap-1.5">
+          <DistanceValueCell
+            canonicalUnit={c.canonicalUnit}
+            currentValue={o.cost}
+            resetKey={c.scenarioId}
+            onCommitValid={v => c.commitCost(o.fromId, o.toId, v)}
+            inputTestId={`input-lanecost-${o.fromId}-${o.toId}`}
+            readOnly={c.readOnly}
+          />
+          {c.isChanged(o) && (
+            <span
+              className="text-2xs text-warning bg-warning-bg border border-warning-border rounded px-1"
+              data-testid={`badge-lanecost-changed-${o.fromId}-${o.toId}`}
+            >
+              Changed
+            </span>
+          )}
+        </div>
+      ),
+    },
+    {
+      id: "remove",
+      header: "",
+      sortable: false,
+      kind: "actions",
+      filter: false,
+      value: () => null,
+      cell: o => (
+        <DeleteRowButton label={`Remove lane cost override ${o.fromId} → ${o.toId}`} onClick={() => c.removeRow(o.fromId, o.toId)} disabled={c.readOnly} testId={`button-remove-lanecost-${o.fromId}-${o.toId}`} />
+      ),
+    },
+  ];
 }
 
 interface LaneCostsTabProps {
@@ -186,91 +290,10 @@ export function LaneCostsTab({
   }
 
   // Rebuilt every render: cells close over live props (see DistancesTab).
-  const columns: ColumnDef<LaneCostOverride>[] = [
-    {
-      id: "from",
-      header: "From (mine)",
-      filterLabel: "From",
-      kind: "text",
-      filter: "text",
-      value: o => resolvedDisplayId(o.fromId),
-      cellClassName: "text-xs",
-      cell: o => (
-        <div className="flex items-center gap-1">
-          <EntityIdCell entityId={o.fromId} displayId={resolvedDisplayId(o.fromId)} location={resolvedLocation(o.fromId)} />
-          {!mineIdSet.has(o.fromId) && (
-            <span
-              title="Unknown mine ID — not found in this scenario's mines"
-              data-testid={`warning-unknown-from-${o.fromId}-${o.toId}`}
-            >
-              <AlertTriangle className="w-3 h-3 text-warning" />
-            </span>
-          )}
-        </div>
-      ),
-    },
-    {
-      id: "to",
-      header: "To (station)",
-      filterLabel: "To",
-      kind: "text",
-      filter: "text",
-      value: o => resolvedDisplayId(o.toId),
-      cellClassName: "text-xs",
-      cell: o => (
-        <div className="flex items-center gap-1">
-          <EntityIdCell entityId={o.toId} displayId={resolvedDisplayId(o.toId)} location={resolvedLocation(o.toId)} />
-          {!stationIdSet.has(o.toId) && (
-            <span
-              title="Unknown station ID — not found in this scenario's stations"
-              data-testid={`warning-unknown-to-${o.fromId}-${o.toId}`}
-            >
-              <AlertTriangle className="w-3 h-3 text-warning" />
-            </span>
-          )}
-        </div>
-      ),
-    },
-    {
-      id: "cost",
-      header: unitSuffix("Cost"),
-      filterLabel: "Cost",
-      kind: "number",
-      filterResetKey: pref,
-      value: o => (canonicalUnit == null ? null : toDisplay(o.cost, canonicalUnit)),
-      cell: o => (
-        <div className="flex items-center justify-center gap-1.5">
-          <DistanceValueCell
-            canonicalUnit={canonicalUnit}
-            currentValue={o.cost}
-            resetKey={scenarioId}
-            onCommitValid={v => commitCost(o.fromId, o.toId, v)}
-            inputTestId={`input-lanecost-${o.fromId}-${o.toId}`}
-            readOnly={readOnly}
-          />
-          {isChanged(o) && (
-            <span
-              className="text-2xs text-warning bg-warning-bg border border-warning-border rounded px-1"
-              data-testid={`badge-lanecost-changed-${o.fromId}-${o.toId}`}
-            >
-              Changed
-            </span>
-          )}
-        </div>
-      ),
-    },
-    {
-      id: "remove",
-      header: "",
-      sortable: false,
-      kind: "text",
-      filter: false,
-      value: () => null,
-      cell: o => (
-        <DeleteRowButton label={`Remove lane cost override ${o.fromId} → ${o.toId}`} onClick={() => removeRow(o.fromId, o.toId)} disabled={readOnly} testId={`button-remove-lanecost-${o.fromId}-${o.toId}`} />
-      ),
-    },
-  ];
+  const columns = laneCostColumns({
+    unit, pref, canonicalUnit, toDisplay, readOnly, scenarioId, resolvedDisplayId, resolvedLocation,
+    mineIdSet, stationIdSet, isChanged, commitCost, removeRow,
+  });
 
   const addRowUi = addingRow ? (
     <div className="flex items-start gap-1.5 mt-2" data-testid="add-lanecost-row-form">
@@ -328,17 +351,19 @@ export function LaneCostsTab({
         Cancel
       </Button>
     </div>
-  ) : (
+  ) : null;
+
+  const addButton = !addingRow && (
     <Button
       size="sm"
       variant="outline"
-      className="h-7 px-2 text-xs mt-2"
+      className="h-7 px-2 text-xs"
       onClick={() => setAddingRow(true)}
       disabled={readOnly}
       title={readOnly ? READ_ONLY_TITLE : undefined}
       data-testid="button-add-lanecost-row"
     >
-      + Add row
+      + Add lane cost override
     </Button>
   );
 
@@ -357,9 +382,12 @@ export function LaneCostsTab({
           pageIndicator: "lanecosts-page-indicator",
           empty: "lanecosts-tab-empty",
         }}
-        toolbar={{ upload: files.upload, download: files.download }}
+        toolbar={{ upload: files.upload, download: files.download, add: addButton }}
+        tableId="lane-costs"
+        countNoun="lane costs"
+        search={o => `${resolvedDisplayId(o.fromId)} ${resolvedDisplayId(o.toId)} ${resolvedLocation(o.fromId)?.city ?? ""} ${resolvedLocation(o.toId)?.city ?? ""}`}
         emptyState={
-          <p className="text-sm text-muted-foreground">No lane cost overrides yet — add one below, or upload a CSV/JSON file.</p>
+          <p className="text-sm text-muted-foreground">No lane cost overrides yet — use "+ Add lane cost override" above, or upload a CSV/JSON file.</p>
         }
         focus={
           focusEntityId ? { token: focusEntityId, matches: o => o.fromId === focusEntityId || o.toId === focusEntityId } : null

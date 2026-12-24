@@ -100,7 +100,9 @@ async function enabledCount(page: Page, root: string): Promise<{ enabled: number
     const skip = (t: string) => t === "button-filter-menu-trigger" || t.endsWith("-prev") || t.endsWith("-next");
     const isSortHeader = (e: Element) => e.tagName === "BUTTON" && e.closest("th[aria-sort]") !== null;
     const isSearch = (e: Element) => e.tagName === "INPUT" && (e as HTMLInputElement).type === "search";
-    const all = els.filter(e => !skip(e.getAttribute("data-testid") ?? "") && !isSortHeader(e) && !isSearch(e));
+    // MPR-2: the Columns menu trigger is a view control like the filter, not an input.
+    const isColumns = (e: Element) => e.tagName === "BUTTON" && e.textContent?.trim() === "Columns";
+    const all = els.filter(e => !skip(e.getAttribute("data-testid") ?? "") && !isSortHeader(e) && !isSearch(e) && !isColumns(e));
     const on = all.filter(e => !(e as HTMLInputElement).disabled);
     return { enabled: on.length, total: all.length, enabledIds: on.map(e => e.getAttribute("data-testid") ?? "(none)") };
   });

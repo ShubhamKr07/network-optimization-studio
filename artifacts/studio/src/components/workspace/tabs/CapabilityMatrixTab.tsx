@@ -5,6 +5,8 @@ import type { Chapter } from "@/lib/chapters";
 import type { ColumnDef } from "@/components/data-table/types";
 import { isCellEnabled, cellCapacity, type CapabilityOverride } from "@/lib/jadeCapability";
 import { READ_ONLY_TITLE } from "@/components/data-table/entityCells";
+import { formatQuantity } from "@/components/data-table/formatCell";
+import { HEADER } from "@/components/data-table/vocabulary";
 import { EntityIdCell } from "@/components/tables/EntityIdCell";
 
 // T11 (Chapter 9 JADE) — matches `jadeInputsSchema`'s
@@ -61,6 +63,85 @@ interface CapabilityMatrixTabProps {
   demandUnit?: Chapter["demandUnit"];
 }
 
+export interface CapabilityColumnCtx {
+  products: Product[];
+  baseCapabilities: PlantProductCapability[];
+  locationById?: Record<string, { city: string; state: string }>;
+  demandUnit: Chapter["demandUnit"];
+  readOnly: boolean;
+  resolvedPlantLocation: (plant: Plant) => { city: string; state: string };
+  resolvedPlantDisplayId: (plant: Plant) => string;
+  effectiveEnabled: (plantId: string, productId: string) => boolean;
+  toggle: (plantId: string, productId: string) => void;
+}
+
+/** Pure column set, registered in `TABLE_TABS`. Product cells are enable checkboxes (the override shape is `enabled`), with the capacity printed beneath. */
+export function capabilityMatrixColumns(c: CapabilityColumnCtx): ColumnDef<Plant>[] {
+  return [
+    {
+      id: "plant",
+      header: HEADER.plant,
+      kind: "place",
+      filter: "text",
+      value: plant => {
+        const loc = c.locationById?.[plant.id];
+        return [plant.name ?? plant.id, plant.id, loc?.city ?? plant.city, loc?.state ?? plant.state].filter(Boolean).join(" ");
+      },
+      cellTestId: plant => `text-capability-plant-${plant.id}`,
+      cell: plant => (
+        <EntityIdCell entityId={plant.id} displayId={c.resolvedPlantDisplayId(plant)} location={c.resolvedPlantLocation(plant)} />
+      ),
+    },
+    {
+      id: "state",
+      header: HEADER.state,
+      hidden: true,
+      kind: "text",
+      filter: "select",
+      value: plant => c.locationById?.[plant.id]?.state ?? plant.state,
+      cell: () => null,
+    },
+    ...c.products.map(
+      (product): ColumnDef<Plant> => ({
+        id: `product:${product.id}`,
+        header: product.name,
+        unit: c.demandUnit,
+        kind: "status",
+        filter: false,
+        value: plant => (c.effectiveEnabled(plant.id, product.id) ? "enabled" : "disabled"),
+        cell: plant => {
+          const checked = c.effectiveEnabled(plant.id, product.id);
+          const capacity = cellCapacity(c.baseCapabilities, plant.id, product.id, checked);
+          return (
+            <div className="flex flex-col items-start gap-0.5">
+              {/* 24px hit area (WCAG 2.5.8); the visual box stays h-4 w-4 */}
+              <label className="inline-flex h-6 w-6 items-center justify-center">
+                <Checkbox
+                  checked={checked}
+                  onCheckedChange={() => c.toggle(plant.id, product.id)}
+                  disabled={c.readOnly}
+                  title={c.readOnly ? READ_ONLY_TITLE : undefined}
+                  data-testid={`checkbox-capability-${plant.id}-${product.id}`}
+                  aria-label={`${plant.name ?? plant.id} can make ${product.name}`}
+                />
+              </label>
+              {/* DU-4.4 — capacity printed only on enabled cells. */}
+              {checked && (
+                <span
+                  className="tabular-nums text-2xs text-muted-foreground"
+                  data-testid={`text-capability-capacity-${plant.id}-${product.id}`}
+                >
+                  {formatQuantity(capacity)}
+                </span>
+              )}
+            </div>
+          );
+        },
+      }),
+    ),
+  ];
+}
+
 // B5 — a plant row (not a product column) is this table's filterable unit
 // (spec §10: "the Capability Matrix's 16 *cells* render as 4 plant *rows*").
 // A single text descriptor covers name/id/city/state via one combined
@@ -113,74 +194,15 @@ export function CapabilityMatrixTab({
   }
 
   // Rebuilt every render: cells close over live props (see DistancesTab).
-  const columns: ColumnDef<Plant>[] = [
-    {
-      id: "plant",
-      header: "Plant",
-      kind: "text",
-      filter: "text",
-      value: plant => {
-        const loc = locationById?.[plant.id];
-        return [plant.name ?? plant.id, plant.id, loc?.city ?? plant.city, loc?.state ?? plant.state].filter(Boolean).join(" ");
-      },
-      cellClassName: "text-xs",
-      cellTestId: plant => `text-capability-plant-${plant.id}`,
-      cell: plant => (
-        <EntityIdCell entityId={plant.id} displayId={resolvedPlantDisplayId(plant)} location={resolvedPlantLocation(plant)} />
-      ),
-    },
-    {
-      id: "state",
-      header: "State",
-      hidden: true,
-      kind: "text",
-      filter: "select",
-      value: plant => locationById?.[plant.id]?.state ?? plant.state,
-      cell: () => null,
-    },
-    ...products.map(
-      (product): ColumnDef<Plant> => ({
-        id: `product:${product.id}`,
-        header: `${product.name} (${demandUnit})`,
-        kind: "enum",
-        filter: false,
-        value: plant => (effectiveEnabled(plant.id, product.id) ? "enabled" : "disabled"),
-        cell: plant => {
-          const checked = effectiveEnabled(plant.id, product.id);
-          const capacity = cellCapacity(baseCapabilities, plant.id, product.id, checked);
-          return (
-            <div className="flex flex-col items-start gap-0.5">
-              {/* 24px hit area (WCAG 2.5.8); the visual box stays h-4 w-4 */}
-              <label className="inline-flex h-6 w-6 items-center justify-center">
-                <Checkbox
-                  checked={checked}
-                  onCheckedChange={() => toggle(plant.id, product.id)}
-                  disabled={readOnly}
-                  title={readOnly ? READ_ONLY_TITLE : undefined}
-                  data-testid={`checkbox-capability-${plant.id}-${product.id}`}
-                  aria-label={`${plant.name ?? plant.id} can make ${product.name}`}
-                />
-              </label>
-              {/* DU-4.4 — capacity printed only on enabled cells. */}
-              {checked && (
-                <span
-                  className="font-mono text-2xs text-muted-foreground"
-                  data-testid={`text-capability-capacity-${plant.id}-${product.id}`}
-                >
-                  {capacity.toLocaleString()}
-                </span>
-              )}
-            </div>
-          );
-        },
-      }),
-    ),
-  ];
+  const columns = capabilityMatrixColumns({
+    products, baseCapabilities, locationById, demandUnit, readOnly, resolvedPlantLocation, resolvedPlantDisplayId, effectiveEnabled, toggle,
+  });
 
   return (
     <div className="flex min-h-0 flex-1 flex-col" data-testid="capability-matrix-tab">
       <DataTable<Plant>
         countNoun="plants"
+        tableId="capability-matrix"
         rows={plants}
         rowKey={plant => plant.id}
         columns={columns}

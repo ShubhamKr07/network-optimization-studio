@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
-import { formatDistanceDisplay } from "@/lib/formatDistanceDisplay";
+import { formatDistance, formatQuantity } from "@/components/data-table/formatCell";
+import { HEADER } from "@/components/data-table/vocabulary";
 import type { Dataset, Edge, Plant, SolveResult } from "@workspace/api-client-react";
 import { assignBandOrOverflow, DEFAULT_DISTANCE_BANDS } from "@/lib/bands";
 import { bandRangeLabelForDistance } from "@workspace/units";
@@ -50,7 +51,7 @@ import {
 // All props are optional with safe defaults so this component typechecks
 // and renders standalone before Workspace.tsx (INT) wires real values.
 
-interface PlantWarehouseRow {
+export interface PlantWarehouseRow {
   key: string;
   plantId: string;
   warehouseId: string;
@@ -62,7 +63,7 @@ interface PlantWarehouseRow {
   bandIndex: number;
 }
 
-interface WarehouseCustomerRow {
+export interface WarehouseCustomerRow {
   key: string;
   warehouseId: string;
   customerId: string;
@@ -74,7 +75,7 @@ interface WarehouseCustomerRow {
   bandIndex: number;
 }
 
-interface LegRow {
+export interface LegRow {
   key: string;
   distance: number;
   flow: number;
@@ -200,6 +201,103 @@ function renderJadeEntityCell(
   return fallbackLabel;
 }
 
+export interface JadeFlowColumnCtx {
+  unit: ReturnType<typeof useDisplayUnit>;
+  distanceUnit?: CanonicalUnit | null;
+  resolvedUnitLabel: CanonicalUnit | null;
+  identityById?: Record<string, EntityIdentity>;
+}
+
+// DU-2.2 — the `band` column's filter value AND cell are both the units
+// `bandRangeLabel` (index assigned in canonical space via `bandIndex`);
+// `filterResetKey` clears ONLY that filter when the bands or the unit change.
+// One factory for both legs: the two entity columns differ per leg, the
+// Distance / Flow / Distance band tail is identical bar the testid prefix.
+// The Distance FILTER range is in the DISPLAY unit (what the cell shows).
+function legColumns<R extends LegRow>(c: JadeFlowColumnCtx, short: "pw" | "wc", entityCols: ColumnDef<R>[], tableDisplayBands: number[], tableBandsKey: string): ColumnDef<R>[] {
+  const { unit, distanceUnit, resolvedUnitLabel } = c;
+  const canonicalResolved = distanceUnit != null;
+  return [
+    ...entityCols,
+    {
+      id: "distance",
+      header: HEADER.distance,
+      unit: resolvedUnitLabel,
+      kind: "distance",
+      cellTestId: r => `cell-jade-flow-${short}-distance-${r.key}`,
+      value: r => (canonicalResolved ? unit.toDisplay(r.distance, distanceUnit) : null),
+      cell: r => (canonicalResolved ? formatDistance(unit.toDisplay(r.distance, distanceUnit)) : "—"),
+      filterResetKey: unit.pref,
+    },
+    {
+      id: "flow",
+      header: HEADER.flow,
+      unit: "tons",
+      kind: "quantity",
+      cellTestId: r => `cell-jade-flow-${short}-flow-${r.key}`,
+      value: r => r.flow,
+      cell: r => formatQuantity(r.flow),
+    },
+    {
+      id: "band",
+      header: HEADER.distanceBand,
+      kind: "band",
+      cellTestId: r => `cell-jade-flow-${short}-band-${r.key}`,
+      value: r => (canonicalResolved ? bandRangeLabel(r.bandIndex, tableDisplayBands, resolvedUnitLabel!) : "—"),
+      cell: r => (canonicalResolved ? <BandLabel index={r.bandIndex} bands={tableDisplayBands} unit={resolvedUnitLabel!} /> : "—"),
+      filterResetKey: `${tableBandsKey}|${distanceUnit ?? ""}|${unit.pref}`,
+    },
+  ];
+}
+
+/** Pure column set, registered in `TABLE_TABS`. */
+export function jadePlantWarehouseColumns(c: JadeFlowColumnCtx, displayInbound: number[], inboundKey: string): ColumnDef<PlantWarehouseRow>[] {
+  return legColumns<PlantWarehouseRow>(c, "pw", [
+    {
+      id: "plant",
+      header: HEADER.plant,
+      kind: "place",
+      filter: "select",
+      cellTestId: r => `cell-jade-flow-pw-plant-${r.key}`,
+      value: r => r.plantLabel,
+      cell: r => renderJadeEntityCell(r.plantId, r.plantLabel, c.identityById),
+    },
+    {
+      id: "warehouse",
+      header: HEADER.warehouse,
+      kind: "place",
+      filter: "select",
+      cellTestId: r => `cell-jade-flow-pw-warehouse-${r.key}`,
+      value: r => r.warehouseLabel,
+      cell: r => renderJadeEntityCell(r.warehouseId, r.warehouseLabel, c.identityById),
+    },
+  ], displayInbound, inboundKey);
+}
+
+/** Pure column set, registered in `TABLE_TABS`. */
+export function jadeWarehouseCustomerColumns(c: JadeFlowColumnCtx, displayBands: number[], bandsKey: string): ColumnDef<WarehouseCustomerRow>[] {
+  return legColumns<WarehouseCustomerRow>(c, "wc", [
+    {
+      id: "warehouse",
+      header: HEADER.warehouse,
+      kind: "place",
+      filter: "select",
+      cellTestId: r => `cell-jade-flow-wc-warehouse-${r.key}`,
+      value: r => r.warehouseLabel,
+      cell: r => renderJadeEntityCell(r.warehouseId, r.warehouseLabel, c.identityById),
+    },
+    {
+      id: "customer",
+      header: HEADER.customer,
+      kind: "place",
+      filter: "text", // pinned: today's descriptor type
+      cellTestId: r => `cell-jade-flow-wc-customer-${r.key}`,
+      value: r => r.customerLabel,
+      cell: r => renderJadeEntityCell(r.customerId, r.customerLabel, c.identityById),
+    },
+  ], displayBands, bandsKey);
+}
+
 export function JadeFlowsTab({
   result = null,
   dataset = null,
@@ -229,8 +327,6 @@ export function JadeFlowsTab({
           toast({ title: "Export failed", description: describeWriteError(err, "Could not export the table."), variant: "destructive" }),
       );
   };
-  const formatRowDistance = (raw: number): string =>
-    canonicalResolved ? `${formatDistanceDisplay(unit.toDisplay(raw, distanceUnit))} ${resolvedUnitLabel}` : "—";
 
   // DU-4.2 — the client export `band` uses the same units the Distance column does.
   // Unresolved unit: no label (Download is disabled then, see downloadDisabledReason).
@@ -288,97 +384,14 @@ export function JadeFlowsTab({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [result, dataset, bandsKey, distanceUnit, resolvedUnitLabel]);
 
-  // DU-2.2 — the `band` column's filter value AND cell are both the units
-  // `bandRangeLabel` (index assigned in canonical space via `bandIndex`). The
-  // row's own `band` string is NOT rendered here: it is the
-  // client JADE-flows export column (DU-4.2: the same range text the cell shows). The descriptor closes over `effectiveBands` /
-  // `distanceUnit`, so those are in this useMemo's deps; `filterResetKey`
-  // clears ONLY that filter when the bands or the unit change.
-  // One factory for both legs: the two entity columns differ per leg, the
-  // Distance / Flow / Distance Band tail is identical bar the testid prefix and
-  // the Flow header ("Flow" vs "Flows"). The Distance FILTER range is in the
-  // DISPLAY unit (what the cell shows) and resets when the unit changes.
-  function legColumns<R extends LegRow>(short: "pw" | "wc", flowHeader: string, entityCols: ColumnDef<R>[], tableDisplayBands: number[], tableBandsKey: string): ColumnDef<R>[] {
-    return [
-      ...entityCols,
-      {
-        id: "distance",
-        header: "Distance",
-        kind: "number",
-        cellClassName: "font-mono",
-        cellTestId: r => `cell-jade-flow-${short}-distance-${r.key}`,
-        value: r => (canonicalResolved ? unit.toDisplay(r.distance, distanceUnit) : null),
-        cell: r => formatRowDistance(r.distance),
-        filterResetKey: unit.pref,
-      },
-      {
-        id: "flow",
-        header: flowHeader,
-        kind: "number",
-        cellClassName: "font-mono",
-        cellTestId: r => `cell-jade-flow-${short}-flow-${r.key}`,
-        value: r => r.flow,
-        cell: r => r.flow.toLocaleString(),
-      },
-      {
-        id: "band",
-        header: "Distance Band",
-        kind: "enum",
-        cellTestId: r => `cell-jade-flow-${short}-band-${r.key}`,
-        value: r => (canonicalResolved ? bandRangeLabel(r.bandIndex, tableDisplayBands, resolvedUnitLabel!) : "—"),
-        cell: r => (canonicalResolved ? <BandLabel index={r.bandIndex} bands={tableDisplayBands} unit={resolvedUnitLabel!} /> : "—"),
-        filterResetKey: `${tableBandsKey}|${distanceUnit ?? ""}|${unit.pref}`,
-      },
-    ];
-  }
-
-  const pwColumns = useMemo<ColumnDef<PlantWarehouseRow>[]>(
-    () =>
-      legColumns<PlantWarehouseRow>("pw", "Flow", [
-        {
-          id: "plant",
-          header: "Plant",
-          kind: "enum",
-          cellTestId: r => `cell-jade-flow-pw-plant-${r.key}`,
-          value: r => r.plantLabel,
-          cell: r => renderJadeEntityCell(r.plantId, r.plantLabel, identityById),
-        },
-        {
-          id: "warehouse",
-          header: "Warehouse",
-          kind: "enum",
-          cellTestId: r => `cell-jade-flow-pw-warehouse-${r.key}`,
-          value: r => r.warehouseLabel,
-          cell: r => renderJadeEntityCell(r.warehouseId, r.warehouseLabel, identityById),
-        },
-      ], displayInbound, inboundKey),
+  const colCtx: JadeFlowColumnCtx = { unit, distanceUnit, resolvedUnitLabel, identityById };
+  const pwColumns = useMemo(
+    () => jadePlantWarehouseColumns(colCtx, displayInbound, inboundKey),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [inboundKey, distanceUnit, unit.pref, identityById],
   );
-
-  // SCU-2.P3.6 — Warehouse -> Customer, same factory (header "Flows"; the
-  // band filter has its own filterResetKey, cleared independently of P->W's).
-  const wcColumns = useMemo<ColumnDef<WarehouseCustomerRow>[]>(
-    () =>
-      legColumns<WarehouseCustomerRow>("wc", "Flows", [
-        {
-          id: "warehouse",
-          header: "Warehouse",
-          kind: "enum",
-          cellTestId: r => `cell-jade-flow-wc-warehouse-${r.key}`,
-          value: r => r.warehouseLabel,
-          cell: r => renderJadeEntityCell(r.warehouseId, r.warehouseLabel, identityById),
-        },
-        {
-          id: "customer",
-          header: "Customer",
-          kind: "text",
-          filter: "text", // pinned: today's descriptor type
-          cellTestId: r => `cell-jade-flow-wc-customer-${r.key}`,
-          value: r => r.customerLabel,
-          cell: r => renderJadeEntityCell(r.customerId, r.customerLabel, identityById),
-        },
-      ], displayBands, bandsKey),
+  const wcColumns = useMemo(
+    () => jadeWarehouseCustomerColumns(colCtx, displayBands, bandsKey),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [bandsKey, distanceUnit, unit.pref, identityById],
   );
@@ -406,6 +419,8 @@ export function JadeFlowsTab({
           rows={rows}
           rowKey={r => r.key}
           columns={columns}
+          tableId={`jade-flows-${short}`}
+          countNoun="flows"
           testIds={{
             root: `jade-flows-${short}-table`,
             row: r => `jade-flow-${short}-row-${rowTestIdSuffix(r)}`,

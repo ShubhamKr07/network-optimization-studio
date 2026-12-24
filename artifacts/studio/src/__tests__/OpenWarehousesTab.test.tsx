@@ -1,4 +1,4 @@
-import { render as rtlRender, screen, fireEvent } from "@testing-library/react";
+import { render as rtlRender, screen, fireEvent, within } from "@testing-library/react";
 import type { ReactElement } from "react";
 import userEvent from "@testing-library/user-event";
 import { describe, it, expect, vi } from "vitest";
@@ -27,12 +27,15 @@ const result = {
   details: {}, solverUsed: "CBC", infeasibilityReason: null,
 };
 
+// MPR-2: Utilization is a bare number under an "(%)" header, so read the row's last cell exactly.
+const lastCell = (testId: string) => within(screen.getByTestId(testId)).getAllByRole("cell").at(-1)!;
+
 describe("OpenWarehousesTab", () => {
   it("sums flow across edges from the same warehouse and shows utilization as a percent", () => {
     render(<OpenWarehousesTab result={result} scenarioId={1} />);
     const row = screen.getByTestId("open-warehouse-row-ALN");
     expect(row).toHaveTextContent("150");
-    expect(row).toHaveTextContent("41%");
+    expect(lastCell("open-warehouse-row-ALN")).toHaveTextContent(/^41$/);
   });
 
   it("shows an em dash when utilization is unknown", () => {
@@ -133,13 +136,13 @@ describe("OpenWarehousesTab", () => {
     it("hides the Utilization column when capacityMode is 'none'", () => {
       render(<OpenWarehousesTab result={result} scenarioId={1} displayedInputs={{ capacityMode: "none" }} />);
       expect(screen.queryByText("Utilization")).not.toBeInTheDocument();
-      expect(screen.getByTestId("open-warehouse-row-ALN")).not.toHaveTextContent("41%");
+      expect(within(screen.getByTestId("open-warehouse-row-ALN")).getAllByRole("cell")).toHaveLength(2); // no Utilization cell
     });
 
     it.each(["uniform", "per_wh"])("shows the Utilization column when capacityMode is '%s'", (capacityMode) => {
       render(<OpenWarehousesTab result={result} scenarioId={1} displayedInputs={{ capacityMode }} />);
       expect(screen.getByText("Utilization")).toBeInTheDocument();
-      expect(screen.getByTestId("open-warehouse-row-ALN")).toHaveTextContent("41%");
+      expect(lastCell("open-warehouse-row-ALN")).toHaveTextContent(/^41$/);
     });
 
     it("shows the Utilization column for a two-echelon-style capacityMode value", () => {
@@ -150,7 +153,7 @@ describe("OpenWarehousesTab", () => {
     it("shows the Utilization column when displayedInputs is absent (back-compat)", () => {
       render(<OpenWarehousesTab result={result} scenarioId={1} />);
       expect(screen.getByText("Utilization")).toBeInTheDocument();
-      expect(screen.getByTestId("open-warehouse-row-ALN")).toHaveTextContent("41%");
+      expect(lastCell("open-warehouse-row-ALN")).toHaveTextContent(/^41$/);
     });
   });
 
@@ -169,7 +172,7 @@ describe("OpenWarehousesTab", () => {
 
     it("shows a 'Demand Served' column instead of 'Total Flow'/'Utilization' when capacityModes is an empty array", () => {
       render(<OpenWarehousesTab result={jadeResult} scenarioId={1} displayedInputs={{ capacityModes: [] }} />);
-      expect(screen.getByText("Demand Served")).toBeInTheDocument();
+      expect(screen.getByRole("columnheader", { name: /Demand served/ })).toBeInTheDocument();
       expect(screen.queryByText("Total Flow")).not.toBeInTheDocument();
       expect(screen.queryByText("Utilization")).not.toBeInTheDocument();
       expect(screen.getByTestId("open-warehouse-row-wh-11")).not.toHaveTextContent("%");
@@ -191,8 +194,10 @@ describe("OpenWarehousesTab", () => {
 
     it("falls back to the pre-existing capacityMode gate when capacityModes is absent (back-compat, no regression)", () => {
       render(<OpenWarehousesTab result={result} scenarioId={1} />);
-      expect(screen.getByText("Total Flow")).toBeInTheDocument();
-      expect(screen.queryByText("Demand Served")).not.toBeInTheDocument();
+      // MPR-2: one word for the flow column everywhere ("Total Flow" is gone); Utilization shows.
+      expect(screen.getByRole("columnheader", { name: /Demand served/ })).toBeInTheDocument();
+      expect(screen.queryByText("Total Flow")).not.toBeInTheDocument();
+      expect(screen.getByRole("columnheader", { name: /Utilization/ })).toBeInTheDocument();
     });
   });
 
@@ -356,7 +361,7 @@ describe("OpenWarehousesTab", () => {
     void unsavedLocalEdit;
     render(<OpenWarehousesTab result={result} scenarioId={1} displayedInputs={savedSnapshot} />);
     expect(screen.getByText("Utilization")).toBeInTheDocument();
-    expect(screen.getByTestId("open-warehouse-row-ALN")).toHaveTextContent("41%");
+    expect(lastCell("open-warehouse-row-ALN")).toHaveTextContent(/^41$/);
   });
 
   // B6 (spec §8) — audit confirmation. JADE's uncapacitated
@@ -450,8 +455,8 @@ describe("OpenWarehousesTab on DataTable — testid map (SCU-2.P3.1)", () => {
 
   it("right-aligns the number columns (header and cells), not the Warehouse column", () => {
     render(<OpenWarehousesTab result={result} scenarioId={1} />);
-    expect(screen.getByRole("columnheader", { name: "Total Flow" })).toHaveClass("text-right");
-    expect(screen.getByRole("columnheader", { name: "Utilization" })).toHaveClass("text-right");
+    expect(screen.getByRole("columnheader", { name: /Demand served/ })).toHaveClass("text-right");
+    expect(screen.getByRole("columnheader", { name: /Utilization/ })).toHaveClass("text-right");
     expect(screen.getByRole("columnheader", { name: "Warehouse" })).not.toHaveClass("text-right");
     const cells = screen.getByTestId("open-warehouse-row-ALN").querySelectorAll("td");
     expect(cells[1]).toHaveClass("text-right");

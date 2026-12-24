@@ -326,14 +326,14 @@ describe("DeliveryCostsTab", () => {
 describe("DeliveryCostsTab — names and two decimals (WQF-C4/C6)", () => {
   const LOC = { W33: { city: "Springfield", state: "IL" }, C33: { city: "Arlington", state: "TX" } };
 
-  it("shows From/To as `ID · City, ST` and still filters on the ID", () => {
+  it('shows From/To as a place cell ("City, ST" over the ID) and still filters on the ID', () => {
     mockReferenceCosts(buildPairs(40));
     render(<DeliveryCostsTab laneCostOverrides={[]} onChange={vi.fn()} modelId="delivery-teaching-us" locationById={LOC} />);
     filterText("from", "W33");
     const row = screen.getByTestId("row-deliverycost-W33-C33");
     const cells = within(row).getAllByRole("cell");
-    expect(cells[0]).toHaveTextContent(/^W33 · Springfield, IL$/);
-    expect(cells[1]).toHaveTextContent(/^C33 · Arlington, TX$/);
+    expect(cells[0]).toHaveTextContent(/^Springfield, ILW33$/);
+    expect(cells[1]).toHaveTextContent(/^Arlington, TXC33$/);
     expect(screen.getAllByTestId(/^row-deliverycost-/)).toHaveLength(1);
   });
 

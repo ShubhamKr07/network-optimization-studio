@@ -38,7 +38,9 @@ describe("AssignmentsTab", () => {
     // contract (an unresolved unit renders a placeholder, not a number).
     render(<AssignmentsTab result={result} scenarioId={1} distanceUnit="mi" />);
     expect(screen.getByTestId("assignment-row-C1")).toHaveTextContent("ALN");
-    expect(screen.getByTestId("assignment-row-C1")).toHaveTextContent("42.1");
+    // MPR-2: distances show whole numbers (one decimal only under 10) — 42.1 reads "42".
+    expect(screen.getByTestId("assignment-row-C1")).toHaveTextContent("42");
+    expect(screen.getByTestId("assignment-row-C1")).not.toHaveTextContent("42.1");
     expect(screen.getByTestId("assignment-row-C2")).toHaveTextContent("DAL");
   });
 
@@ -57,14 +59,14 @@ describe("AssignmentsTab", () => {
     expect(screen.queryByText("Distance (mi)")).not.toBeInTheDocument();
     expect(container.querySelector("thead")?.textContent).not.toContain("(km)");
     expect(container.querySelector("thead")?.textContent).not.toContain("(mi)");
-    expect(screen.getByTestId("assignment-row-C1")).not.toHaveTextContent("42.1");
+    expect(screen.getByTestId("assignment-row-C1")).not.toHaveTextContent("42");
     expect(screen.getByTestId("assignment-row-C1")).toHaveTextContent("—");
   });
 
   it("renders the Distance header from the distanceUnit prop, never a hardcoded mi — driven by a synthetic km unit (CH4O-8: no real model is km-canonical any more, and passing mi would make this unable to fail)", () => {
     render(<AssignmentsTab result={result} scenarioId={1} distanceUnit="km" />);
-    expect(screen.getByText("Distance (km)")).toBeInTheDocument();
-    expect(screen.queryByText("Distance (mi)")).not.toBeInTheDocument();
+    expect(screen.getByRole("columnheader", { name: /Distance \(km\)/ })).toBeInTheDocument();
+    expect(screen.queryByRole("columnheader", { name: /Distance \(mi\)/ })).not.toBeInTheDocument();
   });
 
   it("calls downloadEntityExport with entity=assignments when Download CSV is clicked", () => {
@@ -369,7 +371,7 @@ describe("AssignmentsTab on DataTable — testid map (SCU-2.P3.2)", () => {
   it("keeps the header texts and order; right-aligns Distance and Flow only", () => {
     render(<AssignmentsTab result={result} scenarioId={1} distanceUnit="mi" />);
     const heads = screen.getAllByRole("columnheader");
-    expect(heads.map(h => h.textContent)).toEqual(["Customer", "Warehouse", "Distance (mi)", "Flow"]);
+    expect(heads.map(h => h.textContent)).toEqual(["Customer", "Warehouse", "Distance (mi)", "Flow (units)"]);
     expect(heads.map(h => h.classList.contains("text-right"))).toEqual([false, false, true, true]);
   });
 

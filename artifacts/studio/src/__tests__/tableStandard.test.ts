@@ -3,9 +3,9 @@ import { TABLE_TABS } from "@/components/data-table/tableRegistry";
 import { NUMERIC_KINDS } from "@/components/data-table/types";
 import { HEADER_VALUES } from "@/components/data-table/vocabulary";
 
-// D1 — tabs still on the deprecated `number`/`enum` kinds. MPR-2 empties this list.
-const ALLOWED_LEGACY_KIND_TABS: string[] = [];
-const ALIGN = /\btext-(left|right|center)\b/;
+// Headers that are data, not vocabulary: the Solution Summary's value column is headed by the scenario's own name.
+const ALLOWED_NON_VOCABULARY_HEADERS = ["cost-summary.value"];
+const ALIGN = /\b(text-(left|right|center)|font-mono)\b/;
 
 describe("table standard (spec §4.6)", () => {
   it("every registered table follows the column contract", () => {
@@ -13,15 +13,19 @@ describe("table standard (spec §4.6)", () => {
       expect(t.countNoun, `${t.tab}: countNoun`).toBeTruthy();
       for (const c of t.columns()) {
         const where = `${t.tab}.${c.id}`;
-        if (c.kind === "number" || c.kind === "enum") expect(ALLOWED_LEGACY_KIND_TABS, where).toContain(t.tab);
         if (NUMERIC_KINDS.has(c.kind)) expect(c.unit !== undefined, `${where}: numeric column needs unit or unit: null`).toBe(true);
-        expect(ALIGN.test(c.cellClassName ?? ""), `${where}: alignment is the shell's job`).toBe(false);
-        if (typeof c.header === "string" && c.header !== "") expect(HEADER_VALUES.has(c.header), `${where}: header "${c.header}" not in vocabulary`).toBe(true);
+        expect(ALIGN.test(c.cellClassName ?? ""), `${where}: alignment and monospace are the shell's job`).toBe(false);
+        if (typeof c.header === "string" && c.header !== "" && !ALLOWED_NON_VOCABULARY_HEADERS.includes(where))
+          expect(HEADER_VALUES.has(c.header), `${where}: header "${c.header}" not in vocabulary`).toBe(true);
       }
     }
   });
-  it("is non-vacuous once MPR-2 registers the tabs", () => {
-    // MPR-1 ships an empty registry; MPR-2 flips this to expect >= 22.
-    expect(TABLE_TABS.length).toBeGreaterThanOrEqual(0);
+  it("registers every table tab, once", () => {
+    expect(TABLE_TABS.length).toBeGreaterThanOrEqual(22);
+    expect(new Set(TABLE_TABS.map(t => t.tab)).size).toBe(TABLE_TABS.length);
+  });
+  it("the non-vocabulary allow-list names real columns", () => {
+    const real = TABLE_TABS.flatMap(t => t.columns().map(c => `${t.tab}.${c.id}`));
+    for (const w of ALLOWED_NON_VOCABULARY_HEADERS) expect(real, w).toContain(w);
   });
 });

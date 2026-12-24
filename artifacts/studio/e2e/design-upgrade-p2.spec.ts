@@ -112,7 +112,7 @@ const EXPECT: Record<string, Expect> = {
   },
   // super-model: tables are capped since DU-2.10 (sticky measured), pagers detected structurally (SuperTableTab's pager has no testid); status toggles are `super-*-status-*`.
   "super-model": {
-    sticky: true, pagers: ["sidebar-input-demand", "sidebar-input-distances"] /* MPR-1: 100 customers = exactly one 100-row page, no pager */, sectionedSticky: [], narrative: true, narrativeFullMoney: true,
+    sticky: true, pagers: ["sidebar-input-distances"] /* MPR-1: 100 customers = exactly one 100-row page, no pager; MPR-2: the demand grid is 100 customer rows, one page */, sectionedSticky: [], narrative: true, narrativeFullMoney: true,
     skeleton: null /* Super distances are model rows, no reference route */, noSkeletonEntry: "sidebar-input-distances",
     wh: false, addedWh: false, customerBtn: false, superStatus: true, capCheckbox: false,
     presets: [1, 2, 3, 4] /* the sample sets p=2 */, distCells: false /* Miles column is an editable draft input, no rendered distance text in a table */, moneyCells: true, chips: false, laneSegment: "leg",

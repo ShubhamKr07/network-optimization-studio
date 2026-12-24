@@ -105,12 +105,12 @@ describe("JadeFlowsTab", () => {
   });
 
   describe("Plant -> Warehouse", () => {
-    it("renders exact columns in order: Plant, Warehouse, Distance, Flow, Distance Band", () => {
+    it("renders exact columns in order: Plant, Warehouse, Distance, Flow (tons), Distance band", () => {
       render(<JadeFlowsTab result={jadeResult} dataset={dataset} bands={bands} />);
       const headers = within(screen.getByTestId("jade-flows-pw-table"))
         .getAllByRole("columnheader")
         .map(h => h.textContent);
-      expect(headers).toEqual(["Plant", "Warehouse", "Distance", "Flow", "Distance Band"]);
+      expect(headers).toEqual(["Plant", "Warehouse", "Distance", "Flow (tons)", "Distance band"]);
     });
 
     it("aggregates edges across productId into one row per (plant, warehouse) pair — no per-product duplication", () => {
@@ -148,10 +148,10 @@ describe("JadeFlowsTab", () => {
       expect(row).toHaveTextContent("unknown-wh");
     });
 
-    it("formats Distance with formatDistanceDisplay (<=2 dp) and the distanceUnit suffix", () => {
+    it("formats Distance as a bare whole number; the unit is in the header", () => {
       render(<JadeFlowsTab result={jadeResult} dataset={dataset} bands={bands} distanceUnit="mi" />);
-      const row = screen.getByTestId("jade-flow-pw-row-plant-1-wh-11");
-      expect(row).toHaveTextContent("293.66 mi");
+      expect(screen.getByTestId("cell-jade-flow-pw-distance-plant-1|wh-11")).toHaveTextContent(/^294$/);
+      expect(screen.getByRole("columnheader", { name: /Distance \(mi\)/ })).toBeInTheDocument();
     });
 
     // chen-bands-units, Part D "No fallback unit — reads": no `distanceUnit`
@@ -184,13 +184,12 @@ describe("JadeFlowsTab", () => {
       return user;
     }
 
-    it("renders exact columns in order: Warehouse, Customer, Distance, Flows, Distance Band — 'Flows' label exact", async () => {
+    it("renders exact columns in order: Warehouse, Customer, Distance (mi), Flow (tons), Distance band — one Flow word for both legs", async () => {
       await renderOnWc();
       const headers = within(screen.getByTestId("jade-flows-wc-table"))
         .getAllByRole("columnheader")
         .map(h => h.textContent);
-      expect(headers).toEqual(["Warehouse", "Customer", "Distance", "Flows", "Distance Band"]);
-      expect(headers[3]).toBe("Flows");
+      expect(headers).toEqual(["Warehouse", "Customer", "Distance (mi)", "Flow (tons)", "Distance band"]);
     });
 
     it("renders one row per customer edge, already aggregated at the envelope layer", async () => {
@@ -645,11 +644,11 @@ describe("JadeFlowsTab P→W on DataTable — testid map + client export (SCU-2.
     for (const col of ["plant", "warehouse", "distance", "flow", "band"]) {
       expect(within(root).getByTestId(`cell-jade-flow-pw-${col}-${key}`).tagName).toBe("TD");
     }
-    expect(within(root).getByTestId("text-jadeflows-pw-count")).toHaveTextContent("2 of 2");
+    expect(within(root).getByTestId("text-jadeflows-pw-count")).toHaveTextContent("2 flows");
     const dl = within(root).getByTestId("button-download-jade-flows-pw");
     expect(dl.parentElement!.lastElementChild).toBe(dl);
     // thead th texts are the e2e contract (jade-ch9-workspace-bundle.spec.ts:407-408)
-    expect([...root.querySelectorAll("thead th")].map(th => th.textContent)).toEqual(["Plant", "Warehouse", "Distance", "Flow", "Distance Band"]);
+    expect([...root.querySelectorAll("thead th")].map(th => th.textContent)).toEqual(["Plant", "Warehouse", "Distance (mi)", "Flow (tons)", "Distance band"]);
     expect([...root.querySelectorAll("thead th")].map(th => th.classList.contains("text-right"))).toEqual([false, false, true, true, false]);
   });
 
@@ -768,10 +767,10 @@ describe("JadeFlowsTab W→C on DataTable — testid map + client export (SCU-2.
     for (const col of ["warehouse", "customer", "distance", "flow", "band"]) {
       expect(within(root).getByTestId(`cell-jade-flow-wc-${col}-${key}`).tagName).toBe("TD");
     }
-    expect(within(root).getByTestId("text-jadeflows-wc-count")).toHaveTextContent("2 of 2");
+    expect(within(root).getByTestId("text-jadeflows-wc-count")).toHaveTextContent("2 flows");
     const dl = within(root).getByTestId("button-download-jade-flows-wc");
     expect(dl.parentElement!.lastElementChild).toBe(dl);
-    expect([...root.querySelectorAll("thead th")].map(th => th.textContent)).toEqual(["Warehouse", "Customer", "Distance", "Flows", "Distance Band"]);
+    expect([...root.querySelectorAll("thead th")].map(th => th.textContent)).toEqual(["Warehouse", "Customer", "Distance (mi)", "Flow (tons)", "Distance band"]);
     expect([...root.querySelectorAll("thead th")].map(th => th.classList.contains("text-right"))).toEqual([false, false, true, true, false]);
   });
 

@@ -1,8 +1,11 @@
 import { useMemo } from "react";
-import { formatDistanceDisplay } from "@/lib/formatDistanceDisplay";
 import type { SolveResult } from "@workspace/api-client-react";
 import { useExport } from "@/contexts/ExportContext";
 import { entityFilterText, formatCityState } from "@/lib/formatLocation";
+import { formatDistance, formatQuantity } from "@/components/data-table/formatCell";
+import { PlaceCell } from "@/components/data-table/PlaceCell";
+import { HEADER } from "@/components/data-table/vocabulary";
+import type { Chapter } from "@/lib/chapters";
 import { EntityIdCell } from "@/components/tables/EntityIdCell";
 import { DataTable } from "@/components/data-table/DataTable";
 import { DownloadMenu } from "@/components/data-table/DownloadMenu";
@@ -53,6 +56,8 @@ interface AssignmentsTabProps {
    * instead of ever guessing "mi" (Chen is km — a guess would render a
    * correct number under a wrong label). */
   distanceUnit?: CanonicalUnit | null;
+  /** Flow column unit: the chapter's demand unit. */
+  demandUnit?: Chapter["demandUnit"];
 }
 
 // Merges addedWarehouses ∪ addedRefineries into one id -> displayCode
@@ -80,7 +85,7 @@ function displayCodeById(displayedInputs: AssignmentsDisplayedInputs | null | un
 // Semantic classification, never a literal Chapter-10-only allowlist.
 const FACILITY_TO_DEMAND_LEGS = new Set<string>(["refinery_to_customer", "warehouse_to_customer"]);
 
-interface AssignmentRow {
+export interface AssignmentRow {
   customerId: string;
   warehouseId: string;
   distance: number;
@@ -117,12 +122,7 @@ function aggregatedAssignmentRows(result: SolveResult): AssignmentRow[] {
 function idCell(id: string, displayLabel: string, locationById: Record<string, { city: string; state: string }> | undefined) {
   const loc = locationById?.[id];
   if (!loc) return displayLabel;
-  return (
-    <div className="flex flex-col">
-      <span>{formatCityState(loc.city, loc.state)}</span>
-      <span className="font-mono text-2xs text-muted-foreground">{displayLabel}</span>
-    </div>
-  );
+  return <PlaceCell name={formatCityState(loc.city, loc.state)} id={displayLabel} />;
 }
 
 // workspace-fixups-2, T10 (item 2) — compatibility resolver: prefer the new
@@ -150,56 +150,73 @@ function resolveCell(
   return idCell(id, fallbackDisplayLabel, locationById);
 }
 
+export interface AssignmentColumnCtx {
+  codeById: Record<string, string>;
+  locationById?: Record<string, { city: string; state: string }>;
+  identityById?: Record<string, EntityIdentity>;
+  unit: ReturnType<typeof useDisplayUnit>;
+  distanceUnit?: CanonicalUnit | null;
+  demandUnit: Chapter["demandUnit"];
+}
+
+/** Pure column set, registered in `TABLE_TABS`. */
+export function assignmentColumns(c: AssignmentColumnCtx): ColumnDef<AssignmentRow>[] {
+  const { unit, distanceUnit } = c;
+  const resolved = distanceUnit != null;
+  return [
+    {
+      id: "customer",
+      header: HEADER.customer,
+      kind: "place",
+      value: r => entityFilterText(r.customerId, r.customerId, c.locationById, c.identityById),
+      cell: r => resolveCell(r.customerId, r.customerId, c.locationById, c.identityById),
+    },
+    {
+      id: "warehouse",
+      header: HEADER.warehouse,
+      kind: "place",
+      value: r => entityFilterText(r.warehouseId, c.codeById[r.warehouseId] ?? r.warehouseId, c.locationById, c.identityById),
+      cell: r => resolveCell(r.warehouseId, c.codeById[r.warehouseId] ?? r.warehouseId, c.locationById, c.identityById),
+    },
+    {
+      id: "distance",
+      header: HEADER.distance,
+      unit: resolved ? unit.effectiveUnit(distanceUnit) : null,
+      kind: "distance",
+      // Filter range is in the DISPLAY unit — the number the student reads in the cell.
+      value: r => (resolved ? unit.toDisplay(r.distance, distanceUnit) : null),
+      filterResetKey: unit.pref,
+      cell: r => (resolved ? formatDistance(unit.toDisplay(r.distance, distanceUnit)) : "—"),
+    },
+    {
+      id: "flow",
+      header: HEADER.flow,
+      unit: c.demandUnit,
+      kind: "quantity",
+      value: r => r.flow,
+      cell: r => formatQuantity(r.flow),
+    },
+  ];
+}
+
 // Phase C, Task 3 — one row per solved edge (customer <- warehouse
 // assignment). Purely a read of the already-solved result; no local state,
 // no editing (output tabs are read-only, unlike the input grid tabs).
 // SCU-2.P3.2 (spec B2.1/B2.2/B2.4) — rendered by the shared DataTable: filter
 // menu > 10 rows, pager > 50 (p-median-us's 200 customers now page), number
 // columns centred, Download ▾ CSV/JSON (server `assignments`).
-export function AssignmentsTab({ result, scenarioId, displayedInputs, locationById, identityById, distanceUnit }: AssignmentsTabProps) {
+export function AssignmentsTab({ result, scenarioId, displayedInputs, locationById, identityById, distanceUnit, demandUnit = "units" }: AssignmentsTabProps) {
   const unit = useDisplayUnit();
   const { download, disabledReasonFor } = useExport();
   const canonicalResolved = distanceUnit != null;
-  const distanceHeaderLabel = canonicalResolved ? `Distance (${unit.effectiveUnit(distanceUnit)})` : "Distance";
   const codeById = useMemo(() => displayCodeById(displayedInputs), [displayedInputs]);
   const rows = useMemo(() => (result ? aggregatedAssignmentRows(result) : []), [result]);
 
-  const columns = useMemo<ColumnDef<AssignmentRow>[]>(() => [
-    {
-      id: "customer",
-      header: "Customer",
-      kind: "text",
-      value: r => entityFilterText(r.customerId, r.customerId, locationById, identityById),
-      cell: r => resolveCell(r.customerId, r.customerId, locationById, identityById),
-    },
-    {
-      id: "warehouse",
-      header: "Warehouse",
-      kind: "text",
-      value: r => entityFilterText(r.warehouseId, codeById[r.warehouseId] ?? r.warehouseId, locationById, identityById),
-      cell: r => resolveCell(r.warehouseId, codeById[r.warehouseId] ?? r.warehouseId, locationById, identityById),
-    },
-    {
-      id: "distance",
-      header: distanceHeaderLabel,
-      filterLabel: distanceHeaderLabel,
-      kind: "number",
-      cellClassName: "font-mono",
-      // Filter range is in the DISPLAY unit — the number the student reads in the cell.
-      value: r => (canonicalResolved ? unit.toDisplay(r.distance, distanceUnit) : null),
-      filterResetKey: unit.pref,
-      cell: r => (canonicalResolved ? formatDistanceDisplay(unit.toDisplay(r.distance, distanceUnit)) : "—"),
-    },
-    {
-      id: "flow",
-      header: "Flow",
-      kind: "number",
-      cellClassName: "font-mono",
-      value: r => r.flow,
-      cell: r => r.flow.toLocaleString(),
-    },
+  const columns = useMemo(
+    () => assignmentColumns({ codeById, locationById, identityById, unit, distanceUnit, demandUnit }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  ], [codeById, locationById, identityById, distanceHeaderLabel, canonicalResolved, distanceUnit, unit.pref]);
+    [codeById, locationById, identityById, canonicalResolved, distanceUnit, unit.pref, demandUnit],
+  );
 
   if (!result) {
     return (
@@ -216,6 +233,8 @@ export function AssignmentsTab({ result, scenarioId, displayedInputs, locationBy
           rows={rows}
           rowKey={r => r.customerId}
           columns={columns}
+          tableId="assignments"
+          countNoun="customers"
           testIds={{
             row: r => `assignment-row-${r.customerId}`,
             pager: "assignments-pager",

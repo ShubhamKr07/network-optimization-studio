@@ -44,9 +44,9 @@ describe("deriveFilterDescriptors — precedence", () => {
   it("explicit filter wins over kind", () => {
     const d = deriveFilterDescriptors(
       [
-        col({ id: "a", kind: "number", value: r => r.distance, filter: "select" }),
+        col({ id: "a", kind: "editNumber", value: r => r.distance, filter: "select" }),
         col({ id: "b", kind: "text", value: r => r.city, filter: "range" }),
-        col({ id: "c", kind: "enum", value: r => r.status, filter: "text" }),
+        col({ id: "c", kind: "status", value: r => r.status, filter: "text" }),
       ],
       rows,
     );
@@ -58,9 +58,9 @@ describe("deriveFilterDescriptors — precedence", () => {
     expect(d).toEqual([]);
   });
 
-  it("number → range, enum → select", () => {
+  it("numeric kinds → range, status → select", () => {
     const d = deriveFilterDescriptors(
-      [col({ id: "dist", kind: "number", value: r => r.distance }), col({ id: "status", kind: "enum", value: r => r.status })],
+      [col({ id: "dist", kind: "editNumber", value: r => r.distance }), col({ id: "status", kind: "status", value: r => r.status })],
       rows,
     );
     expect(d.map(x => x.type)).toEqual(["number", "select"]);
@@ -82,8 +82,8 @@ describe("deriveFilterDescriptors — ids, labels, accessors", () => {
     const d = deriveFilterDescriptors(
       [
         col({ id: "from", kind: "text", value: r => r.id, header: "From" }),
-        col({ id: "base", kind: "number", value: r => r.distance, header: null, filterLabel: "Base (mi)" }),
-        col({ id: "raw", kind: "number", value: r => r.distance, header: null }),
+        col({ id: "base", kind: "editNumber", value: r => r.distance, header: null, filterLabel: "Base (mi)" }),
+        col({ id: "raw", kind: "editNumber", value: r => r.distance, header: null }),
       ],
       rows,
     );
@@ -93,8 +93,8 @@ describe("deriveFilterDescriptors — ids, labels, accessors", () => {
   it("select maps null and NaN to the (empty) option; range and text map them to undefined", () => {
     const [sel, rng, txt] = deriveFilterDescriptors(
       [
-        col({ id: "s", kind: "number", value: r => r.distance, filter: "select" }),
-        col({ id: "r", kind: "number", value: r => r.distance }),
+        col({ id: "s", kind: "editNumber", value: r => r.distance, filter: "select" }),
+        col({ id: "r", kind: "editNumber", value: r => r.distance }),
         col({ id: "t", kind: "text", value: r => r.city, filter: "text" }),
       ],
       rows,
@@ -108,7 +108,7 @@ describe("deriveFilterDescriptors — ids, labels, accessors", () => {
 describe("deriveFilterDescriptors + useTableFilters", () => {
   const columns: ColumnDef<Row>[] = [
     col({ id: "city", kind: "text", value: r => r.city }),
-    col({ id: "dist", kind: "number", value: r => r.distance }),
+    col({ id: "dist", kind: "editNumber", value: r => r.distance }),
   ];
   const descriptors = deriveFilterDescriptors(columns, rows);
 

@@ -110,8 +110,9 @@ describe("number inputs in table cells are right-aligned (D2)", () => {
       { wrapper: Providers },
     );
     expect(screen.getByTestId("input-lanecost-MN01-ST1")).toHaveClass("text-right");
-    // DistancesTab renders its own override input (not DistanceValueCell); MPR-2 moves it onto the standard.
-    expect(screen.getByTestId("input-distance-WH01-C1")).toHaveClass("text-center");
+    // DistancesTab renders its own override input (not DistanceValueCell); MPR-2 moved it onto the editNumber standard (D2).
+    expect(screen.getByTestId("input-distance-WH01-C1")).toHaveClass("text-right", "tabular-nums", "w-[13ch]");
+    expect(screen.getByTestId("input-distance-WH01-C1")).not.toHaveClass("text-center", "font-mono");
   });
 });
 

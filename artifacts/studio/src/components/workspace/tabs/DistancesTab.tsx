@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from "react";
+import { useMemo, useRef, useState, type ReactNode } from "react";
 import { AlertTriangle } from "lucide-react";
 import type { Scenario } from "@workspace/api-client-react";
 import { useGetReferenceDistances, getGetReferenceDistancesQueryKey } from "@workspace/api-client-react";
@@ -9,11 +9,13 @@ import { Spinner } from "@/components/ui/spinner";
 import { DataTable } from "@/components/data-table/DataTable";
 import type { ColumnDef } from "@/components/data-table/types";
 import { DeleteRowButton, READ_ONLY_TITLE } from "@/components/data-table/entityCells";
+import { formatDistance } from "@/components/data-table/formatCell";
+import { HEADER } from "@/components/data-table/vocabulary";
 import { useEntityFileMenus } from "@/components/data-table/useEntityFileMenus";
 import { EntityIdCell } from "@/components/tables/EntityIdCell";
 import { useDisplayUnit } from "@/contexts/UnitContext";
 import { useDistanceDraft } from "@/hooks/useDistanceDraft";
-import { formatDistanceDisplay, stripGrouping } from "@/lib/formatDistanceDisplay";
+import { stripGrouping } from "@/lib/formatDistanceDisplay";
 
 export interface DistanceOverride {
   fromId: string;
@@ -169,7 +171,7 @@ function DistanceOverrideCell({
     trimmed !== "" && (numeric === null || Number.isNaN(numeric) || numeric <= 0) ? "Distance must be a positive number." : null;
 
   return (
-    <div className="flex flex-col gap-0.5">
+    <div className="flex flex-col items-end gap-0.5">
       {/* text (not type="number") — a native number input's own
           sanitization silently strips a malformed string like "12abc" to
           "" before onChange ever fires, which would make the whole-value
@@ -188,7 +190,7 @@ function DistanceOverrideCell({
           else if (e.key === "Escape") draft.discard();
         }}
         aria-invalid={error ? "true" : undefined}
-        className={`h-7 text-xs w-full min-w-24 font-mono text-center ${error ? "border-destructive" : ""}`}
+        className={`h-7 text-xs w-[13ch] text-right tabular-nums ${error ? "border-destructive" : ""}`}
         data-testid={inputTestId}
       />
       {error && (
@@ -205,11 +207,138 @@ function DistanceOverrideCell({
 // means there's genuinely no reference pair for this (fromId, toId) — either
 // it's a scenario-local added-entity pair, or the model has no reference
 // matrix at all (referenceCapable false).
-interface MergedRow {
+export interface MergedRow {
   fromId: string;
   toId: string;
   base: number | null;
   override?: DistanceOverride;
+}
+
+export interface DistanceColumnCtx {
+  unit: string | null;
+  pref: string;
+  canonicalUnit: CanonicalUnit | null;
+  readOnly: boolean;
+  scenarioId?: number;
+  displayValue: (id: string) => string;
+  resolvedDisplayId: (id: string) => string;
+  resolvedLocation: (id: string) => { city: string; state: string } | undefined;
+  warehouseIdSet: Set<string>;
+  customerIdSet: Set<string>;
+  displayNumber: (v: number | null | undefined) => number | null;
+  baseCell: (r: MergedRow) => ReactNode;
+  isChangedRow: (r: MergedRow) => boolean;
+  commitOverride: (r: MergedRow, canonicalValue: number) => void;
+  clearOverride: (r: MergedRow) => void;
+}
+
+/** Pure column set, registered in `TABLE_TABS`. */
+export function distanceColumns(c: DistanceColumnCtx): ColumnDef<MergedRow>[] {
+  return [
+    {
+      id: "from",
+      header: HEADER.from,
+      kind: "place",
+      filter: "text",
+      value: r => c.displayValue(r.fromId),
+      cell: r => (
+        <div className="flex items-center gap-1">
+          <EntityIdCell entityId={r.fromId} displayId={c.resolvedDisplayId(r.fromId)} location={c.resolvedLocation(r.fromId)} />
+          {!c.warehouseIdSet.has(r.fromId) && (
+            <span
+              title="Unknown warehouse ID — not found in this scenario's warehouses"
+              data-testid={`warning-unknown-from-${r.fromId}-${r.toId}`}
+            >
+              <AlertTriangle className="w-3 h-3 text-warning" />
+            </span>
+          )}
+        </div>
+      ),
+    },
+    {
+      id: "to",
+      header: HEADER.to,
+      kind: "place",
+      filter: "text",
+      value: r => c.displayValue(r.toId),
+      cell: r => (
+        <div className="flex items-center gap-1">
+          <EntityIdCell entityId={r.toId} displayId={c.resolvedDisplayId(r.toId)} location={c.resolvedLocation(r.toId)} />
+          {!c.customerIdSet.has(r.toId) && (
+            <span
+              title="Unknown customer ID — not found in this scenario's customers"
+              data-testid={`warning-unknown-to-${r.fromId}-${r.toId}`}
+            >
+              <AlertTriangle className="w-3 h-3 text-warning" />
+            </span>
+          )}
+        </div>
+      ),
+    },
+    {
+      id: "base",
+      header: HEADER.base,
+      unit: c.unit,
+      kind: "distance",
+      filterResetKey: c.pref,
+      value: r => c.displayNumber(r.base),
+      cell: r => c.baseCell(r),
+    },
+    {
+      id: "override",
+      header: HEADER.override,
+      unit: c.unit,
+      kind: "editNumber",
+      filterResetKey: c.pref,
+      value: r => c.displayNumber(r.override?.distance),
+      cell: r => {
+        const changed = c.isChangedRow(r);
+        return (
+          <div className="flex items-center justify-end gap-1.5">
+            <DistanceOverrideCell
+              canonicalUnit={c.canonicalUnit}
+              currentValue={r.override?.distance}
+              // Discards a stale draft on scenario switch AND when this row's
+              // override is cleared out from under it (the remove button).
+              resetKey={`${c.scenarioId ?? ""}:${r.override ? "1" : "0"}`}
+              onCommitValid={v => c.commitOverride(r, v)}
+              inputTestId={`input-distance-${r.fromId}-${r.toId}`}
+              errorTestId={`text-distance-error-${r.fromId}-${r.toId}`}
+              readOnly={c.readOnly}
+            />
+            {r.override?.estimated && (
+              <span
+                className="text-2xs text-info bg-info-bg border border-info-border rounded px-1"
+                data-testid={`badge-distance-estimated-${r.fromId}-${r.toId}`}
+              >
+                Estimated
+              </span>
+            )}
+            {changed && (
+              <span
+                className="text-2xs text-warning bg-warning-bg border border-warning-border rounded px-1"
+                data-testid={`badge-distance-changed-${r.fromId}-${r.toId}`}
+              >
+                Changed
+              </span>
+            )}
+          </div>
+        );
+      },
+    },
+    {
+      id: "remove",
+      header: "",
+      sortable: false,
+      kind: "actions",
+      filter: false,
+      value: () => null,
+      cell: r =>
+        (r.override || r.base == null) && (
+          <DeleteRowButton label={`Remove distance override ${r.fromId} → ${r.toId}`} onClick={() => c.clearOverride(r)} disabled={c.readOnly} testId={`button-remove-distance-${r.fromId}-${r.toId}`} />
+        ),
+    },
+  ];
 }
 
 // B5.1 — long-format `{fromId, toId, distance}` grid over scenario.inputs'
@@ -249,7 +378,7 @@ export function DistancesTab({
 
   const { effectiveUnit, toDisplay, pref } = useDisplayUnit();
   const unit = canonicalUnit == null ? null : effectiveUnit(canonicalUnit);
-  const unitSuffix = (label: string) => (unit ? `${label} (${unit})` : label);
+  const unitSuffix = (label: string) => (unit ? `${label} (${unit})` : label); // add-row placeholder only
 
   // The add-row Distance field (see `DistanceOverrideCell` for why the hook
   // is called unconditionally and why the committed value is read from a ref).
@@ -355,126 +484,31 @@ export function DistancesTab({
     }
     if (referenceCapable && referenceQuery.isError) return "unavailable";
     if (r.base == null) return "—";
-    return formatDistanceDisplay(toDisplay(r.base, canonicalUnit));
+    return formatDistance(toDisplay(r.base, canonicalUnit));
   }
 
   // Filter values are in the DISPLAY unit — what the student reads in the cell.
   const displayNumber = (v: number | null | undefined) =>
     v == null || canonicalUnit == null ? null : toDisplay(v, canonicalUnit);
 
-  // Rebuilt every render on purpose: the cells close over live props
-  // (`onChange` is an inline arrow over Workspace's `updateInputsField`), and a
-  // memoised copy would write through a stale closure. DataTable/FilterMenu
-  // hold no effect keyed on the columns' identity, so this costs one cheap
-  // descriptor derivation per render.
-  const columns: ColumnDef<MergedRow>[] = [
-    {
-      id: "from",
-      header: "From",
-      kind: "text",
-      filter: "text",
-      value: r => displayValue(r.fromId),
-      cellClassName: "text-xs",
-      cell: r => (
-        <div className="flex items-center gap-1">
-          <EntityIdCell entityId={r.fromId} displayId={resolvedDisplayId(r.fromId)} location={resolvedLocation(r.fromId)} />
-          {!warehouseIdSet.has(r.fromId) && (
-            <span
-              title="Unknown warehouse ID — not found in this scenario's warehouses"
-              data-testid={`warning-unknown-from-${r.fromId}-${r.toId}`}
-            >
-              <AlertTriangle className="w-3 h-3 text-warning" />
-            </span>
-          )}
-        </div>
-      ),
-    },
-    {
-      id: "to",
-      header: "To",
-      kind: "text",
-      filter: "text",
-      value: r => displayValue(r.toId),
-      cellClassName: "text-xs",
-      cell: r => (
-        <div className="flex items-center gap-1">
-          <EntityIdCell entityId={r.toId} displayId={resolvedDisplayId(r.toId)} location={resolvedLocation(r.toId)} />
-          {!customerIdSet.has(r.toId) && (
-            <span
-              title="Unknown customer ID — not found in this scenario's customers"
-              data-testid={`warning-unknown-to-${r.fromId}-${r.toId}`}
-            >
-              <AlertTriangle className="w-3 h-3 text-warning" />
-            </span>
-          )}
-        </div>
-      ),
-    },
-    {
-      id: "base",
-      header: unitSuffix("Base"),
-      filterLabel: "Base",
-      kind: "number",
-      filterResetKey: pref,
-      value: r => displayNumber(r.base),
-      cellClassName: "font-mono text-xs",
-      cell: r => baseCell(r),
-    },
-    {
-      id: "override",
-      header: unitSuffix("Override"),
-      filterLabel: "Override",
-      kind: "number",
-      filterResetKey: pref,
-      value: r => displayNumber(r.override?.distance),
-      cell: r => {
-        const changed = isChangedRow(r);
-        return (
-          <div className="flex items-center justify-center gap-1.5">
-            <DistanceOverrideCell
-              canonicalUnit={canonicalUnit}
-              currentValue={r.override?.distance}
-              // Discards a stale draft on scenario switch AND when this row's
-              // override is cleared out from under it (the remove button).
-              resetKey={`${scenarioId ?? ""}:${r.override ? "1" : "0"}`}
-              onCommitValid={v => commitOverride(r, v)}
-              inputTestId={`input-distance-${r.fromId}-${r.toId}`}
-              errorTestId={`text-distance-error-${r.fromId}-${r.toId}`}
-              readOnly={readOnly}
-            />
-            {r.override?.estimated && (
-              <span
-                className="text-2xs text-info bg-info-bg border border-info-border rounded px-1"
-                data-testid={`badge-distance-estimated-${r.fromId}-${r.toId}`}
-              >
-                Estimated
-              </span>
-            )}
-            {changed && (
-              <span
-                className="text-2xs text-warning bg-warning-bg border border-warning-border rounded px-1"
-                data-testid={`badge-distance-changed-${r.fromId}-${r.toId}`}
-              >
-                Changed
-              </span>
-            )}
-          </div>
-        );
-      },
-    },
-    {
-      id: "remove",
-      header: "",
-      sortable: false,
-      kind: "text",
-      filter: false,
-      value: () => null,
-      cell: r =>
-        (r.override || r.base == null) && (
-          <DeleteRowButton label={`Remove distance override ${r.fromId} → ${r.toId}`} onClick={() => clearOverride(r)} disabled={readOnly} testId={`button-remove-distance-${r.fromId}-${r.toId}`} />
-        ),
-    },
-  ];
+  // Rebuilt every render on purpose: the cells close over live props.
+  const columns = distanceColumns({
+    unit,
+    pref,
+    canonicalUnit,
+    readOnly,
+    scenarioId,
+    displayValue,
+    resolvedDisplayId,
+    resolvedLocation,
+    warehouseIdSet,
+    customerIdSet,
+    displayNumber,
+    baseCell,
+    isChangedRow,
+    commitOverride,
+    clearOverride,
+  });
 
   function handleAddRow() {
     const fromId = newFrom.trim();
@@ -570,17 +604,19 @@ export function DistancesTab({
         Cancel
       </Button>
     </div>
-  ) : (
+  ) : null;
+
+  const addButton = !addingRow && (
     <Button
       size="sm"
       variant="outline"
-      className="h-7 px-2 text-xs mt-2"
+      className="h-7 px-2 text-xs"
       onClick={() => setAddingRow(true)}
       disabled={readOnly}
       title={readOnly ? READ_ONLY_TITLE : undefined}
       data-testid="button-add-distance-row"
     >
-      + Add row
+      + Add distance override
     </Button>
   );
 
@@ -598,10 +634,13 @@ export function DistancesTab({
         pageIndicator: "distances-page-indicator",
         empty: "distances-tab-empty",
       }}
-      toolbar={{ upload: files.upload, download: files.download }}
+      toolbar={{ upload: files.upload, download: files.download, add: addButton }}
+      tableId="distances"
+      countNoun="distances"
+      search={r => `${resolvedDisplayId(r.fromId)} ${resolvedDisplayId(r.toId)} ${resolvedLocation(r.fromId)?.city ?? ""} ${resolvedLocation(r.toId)?.city ?? ""}`}
       loading={referenceCapable && referenceQuery.isLoading}
       emptyState={
-        <p className="text-sm text-muted-foreground">No distance overrides yet — add one below, or upload a CSV/JSON file.</p>
+        <p className="text-sm text-muted-foreground">No distance overrides yet — use "+ Add distance override" above, or upload a CSV/JSON file.</p>
       }
       // Phase 3.2 Task 4 — the precheck toast's "jump to it": clear filters,
       // go to the target's page, scroll it into view. A jump requested before the

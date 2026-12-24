@@ -279,7 +279,8 @@ test.describe("Super Model", () => {
       await page.reload();
       await expect(page.getByTestId("super-map-toolbar")).toBeVisible({ timeout: HEADER_TIMEOUT });
       await page.getByTestId("sidebar-input-plants").click({ timeout: HEADER_TIMEOUT });
-      await expect(page.getByTestId(`super-plants-${sample.plants[plIdx].id}-city`)).toHaveValue("Edited on map", { timeout: HEADER_TIMEOUT });
+      // MPR-2: city is a plain text cell now (edits go through the row dialog).
+      await expect(page.getByTestId(`cell-super-plants-${sample.plants[plIdx].id}-city`)).toHaveText("Edited on map", { timeout: HEADER_TIMEOUT });
     } finally {
       await page.request.delete(`/api/scenarios/${id}`);
     }

@@ -120,7 +120,7 @@ describe("TransportCostsTab (ch9-tc)", () => {
     setPref("km");
     renderTab();
     expect(screen.getByTestId("label-transport-rate-unit-head")).toHaveTextContent("Rate ($/ton-km)");
-    expect(screen.getByRole("columnheader", { name: "Min ($/ton)" })).toBeInTheDocument();
+    expect(screen.getByRole("columnheader", { name: "Minimum ($/ton)" })).toBeInTheDocument();
     // DU-2.3: no repeated per-row unit spans
     expect(screen.queryByTestId("label-transport-rate-unit-ic")).toBeNull();
     expect(screen.queryByTestId("label-transport-min-unit-ic")).toBeNull();

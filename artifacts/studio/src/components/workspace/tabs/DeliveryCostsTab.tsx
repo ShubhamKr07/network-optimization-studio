@@ -8,7 +8,8 @@ import { DeleteRowButton, READ_ONLY_TITLE } from "@/components/data-table/entity
 import { useEntityFileMenus } from "@/components/data-table/useEntityFileMenus";
 import { Button } from "@/components/ui/button";
 import type { LaneCostOverride } from "@/components/workspace/tabs/LaneCostsTab";
-import { formatCityState } from "@/lib/formatLocation";
+import { EntityIdCell } from "@/components/tables/EntityIdCell";
+import { HEADER } from "@/components/data-table/vocabulary";
 import { applyBaseMultiplier, formatCost2, pairKey as appliedKey, parseMultiplier } from "@/lib/deliveryCosts";
 
 // Task 11 — delivery-teaching-us's Delivery Costs tab, this model's ONLY
@@ -68,7 +69,7 @@ function pairKey(fromId: string, toId: string): string {
   return `${fromId}|${toId}`;
 }
 
-interface MergedRow {
+export interface MergedRow {
   fromId: string;
   toId: string;
   base: number | null;
@@ -133,10 +134,73 @@ function CostCell({
         if (e.key === "Enter") commit();
         else if (e.key === "Escape") setDraft(null);
       }}
-      className="h-7 text-xs w-full min-w-24 font-mono text-center"
+      className="h-7 text-xs w-[13ch] text-right tabular-nums"
       data-testid={inputTestId}
     />
   );
+}
+
+export interface DeliveryCostColumnCtx {
+  locationById?: Record<string, { city: string; state: string }>;
+  readOnly: boolean;
+  commitOverride: (r: MergedRow, cost: number) => void;
+  clearOverride: (r: MergedRow) => void;
+}
+
+/** Pure column set, registered in `TABLE_TABS`. Base and Cost are billable miles (no canonical unit conversion). */
+export function deliveryCostColumns(c: DeliveryCostColumnCtx): ColumnDef<MergedRow>[] {
+  const place = (id: string) => <EntityIdCell entityId={id} displayId={id} location={c.locationById?.[id]} />;
+  return [
+    { id: "from", header: HEADER.from, kind: "place", filter: "text", value: r => r.fromId, cell: r => place(r.fromId) },
+    { id: "to", header: HEADER.to, kind: "place", filter: "text", value: r => r.toId, cell: r => place(r.toId) },
+    {
+      id: "base",
+      header: HEADER.base,
+      kind: "distance",
+      unit: "mi",
+      value: r => r.base,
+      // WQF-C6: billable miles keep two decimals (a recorded decision on this table), so formatCost2, not formatDistance.
+      cell: r => (r.base == null ? "—" : formatCost2(r.base)),
+    },
+    {
+      id: "cost",
+      header: HEADER.cost,
+      kind: "editNumber",
+      unit: "mi",
+      value: r => r.override?.cost ?? null,
+      cell: r => (
+        <div className="flex items-center justify-end gap-1.5">
+          <CostCell
+            currentValue={r.override?.cost}
+            resetKey={`${pairKey(r.fromId, r.toId)}:${r.override ? "1" : "0"}`}
+            onCommitValid={v => c.commitOverride(r, v)}
+            inputTestId={`input-deliverycost-${r.fromId}-${r.toId}`}
+            readOnly={c.readOnly}
+          />
+          {r.override && (
+            <span
+              className="text-2xs text-warning bg-warning-bg border border-warning-border rounded px-1"
+              data-testid={`badge-deliverycost-overridden-${r.fromId}-${r.toId}`}
+            >
+              Overridden
+            </span>
+          )}
+        </div>
+      ),
+    },
+    {
+      id: "remove",
+      header: "",
+      sortable: false,
+      kind: "actions",
+      filter: false,
+      value: () => null,
+      cell: r =>
+        (r.override || r.base == null) && (
+          <DeleteRowButton label={`Remove cost override ${r.fromId} → ${r.toId}`} onClick={() => c.clearOverride(r)} disabled={c.readOnly} testId={`button-remove-deliverycost-${r.fromId}-${r.toId}`} />
+        ),
+    },
+  ];
 }
 
 // SCU-2.P4.7 (B2.1–B2.4, B2.7) — rendered by the shared DataTable: FilterMenu
@@ -154,10 +218,6 @@ export function DeliveryCostsTab({
   onApplyCosts,
   applyBlockedReason = null,
 }: DeliveryCostsTabProps) {
-  const named = (id: string) => {
-    const loc = locationById?.[id];
-    return loc ? `${id} · ${formatCityState(loc.city, loc.state)}` : id;
-  };
   const files = useEntityFileMenus({
     entity: "deliveryCosts",
     testIdEntity: "deliverycosts",
@@ -306,71 +366,7 @@ export function DeliveryCostsTab({
     : undefined;
 
   // Rebuilt every render: cells close over live props (see DistancesTab).
-  const columns: ColumnDef<MergedRow>[] = [
-    {
-      id: "from",
-      header: "From",
-      kind: "text",
-      filter: "text",
-      value: r => r.fromId,
-      cellClassName: "text-xs font-mono",
-      cell: r => named(r.fromId),
-    },
-    {
-      id: "to",
-      header: "To",
-      kind: "text",
-      filter: "text",
-      value: r => r.toId,
-      cellClassName: "text-xs font-mono",
-      cell: r => named(r.toId),
-    },
-    {
-      id: "base",
-      header: "Base",
-      kind: "number",
-      value: r => r.base,
-      cellClassName: "font-mono text-xs",
-      cell: r => (r.base == null ? "—" : formatCost2(r.base)),
-    },
-    {
-      id: "cost",
-      header: "Cost",
-      kind: "number",
-      value: r => r.override?.cost ?? null,
-      cell: r => (
-        <div className="flex items-center justify-center gap-1.5">
-          <CostCell
-            currentValue={r.override?.cost}
-            resetKey={`${pairKey(r.fromId, r.toId)}:${r.override ? "1" : "0"}`}
-            onCommitValid={v => commitOverride(r, v)}
-            inputTestId={`input-deliverycost-${r.fromId}-${r.toId}`}
-            readOnly={readOnly}
-          />
-          {r.override && (
-            <span
-              className="text-2xs text-warning bg-warning-bg border border-warning-border rounded px-1"
-              data-testid={`badge-deliverycost-overridden-${r.fromId}-${r.toId}`}
-            >
-              Overridden
-            </span>
-          )}
-        </div>
-      ),
-    },
-    {
-      id: "remove",
-      header: "",
-      sortable: false,
-      kind: "text",
-      filter: false,
-      value: () => null,
-      cell: r =>
-        (r.override || r.base == null) && (
-          <DeleteRowButton label={`Remove cost override ${r.fromId} → ${r.toId}`} onClick={() => clearOverride(r)} disabled={readOnly} testId={`button-remove-deliverycost-${r.fromId}-${r.toId}`} />
-        ),
-    },
-  ];
+  const columns = deliveryCostColumns({ locationById, readOnly, commitOverride, clearOverride });
 
   const addRowUi = addingRow ? (
     <div className="flex items-start gap-1.5 mt-2" data-testid="add-deliverycost-row-form">
@@ -423,17 +419,19 @@ export function DeliveryCostsTab({
         Cancel
       </Button>
     </div>
-  ) : (
+  ) : null;
+
+  const addButton = !addingRow && (
     <Button
       size="sm"
       variant="outline"
-      className="h-7 px-2 text-xs mt-2"
+      className="h-7 px-2 text-xs"
       onClick={() => setAddingRow(true)}
       disabled={readOnly}
       title={readOnly ? READ_ONLY_TITLE : undefined}
       data-testid="button-add-deliverycost-row"
     >
-      + Add row
+      + Add cost override
     </Button>
   );
 
@@ -443,7 +441,7 @@ export function DeliveryCostsTab({
   const emptyState = referenceQuery.isError ? (
     <p className="text-sm text-destructive">Failed to load cost data — try reloading the page.</p>
   ) : (
-    <p className="text-sm text-muted-foreground">No cost data yet — add an override below.</p>
+    <p className="text-sm text-muted-foreground">No cost data yet — use "+ Add cost override" above.</p>
   );
 
   return (
@@ -462,7 +460,10 @@ export function DeliveryCostsTab({
           empty: emptyTestId,
           loading: "delivery-costs-tab-loading",
         }}
-        toolbar={{ upload: files.upload, download: files.download }}
+        toolbar={{ upload: files.upload, download: files.download, add: addButton }}
+        tableId="delivery-costs"
+        countNoun="lanes"
+        search={r => `${r.fromId} ${r.toId} ${locationById?.[r.fromId]?.city ?? ""} ${locationById?.[r.toId]?.city ?? ""}`}
         loading={referenceQuery.isLoading}
         emptyState={emptyState}
         renderToolbarAction={renderMultiplier}

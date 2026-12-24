@@ -46,6 +46,16 @@ async function registerAndGoHome(page: Page): Promise<void> {
   await expect(page.getByTestId("text-user-email")).toBeVisible({ timeout: 8_000 });
 }
 
+/** MPR-2 (spec §4.3): ZIP, Latitude and Longitude are optional columns, hidden until the Columns menu turns them on. */
+async function showColumns(page: Page, tabTestId: string): Promise<void> {
+  await page.getByTestId(tabTestId).getByRole("button", { name: /Columns/ }).click({ timeout: HEADER_TIMEOUT });
+  for (const label of ["ZIP", "Latitude", "Longitude"]) {
+    const box = page.getByRole("checkbox", { name: label, exact: true });
+    if (await box.count()) await box.check();
+  }
+  await page.keyboard.press("Escape");
+}
+
 async function createScenario(
   page: Page,
   modelId: string,
@@ -140,6 +150,7 @@ test.describe("Tab coverage (Phase 3.2, Task 5)", () => {
       // A known base-dataset row (ALN — Allentown, PA) shows its real zip.
       await page.getByTestId("sidebar-input-warehouses").click();
       await expect(page.getByTestId("warehouses-tab")).toBeVisible({ timeout: HEADER_TIMEOUT });
+      await showColumns(page, "warehouses-tab");
       const alnRow = page.locator("tr", { hasText: "ALN" });
       await expect(alnRow).toContainText("18101");
 
@@ -192,6 +203,7 @@ test.describe("Tab coverage (Phase 3.2, Task 5)", () => {
       // A known base mine row (KY — Pikeville, KY) shows its real zip.
       await page.getByTestId("sidebar-input-mines").click();
       await expect(page.getByTestId("mines-tab")).toBeVisible({ timeout: HEADER_TIMEOUT });
+      await showColumns(page, "mines-tab");
       const kyRow = page.locator("tr", { hasText: "KY" }).first();
       await expect(kyRow).toContainText("41655");
 
@@ -242,6 +254,7 @@ test.describe("Tab coverage (Phase 3.2, Task 5)", () => {
       // A known base refinery row (daggar-hills) shows its real zip.
       await page.getByTestId("sidebar-input-refineries").click();
       await expect(page.getByTestId("refineries-tab")).toBeVisible({ timeout: HEADER_TIMEOUT });
+      await showColumns(page, "refineries-tab");
       const refRow = page.locator("tr", { hasText: "daggar-hills" });
       await expect(refRow).toContainText("6638");
 

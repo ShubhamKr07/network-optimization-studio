@@ -123,6 +123,7 @@ vi.mock("@workspace/api-client-react", () => ({
 }));
 
 import { Workspace, inputEntriesForModel, SAVE_BESIDE_FILTER_TABS } from "@/pages/Workspace";
+import { TABLE_TABS } from "@/components/data-table/tableRegistry";
 import { useGetScenario, useListScenarios, useGetDataset, useListModels } from "@workspace/api-client-react";
 
 const mockUseGetScenario = vi.mocked(useGetScenario);
@@ -194,6 +195,22 @@ function runTabCoverage(inputs: TabCoverageEntry[], outputs: TabCoverageEntry[],
     expect(screen.queryByTestId("tab-content-placeholder")).not.toBeInTheDocument();
   }
 }
+
+// MPR-2 (spec §4.6) — a table tab that skips the registry would also skip tableStandard.test.ts. The Super Model's
+// own tables register as `super-<id>` (its Plants/Customers/Warehouses are not the JADE/p-median tabs); Transportation
+// Costs is the one shared tab.
+describe("Workspace tab coverage — table registry", () => {
+  const OUTPUT_TABLE_TABS = ["open-warehouses", "customer-assignments", "flows", "cost-summary", "service-stats"];
+  it("every table tab id is in TABLE_TABS", () => {
+    const registered = new Set(TABLE_TABS.map(t => t.tab));
+    for (const [modelId, tabs] of Object.entries(SAVE_BESIDE_FILTER_TABS))
+      for (const id of tabs) {
+        const tab = modelId === "super-model" && id !== "transportCosts" ? `super-${id}` : id;
+        expect(registered.has(tab), `${modelId}/${id} -> ${tab}`).toBe(true);
+      }
+    for (const id of OUTPUT_TABLE_TABS) expect(registered.has(id), id).toBe(true);
+  });
+});
 
 // QFX-3 — the Optimization Parameters tab's own Solve starts a solve (no
 // dialog) for this model. The save mock resolves with the persisted row so a
