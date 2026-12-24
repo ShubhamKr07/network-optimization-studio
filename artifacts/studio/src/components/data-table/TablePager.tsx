@@ -4,6 +4,8 @@
 
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
+import { PAGE_SIZE } from "./usePagedRows";
+import { formatQuantity } from "./formatCell";
 
 export interface TablePagerTestIds {
   pager?: string;
@@ -15,14 +17,19 @@ export interface TablePagerTestIds {
 export interface TablePagerProps {
   page: number;
   pageCount: number;
+  /** Rows after filter/search; feeds the range line. */
+  total: number;
   onPageChange: (page: number) => void;
   testIds?: TablePagerTestIds;
   className?: string;
 }
 
-export function TablePager({ page, pageCount, onPageChange, testIds = {}, className }: TablePagerProps) {
+export function TablePager({ page, pageCount, total, onPageChange, testIds = {}, className }: TablePagerProps) {
   return (
     <div className={cn("flex items-center justify-end gap-2 mt-1 text-xs", className)} data-testid={testIds.pager}>
+      <span className="mr-auto text-xs text-muted-foreground">
+        Showing {formatQuantity((page - 1) * PAGE_SIZE + 1)}–{formatQuantity(Math.min(total, page * PAGE_SIZE))} of {formatQuantity(total)}. Search to narrow it down.
+      </span>
       <Button
         size="sm"
         variant="outline"
@@ -31,7 +38,7 @@ export function TablePager({ page, pageCount, onPageChange, testIds = {}, classN
         onClick={() => onPageChange(page - 1)}
         data-testid={testIds.prev}
       >
-        Prev
+        Previous
       </Button>
       <span className="font-mono text-[11px] text-muted-foreground" data-testid={testIds.indicator}>
         Page {page} of {pageCount}

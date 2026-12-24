@@ -160,8 +160,9 @@ test.describe("Super Model", () => {
       const saved = await (await page.request.get(`/api/scenarios/${id}`)).json();
       expect(saved.inputs.customers).toHaveLength(100);
       await expect(page.getByTestId(`super-row-customers-${sample.customers[0].id}`)).toBeVisible({ timeout: HEADER_TIMEOUT });
-      // The shared DataTable pager has no testid here; 100 rows at 50/page is "Page 1 of 2".
-      await expect(page.getByText("Page 1 of 2")).toBeVisible({ timeout: HEADER_TIMEOUT });
+      // MPR-1: the shared DataTable pages at 100 rows, so exactly 100 customers fit one page — no pager, last row rendered.
+      await expect(page.getByTestId(`super-row-customers-${sample.customers[99].id}`)).toBeVisible({ timeout: HEADER_TIMEOUT });
+      await expect(page.getByText(/Page \d+ of \d+/)).toHaveCount(0);
 
       await page.getByTestId("sidebar-input-optimization-parameters").click({ timeout: HEADER_TIMEOUT });
       await expect(page.getByTestId("super-readiness-ok")).toBeVisible({ timeout: HEADER_TIMEOUT });

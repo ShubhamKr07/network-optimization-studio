@@ -51,7 +51,7 @@ export function SuperTableTab({ table, rows, onChange, onDelete, readOnly, optio
     }
   }
   return (
-    <div data-testid={`super-tab-${table}`}>
+    <div className="flex min-h-0 flex-1 flex-col" data-testid={`super-tab-${table}`}>
       <DataTable
         rows={items}
         rowKey={it => String(it.i)}

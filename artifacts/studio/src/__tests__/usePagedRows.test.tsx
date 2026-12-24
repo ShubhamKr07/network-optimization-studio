@@ -8,14 +8,14 @@ const range = (n: number) => Array.from({ length: n }, (_, i) => i);
 
 describe("usePagedRows", () => {
   it("pins the spec page size", () => {
-    expect(PAGE_SIZE).toBe(50);
+    expect(PAGE_SIZE).toBe(100);
   });
 
-  it("50 rows: one page, no pager; 51 rows: two pages, pager", () => {
-    const a = renderHook(() => usePagedRows(range(50), "k")).result.current;
-    expect([a.pageCount, a.pageRows.length, a.showPager]).toEqual([1, 50, false]);
-    const b = renderHook(() => usePagedRows(range(51), "k")).result.current;
-    expect([b.pageCount, b.pageRows.length, b.showPager]).toEqual([2, 50, true]);
+  it("100 rows: one page, no pager; 101 rows: two pages, pager", () => {
+    const a = renderHook(() => usePagedRows(range(100), "k")).result.current;
+    expect([a.pageCount, a.pageRows.length, a.showPager]).toEqual([1, 100, false]);
+    const b = renderHook(() => usePagedRows(range(101), "k")).result.current;
+    expect([b.pageCount, b.pageRows.length, b.showPager]).toEqual([2, 100, true]);
   });
 
   it("empty list has one empty page", () => {
@@ -24,24 +24,24 @@ describe("usePagedRows", () => {
   });
 
   it("setPage slices the requested page", () => {
-    const { result } = renderHook(() => usePagedRows(range(120), "k"));
+    const { result } = renderHook(() => usePagedRows(range(250), "k"));
     act(() => result.current.setPage(3));
     expect(result.current.page).toBe(3);
-    expect(result.current.pageRows).toEqual(range(120).slice(100));
+    expect(result.current.pageRows).toEqual(range(250).slice(200));
   });
 
   it("a page beyond the end clamps to the last page", () => {
-    const { result } = renderHook(() => usePagedRows(range(120), "k"));
+    const { result } = renderHook(() => usePagedRows(range(250), "k"));
     act(() => result.current.setPage(99));
     expect(result.current.page).toBe(3);
   });
 
   it("shrinking rows under the same key clamps down instead of stranding", () => {
     const { result, rerender } = renderHook(({ rows }) => usePagedRows(rows, "k"), {
-      initialProps: { rows: range(120) },
+      initialProps: { rows: range(250) },
     });
     act(() => result.current.setPage(3));
-    rerender({ rows: range(60) });
+    rerender({ rows: range(120) });
     expect(result.current.page).toBe(2);
   });
 
@@ -57,7 +57,7 @@ describe("usePagedRows", () => {
   });
 
   it("setPage(page, forResetKey) survives the key change it anticipates", () => {
-    const { result, rerender } = renderHook(({ k }) => usePagedRows(range(120), k), {
+    const { result, rerender } = renderHook(({ k }) => usePagedRows(range(250), k), {
       initialProps: { k: "filtered" },
     });
     act(() => result.current.setPage(3, "all"));
@@ -104,16 +104,19 @@ describe("TablePager", () => {
       <TablePager
         page={2}
         pageCount={3}
+        total={250}
         onPageChange={() => {}}
         testIds={{ pager: "p", prev: "button-x-prev", next: "button-x-next", indicator: "x-page-indicator" }}
       />,
     );
     expect(screen.getByTestId("x-page-indicator")).toHaveTextContent("Page 2 of 3");
+    expect(screen.getByTestId("p")).toHaveTextContent("Showing 101–200 of 250. Search to narrow it down.");
+    expect(screen.getByTestId("button-x-prev")).toHaveTextContent("Previous");
     expect(screen.getByTestId("p")).toContainElement(screen.getByTestId("button-x-prev"));
   });
 
   it("omitted testids emit no data-testid attribute", () => {
-    const { container } = render(<TablePager page={1} pageCount={1} onPageChange={() => {}} />);
+    const { container } = render(<TablePager page={1} pageCount={1} total={1} onPageChange={() => {}} />);
     expect(container.querySelectorAll("[data-testid]")).toHaveLength(0);
   });
 
@@ -121,12 +124,12 @@ describe("TablePager", () => {
     const onPageChange = vi.fn();
     const user = userEvent.setup();
     const { rerender } = render(
-      <TablePager page={1} pageCount={2} onPageChange={onPageChange} testIds={{ prev: "prev", next: "next" }} />,
+      <TablePager page={1} pageCount={2} total={101} onPageChange={onPageChange} testIds={{ prev: "prev", next: "next" }} />,
     );
     expect(screen.getByTestId("prev")).toBeDisabled();
     await user.click(screen.getByTestId("next"));
     expect(onPageChange).toHaveBeenLastCalledWith(2);
-    rerender(<TablePager page={2} pageCount={2} onPageChange={onPageChange} testIds={{ prev: "prev", next: "next" }} />);
+    rerender(<TablePager page={2} pageCount={2} total={101} onPageChange={onPageChange} testIds={{ prev: "prev", next: "next" }} />);
     expect(screen.getByTestId("next")).toBeDisabled();
     await user.click(screen.getByTestId("prev"));
     expect(onPageChange).toHaveBeenLastCalledWith(1);

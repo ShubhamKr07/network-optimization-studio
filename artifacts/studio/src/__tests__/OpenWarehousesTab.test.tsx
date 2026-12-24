@@ -411,7 +411,7 @@ describe("OpenWarehousesTab — no duplicate title (SCU-1.4)", () => {
   it("renders no 'Open Warehouses' title and keeps Download right-aligned", () => {
     render(<OpenWarehousesTab result={result} scenarioId={1} />);
     expect(screen.queryByText("Open Warehouses")).not.toBeInTheDocument();
-    const dl = screen.getByTestId("button-download-open-warehouses"); // SCU-2.P3: Download ▾ right-aligned via toolbar.downloadAlign
+    const dl = screen.getByTestId("button-download-open-warehouses"); // SCU-2.P3: Download ▾ in the toolbar right group
     expect(dl.closest("div.ml-auto")).not.toBeNull();
     expect(dl.parentElement!.lastElementChild).toBe(dl);
   });
@@ -419,7 +419,7 @@ describe("OpenWarehousesTab — no duplicate title (SCU-1.4)", () => {
 
 // SCU-2.P3.1 (spec B2.1/B2.2/B2.4, matrix §2a "OpenWarehouses") — the
 // DataTable migration emits every testid in the instance's testid map, plus
-// the new Download ▾ and pager literals; number columns are centred.
+// the new Download ▾ and pager literals; number columns are right-aligned.
 describe("OpenWarehousesTab on DataTable — testid map (SCU-2.P3.1)", () => {
   const manyResult = (n: number) => ({
     ...result,
@@ -448,29 +448,29 @@ describe("OpenWarehousesTab on DataTable — testid map (SCU-2.P3.1)", () => {
     spy.mockRestore();
   });
 
-  it("centres the number columns (header and cells), not the Warehouse column", () => {
+  it("right-aligns the number columns (header and cells), not the Warehouse column", () => {
     render(<OpenWarehousesTab result={result} scenarioId={1} />);
-    expect(screen.getByRole("columnheader", { name: "Total Flow" })).toHaveClass("text-center");
-    expect(screen.getByRole("columnheader", { name: "Utilization" })).toHaveClass("text-center");
-    expect(screen.getByRole("columnheader", { name: "Warehouse" })).not.toHaveClass("text-center");
+    expect(screen.getByRole("columnheader", { name: "Total Flow" })).toHaveClass("text-right");
+    expect(screen.getByRole("columnheader", { name: "Utilization" })).toHaveClass("text-right");
+    expect(screen.getByRole("columnheader", { name: "Warehouse" })).not.toHaveClass("text-right");
     const cells = screen.getByTestId("open-warehouse-row-ALN").querySelectorAll("td");
-    expect(cells[1]).toHaveClass("text-center");
-    expect(cells[2]).toHaveClass("text-center");
+    expect(cells[1]).toHaveClass("text-right");
+    expect(cells[2]).toHaveClass("text-right");
   });
 
-  it("> 50 rows: pager with the mapped literals; 50 rows: none", () => {
-    const { unmount } = render(<OpenWarehousesTab result={manyResult(50)} scenarioId={1} />);
+  it("> 100 rows: pager with the mapped literals; 100 rows: none", () => {
+    const { unmount } = render(<OpenWarehousesTab result={manyResult(100)} scenarioId={1} />);
     expect(screen.queryByTestId("open-warehouses-pager")).toBeNull();
     unmount();
-    render(<OpenWarehousesTab result={manyResult(51)} scenarioId={1} />);
+    render(<OpenWarehousesTab result={manyResult(101)} scenarioId={1} />);
     expect(screen.getByTestId("open-warehouses-page-indicator")).toHaveTextContent("Page 1 of 2");
     expect(screen.getByTestId("open-warehouses-pager")).toContainElement(screen.getByTestId("button-open-warehouses-prev"));
     fireEvent.click(screen.getByTestId("button-open-warehouses-next"));
-    expect(screen.getByTestId("open-warehouse-row-WH51")).toBeInTheDocument();
+    expect(screen.getByTestId("open-warehouse-row-WH101")).toBeInTheDocument();
     expect(screen.queryByTestId("open-warehouse-row-WH1")).toBeNull();
   });
 
-  it("Download ▾ renders last in the toolbar, right of the filter trigger (toolbar.downloadAlign: right)", () => {
+  it("Download ▾ renders last in the toolbar, right of the filter trigger (right-hand toolbar group)", () => {
     render(<OpenWarehousesTab result={manyResult(11)} scenarioId={1} />);
     const dl = screen.getByTestId("button-download-open-warehouses");
     expect(dl.parentElement!.lastElementChild).toBe(dl);

@@ -266,7 +266,7 @@ export function TransportCostsTab({
   ];
 
   return (
-    <div className="p-4 space-y-3" data-testid="transport-costs-tab">
+    <div className="flex min-h-0 flex-1 flex-col gap-3 p-4" data-testid="transport-costs-tab">
       <DataTable<Leg>
         rows={legs}
         rowKey={leg => leg.key}
@@ -281,7 +281,7 @@ export function TransportCostsTab({
       <Button
         size="sm"
         variant="outline"
-        className="h-auto min-h-7 whitespace-normal px-2 py-1 text-xs"
+        className="h-auto min-h-7 self-start whitespace-normal px-2 py-1 text-xs"
         disabled={disabled || !isCustom}
         title={disabled ? READ_ONLY_TITLE : undefined}
         onClick={onReset}

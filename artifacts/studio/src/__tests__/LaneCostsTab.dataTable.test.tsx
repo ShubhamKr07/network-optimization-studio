@@ -77,11 +77,11 @@ describe("LaneCostsTab on DataTable (SCU-2.P4.6)", () => {
     expect(screen.getByTestId("lanecosts-tab-empty")).toHaveTextContent("No lane cost overrides yet");
   });
 
-  it("numbers centred; amber only on the changed row", () => {
+  it("numbers right-aligned; amber only on the changed row", () => {
     renderTab();
     const headers = within(screen.getByTestId("lanecosts-tab")).getAllByRole("columnheader");
     expect(headers.map(h => h.textContent)).toEqual(["From (mine)", "To (station)", "Cost (mi)", ""]);
-    expect(headers[2]).toHaveClass("text-center");
+    expect(headers[2]).toHaveClass("text-right");
     expect(screen.getByTestId("row-lanecost-MN09-ST001")).toHaveClass("bg-warning-bg");
     expect(screen.getByTestId("row-lanecost-MN01-ST001")).not.toHaveClass("bg-warning-bg");
   });

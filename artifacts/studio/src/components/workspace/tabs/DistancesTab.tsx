@@ -599,7 +599,6 @@ export function DistancesTab({
         empty: "distances-tab-empty",
       }}
       toolbar={{ upload: files.upload, download: files.download }}
-      scrollClassName="max-h-[55vh] overflow-y-auto"
       loading={referenceCapable && referenceQuery.isLoading}
       emptyState={
         <p className="text-sm text-muted-foreground">No distance overrides yet — add one below, or upload a CSV/JSON file.</p>
@@ -620,14 +619,14 @@ export function DistancesTab({
   );
 
   return (
-    <div data-testid="distances-tab">
+    <div className="flex min-h-0 flex-1 flex-col" data-testid="distances-tab">
       {referenceCapable && referenceQuery.isError && (
         <p className="text-xs text-destructive mb-2" data-testid="distances-reference-error">
           Failed to load reference distances.
         </p>
       )}
       {/* Compat wrapper: present exactly when the model has a base×base matrix. */}
-      {referenceCapable ? <div data-testid="distances-reference-section">{table}</div> : table}
+      {referenceCapable ? <div className="flex min-h-0 flex-1 flex-col" data-testid="distances-reference-section">{table}</div> : table}
       {addRowUi}
       {addError && (
         <p className="text-[11px] text-destructive mt-1" data-testid="text-add-distance-error">

@@ -178,7 +178,7 @@ export function CapabilityMatrixTab({
   ];
 
   return (
-    <div data-testid="capability-matrix-tab">
+    <div className="flex min-h-0 flex-1 flex-col" data-testid="capability-matrix-tab">
       <DataTable<Plant>
         countNoun="plants"
         rows={plants}
@@ -192,7 +192,6 @@ export function CapabilityMatrixTab({
             </p>
           ),
         }}
-        scrollClassName="max-h-[60vh] overflow-y-auto"
         noMatchText="No plants match the current filter."
       />
     </div>

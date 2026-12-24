@@ -345,7 +345,7 @@ export function LegDistancesTab({
   );
 
   return (
-    <div data-testid="legdistances-tab">
+    <div className="flex min-h-0 flex-1 flex-col" data-testid="legdistances-tab">
       <p className="text-xs text-muted-foreground mb-2">
         One flat list covers both legs — each row is auto-labeled Mine → Refinery or Refinery → Customer based on which IDs it
         references.
@@ -364,7 +364,6 @@ export function LegDistancesTab({
           empty: "legdistances-tab-empty",
         }}
         toolbar={{ upload: files.upload, download: files.download }}
-        scrollClassName="max-h-[55vh] overflow-y-auto"
         // Q6 — the leg is a group header, not a column (one filter/sort/pager across all legs).
         sections={(Object.keys(LEG_LABEL) as Leg[]).map(leg => ({
           id: leg,

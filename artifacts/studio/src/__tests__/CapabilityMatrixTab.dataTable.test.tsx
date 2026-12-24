@@ -55,8 +55,8 @@ describe("CapabilityMatrixTab on DataTable (SCU-2.P4.9)", () => {
     expect(screen.getByTestId("text-capability-count")).toHaveTextContent("11 plants");
     const plantCell = screen.getByTestId("text-capability-plant-plant-1");
     expect(plantCell.tagName).toBe("TD");
-    // e2e (workspace-fixups.spec.ts) counts the EntityIdCell's two spans inside the <td>.
-    expect(plantCell.querySelectorAll(":scope > div > span")).toHaveLength(2);
+    // e2e (workspace-fixups.spec.ts) counts the PlaceCell's two spans inside the <td>.
+    expect(plantCell.querySelectorAll(":scope > span > span")).toHaveLength(2);
     expect(
       within(screen.getByTestId("capability-matrix-tab"))
         .getAllByRole("columnheader")

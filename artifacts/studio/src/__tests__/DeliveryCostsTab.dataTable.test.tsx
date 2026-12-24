@@ -1,7 +1,7 @@
 // SCU-2.P4.7 — DeliveryCostsTab (delivery-teaching-us) on the shared
 // DataTable with the sparse `deliveryCosts` Upload ▾ / Download ▾ (B2.3,
 // B2.4, B2.7), the pager only above 50 rows (was always on), override-present
-// amber, centred numbers and history read-only (D2).
+// amber, right-aligned numbers and history read-only (D2).
 
 import { useState } from "react";
 import { describe, expect, it, vi, beforeEach } from "vitest";
@@ -82,12 +82,12 @@ describe("DeliveryCostsTab on DataTable (SCU-2.P4.7)", () => {
     expect(screen.getByTestId("stub-import-dialog")).toHaveAttribute("data-entity", "deliveryCosts");
   });
 
-  it("the pager is hidden at ≤ 50 rows and shown above 50 (it was always on)", () => {
+  it("the pager is hidden at ≤ 100 rows and shown above 100 (it was always on)", () => {
     const { unmount } = renderTab();
     expect(screen.queryByTestId("delivery-costs-page-indicator")).toBeNull();
     unmount();
     mockUseGetReferenceCosts.mockReturnValue({
-      data: { pairs: pairs(51), distanceUnit: "mi" },
+      data: { pairs: pairs(101), distanceUnit: "mi" },
       isLoading: false,
       isError: false,
     });
@@ -108,14 +108,14 @@ describe("DeliveryCostsTab on DataTable (SCU-2.P4.7)", () => {
     expect(screen.getByTestId("delivery-costs-tab-error")).toHaveTextContent("Failed to load cost data");
   });
 
-  it("amber marks override-present rows; numbers centred", () => {
+  it("amber marks override-present rows; numbers right-aligned", () => {
     renderTab();
     expect(screen.getByTestId("row-deliverycost-W1-C1")).toHaveClass("bg-warning-bg");
     expect(screen.getByTestId("row-deliverycost-W2-C2")).not.toHaveClass("bg-warning-bg");
     const headers = within(screen.getByTestId("delivery-costs-tab")).getAllByRole("columnheader");
     expect(headers.map(h => h.textContent)).toEqual(["From", "To", "Base", "Cost", ""]);
-    expect(headers[2]).toHaveClass("text-center");
-    expect(headers[3]).toHaveClass("text-center");
+    expect(headers[2]).toHaveClass("text-right");
+    expect(headers[3]).toHaveClass("text-right");
   });
 
   it("history read-only (D2): cost cells, remove and the add trigger are disabled", () => {

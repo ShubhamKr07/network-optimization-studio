@@ -317,10 +317,10 @@ test.describe("Workspace fixups 2 — p-median-us", () => {
       await expect(page.locator('[data-testid^="assignment-row-"]').first()).toBeVisible({ timeout: HEADER_TIMEOUT });
       const rowCount = await page.locator('[data-testid^="assignment-row-"]').count();
       expect(rowCount).toBeGreaterThan(10);
-      // SCU-2.P3.2 — 200 customers page at 50; the shared filter (> 10 rows) narrows
+      // SCU-2.P3.2 / MPR-1 — 200 customers page at 100; the shared filter (> 10 rows) narrows
       // to nothing and back; Download ▾ exports all 200 rows (not the page).
-      expect(rowCount).toBe(50);
-      await expect(page.getByTestId("assignments-page-indicator")).toHaveText("Page 1 of 4");
+      expect(rowCount).toBe(100);
+      await expect(page.getByTestId("assignments-page-indicator")).toHaveText("Page 1 of 2");
       await page.getByTestId("button-filter-menu-trigger").click();
       await page.getByTestId("input-filter-flow-min").fill("999999999999");
       await expect(page.getByTestId("text-filter-count")).toHaveText("0 of 200");
@@ -328,13 +328,13 @@ test.describe("Workspace fixups 2 — p-median-us", () => {
       await page.getByTestId("button-clear-all-filters").click();
       await expect(page.getByTestId("text-filter-count")).toHaveText("200 of 200");
       await page.keyboard.press("Escape");
-      await expect(page.getByTestId("assignments-page-indicator")).toHaveText("Page 1 of 4");
+      await expect(page.getByTestId("assignments-page-indicator")).toHaveText("Page 1 of 2");
       const { json: asJson } = await expectCsvJsonDownload(page, "button-download-assignments", { csvName: "assignments.csv", entity: "assignments", unit: "mi", rows: 200 });
       expect(typeof asJson.templateVersion).toBe("number");
 
       const firstRow = page.locator('[data-testid^="assignment-row-"]').first();
       const customerCell = firstRow.locator("td").nth(0);
-      const stack = customerCell.locator(".flex.flex-col");
+      const stack = customerCell.locator("span.leading-tight"); // MPR-1: PlaceCell wrapper (was the EntityIdCell flex-col div)
       await expect(stack).toBeVisible();
       const spans = stack.locator("span");
       await expect(spans).toHaveCount(2);

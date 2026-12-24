@@ -241,13 +241,13 @@ test.describe("Bundle 6.1 — Distances tab (merged base + override table)", () 
       await expect(page.getByTestId("ov-page-indicator")).toHaveCount(0);
 
       // A single pager spans the whole merged base×base matrix (26
-      // warehouses x 200 customers = 5200 pairs / 50 per page = 104 pages).
+      // warehouses x 200 customers = 5200 pairs / 100 per page = 52 pages).
       const pageIndicator = page.getByTestId("distances-page-indicator");
-      await expect(pageIndicator).toHaveText("Page 1 of 104");
+      await expect(pageIndicator).toHaveText("Page 1 of 52");
       await expect(page.getByTestId("button-distances-prev")).toBeDisabled();
       await expect(page.getByTestId("button-distances-next")).toBeEnabled();
       await page.getByTestId("button-distances-next").click();
-      await expect(pageIndicator).toHaveText("Page 2 of 104");
+      await expect(pageIndicator).toHaveText("Page 2 of 52");
 
       // Filter down to one specific base pair to isolate its row.
       // SCU-2.P4.3 (B2.2) — FilterMenu text controls replace the From/To boxes.

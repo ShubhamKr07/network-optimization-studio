@@ -335,7 +335,7 @@ describe("AssignmentsTab — no duplicate title (SCU-1.4)", () => {
   it("renders no 'Customer Assignments' title and keeps Download right-aligned", () => {
     render(<AssignmentsTab result={result} scenarioId={1} distanceUnit="mi" />);
     expect(screen.queryByText("Customer Assignments")).not.toBeInTheDocument();
-    const dl = screen.getByTestId("button-download-assignments"); // SCU-2.P3: Download ▾ right-aligned via toolbar.downloadAlign
+    const dl = screen.getByTestId("button-download-assignments"); // SCU-2.P3: Download ▾ in the toolbar right group
     expect(dl.closest("div.ml-auto")).not.toBeNull();
     expect(dl.parentElement!.lastElementChild).toBe(dl);
   });
@@ -343,7 +343,7 @@ describe("AssignmentsTab — no duplicate title (SCU-1.4)", () => {
 
 // SCU-2.P3.2 (spec B2.1/B2.2/B2.4, matrix §2a "Assignments") — DataTable
 // migration: every testid in the instance map, Download ▾ CSV/JSON, the new
-// pager literals at > 50 rows, filter > 10 rows, number columns centred.
+// pager literals at > 100 rows, filter > 10 rows, number columns right-aligned.
 describe("AssignmentsTab on DataTable — testid map (SCU-2.P3.2)", () => {
   const many = (n: number) => ({
     ...result,
@@ -366,14 +366,14 @@ describe("AssignmentsTab on DataTable — testid map (SCU-2.P3.2)", () => {
     spy.mockRestore();
   });
 
-  it("keeps the header texts and order; centres Distance and Flow only", () => {
+  it("keeps the header texts and order; right-aligns Distance and Flow only", () => {
     render(<AssignmentsTab result={result} scenarioId={1} distanceUnit="mi" />);
     const heads = screen.getAllByRole("columnheader");
     expect(heads.map(h => h.textContent)).toEqual(["Customer", "Warehouse", "Distance (mi)", "Flow"]);
-    expect(heads.map(h => h.classList.contains("text-center"))).toEqual([false, false, true, true]);
+    expect(heads.map(h => h.classList.contains("text-right"))).toEqual([false, false, true, true]);
   });
 
-  it("10 rows: no filter, no pager; 11 rows: filter; 51 rows: pager with the mapped literals", () => {
+  it("10 rows: no filter, no pager; 11 rows: filter; 101 rows: pager with the mapped literals", () => {
     const a = render(<AssignmentsTab result={many(10)} scenarioId={1} distanceUnit="mi" />);
     expect(screen.queryByTestId("button-filter-menu-trigger")).toBeNull();
     a.unmount();
@@ -381,10 +381,10 @@ describe("AssignmentsTab on DataTable — testid map (SCU-2.P3.2)", () => {
     expect(screen.getByTestId("button-filter-menu-trigger")).toBeInTheDocument();
     expect(screen.queryByTestId("assignments-pager")).toBeNull();
     b.unmount();
-    render(<AssignmentsTab result={many(51)} scenarioId={1} distanceUnit="mi" />);
+    render(<AssignmentsTab result={many(101)} scenarioId={1} distanceUnit="mi" />);
     expect(screen.getByTestId("assignments-page-indicator")).toHaveTextContent("Page 1 of 2");
     fireEvent.click(screen.getByTestId("button-assignments-next"));
-    expect(screen.getByTestId("assignment-row-C51")).toBeInTheDocument();
+    expect(screen.getByTestId("assignment-row-C101")).toBeInTheDocument();
     fireEvent.click(screen.getByTestId("button-assignments-prev"));
     expect(screen.getByTestId("assignment-row-C1")).toBeInTheDocument();
   });

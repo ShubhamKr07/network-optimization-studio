@@ -414,10 +414,10 @@ test.describe("JADE Ch.9 Workspace Bundle — QA", () => {
       await expect(page.getByTestId("jade-flows-wc-table")).toBeVisible({ timeout: HEADER_TIMEOUT });
       const wcHeaders = await page.locator('[data-testid="jade-flows-wc-table"] thead th').allInnerTexts();
       expect(wcHeaders).toEqual(["Warehouse", "Customer", "Distance", "Flows", "Distance Band"]);
-      // SCU-2.P3.6 — W→C (one row per customer, 100) pages at 50 while the download
-      // carries all 100; the P→W leg stays mounted but HIDDEN (real-browser proof of
+      // SCU-2.P3.6 / MPR-1 — W→C (one row per customer, 100) fits one 100-row page (no pager) and the
+      // download carries all 100; the P→W leg stays mounted but HIDDEN (real-browser proof of
       // the `hidden` wrapper); an open filter does not survive a leg switch.
-      await expect(page.getByTestId("jade-flows-wc-page-indicator")).toHaveText("Page 1 of 2");
+      await expect(page.getByTestId("jade-flows-wc-page-indicator")).toHaveCount(0);
       await expect(page.getByTestId("jade-flows-pw-table")).toBeHidden();
       await expect(page.getByTestId("text-jadeflows-wc-count")).toHaveText("100 of 100");
       await expectCsvJsonDownload(page, "button-download-jade-flows-wc", {

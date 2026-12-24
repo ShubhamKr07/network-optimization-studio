@@ -1398,7 +1398,7 @@ describe("CostSummaryTab single on DataTable — testid map (SCU-2.P3.7)", () =>
     const head = screen.getByTestId("cost-summary-single-column");
     expect(head.tagName).toBe("TH");
     expect(head).toHaveTextContent("Current");
-    expect(head).toHaveClass("text-center");
+    expect(head).toHaveClass("text-right");
     for (const id of ["cost-summary-value-objective", "cost-summary-value-weighted-avg-distance", "cost-summary-value-runtime", "cost-summary-value-quality", "cost-summary-value-solver"]) {
       const td = screen.getByTestId(id);
       expect(td.tagName).toBe("TD");
@@ -1455,7 +1455,7 @@ describe("CostSummaryTab single on DataTable — testid map (SCU-2.P3.7)", () =>
 
 // SCU-2.P3.8 (spec B2.1/B2.2/B2.4, matrix §2a "CostSummary compare") — the
 // compare table on DataTable: every testid in the instance map, label + cells
-// in one <tr>, centred value columns, footer bands note, CSV + JSON.
+// in one <tr>, right-aligned value columns, footer bands note, CSV + JSON.
 describe("CostSummaryTab compare on DataTable — testid map (SCU-2.P3.8)", () => {
   const s1 = scenario({
     id: 1, name: "Baseline", modelId: "p-median-us",
@@ -1477,7 +1477,7 @@ describe("CostSummaryTab compare on DataTable — testid map (SCU-2.P3.8)", () =
     for (const id of [1, 2]) {
       const th = within(wrap).getByTestId(`cost-summary-compare-column-${id}`);
       expect(th.tagName).toBe("TH");
-      expect(th).toHaveClass("text-center");
+      expect(th).toHaveClass("text-right");
       for (const key of ["objective", "distance", "open-facilities-cities", "runtime", "quality", "band-200", "band-400", "band--1"]) {
         expect(within(wrap).getByTestId(`cost-summary-compare-${key}-${id}`).tagName).toBe("TD");
       }

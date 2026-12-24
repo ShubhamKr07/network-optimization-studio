@@ -4864,7 +4864,7 @@ export function Workspace({ modelId, userEmail, writeLimitBytes = MAX_IMPORT_BYT
                 with no consumers cannot regress anything). */}
             <ExportProvider value={exportValue}>
               <ToolbarSaveSlot.Provider value={saveBesideFilter ? saveCluster : null}>
-              <div className="flex-1 min-w-0 overflow-y-auto p-4 text-sm" data-testid="tab-content-region">
+              <div className="flex min-w-0 flex-1 flex-col overflow-y-auto p-4 text-sm" data-testid="tab-content-region">
                 {!currentScenario ? (
                   // First-run empty state: with no scenario, the input tabs'
                   // own `!localInputs` branches would otherwise sit on a

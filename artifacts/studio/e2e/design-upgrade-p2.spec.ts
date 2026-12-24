@@ -98,21 +98,21 @@ const EXPECT: Record<string, Expect> = {
     presets: [1, 2, 3, 4, 5], distCells: true, moneyCells: false, chips: false, laneSegment: "none",
   },
   "two-echelon-gold-au": {
-    sticky: true /* the 10 customers' table is 442px tall in a 432px wrapper: scrolls ~10px */, pagers: [], sectionedSticky: [], narrative: true, narrativeFullMoney: false, /* 10 customers: one page */
+    sticky: false /* MPR-1 fill-height: every gold-au table (<= 19 rows) fits its fill wrapper at the QA viewport, so none scrolls */, pagers: [], sectionedSticky: [], narrative: true, narrativeFullMoney: false, /* 10 customers: one page */
     skeleton: null /* leg distances come from the dataset, not a reference route */, noSkeletonEntry: "sidebar-input-distances",
     wh: true /* refineries reuse button-wh-* */, addedWh: false /* no added refineries in the seeded inputs */, customerBtn: true,
     superStatus: false, capCheckbox: false,
     presets: null /* gold-au has no P control */, distCells: true, moneyCells: false, chips: false, laneSegment: "leg",
   },
   "two-echelon-jade-us": {
-    sticky: true, pagers: ["sidebar-input-customers", "sidebar-input-distances", "sidebar-output-customer-assignments"], sectionedSticky: ["sidebar-input-warehouses"], narrative: true, narrativeFullMoney: false,
+    sticky: true, pagers: ["sidebar-input-distances"] /* MPR-1: 100 customers = one 100-row page (customers, assignments); only distances page */, sectionedSticky: ["sidebar-input-warehouses"], narrative: true, narrativeFullMoney: false,
     skeleton: { entry: "sidebar-input-distances", testid: "data-table-loading", empty: "jade-distances-tab-empty", routes: REF_ROUTES },
     noSkeletonEntry: "", wh: true, addedWh: true, customerBtn: true, superStatus: false, capCheckbox: true,
     presets: [1, 2, 3, 4, 5], distCells: true, moneyCells: true, chips: true, laneSegment: "leg",
   },
   // super-model: tables are capped since DU-2.10 (sticky measured), pagers detected structurally (SuperTableTab's pager has no testid); status toggles are `super-*-status-*`.
   "super-model": {
-    sticky: true, pagers: ["sidebar-input-customers", "sidebar-input-demand", "sidebar-input-distances"], sectionedSticky: [], narrative: true, narrativeFullMoney: true,
+    sticky: true, pagers: ["sidebar-input-demand", "sidebar-input-distances"] /* MPR-1: 100 customers = exactly one 100-row page, no pager */, sectionedSticky: [], narrative: true, narrativeFullMoney: true,
     skeleton: null /* Super distances are model rows, no reference route */, noSkeletonEntry: "sidebar-input-distances",
     wh: false, addedWh: false, customerBtn: false, superStatus: true, capCheckbox: false,
     presets: [1, 2, 3, 4] /* the sample sets p=2 */, distCells: false /* Miles column is an editable draft input, no rendered distance text in a table */, moneyCells: true, chips: false, laneSegment: "leg",
@@ -197,12 +197,12 @@ const stickyProbe = async (container: Element): Promise<StickyTable[]> => {
 const stickyHolds = (rs: StickyTable[]) => rs.length > 0 && rs.every(r => r.scrolled > 0 && r.thCount > 0 && Math.abs(r.rowMoved - r.scrolled) <= 1 && Math.abs(r.thOffset) <= 1);
 
 type PagerResult = { found: boolean; inside: boolean; gap: number; inViewport: boolean };
-/** The pager is STRUCTURAL: the wrapper's last element child whose text reads "Prev Page N of M Next" (TablePager). */
+/** The pager is STRUCTURAL: the wrapper's last element child whose text reads "Showing a–b of N. Search to narrow it down. Previous Page X of Y Next" (TablePager, MPR-1; the regex is inlined because these callbacks run in the browser). */
 const pagerProbe = (container: Element, args: { to: number }): Promise<PagerResult> =>
   new Promise(resolve => {
     const c = container as HTMLElement;
     const pager = c.lastElementChild as HTMLElement | null;
-    const isPager = !!pager && /^Prev Page \d+ of \d+ Next$/.test((pager.innerText ?? "").replace(/\s+/g, " ").trim());
+    const isPager = !!pager && /^Showing [\d,]+–[\d,]+ of [\d,]+\. Search to narrow it down\. Previous Page \d+ of \d+ Next$/.test((pager.innerText ?? "").replace(/\s+/g, " ").trim());
     c.scrollTop = Math.min(args.to, c.scrollHeight - c.clientHeight);
     requestAnimationFrame(() =>
       requestAnimationFrame(() => {
@@ -221,7 +221,7 @@ const pagerPinned = (r: PagerResult) => r.found && r.inside && Math.abs(r.gap) <
  * `capped` = that wrapper really scrolls. `uncapped` = the wrapper cannot scroll but an OUTER ancestor does
  * (so sticky thead/pager are trapped in a wrapper that never moves).
  */
-type TableScroll = { mark: string; capped: boolean; uncapped: boolean; testid: string; hasPager: boolean; tables: number };
+type TableScroll = { mark: string; capped: boolean; uncapped: boolean; plain: boolean; testid: string; hasPager: boolean; tables: number };
 const tagScrollers = (rootSel: string | null): TableScroll[] => {
   const root: ParentNode = rootSel ? document.querySelector(rootSel)! : document;
   const scrollerOf = (from: HTMLElement | null): HTMLElement | null => {
@@ -237,8 +237,13 @@ const tagScrollers = (rootSel: string | null): TableScroll[] => {
     if (r.width === 0 || r.height === 0) continue;
     const wrap = scrollerOf(t.parentElement);
     if (!wrap) continue;
+    // MPR-1: `plain` = none of the tables THIS scroller directly owns has a sticky th, i.e. the scroller is the content region
+    // holding hand-built tables (ServiceStats' band tables), not a DataTable scroll body. A fill-height region legitimately
+    // scrolls those. Tables owned by a nested scroller do not count (each is its own entry).
+    const th0 = t.querySelector("thead th")!;
+    const sticky = getComputedStyle(th0).position === "sticky";
     const seen = byWrap.get(wrap);
-    if (seen) continue;
+    if (seen) { if (sticky) seen.plain = false; continue; }
     const capped = wrap.scrollHeight - wrap.clientHeight > 4;
     let outer = scrollerOf(wrap.parentElement);
     let outerScrolls = false;
@@ -249,8 +254,8 @@ const tagScrollers = (rootSel: string | null): TableScroll[] => {
     const mark = `qa-${n++}`;
     wrap.setAttribute("data-qa-scroll", mark);
     const last = wrap.lastElementChild as HTMLElement | null;
-    const hasPager = !!last && /^Prev Page \d+ of \d+ Next$/.test((last.innerText ?? "").replace(/\s+/g, " ").trim());
-    byWrap.set(wrap, { mark, capped, uncapped: !capped && outerScrolls && wrap.getBoundingClientRect().height > (outer?.clientHeight ?? 0) * 0.5, testid: wrap.getAttribute("data-testid") ?? "", hasPager, tables: wrap.querySelectorAll("table").length });
+    const hasPager = !!last && /^Showing [\d,]+–[\d,]+ of [\d,]+\. Search to narrow it down\. Previous Page \d+ of \d+ Next$/.test((last.innerText ?? "").replace(/\s+/g, " ").trim());
+    byWrap.set(wrap, { mark, capped, plain: !sticky, uncapped: !capped && outerScrolls && wrap.getBoundingClientRect().height > (outer?.clientHeight ?? 0) * 0.5, testid: wrap.getAttribute("data-testid") ?? "", hasPager, tables: wrap.querySelectorAll("table").length });
   }
   return Array.from(byWrap.values());
 };
@@ -481,14 +486,14 @@ test.describe("DU-2.9 — Phase 2 real-browser QA", () => {
       c.style.cssText = "height:120px;overflow:auto;position:relative";
       let rows = "";
       for (let i = 0; i < 60; i++) rows += `<tr><td>row ${i}</td></tr>`;
-      c.innerHTML = `<table><thead><tr><th>H</th></tr></thead><tbody>${rows}</tbody></table><div data-testid="du2-pager-probe">Prev Page 1 of 3 Next</div>`;
+      c.innerHTML = `<table><thead><tr><th>H</th></tr></thead><tbody>${rows}</tbody></table><div data-testid="du2-pager-probe">Showing 1–100 of 250. Search to narrow it down. Previous Page 1 of 3 Next</div>`;
       document.body.prepend(c);
     });
     const sc = page.getByTestId("du2-scroll-probe");
     const probeSticky = await sc.evaluate(stickyProbe);
     expect(stickyHolds(probeSticky), `sticky detector must reject a non-sticky th: ${JSON.stringify(probeSticky)}`).toBe(false);
     const probePager = await sc.evaluate(pagerProbe, { to: 0 });
-    expect(probePager.found, "pager detector must find a last-child 'Prev Page N of M Next' element").toBe(true);
+    expect(probePager.found, "pager detector must find a last-child TablePager-text element").toBe(true);
     expect(pagerPinned(probePager), `pager detector must reject a non-pinned pager: ${JSON.stringify(probePager)}`).toBe(false);
     // ...and a pager made sticky is accepted, a table with sticky th is accepted
     await page.evaluate(() => {
@@ -512,13 +517,16 @@ test.describe("DU-2.9 — Phase 2 real-browser QA", () => {
       root.setAttribute("data-testid", "du2-class-probe");
       root.innerHTML =
         `<div style="height:150px;overflow:auto"><div data-testid="p-uncapped" style="overflow:auto"><table><thead><tr><th>H</th></tr></thead><tbody>${rows(40)}</tbody></table></div></div>` +
-        `<div style="height:150px;overflow:auto"><div data-testid="p-capped" style="max-height:100px;overflow:auto"><table><thead><tr><th>H</th></tr></thead><tbody>${rows(40)}</tbody></table></div></div>`;
+        `<div style="height:150px;overflow:auto"><div data-testid="p-capped" style="max-height:100px;overflow:auto"><table><thead><tr><th>H</th></tr></thead><tbody>${rows(40)}</tbody></table></div></div>` +
+        `<div style="height:150px;overflow:auto"><div data-testid="p-sticky" style="max-height:100px;overflow:auto"><table><thead><tr><th style="position:sticky;top:0">H</th></tr></thead><tbody>${rows(40)}</tbody></table></div></div>`;
       document.body.appendChild(root);
     });
     const classes = await page.evaluate(tagScrollers, '[data-testid="du2-class-probe"]');
     const byId = Object.fromEntries(classes.map(c => [c.testid, c]));
     expect(byId["p-uncapped"], "uncapped probe must be flagged uncapped").toMatchObject({ capped: false, uncapped: true });
     expect(byId["p-capped"], "capped probe must be classified capped").toMatchObject({ capped: true, uncapped: false });
+    expect(byId["p-capped"], "a scroller whose th are not sticky is plain (MPR-1)").toMatchObject({ plain: true });
+    expect(byId["p-sticky"], "a scroller with a sticky th is NOT plain").toMatchObject({ capped: true, plain: false });
     // footer-move detector: a sticky element does not move, a normal one does
     await page.evaluate(() => {
       const s = document.createElement("div");
@@ -650,7 +658,7 @@ test.describe("DU-2.9 — Phase 2 real-browser QA", () => {
           for (const t of tables) {
             if (t.uncapped) acc.uncapped.push(`${entry} (${t.testid || "wrapper"})`);
             const wrap = page.locator(`[data-qa-scroll="${t.mark}"]`);
-            if (t.capped) {
+            if (t.capped && !t.plain) {
               const s = await wrap.evaluate(stickyProbe);
               expect(stickyHolds(s), `${entry}: every measurable th must stay at the container top (${t.tables} table(s)): ${JSON.stringify(s)}`).toBe(true);
               acc.sticky++;

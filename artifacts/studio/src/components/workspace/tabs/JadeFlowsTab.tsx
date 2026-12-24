@@ -401,7 +401,7 @@ export function JadeFlowsTab({
     toScreen: (r: R) => JadeFlowScreenRow,
   ) {
     return (
-      <div className="overflow-auto flex-1 p-2" hidden={hidden}>
+      <div className={hidden ? "hidden" : "flex min-h-0 flex-1 flex-col p-2"} hidden={hidden}>
         <DataTable<R>
           rows={rows}
           rowKey={r => r.key}
@@ -424,7 +424,6 @@ export function JadeFlowsTab({
                 onDownload={format => downloadLeg(leg, format, rows.map(toScreen))}
               />
             ),
-            downloadAlign: "right",
           }}
         />
       </div>
@@ -464,7 +463,7 @@ export function JadeFlowsTab({
   );
 
   return (
-    <div className="flex flex-col h-full overflow-hidden" data-testid="jade-flows-tab">
+    <div className="flex min-h-0 flex-1 flex-col" data-testid="jade-flows-tab">
       <div className="flex items-center justify-between gap-2 p-2 border-b flex-shrink-0 flex-wrap">
         <div className="flex items-center gap-2">
           {segmentedControl}

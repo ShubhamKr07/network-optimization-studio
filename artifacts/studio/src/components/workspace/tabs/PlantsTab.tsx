@@ -180,7 +180,7 @@ export function PlantsTab({
   );
 
   return (
-    <div data-testid="plants-tab">
+    <div className="flex min-h-0 flex-1 flex-col" data-testid="plants-tab">
       <DataTable<PlantRow>
         rows={rows}
         rowKey={r => `${r.added ? "added" : "base"}:${r.id}`}

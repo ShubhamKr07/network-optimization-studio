@@ -247,7 +247,7 @@ describe("FlowsTab — no duplicate title (SCU-1.4)", () => {
   it("renders no 'Flows' title and keeps Download right-aligned", () => {
     render(<FlowsTab result={transportResult} scenarioId={1} />);
     expect(screen.queryByText("Flows", { selector: "span" })).not.toBeInTheDocument();
-    const dl = screen.getByTestId("button-download-flows"); // SCU-2.P3: Download ▾ right-aligned via toolbar.downloadAlign
+    const dl = screen.getByTestId("button-download-flows"); // SCU-2.P3: Download ▾ in the toolbar right group
     expect(dl.closest("div.ml-auto")).not.toBeNull();
     expect(dl.parentElement!.lastElementChild).toBe(dl);
   });
@@ -282,22 +282,22 @@ describe("FlowsTab on DataTable — testid map (SCU-2.P3.4)", () => {
     spy.mockRestore();
   });
 
-  it("keeps header order (Product only when present) and centres Distance/Flow", () => {
+  it("keeps header order (Product only when present) and right-aligns Distance/Flow", () => {
     render(<FlowsTab result={transportResult} scenarioId={1} distanceUnit="mi" />);
     const heads = screen.getAllByRole("columnheader");
     expect(heads.map(h => h.textContent)).toEqual(["From", "To", "Distance (mi)", "Flow"]);
-    expect(heads.map(h => h.classList.contains("text-center"))).toEqual([false, false, true, true]);
+    expect(heads.map(h => h.classList.contains("text-right"))).toEqual([false, false, true, true]);
   });
 
-  it("11 rows: filter; 51 rows: pager with the mapped literals", () => {
+  it("11 rows: filter; 101 rows: pager with the mapped literals", () => {
     const a = render(<FlowsTab result={many(11)} scenarioId={1} distanceUnit="mi" />);
     expect(screen.getByTestId("button-filter-menu-trigger")).toBeInTheDocument();
     expect(screen.queryByTestId("flows-pager")).toBeNull();
     a.unmount();
-    render(<FlowsTab result={many(51)} scenarioId={1} distanceUnit="mi" />);
+    render(<FlowsTab result={many(101)} scenarioId={1} distanceUnit="mi" />);
     expect(screen.getByTestId("flows-page-indicator")).toHaveTextContent("Page 1 of 2");
     fireEvent.click(screen.getByTestId("button-flows-next"));
-    expect(screen.getByTestId("flow-row-M2-S51")).toBeInTheDocument();
+    expect(screen.getByTestId("flow-row-M1-S101")).toBeInTheDocument();
     expect(screen.getByTestId("button-flows-prev")).not.toBeDisabled();
   });
 

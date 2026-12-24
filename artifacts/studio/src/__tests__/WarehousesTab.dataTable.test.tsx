@@ -105,11 +105,11 @@ describe("WarehousesTab on DataTable (SCU-2.P4.10)", () => {
     expect(screen.queryByTestId("button-wh-WH1-active")).toBeNull();
   });
 
-  it("numbers centred (lat, lng, capacity); header texts unchanged; JADE-like capacityMode none drops Capacity", () => {
+  it("numbers right-aligned (lat, lng, capacity); header texts unchanged; JADE-like capacityMode none drops Capacity", () => {
     const { unmount } = renderTab();
     const headers = screen.getAllByRole("columnheader").map(h => h.textContent);
     expect(headers.slice(0, 7)).toEqual(["ID", "City", "State", "Latitude", "Longitude", "Capacity", "Status"]);
-    expect(screen.getAllByRole("columnheader")[3]).toHaveClass("text-center");
+    expect(screen.getAllByRole("columnheader")[3]).toHaveClass("text-right");
     unmount();
     renderTab({ capacityMode: "none" });
     expect(screen.getAllByRole("columnheader").map(h => h.textContent)).not.toContain("Capacity");

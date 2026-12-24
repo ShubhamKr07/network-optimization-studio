@@ -18,9 +18,9 @@ function Providers({ children }: { children: ReactNode }) {
 }
 
 const plantIds = ["plant-1", "plant-2"];
-const warehouseIds = Array.from({ length: 20 }, (_, i) => `wh-${i + 1}`);
+const warehouseIds = Array.from({ length: 60 }, (_, i) => `wh-${i + 1}`);
 const customerIds = ["cust-1", "cust-2"];
-// 40 plant→warehouse rows + 20 warehouse→customer rows = 60 → two pages.
+// 120 plant→warehouse rows + 60 warehouse→customer rows = 180 → two pages (100 + 80).
 // plant-9 is an unknown plant; the very last row is unsaved (Changed).
 const rows: JadeDistanceOverride[] = [
   ...["plant-1", "plant-9"].flatMap(p =>
@@ -34,7 +34,7 @@ const rows: JadeDistanceOverride[] = [
   ),
   ...warehouseIds.map((w, i) => ({ leg: "warehouse_to_customer" as const, fromId: w, toId: "cust-1", distance: 50 + i })),
 ];
-const saved = rows.slice(0, 59);
+const saved = rows.slice(0, 179);
 
 function renderTab(props: Partial<React.ComponentProps<typeof JadeDistancesTab>> = {}, extra?: ReactNode) {
   return render(
@@ -87,7 +87,7 @@ describe("JadeDistancesTab on DataTable (SCU-2.P4.5)", () => {
     // the $/ton testid sits on the <td> itself (P1 adapter rule)
     expect(screen.getByTestId(`cell-jadedistance-cost-${k}`).tagName).toBe("TD");
     fireEvent.click(screen.getByTestId("button-jadedistances-next"));
-    expect(screen.getByTestId("badge-jadedistance-changed-warehouse_to_customer-wh-20-cust-1")).toBeInTheDocument();
+    expect(screen.getByTestId("badge-jadedistance-changed-warehouse_to_customer-wh-60-cust-1")).toBeInTheDocument();
     fireEvent.click(screen.getByTestId("button-add-jadedistance-row"));
     expect(screen.getByTestId("select-new-jadedistance-leg")).toBeInTheDocument();
   });
@@ -103,11 +103,11 @@ describe("JadeDistancesTab on DataTable (SCU-2.P4.5)", () => {
     );
   });
 
-  it("numbers centred (Base, Override, $/ton)", () => {
+  it("numbers right-aligned (Base, Override, $/ton)", () => {
     renderTab();
     const headers = within(screen.getByTestId("section-leg-plant_to_warehouse")).getAllByRole("columnheader");
     expect(headers.map(h => h.textContent)).toEqual(["From", "To", "Base (mi)", "Override (mi)", "$/ton", "Min?", ""]);
-    for (const i of [2, 3, 4]) expect(headers[i]).toHaveClass("text-center");
+    for (const i of [2, 3, 4]) expect(headers[i]).toHaveClass("text-right");
   });
 
   it("history read-only (D2)", () => {
@@ -122,7 +122,7 @@ describe("JadeDistancesTab on DataTable (SCU-2.P4.5)", () => {
     renderTab();
     expect(screen.getByTestId("row-jadedistance-plant_to_warehouse-plant-1-wh-1")).toHaveClass("bg-info-bg");
     fireEvent.click(screen.getByTestId("button-jadedistances-next"));
-    expect(screen.getByTestId("row-jadedistance-warehouse_to_customer-wh-20-cust-1")).toHaveClass("bg-warning-bg");
+    expect(screen.getByTestId("row-jadedistance-warehouse_to_customer-wh-60-cust-1")).toHaveClass("bg-warning-bg");
   });
 
   it("focus jump: clears the filter and moves to the target's page", () => {
@@ -143,8 +143,8 @@ describe("JadeDistancesTab on DataTable (SCU-2.P4.5)", () => {
       />,
     );
     expect(screen.getByTestId("input-filter-from")).toHaveValue("");
-    // first cust-1 row is index 40 → page 1; the last (index 59) is on page 2
-    expect(screen.getByTestId("jadedistances-page-indicator")).toHaveTextContent("Page 1 of 2");
+    // first cust-1 row is index 120 → page 2 (100 rows per page)
+    expect(screen.getByTestId("jadedistances-page-indicator")).toHaveTextContent("Page 2 of 2");
     expect(screen.getByTestId("row-jadedistance-warehouse_to_customer-wh-1-cust-1")).toBeInTheDocument();
   });
 

@@ -363,7 +363,7 @@ describe("DistancesTab — from/to filters", () => {
         referenceCapable
       />,
     );
-    // The pager only renders above 50 rows (B2.2): wait for the base matrix.
+    // The pager only renders above 100 rows (B2.2): wait for the base matrix.
     await waitFor(() => expect(screen.getByTestId("button-distances-next")).toBeInTheDocument());
 
     await userEvent.click(screen.getByTestId("button-distances-next"));
@@ -372,8 +372,8 @@ describe("DistancesTab — from/to filters", () => {
     filterText("from", "WH01");
 
     expect(screen.getByTestId("distances-page-indicator")).toHaveTextContent("Page 1 of");
-    // WH01 has 200 base pairs -> 4 pages of 50.
-    expect(screen.getByTestId("distances-page-indicator")).toHaveTextContent("Page 1 of 4");
+    // WH01 has 200 base pairs -> 2 pages of 100.
+    expect(screen.getByTestId("distances-page-indicator")).toHaveTextContent("Page 1 of 2");
   });
 });
 
@@ -1103,8 +1103,8 @@ describe("DistancesTab — pagination (single pager over the merged set)", () =>
     }));
   }
 
-  it("paginates at 50 rows per page, Prev disabled on page 1, Next advances", async () => {
-    const many = buildManyOverrides(120);
+  it("paginates at 100 rows per page, Prev disabled on page 1, Next advances", async () => {
+    const many = buildManyOverrides(250);
     renderWithQueryClient(
       <DistancesTab
         distanceOverrides={many}
@@ -1117,21 +1117,21 @@ describe("DistancesTab — pagination (single pager over the merged set)", () =>
     expect(screen.getByTestId("distances-page-indicator")).toHaveTextContent("Page 1 of 3");
     expect(screen.getByTestId("button-distances-prev")).toBeDisabled();
     expect(screen.getByTestId(`row-distance-${many[0].fromId}-${many[0].toId}`)).toBeInTheDocument();
-    expect(screen.getByTestId(`row-distance-${many[49].fromId}-${many[49].toId}`)).toBeInTheDocument();
-    expect(screen.queryByTestId(`row-distance-${many[50].fromId}-${many[50].toId}`)).not.toBeInTheDocument();
+    expect(screen.getByTestId(`row-distance-${many[99].fromId}-${many[99].toId}`)).toBeInTheDocument();
+    expect(screen.queryByTestId(`row-distance-${many[100].fromId}-${many[100].toId}`)).not.toBeInTheDocument();
 
     await userEvent.click(screen.getByTestId("button-distances-next"));
 
     expect(screen.getByTestId("distances-page-indicator")).toHaveTextContent("Page 2 of 3");
-    expect(screen.getByTestId(`row-distance-${many[50].fromId}-${many[50].toId}`)).toBeInTheDocument();
-    expect(screen.getByTestId(`row-distance-${many[99].fromId}-${many[99].toId}`)).toBeInTheDocument();
+    expect(screen.getByTestId(`row-distance-${many[100].fromId}-${many[100].toId}`)).toBeInTheDocument();
+    expect(screen.getByTestId(`row-distance-${many[199].fromId}-${many[199].toId}`)).toBeInTheDocument();
     expect(screen.queryByTestId(`row-distance-${many[0].fromId}-${many[0].toId}`)).not.toBeInTheDocument();
   });
 
   // SCU-2.P4.3 (spec B2.2 rev 4) — deleting a row changes the row set, which
   // resets to page 1 (was: clamp to the new last page).
   it("deleting a row resets to page 1 of the new page count", async () => {
-    const many = buildManyOverrides(101); // 3 pages: 50/50/1
+    const many = buildManyOverrides(201); // 3 pages: 100/100/1
     const Wrapper = () => {
       const [rows, setRows] = useState(many);
       return (
@@ -1151,14 +1151,14 @@ describe("DistancesTab — pagination (single pager over the merged set)", () =>
     await userEvent.click(screen.getByTestId("button-distances-next"));
     expect(screen.getByTestId("distances-page-indicator")).toHaveTextContent("Page 3 of 3");
 
-    const last = many[100];
+    const last = many[200];
     await userEvent.click(screen.getByTestId(`button-remove-distance-${last.fromId}-${last.toId}`));
 
     expect(screen.getByTestId("distances-page-indicator")).toHaveTextContent("Page 1 of 2");
   });
 
   it("focus across pages, starting on a non-empty filter: clears the filter and lands on the target's real page without snapping back to page 1", async () => {
-    const many = buildManyOverrides(120);
+    const many = buildManyOverrides(250);
     const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
     const { rerender } = renderWithQueryClient(
       <DistancesTab
@@ -1173,11 +1173,11 @@ describe("DistancesTab — pagination (single pager over the merged set)", () =>
 
     // Set a non-empty filter first (real user typing — resets to page 1).
     filterText("from", "WH01");
-    // 5 matching rows: below the 50-row pager threshold (B2.2), so no pager.
+    // 5 matching rows: below the 100-row pager threshold (B2.2), so no pager.
     expect(screen.queryByTestId("distances-page-indicator")).not.toBeInTheDocument();
 
-    // override #75 (index 74) — target its toId so the effect finds it.
-    const target = many[74];
+    // override #175 (index 174) — target its toId so the effect finds it.
+    const target = many[174];
     // `rerender` re-applies the SAME `wrapper` (QueryClientProvider +
     // UnitProvider) `renderWithQueryClient` supplied above — no manual
     // provider JSX needed here, unlike before Task 12 (a plain wrapping
@@ -1197,11 +1197,11 @@ describe("DistancesTab — pagination (single pager over the merged set)", () =>
     );
 
     expect(screen.getByTestId("input-filter-from")).toHaveValue("");
-    // Math.floor(74/50)+1 = 2 — the programmatic clear must NOT snap back to page 1.
+    // Math.floor(174/100)+1 = 2 — the programmatic clear must NOT snap back to page 1.
     await waitFor(() => expect(screen.getByTestId("distances-page-indicator")).toHaveTextContent("Page 2 of 3"));
   });
 
-  it("pagination over a reference matrix: the base table paginates too (5200 base pairs -> 104 pages)", async () => {
+  it("pagination over a reference matrix: the base table paginates too (5200 base pairs -> 52 pages)", async () => {
     mockReferenceDistancesFetch();
     renderWithQueryClient(
       <DistancesTab
@@ -1214,9 +1214,9 @@ describe("DistancesTab — pagination (single pager over the merged set)", () =>
         referenceCapable
       />,
     );
-    await waitFor(() => expect(screen.getByTestId("distances-page-indicator")).toHaveTextContent("Page 1 of 104"));
+    await waitFor(() => expect(screen.getByTestId("distances-page-indicator")).toHaveTextContent("Page 1 of 52"));
     const mountedRows = document.querySelectorAll('[data-testid^="row-distance-"]');
-    expect(mountedRows.length).toBe(50);
+    expect(mountedRows.length).toBe(100);
     expect(screen.getByTestId("button-distances-prev")).toBeDisabled();
     expect(screen.getByTestId("button-distances-next")).not.toBeDisabled();
   });

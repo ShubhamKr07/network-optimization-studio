@@ -1,7 +1,7 @@
 // SCU-2.P1 (spec B2.2 "Paging") — replaces the four local `PAGE_SIZE = 50`
 // pagers (DistancesTab, JadeDistancesTab, DeliveryCostsTab,
 // JadeAssignmentsTab). Pure client paging over already-filtered rows. The
-// page size is fixed at 50 by the spec; there is deliberately no override.
+// page size is fixed at 100 by spec 2026-12-25 §4.1; there is deliberately no override.
 //
 // Reset rule (B2.2): a change of `resetKey` returns to page 1. DataTable
 // builds it with `pageResetKey`: the canonical filter state + the SORTED key
@@ -17,7 +17,7 @@
 import { useState } from "react";
 import type { FilterState, FilterValue } from "@/lib/useTableFilters";
 
-export const PAGE_SIZE = 50;
+export const PAGE_SIZE = 100;
 
 export interface PagedRows<T> {
   /** 1-based, always within [1, pageCount]. */
@@ -25,7 +25,7 @@ export interface PagedRows<T> {
   /** ≥ 1 (an empty list has one empty page). */
   pageCount: number;
   pageRows: T[];
-  /** Spec: pager rendered only when filtered rows > 50. */
+  /** Spec: pager rendered only when filtered rows > PAGE_SIZE (100). */
   showPager: boolean;
   setPage: (page: number, forResetKey?: string) => void;
 }

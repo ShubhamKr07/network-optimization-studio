@@ -263,7 +263,7 @@ export function StationsTab({
   );
 
   return (
-    <div data-testid="stations-tab">
+    <div className="flex min-h-0 flex-1 flex-col" data-testid="stations-tab">
       <DataTable<StationTableRow>
         rows={rows}
         rowKey={r => `${r.added ? "added" : "base"}:${r.id}`}

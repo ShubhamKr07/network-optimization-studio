@@ -276,7 +276,7 @@ describe("JadeDistancesTab — From/To city, state labels (locationById)", () =>
 });
 
 describe("JadeDistancesTab — merged table with the reference matrix (2600 pairs)", () => {
-  it("loads all 2600 base pairs (100 inbound + 2500 outbound) with a Leg column, paginated at 50/page", async () => {
+  it("loads all 2600 base pairs (100 inbound + 2500 outbound) with a Leg column, paginated at 100/page", async () => {
     mockReferenceDistancesFetch();
     renderWithQueryClient(
       <JadeDistancesTab
@@ -290,10 +290,10 @@ describe("JadeDistancesTab — merged table with the reference matrix (2600 pair
         referenceCapable
       />,
     );
-    // 2600 / 50 = 52 pages.
-    await waitFor(() => expect(screen.getByTestId("jadedistances-page-indicator")).toHaveTextContent("Page 1 of 52"));
+    // 2600 / 100 = 26 pages.
+    await waitFor(() => expect(screen.getByTestId("jadedistances-page-indicator")).toHaveTextContent("Page 1 of 26"));
     const mountedRows = document.querySelectorAll('[data-testid^="row-jadedistance-"]');
-    expect(mountedRows.length).toBe(50);
+    expect(mountedRows.length).toBe(100);
     // First page is all inbound (plant_to_warehouse) rows.
     expect(screen.getByTestId("row-jadedistance-plant_to_warehouse-plant-1-wh-1")).toBeInTheDocument();
   });
@@ -399,7 +399,7 @@ describe("JadeDistancesTab — From/To filters (migrated to the shared FilterMen
   });
 
   it("page resets to 1 on a filter edit, but NOT while the focus-jump effect is deliberately setting a page", async () => {
-    const many = Array.from({ length: 120 }, (_, i) => ({
+    const many = Array.from({ length: 250 }, (_, i) => ({
       leg: "warehouse_to_customer" as const,
       fromId: `wh-${(i % 25) + 1}`,
       toId: `customer-${i + 1}`,
@@ -1004,8 +1004,8 @@ describe("JadeDistancesTab — Upload/Download (wired to T7's legDistances entit
 });
 
 describe("JadeDistancesTab — pagination", () => {
-  it("paginates at 50 rows per page, Prev disabled on page 1, Next advances", async () => {
-    const many = Array.from({ length: 120 }, (_, i) => ({
+  it("paginates at 100 rows per page, Prev disabled on page 1, Next advances", async () => {
+    const many = Array.from({ length: 250 }, (_, i) => ({
       leg: "warehouse_to_customer" as const,
       fromId: `wh-${(i % 25) + 1}`,
       toId: `customer-${i + 1}`,
@@ -1068,7 +1068,7 @@ describe("JadeDistancesTab — FilterMenu visibility threshold (B7)", () => {
 // to the page containing it.
 describe("JadeDistancesTab — focus/filter-reset handling preserved (B7)", () => {
   it("clears an active filter and jumps to the target row's page when focusEntityId is set", async () => {
-    const many = Array.from({ length: 120 }, (_, i) => ({
+    const many = Array.from({ length: 250 }, (_, i) => ({
       leg: "warehouse_to_customer" as const,
       fromId: `wh-${(i % 25) + 1}`,
       toId: `customer-${i + 1}`,
@@ -1107,9 +1107,9 @@ describe("JadeDistancesTab — focus/filter-reset handling preserved (B7)", () =
     await userEvent.click(screen.getByTestId("trigger-focus"));
 
     // The filter is cleared (the trigger badge disappears) and the page
-    // jumps to wherever "customer-115" (idx 114, page 3 at 50/page) lives.
+    // jumps to wherever "customer-115" (idx 114, page 2 at 100/page) lives.
     expect(screen.queryByTestId("text-filter-active-count")).not.toBeInTheDocument();
-    expect(screen.getByTestId("jadedistances-page-indicator")).toHaveTextContent("Page 3 of 3");
+    expect(screen.getByTestId("jadedistances-page-indicator")).toHaveTextContent("Page 2 of 3");
   });
 });
 

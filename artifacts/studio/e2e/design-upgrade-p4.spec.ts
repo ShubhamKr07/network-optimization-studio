@@ -600,7 +600,7 @@ test.describe("DU-4.5 — DU-4.4 collapse (desktop, keyboard)", () => {
       await openAssignments(page, s.id);
       await expect(page.getByTestId("text-jadeassignments-count")).toHaveText(`${s.distinctCustomers} of ${s.distinctCustomers}`, { timeout: T });
       const rowCount = await page.locator('[data-testid^="row-jadeassignment-"]').count();
-      expect(rowCount, "rows on page 1 (one per customer, not per product)").toBe(Math.min(50, s.distinctCustomers));
+      expect(rowCount, "rows on page 1 (one per customer, not per product)").toBe(Math.min(100, s.distinctCustomers));
 
       // A non-split customer: warehouse shown, no disclosure button.
       const buttons = page.locator('[data-testid^="button-jadeassignment-split-"]');

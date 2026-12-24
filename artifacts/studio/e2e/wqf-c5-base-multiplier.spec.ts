@@ -40,13 +40,13 @@ async function createAndOpenCosts(page: Page): Promise<string> {
 const patchOf = (page: Page, id: string) =>
   page.waitForResponse(r => r.request().method() === "PATCH" && new URL(r.url()).pathname === `/api/scenarios/${id}`, { timeout: 15_000 });
 
-test("WQF-C5: Apply on a filter spanning 7 pages writes all 313 rows once, and they persist after reload", async ({ page }) => {
+test("WQF-C5: Apply on a filter spanning 4 pages writes all 313 rows once, and they persist after reload", async ({ page }) => {
   await register(page);
   const id = await createAndOpenCosts(page);
   try {
     await fillTableFilter(page, "from", "W8");
     await closePopover(page);
-    await expect(page.getByTestId("delivery-costs-page-indicator")).toContainText("Page 1 of 7", { timeout: T });
+    await expect(page.getByTestId("delivery-costs-page-indicator")).toContainText("Page 1 of 4", { timeout: T });
 
     await page.getByTestId("input-deliverycost-multiplier").fill("1.5");
     const patch = patchOf(page, id);

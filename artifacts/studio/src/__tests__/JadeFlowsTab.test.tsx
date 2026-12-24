@@ -650,7 +650,7 @@ describe("JadeFlowsTab P→W on DataTable — testid map + client export (SCU-2.
     expect(dl.parentElement!.lastElementChild).toBe(dl);
     // thead th texts are the e2e contract (jade-ch9-workspace-bundle.spec.ts:407-408)
     expect([...root.querySelectorAll("thead th")].map(th => th.textContent)).toEqual(["Plant", "Warehouse", "Distance", "Flow", "Distance Band"]);
-    expect([...root.querySelectorAll("thead th")].map(th => th.classList.contains("text-center"))).toEqual([false, false, true, true, false]);
+    expect([...root.querySelectorAll("thead th")].map(th => th.classList.contains("text-right"))).toEqual([false, false, true, true, false]);
   });
 
   // Header/row/value content is pinned by jadeFlowsExport.test.ts; this is the wiring.
@@ -696,20 +696,20 @@ describe("JadeFlowsTab P→W on DataTable — testid map + client export (SCU-2.
     await waitFor(() => expect(dl.names).toEqual(["jade-flows-plant-warehouse.xlsx"]));
   });
 
-  it("> 50 rows: pager with jade-flows-pw literals, and the download still carries ALL rows", async () => {
+  it("> 100 rows: pager with jade-flows-pw literals, and the download still carries ALL rows", async () => {
     const dl = captureDownloads();
     const user = userEvent.setup();
-    const edges = Array.from({ length: 51 }, (_, i) => ({
+    const edges = Array.from({ length: 101 }, (_, i) => ({
       fromId: `plant-${i + 1}`, toId: "wh-11", flow: 1, distance: 10, leg: "plant_to_warehouse" as const, productId: "product-1",
     }));
     render(<JadeFlowsTab result={makeResult(edges)} dataset={dataset} bands={bands} distanceUnit="mi" />);
     expect(screen.getByTestId("jade-flows-pw-page-indicator")).toHaveTextContent("Page 1 of 2");
-    expect(screen.getAllByTestId(/^jade-flow-pw-row-/)).toHaveLength(50);
+    expect(screen.getAllByTestId(/^jade-flow-pw-row-/)).toHaveLength(100);
     await user.click(screen.getByTestId("button-jade-flows-pw-next"));
-    expect(screen.getByTestId("jade-flow-pw-row-plant-51-wh-11")).toBeInTheDocument();
+    expect(screen.getByTestId("jade-flow-pw-row-plant-101-wh-11")).toBeInTheDocument();
     await user.click(screen.getByTestId("button-download-jade-flows-pw"));
     await user.click(screen.getByTestId("button-download-jade-flows-pw-csv"));
-    expect(dl.text(0).split("\n")).toHaveLength(1 + 51);
+    expect(dl.text(0).split("\n")).toHaveLength(1 + 101);
   });
 
   it("Download ▾ is disabled with the export reason while browsing an unaddressable history entry, and while the unit loads", () => {
@@ -772,7 +772,7 @@ describe("JadeFlowsTab W→C on DataTable — testid map + client export (SCU-2.
     const dl = within(root).getByTestId("button-download-jade-flows-wc");
     expect(dl.parentElement!.lastElementChild).toBe(dl);
     expect([...root.querySelectorAll("thead th")].map(th => th.textContent)).toEqual(["Warehouse", "Customer", "Distance", "Flows", "Distance Band"]);
-    expect([...root.querySelectorAll("thead th")].map(th => th.classList.contains("text-center"))).toEqual([false, false, true, true, false]);
+    expect([...root.querySelectorAll("thead th")].map(th => th.classList.contains("text-right"))).toEqual([false, false, true, true, false]);
   });
 
   it("CSV and JSON downloads are named jade-flows-warehouse-customer.{csv,json}", async () => {
@@ -787,18 +787,18 @@ describe("JadeFlowsTab W→C on DataTable — testid map + client export (SCU-2.
     expect(dl.names).toEqual(["jade-flows-warehouse-customer.csv", "jade-flows-warehouse-customer.json"]);
   });
 
-  it("> 50 rows: pager with jade-flows-wc literals; the download carries ALL rows", async () => {
+  it("> 100 rows: pager with jade-flows-wc literals; the download carries ALL rows", async () => {
     const dl = captureDownloads();
     const user = userEvent.setup();
-    render(<JadeFlowsTab result={manyWc(51)} dataset={dataset} bands={bands} distanceUnit="mi" />);
+    render(<JadeFlowsTab result={manyWc(101)} dataset={dataset} bands={bands} distanceUnit="mi" />);
     await user.click(screen.getByTestId("button-jade-flows-inner-warehouse-customer"));
     expect(screen.getByTestId("jade-flows-wc-page-indicator")).toHaveTextContent("Page 1 of 2");
     await user.click(screen.getByTestId("button-jade-flows-wc-next"));
-    expect(screen.getByTestId("jade-flow-wc-row-wh-11-customer-51")).toBeInTheDocument();
+    expect(screen.getByTestId("jade-flow-wc-row-wh-11-customer-101")).toBeInTheDocument();
     expect(screen.getByTestId("button-jade-flows-wc-prev")).not.toBeDisabled();
     await user.click(screen.getByTestId("button-download-jade-flows-wc"));
     await user.click(screen.getByTestId("button-download-jade-flows-wc-csv"));
-    expect(dl.text(0).split("\n")).toHaveLength(1 + 51);
+    expect(dl.text(0).split("\n")).toHaveLength(1 + 101);
   });
 
   it("Download ▾ is disabled with the export reason while browsing an unaddressable history entry", async () => {

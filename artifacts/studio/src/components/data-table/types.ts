@@ -5,8 +5,15 @@
 
 import type { ReactNode } from "react";
 
-/** Drives alignment (number → centred) and filter auto-derivation (B2.2). */
-export type ColumnKind = "text" | "number" | "enum";
+/** Drives alignment (numeric kinds → right) and filter auto-derivation (B2.2). MPR-1 (spec §4.2). */
+export type ColumnKind =
+  | "text" | "name" | "place" | "distance" | "quantity" | "money" | "rate" | "share"
+  | "band" | "status" | "editNumber" | "reference" | "actions"
+  | "number" /** @deprecated D1, removed in MPR-2 */ | "enum" /** @deprecated D1 */;
+
+export const NUMERIC_KINDS: ReadonlySet<ColumnKind> = new Set<ColumnKind>(
+  ["distance", "quantity", "money", "rate", "share", "editNumber", "number"],
+);
 
 /** Explicit filter override. "range" maps to `useTableFilters`' "number". */
 export type ColumnFilterKind = "text" | "select" | "range";
@@ -42,6 +49,10 @@ export interface ColumnDef<T> {
    * `value()`. Default true. Every empty-header (delete/action) column sets `false`
    * (`sortableEmptyHeaders.test.ts`). */
   sortable?: boolean;
+  /** Rendered as " (unit)" after the header; null = explicitly unitless (counts). */
+  unit?: string | null;
+  /** Hidden until switched on in the Columns menu (coordinates, ZIP). */
+  optional?: boolean;
 }
 
 /** Explicit literal testid mapping — nothing is auto-prefixed. Omitted = no attribute. */
@@ -75,9 +86,6 @@ export interface DataTableToolbar {
   download?: ReactNode;
   add?: ReactNode;
   extra?: ReactNode;
-  /** Where `download` renders: "left" (default, in slot order) or "right" (last,
-   *  after the count and the filter trigger — output tables, user decision 2026-10-17). */
-  downloadAlign?: "left" | "right";
 }
 
 /** Base + added rows rendered as titled groups under ONE toolbar, filter menu and pager. */
@@ -127,8 +135,6 @@ export interface DataTableProps<T> {
   noMatchText?: ReactNode;
   sections?: DataTableSection<T>[];
   focus?: DataTableFocus<T> | null;
-  /** Classes for the ONE scroll wrapper around the table(s) AND the pager (sticky header/pager bind to it), e.g. "max-h-[55vh] overflow-y-auto". Defaults to "max-h-[55vh] overflow-auto" in flat and sections mode (sections never scroll themselves). */
-  scrollClassName?: string;
   /** While true a skeleton replaces the body; it wins over `emptyState` and rows. */
   loading?: boolean;
   /** Rendered inside the root after the pager (e.g. CostSummary's bands note). */
@@ -138,4 +144,10 @@ export interface DataTableProps<T> {
   /** WQF-C5 — rendered in the toolbar after `toolbar.extra`, given every row that matches the current filter
    * across ALL pages (before sort and paging) — for bulk actions such as Delivery Costs' Base multiplier. */
   renderToolbarAction?: (filteredRows: T[]) => ReactNode;
+  /** Enables the Columns menu and names its localStorage key. */
+  tableId?: string;
+  /** Search haystack; default = visible columns' value() joined. */
+  search?: (row: T) => string;
+  /** Placeholder noun, e.g. "customers" → "Search customers". Defaults to countNoun. */
+  searchNoun?: string;
 }

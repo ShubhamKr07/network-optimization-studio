@@ -1,6 +1,6 @@
 // SCU-2.P4.8 — TransportCostsTab (JADE) on the shared DataTable (B2.1): the
 // matrix testids survive (incl. the header testid on the <th>), numbers are
-// centred, no filter/pager at two rows, and history read-only still disables
+// right-aligned, no filter/pager at two rows, and history read-only still disables
 // all four fields and Reset (D2 — this tab already had it).
 
 import { describe, expect, it, vi } from "vitest";
@@ -47,13 +47,13 @@ describe("TransportCostsTab on DataTable (SCU-2.P4.8)", () => {
     expect(screen.queryByTestId("button-filter-menu-trigger")).toBeNull();
   });
 
-  it("numbers are centred; header texts unchanged", () => {
+  it("numbers are right-aligned; header texts unchanged", () => {
     renderTab();
     const headers = within(screen.getByTestId("transport-costs-tab")).getAllByRole("columnheader");
     expect(headers.map(h => h.textContent)).toEqual(["Leg", "Rate ($/ton-mi)", "Min ($/ton)"]);
-    expect(headers[1]).toHaveClass("text-center");
-    expect(headers[2]).toHaveClass("text-center");
-    expect(headers[0]).not.toHaveClass("text-center");
+    expect(headers[1]).toHaveClass("text-right");
+    expect(headers[2]).toHaveClass("text-right");
+    expect(headers[0]).not.toHaveClass("text-right");
   });
 
   it("history read-only disables every field and Reset", () => {

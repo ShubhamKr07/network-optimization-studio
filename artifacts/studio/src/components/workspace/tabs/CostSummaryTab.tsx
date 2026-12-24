@@ -501,7 +501,7 @@ export function CostSummaryTab({ result, scenarioId, modelId, scenarios = [], is
   if (!compareMode) {
     if (!result) {
       return (
-        <div className="flex flex-col h-full overflow-hidden">
+        <div className="flex min-h-0 flex-1 flex-col">
           {summaryBar(null)}
           <div className="p-4 text-sm text-muted-foreground" data-testid="cost-summary-empty">No solved result yet.</div>
         </div>
@@ -632,7 +632,7 @@ export function CostSummaryTab({ result, scenarioId, modelId, scenarios = [], is
     }));
 
     return (
-      <div className="flex flex-col h-full overflow-hidden">
+      <div className="flex min-h-0 flex-1 flex-col">
         {summaryBar(
           <DownloadMenu
             testId="button-download-cost-summary"
@@ -641,7 +641,7 @@ export function CostSummaryTab({ result, scenarioId, modelId, scenarios = [], is
             disabledReason={disabledReasonFor("costSummary")}
           />,
         )}
-        <div className="overflow-auto flex-1 p-2">
+        <div className="flex min-h-0 flex-1 flex-col p-2">
           <FloorExceedsMaxAlert
             result={result}
             formatDistance={v => formatDistance(v, canonicalDistanceUnit, unit)}
@@ -897,7 +897,7 @@ export function CostSummaryTab({ result, scenarioId, modelId, scenarios = [], is
   }
 
   return (
-    <div className="flex flex-col h-full overflow-hidden">
+    <div className="flex min-h-0 flex-1 flex-col">
       {summaryBar(
         <DownloadMenu
           testId="button-download-cost-summary"
@@ -913,7 +913,7 @@ export function CostSummaryTab({ result, scenarioId, modelId, scenarios = [], is
           }
         />,
       )}
-      <div className="overflow-auto flex-1 p-2" data-testid="cost-summary-compare-table">
+      <div className="flex min-h-0 flex-1 flex-col p-2" data-testid="cost-summary-compare-table">
         <DataTable<CompareRow>
           rows={compareRows}
           rowKey={r => r.key}

@@ -1,5 +1,5 @@
 // SCU-2.R5a — Phase 4 review findings folded into the studio input tables:
-// D1 integer demand (max-coverage-us), D2 centred number inputs, D5 draft vs
+// D1 integer demand (max-coverage-us), D2 right-aligned number inputs, D5 draft vs
 // clamped value, item 6 display-code filters, item 7 focus token stability,
 // and the manifest-derived integer-demand helper.
 
@@ -89,7 +89,7 @@ describe("integer customer demand (D1, max-coverage-us)", () => {
   });
 });
 
-describe("number inputs in table cells are centred (D2)", () => {
+describe("number inputs in table cells are right-aligned (D2)", () => {
   it("DraftNumberInput and DemandCell", () => {
     render(
       <>
@@ -97,8 +97,8 @@ describe("number inputs in table cells are centred (D2)", () => {
         <DemandCell value={1} onCommit={() => {}} clearCommits disabled={false} testId="demand" />
       </>,
     );
-    expect(screen.getByTestId("draft")).toHaveClass("text-center");
-    expect(screen.getByTestId("demand")).toHaveClass("text-center");
+    expect(screen.getByTestId("draft")).toHaveClass("text-right");
+    expect(screen.getByTestId("demand")).toHaveClass("text-right");
   });
 
   it("distance / lane-cost value cells and the Distances override cell", () => {
@@ -109,7 +109,8 @@ describe("number inputs in table cells are centred (D2)", () => {
       </>,
       { wrapper: Providers },
     );
-    expect(screen.getByTestId("input-lanecost-MN01-ST1")).toHaveClass("text-center");
+    expect(screen.getByTestId("input-lanecost-MN01-ST1")).toHaveClass("text-right");
+    // DistancesTab renders its own override input (not DistanceValueCell); MPR-2 moves it onto the standard.
     expect(screen.getByTestId("input-distance-WH01-C1")).toHaveClass("text-center");
   });
 });

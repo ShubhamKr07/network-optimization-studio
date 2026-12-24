@@ -28,7 +28,7 @@ async function openTab(page: Page, modelId: string, tab: string): Promise<string
   return id;
 }
 
-test("WQF-C2: on Chapter 5 Customers (313 rows) Save is the next control right of Filter, on the same line", async ({ page }) => {
+test("WQF-C2: on Chapter 5 Customers (313 rows) Save sits in the toolbar's right-hand group (MPR-1 D7), on Filter's line", async ({ page }) => {
   await register(page);
   const id = await openTab(page, "delivery-teaching-us", "customers");
   try {
@@ -41,9 +41,10 @@ test("WQF-C2: on Chapter 5 Customers (313 rows) Save is the next control right o
     const f = await box(filter);
     const s = await box(save);
     expect(Math.abs(f.y + f.height / 2 - (s.y + s.height / 2)), "same line").toBeLessThanOrEqual(4);
-    const gap = s.x - (f.x + f.width);
-    expect(gap, "Save starts right after Filter").toBeGreaterThanOrEqual(0);
-    expect(gap, "no control between them").toBeLessThanOrEqual(16);
+    // MPR-1 (D7): Filter is on the left with search and the count; Save is in the right group (after download).
+    expect(s.x, "Save is right of Filter").toBeGreaterThanOrEqual(f.x + f.width);
+    const rightGroup = await save.evaluate(el => el.closest('[data-testid="data-table-save-slot"]')!.parentElement!.className);
+    expect(rightGroup, "Save lives in the right-aligned group").toContain("ml-auto");
   } finally {
     await page.request.delete(`/api/scenarios/${id}`).catch(() => {});
   }

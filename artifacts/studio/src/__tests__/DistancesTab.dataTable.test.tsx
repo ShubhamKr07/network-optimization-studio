@@ -1,7 +1,7 @@
 // SCU-2.P4.3 — DistancesTab on the shared DataTable (spec B2.1–B2.4, D2).
 // Pins: every testid in the matrix map is still emitted (plus the new menu
 // triggers), history read-only reaches every control, the amber changed
-// row, numbers centred, the pager only above 50 rows, and one edit
+// row, numbers right-aligned, the pager only above 100 rows, and one edit
 // round-trip through a stateful parent.
 
 import { useState } from "react";
@@ -22,16 +22,16 @@ function Providers({ children }: { children: ReactNode }) {
   );
 }
 
-// 3 warehouses × 20 customers = 60 rows → two pages. WH03 and C020 are
-// unknown ids (warning icons); WH02→C005 is estimated; the last two rows
-// differ from the saved state (Changed, amber).
+// 3 warehouses × 60 customers = 180 rows → two pages (100 + 80; WH03 starts on page 2).
+// WH03 and C020+ are unknown ids (warning icons); WH02→C005 is estimated; the last two
+// rows differ from the saved state (Changed, amber).
 const current: DistanceOverride[] = [];
 for (const w of ["WH01", "WH02", "WH03"]) {
-  for (let c = 1; c <= 20; c++) {
+  for (let c = 1; c <= 60; c++) {
     current.push({ fromId: w, toId: `C${String(c).padStart(3, "0")}`, distance: 100 + c, estimated: w === "WH02" && c === 5 });
   }
 }
-const saved = current.slice(0, 59).map((o, i) => (i === 58 ? { ...o, distance: 1 } : o));
+const saved = current.slice(0, 179).map((o, i) => (i === 178 ? { ...o, distance: 1 } : o));
 const warehouseIds = ["WH01", "WH02"];
 const customerIds = Array.from({ length: 19 }, (_, i) => `C${String(i + 1).padStart(3, "0")}`);
 
@@ -82,7 +82,7 @@ describe("DistancesTab on DataTable (SCU-2.P4.3)", () => {
     expect(screen.getByTestId("distances-page-indicator")).toHaveTextContent("Page 1 of 2");
     fireEvent.click(screen.getByTestId("button-distances-next"));
     expect(screen.getByTestId("warning-unknown-from-WH03-C020")).toBeInTheDocument();
-    expect(screen.getByTestId("badge-distance-changed-WH03-C020")).toBeInTheDocument();
+    expect(screen.getByTestId("badge-distance-changed-WH03-C060")).toBeInTheDocument();
     fireEvent.click(screen.getByTestId("button-download-distances"));
     expect(screen.getByTestId("button-export-distances-csv")).toBeInTheDocument();
     expect(screen.getByTestId("button-export-distances-json")).toBeInTheDocument();
@@ -111,8 +111,8 @@ describe("DistancesTab on DataTable (SCU-2.P4.3)", () => {
     expect(screen.getByTestId("input-filter-override-min")).toBeInTheDocument();
   });
 
-  it("the pager is hidden at ≤ 50 rows and the empty state keeps its testid", () => {
-    const { unmount } = renderTab({ distanceOverrides: current.slice(0, 50), savedDistanceOverrides: current.slice(0, 50) });
+  it("the pager is hidden at ≤ 100 rows and the empty state keeps its testid", () => {
+    const { unmount } = renderTab({ distanceOverrides: current.slice(0, 100), savedDistanceOverrides: current.slice(0, 100) });
     expect(screen.queryByTestId("distances-page-indicator")).toBeNull();
     unmount();
     renderTab({ distanceOverrides: [], savedDistanceOverrides: [] });
@@ -120,21 +120,21 @@ describe("DistancesTab on DataTable (SCU-2.P4.3)", () => {
     expect(screen.getByTestId("button-add-distance-row")).toBeInTheDocument();
   });
 
-  it("numbers are centre-aligned (Base / Override header and cells)", () => {
+  it("numbers are right-aligned (Base / Override header and cells)", () => {
     renderTab();
     const headers = within(screen.getByTestId("distances-tab")).getAllByRole("columnheader");
     expect(headers.map(h => h.textContent)).toEqual(["From", "To", "Base (mi)", "Override (mi)", ""]);
-    expect(headers[2]).toHaveClass("text-center");
-    expect(headers[3]).toHaveClass("text-center");
-    expect(headers[0]).not.toHaveClass("text-center");
+    expect(headers[2]).toHaveClass("text-right");
+    expect(headers[3]).toHaveClass("text-right");
+    expect(headers[0]).not.toHaveClass("text-right");
     const cells = within(screen.getByTestId("row-distance-WH01-C001")).getAllByRole("cell");
-    expect(cells[3]).toHaveClass("text-center");
+    expect(cells[3]).toHaveClass("text-right");
   });
 
   it("amber: a row that differs from the saved state is highlighted; an unchanged one is not", () => {
     renderTab();
     fireEvent.click(screen.getByTestId("button-distances-next"));
-    expect(screen.getByTestId("row-distance-WH03-C020")).toHaveClass("bg-warning-bg");
+    expect(screen.getByTestId("row-distance-WH03-C060")).toHaveClass("bg-warning-bg");
     expect(screen.getByTestId("row-distance-WH03-C011")).not.toHaveClass("bg-warning-bg");
   });
 
@@ -193,7 +193,7 @@ describe("DistancesTab on DataTable (SCU-2.P4.3)", () => {
       />,
     );
     expect(screen.getByTestId("input-filter-from")).toHaveValue("");
-    expect(screen.getByTestId("distances-page-indicator")).toHaveTextContent("Page 1 of 2");
+    expect(screen.getByTestId("distances-page-indicator")).toHaveTextContent("Page 2 of 2");
     expect(screen.getByTestId("row-distance-WH03-C001")).toBeInTheDocument();
     expect(Element.prototype.scrollIntoView).toHaveBeenCalled();
   });

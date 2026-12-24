@@ -33,7 +33,7 @@ export function StatusToggle<S extends string>({
   testIdOf: (s: S) => string;
 }) {
   return (
-    <div className="flex rounded border border-border overflow-hidden text-2xs w-fit mx-auto">
+    <div className="flex rounded border border-border overflow-hidden text-2xs w-fit">
       {options.map(s => (
         <button
           key={s}
@@ -113,7 +113,7 @@ export function DraftNumberInput({
       disabled={disabled}
       title={disabled ? READ_ONLY_TITLE : undefined}
       placeholder={placeholder}
-      className="h-7 text-xs w-full min-w-24 font-mono text-center"
+      className="h-7 text-xs w-[13ch] text-right tabular-nums"
       data-testid={testId}
     />
   );
@@ -166,7 +166,7 @@ export function DemandCell({
       disabled={disabled}
       title={title}
       placeholder={placeholder}
-      className="h-7 text-xs font-mono min-w-24 text-center"
+      className="h-7 text-xs w-[13ch] text-right tabular-nums"
       data-testid={testId}
     />
   );
@@ -214,7 +214,7 @@ export function DistanceValueCell({
         if (e.key === "Enter") draft.commit();
         else if (e.key === "Escape") draft.discard();
       }}
-      className="h-7 text-xs w-full min-w-24 font-mono text-center"
+      className="h-7 text-xs w-[13ch] text-right tabular-nums"
       data-testid={inputTestId}
     />
   );

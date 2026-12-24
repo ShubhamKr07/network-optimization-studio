@@ -142,8 +142,8 @@ export function FlowsTab({ result, scenarioId, locationById, identityById, dista
   }
 
   return (
-    <div className="flex flex-col h-full overflow-hidden">
-      <div className="overflow-auto flex-1 p-2">
+    <div className="flex min-h-0 flex-1 flex-col">
+      <div className="flex min-h-0 flex-1 flex-col p-2">
         <DataTable<Edge>
           rows={rows}
           rowKey={flowRowKey}
@@ -165,7 +165,6 @@ export function FlowsTab({ result, scenarioId, locationById, identityById, dista
               />
             ),
             // SCU-2.P3 (user decision 2026-10-17) — output tables keep Download on the right (B1.4).
-            downloadAlign: "right",
           }}
         />
       </div>

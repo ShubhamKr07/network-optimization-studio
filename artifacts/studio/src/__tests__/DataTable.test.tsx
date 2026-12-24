@@ -59,11 +59,12 @@ describe("DataTable — markup", () => {
     expect(screen.getByRole("table")).toHaveClass("table-auto");
   });
 
-  it("centre-aligns kind:number header and cells only; applies cellClassName", () => {
+  it("right-aligns numeric kinds (header and cells) only; applies cellClassName", () => {
     renderTable();
-    expect(screen.getByRole("columnheader", { name: "Demand" })).toHaveClass("text-center");
-    expect(screen.getByRole("columnheader", { name: "City" })).not.toHaveClass("text-center");
-    expect(screen.getByTestId("cell-demand-C1")).toHaveClass("text-center", "font-mono", "px-3", "py-1.5");
+    expect(screen.getByRole("columnheader", { name: "Demand" })).toHaveClass("text-right", "tabular-nums");
+    expect(screen.getByRole("columnheader", { name: "City" })).not.toHaveClass("text-right");
+    expect(screen.getByRole("columnheader", { name: "City" })).toHaveClass("text-left");
+    expect(screen.getByTestId("cell-demand-C1")).toHaveClass("text-right", "tabular-nums", "font-mono", "px-3", "py-1.5");
     expect(screen.getByRole("columnheader", { name: "City" })).toHaveClass("whitespace-nowrap");
   });
 
@@ -180,36 +181,36 @@ describe("DataTable — filter", () => {
 describe("DataTable — paging", () => {
   const pagerIds = { row: (r: Row) => `row-${r.id}`, pager: "t-pager", pagerPrev: "t-prev", pagerNext: "t-next", pageIndicator: "t-ind" };
 
-  it("no pager at 50 rows", () => {
-    renderTable({ rows: makeRows(50), testIds: pagerIds });
+  it("no pager at 100 rows", () => {
+    renderTable({ rows: makeRows(100), testIds: pagerIds });
     expect(screen.queryByTestId("t-pager")).toBeNull();
-    expect(visibleIds()).toHaveLength(50);
+    expect(visibleIds()).toHaveLength(100);
   });
 
-  it("51 rows: pager with literal testids; Next shows row 51", async () => {
+  it("101 rows: pager with literal testids; Next shows row 101", async () => {
     const user = userEvent.setup();
-    renderTable({ rows: makeRows(51), testIds: pagerIds });
+    renderTable({ rows: makeRows(101), testIds: pagerIds });
     expect(screen.getByTestId("t-ind")).toHaveTextContent("Page 1 of 2");
     await user.click(screen.getByTestId("t-next"));
     expect(screen.getByTestId("t-ind")).toHaveTextContent("Page 2 of 2");
-    expect(visibleIds()).toEqual(["row-C51"]);
+    expect(visibleIds()).toEqual(["row-C101"]);
   });
 
-  it("a filter change returns to page 1 and hides the pager once ≤ 50 rows match", async () => {
+  it("a filter change returns to page 1 and hides the pager once ≤ 100 rows match", async () => {
     const user = userEvent.setup();
-    renderTable({ rows: makeRows(120), testIds: pagerIds });
+    renderTable({ rows: makeRows(250), testIds: pagerIds });
     await user.click(screen.getByTestId("t-next"));
     expect(screen.getByTestId("t-ind")).toHaveTextContent("Page 2 of 3");
     await user.click(screen.getByTestId("button-filter-menu-trigger"));
-    await user.type(screen.getByTestId("input-filter-demand-max"), "500");
+    await user.type(screen.getByTestId("input-filter-demand-max"), "1000");
     expect(screen.queryByTestId("t-pager")).toBeNull();
     expect(visibleIds()[0]).toBe("row-C1");
-    expect(visibleIds()).toHaveLength(50);
+    expect(visibleIds()).toHaveLength(100);
   });
 
   it("a filter change that still matches every row also returns to page 1", async () => {
     const user = userEvent.setup();
-    renderTable({ rows: makeRows(120), testIds: pagerIds });
+    renderTable({ rows: makeRows(250), testIds: pagerIds });
     await user.click(screen.getByTestId("t-next"));
     await user.click(screen.getByTestId("button-filter-menu-trigger"));
     await user.type(screen.getByTestId("input-filter-demand-min"), "1");
@@ -219,10 +220,10 @@ describe("DataTable — paging", () => {
   it("editing a row (same keys, new array) keeps the page", async () => {
     const user = userEvent.setup();
     function Editable() {
-      const [rows, setRows] = useState(makeRows(60));
+      const [rows, setRows] = useState(makeRows(110));
       return (
         <>
-          <button onClick={() => setRows(rs => rs.map(r => (r.id === "C55" ? { ...r, demand: 1 } : r)))}>edit</button>
+          <button onClick={() => setRows(rs => rs.map(r => (r.id === "C105" ? { ...r, demand: 1 } : r)))}>edit</button>
           <DataTable<Row>
       rows={rows} rowKey={r => r.id} columns={columns} testIds={pagerIds} />
         </>
@@ -232,12 +233,12 @@ describe("DataTable — paging", () => {
     await user.click(screen.getByTestId("t-next"));
     await user.click(screen.getByText("edit"));
     expect(screen.getByTestId("t-ind")).toHaveTextContent("Page 2 of 2");
-    expect(screen.getByTestId("cell-demand-C55")).toHaveTextContent("1");
+    expect(screen.getByTestId("cell-demand-C105")).toHaveTextContent("1");
   });
 
   it("a NEW columns array with the same ids (adapter rebuilt per render) keeps the filter and the page", async () => {
     const user = userEvent.setup();
-    const rows = makeRows(120);
+    const rows = makeRows(250);
     const { rerender } = render(<DataTable<Row> rows={rows} rowKey={r => r.id} columns={columns} testIds={pagerIds} />);
     await user.click(screen.getByTestId("button-filter-menu-trigger"));
     await user.type(screen.getByTestId("input-filter-demand-min"), "100");
@@ -245,15 +246,15 @@ describe("DataTable — paging", () => {
     expect(screen.getByTestId("t-ind")).toHaveTextContent("Page 2 of 3");
     rerender(<DataTable<Row> rows={rows} rowKey={r => r.id} columns={columns.map(c => ({ ...c }))} testIds={pagerIds} />);
     expect(screen.getByTestId("t-ind")).toHaveTextContent("Page 2 of 3");
-    expect(visibleIds()[0]).toBe("row-C60"); // filter kept: unfiltered page 2 would start at C51
+    expect(visibleIds()[0]).toBe("row-C110"); // filter kept: unfiltered page 2 would start at C101
   });
 });
 
 describe("DataTable — page reset semantics (B2.2)", () => {
   const ids = { row: (r: Row) => `row-${r.id}`, pagerNext: "t-next", pageIndicator: "t-ind" };
-  // 120 rows, demand 10…1200; the filter "demand ≤ 1000" keeps C1…C100 (2 pages).
+  // 250 rows, demand 10…2500; the filter "demand ≤ 2000" keeps C1…C200 (2 pages).
   function Mutable({ mutate }: { mutate: (rows: Row[]) => Row[] }) {
-    const [rows, setRows] = useState(makeRows(120));
+    const [rows, setRows] = useState(makeRows(250));
     return (
       <>
         <button onClick={() => setRows(mutate)}>mutate</button>
@@ -265,7 +266,7 @@ describe("DataTable — page reset semantics (B2.2)", () => {
     const user = userEvent.setup();
     render(<Mutable mutate={mutate} />);
     await user.click(screen.getByTestId("button-filter-menu-trigger"));
-    await user.type(screen.getByTestId("input-filter-demand-max"), "1000");
+    await user.type(screen.getByTestId("input-filter-demand-max"), "2000");
     await user.keyboard("{Escape}");
     await user.click(screen.getByTestId("t-next"));
     expect(screen.getByTestId("t-ind")).toHaveTextContent("Page 2 of 2");
@@ -278,7 +279,7 @@ describe("DataTable — page reset semantics (B2.2)", () => {
     expect(await onFilteredPage2(rs => [...rs, { ...extra, demand: 5000 }])).toBe("Page 1 of 2");
   });
   it("deleting a row the filter HIDES resets to page 1", async () => {
-    expect(await onFilteredPage2(rs => rs.filter(r => r.id !== "C120"))).toBe("Page 1 of 2");
+    expect(await onFilteredPage2(rs => rs.filter(r => r.id !== "C250"))).toBe("Page 1 of 2");
   });
   it("adding a row the filter SHOWS resets to page 1", async () => {
     expect(await onFilteredPage2(rs => [...rs, extra])).toBe("Page 1 of 3");
@@ -287,8 +288,8 @@ describe("DataTable — page reset semantics (B2.2)", () => {
     expect(await onFilteredPage2(rs => rs.filter(r => r.id !== "C1"))).toBe("Page 1 of 2");
   });
   it("editing a filtered column so a row leaves the filter keeps the page (same key set)", async () => {
-    expect(await onFilteredPage2(rs => rs.map(r => (r.id === "C60" ? { ...r, demand: 5000 } : r)))).toBe("Page 2 of 2");
-    expect(screen.queryByTestId("row-C60")).toBeNull();
+    expect(await onFilteredPage2(rs => rs.map(r => (r.id === "C150" ? { ...r, demand: 5000 } : r)))).toBe("Page 2 of 2");
+    expect(screen.queryByTestId("row-C150")).toBeNull();
   });
   it("reordering the rows keeps the page", async () => {
     expect(await onFilteredPage2(rs => [...rs].reverse())).toBe("Page 2 of 2");
@@ -308,7 +309,7 @@ describe("DataTable — empty, toolbar, footer", () => {
     expect(screen.getByTestId("t-toolbar")).toContainElement(screen.getByTestId("dl"));
   });
 
-  it("toolbar slots render in upload, download, add, extra order; footer after the table", () => {
+  it("toolbar slots render in extra, upload, download, add order (D7); footer after the table", () => {
     renderTable({
       toolbar: {
         extra: <span>extra</span>,
@@ -318,18 +319,18 @@ describe("DataTable — empty, toolbar, footer", () => {
       },
       footer: <p data-testid="t-footer">note</p>,
     });
-    const order = ["upload", "download", "add", "extra"].map(t => screen.getByText(t));
+    const order = ["extra", "upload", "download", "add"].map(t => screen.getByText(t));
     for (let i = 1; i < order.length; i++) {
       expect(order[i - 1].compareDocumentPosition(order[i]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     }
     expect(screen.getByRole("table").compareDocumentPosition(screen.getByTestId("t-footer")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
-  it("downloadAlign 'right' renders download last — after the count and the filter trigger", () => {
+  it("download renders on the right — after the count and the filter trigger", () => {
     renderTable({
       rows: makeRows(11),
       testIds: { row: r => `row-${r.id}`, count: "t-count" },
-      toolbar: { upload: <span>upload</span>, download: <span data-testid="dl">download</span>, downloadAlign: "right" },
+      toolbar: { upload: <span>upload</span>, download: <span data-testid="dl">download</span> },
     });
     const dl = screen.getByTestId("dl");
     expect(dl.parentElement!.lastElementChild).toBe(dl);
@@ -399,7 +400,7 @@ describe("DataTable — sections", () => {
     const user = userEvent.setup();
     render(
       <DataTable<Row>
-        rows={[...makeRows(50), ...added]}
+        rows={[...makeRows(100), ...added]}
         rowKey={r => r.id}
         columns={columns}
         sections={[
@@ -421,7 +422,7 @@ describe("DataTable — focus jump", () => {
     const [focus, setFocus] = useState<DataTableFocus<Row> | null>(null);
     return (
       <>
-        <button onClick={() => setFocus({ token: Date.now(), matches: r => r.id === "C75" })}>jump</button>
+        <button onClick={() => setFocus({ token: Date.now(), matches: r => r.id === "C175" })}>jump</button>
         <DataTable<Row>
       rows={rows} rowKey={r => r.id} columns={columns} focus={focus} testIds={{ row: r => `row-${r.id}`, pageIndicator: "t-ind" }} />
       </>
@@ -430,14 +431,14 @@ describe("DataTable — focus jump", () => {
 
   it("clears filters, lands on the target's page and scrolls the row into view", async () => {
     const user = userEvent.setup();
-    render(<Focusable rows={makeRows(120)} />);
+    render(<Focusable rows={makeRows(250)} />);
     await user.click(screen.getByTestId("button-filter-menu-trigger"));
     await user.type(screen.getByTestId("input-filter-demand-max"), "100");
     expect(screen.queryByTestId("t-ind")).toBeNull();
     await user.keyboard("{Escape}");
     await user.click(screen.getByText("jump"));
     expect(screen.getByTestId("t-ind")).toHaveTextContent("Page 2 of 3");
-    expect(screen.getByTestId("row-C75")).toBeInTheDocument();
+    expect(screen.getByTestId("row-C175")).toBeInTheDocument();
     expect(Element.prototype.scrollIntoView).toHaveBeenCalled();
   });
 
@@ -449,7 +450,7 @@ describe("DataTable — focus jump", () => {
         <>
           <button onClick={() => setFocus({ token: 1, matches: () => false })}>jump</button>
           <DataTable<Row>
-      rows={makeRows(120)} rowKey={r => r.id} columns={columns} focus={focus} testIds={{ pagerNext: "t-next", pageIndicator: "t-ind" }} />
+      rows={makeRows(250)} rowKey={r => r.id} columns={columns} focus={focus} testIds={{ pagerNext: "t-next", pageIndicator: "t-ind" }} />
         </>
       );
     }
@@ -462,19 +463,19 @@ describe("DataTable — focus jump", () => {
 
 describe("DataTable — focus edge cases", () => {
   it("re-attempts an unmatched focus once the row appears, only while the token is unconsumed", async () => {
-    const focus: DataTableFocus<Row> = { token: 7, matches: r => r.id === "C75" };
+    const focus: DataTableFocus<Row> = { token: 7, matches: r => r.id === "C175" };
     const props = { rowKey: (r: Row) => r.id, columns, focus, testIds: { row: (r: Row) => `row-${r.id}`, pageIndicator: "t-ind" } };
-    const { rerender } = render(<DataTable<Row> {...props} rows={makeRows(60)} />);
-    expect(screen.queryByTestId("row-C75")).toBeNull();
+    const { rerender } = render(<DataTable<Row> {...props} rows={makeRows(110)} />);
+    expect(screen.queryByTestId("row-C175")).toBeNull();
     (Element.prototype.scrollIntoView as ReturnType<typeof vi.fn>).mockClear();
-    rerender(<DataTable<Row> {...props} rows={makeRows(120)} />);
+    rerender(<DataTable<Row> {...props} rows={makeRows(250)} />);
     expect(screen.getByTestId("t-ind")).toHaveTextContent("Page 2 of 3");
-    expect(screen.getByTestId("row-C75")).toBeInTheDocument();
+    expect(screen.getByTestId("row-C175")).toBeInTheDocument();
     expect(Element.prototype.scrollIntoView).toHaveBeenCalledTimes(1);
     // consumed: more rows must not jump again
     const user = userEvent.setup();
     await user.click(screen.getByRole("button", { name: /prev|previous/i }));
-    rerender(<DataTable<Row> {...props} rows={makeRows(121)} />);
+    rerender(<DataTable<Row> {...props} rows={makeRows(251)} />);
     expect(screen.getByTestId("t-ind")).toHaveTextContent("Page 1 of 3");
   });
 
@@ -485,7 +486,7 @@ describe("DataTable — focus edge cases", () => {
     const { rerender } = render(<DataTable<Row> {...props} rows={[target]} />);
     expect(screen.getByTestId("row-T")).toBeInTheDocument();
     // the base block loads AHEAD of the (override) target row
-    rerender(<DataTable<Row> {...props} rows={[...makeRows(60), target]} />);
+    rerender(<DataTable<Row> {...props} rows={[...makeRows(110), target]} />);
     expect(screen.getByTestId("t-ind")).toHaveTextContent("Page 2 of 2");
     expect(screen.getByTestId("row-T")).toBeInTheDocument();
   });
@@ -603,7 +604,7 @@ describe("DataTable — sort (QFX-4)", () => {
   it("sorts BEFORE paging, and a sort change returns to page 1", async () => {
     const user = userEvent.setup();
     render(
-      <DataTable<Row> rows={makeRows(120)} rowKey={r => r.id} columns={columns}
+      <DataTable<Row> rows={makeRows(250)} rowKey={r => r.id} columns={columns}
         testIds={{ row: r => `row-${r.id}`, pagerNext: "t-next", pageIndicator: "t-ind" }} />,
     );
     const btn = within(head("Demand")).getByRole("button");
@@ -614,7 +615,7 @@ describe("DataTable — sort (QFX-4)", () => {
     await user.click(screen.getByTestId("t-next"));
     await user.click(btn); // descending
     expect(screen.getByTestId("t-ind")).toHaveTextContent("Page 1 of 3");
-    expect(visibleIds()[0]).toBe("row-C120"); // the global max, not page 1's max
+    expect(visibleIds()[0]).toBe("row-C250"); // the global max, not page 1's max
   });
 
   it("never mutates or reorders the caller's rows array", async () => {
@@ -690,8 +691,8 @@ describe("DataTable — sort (QFX-4)", () => {
       const [focus, setFocus] = useState<DataTableFocus<Row> | null>(null);
       return (
         <>
-          <button onClick={() => setFocus({ token: Date.now(), matches: r => r.id === "C75" })}>jump</button>
-          <DataTable<Row> rows={makeRows(120)} rowKey={r => r.id} columns={columns} focus={focus}
+          <button onClick={() => setFocus({ token: Date.now(), matches: r => r.id === "C175" })}>jump</button>
+          <DataTable<Row> rows={makeRows(250)} rowKey={r => r.id} columns={columns} focus={focus}
             testIds={{ row: r => `row-${r.id}`, pageIndicator: "t-ind" }} />
         </>
       );
@@ -701,11 +702,11 @@ describe("DataTable — sort (QFX-4)", () => {
     const btn = within(head("Demand")).getByRole("button");
     await user.click(btn);
     await user.click(btn);
-    expect(visibleIds()[0]).toBe("row-C120");
+    expect(visibleIds()[0]).toBe("row-C250");
     await user.click(screen.getByText("jump"));
     expect(head("Demand")).toHaveAttribute("aria-sort", "none");
     expect(screen.getByTestId("t-ind")).toHaveTextContent("Page 2 of 3");
-    expect(screen.getByTestId("row-C75")).toBeInTheDocument();
+    expect(screen.getByTestId("row-C175")).toBeInTheDocument();
   });
 });
 
@@ -737,31 +738,29 @@ describe("DataTable — DU-2.6 affordances", () => {
     const wrapper = screen.getByRole("table").parentElement!;
     expect(wrapper).toHaveClass("overflow-visible");
     expect(wrapper).toHaveClass("relative");
-    expect(screen.getByTestId("scroll")).toHaveClass("overflow-auto"); // default scrollClassName
+    expect(screen.getByTestId("scroll")).toHaveClass("overflow-auto"); // fills the region (D5)
   });
 
   it("the pager is the last child INSIDE the scroll wrapper and is sticky-bottom", () => {
-    renderTable({ rows: makeRows(60), testIds: { scroll: "scroll", pager: "t-pager" } });
+    renderTable({ rows: makeRows(110), testIds: { scroll: "scroll", pager: "t-pager" } });
     const scroll = screen.getByTestId("scroll");
     const pager = screen.getByTestId("t-pager");
     expect(scroll.lastElementChild).toBe(pager);
     expect(pager).toHaveClass("sticky", "bottom-0", "z-10", "bg-background");
   });
 
-  // DU-2.10 — jsdom cannot prove sticky/scroll; the real-browser proof is
-  // e2e/design-upgrade-p2.spec.ts. These assert the cap that makes the wrapper the scroll ancestor.
-  it("DU-2.10: flat tables cap the scroll wrapper by default; an explicit scrollClassName replaces (not stacks on) it", () => {
-    const { unmount } = renderTable({ testIds: { scroll: "scroll" } });
-    expect(screen.getByTestId("scroll")).toHaveClass("max-h-[55vh]", "overflow-auto");
-    unmount();
-    renderTable({ testIds: { scroll: "scroll" }, scrollClassName: "max-h-[40vh] overflow-y-auto" });
-    expect(screen.getByTestId("scroll")).toHaveClass("max-h-[40vh]", "overflow-y-auto");
-    expect(screen.getByTestId("scroll")).not.toHaveClass("max-h-[55vh]");
+  // DU-2.10 / MPR-1 (D5) — jsdom cannot prove sticky/scroll; the real-browser proof is
+  // e2e/design-upgrade-p2.spec.ts. These assert the classes that make the wrapper fill the region and scroll.
+  it("DU-2.10: flat tables fill the available height — no fixed viewport cap, a 240px floor", () => {
+    renderTable({ testIds: { scroll: "scroll", root: "root" } });
+    expect(screen.getByTestId("scroll")).toHaveClass("min-h-[240px]", "flex-1", "overflow-auto");
+    expect(screen.getByTestId("scroll").className).not.toMatch(/max-h/);
+    expect(screen.getByTestId("root")).toHaveClass("flex", "min-h-0", "flex-1", "flex-col");
   });
 
   // DU-2.11 — jsdom cannot prove sticky; browser proof is e2e/design-upgrade-p2.spec.ts.
-  it("DU-2.11: sections mode defaults the outer wrapper to the cap; sections carry no scroll cap; pager is its last child", () => {
-    const rows = [...makeRows(30, "A"), ...makeRows(30, "B")];
+  it("DU-2.11: sections mode fills the region on the outer wrapper; sections carry no scroll cap; pager is its last child", () => {
+    const rows = [...makeRows(60, "A"), ...makeRows(60, "B")];
     const props = {
       rows,
       rowKey: (r: Row) => r.id,
@@ -772,18 +771,15 @@ describe("DataTable — DU-2.6 affordances", () => {
       ],
       testIds: { scroll: "scroll", pager: "t-pager" },
     };
-    const { unmount } = render(<DataTable<Row> {...props} />);
+    render(<DataTable<Row> {...props} />);
     const scroll = screen.getByTestId("scroll");
-    expect(scroll).toHaveClass("max-h-[55vh]", "overflow-auto");
+    expect(scroll).toHaveClass("min-h-[240px]", "flex-1", "overflow-auto");
+    expect(scroll.className).not.toMatch(/max-h/);
     expect(scroll.lastElementChild).toBe(screen.getByTestId("t-pager"));
     expect(screen.getByTestId("t-pager")).toHaveClass("sticky", "bottom-0");
     for (const el of [screen.getByTestId("sec-a"), screen.getByTestId("sec-b"), screen.getByTestId("sec-scroll-a")]) {
       expect(el.className).not.toMatch(/overflow|max-h/);
     }
-    unmount();
-    render(<DataTable<Row> {...props} scrollClassName="max-h-[40vh] overflow-y-auto" />);
-    expect(screen.getByTestId("scroll")).toHaveClass("max-h-[40vh]");
-    expect(screen.getByTestId("scroll")).not.toHaveClass("max-h-[55vh]");
   });
 
   it("StatusToggle buttons are at least 24px", () => {
@@ -794,7 +790,7 @@ describe("DataTable — DU-2.6 affordances", () => {
   });
 
   it("sections: ONE global pager inside the single scroll wrapper; a page spans both sections (PR2-9)", () => {
-    const rows = [...makeRows(30, "A"), ...makeRows(30, "B")];
+    const rows = [...makeRows(60, "A"), ...makeRows(60, "B")];
     render(
       <DataTable<Row>
         rows={rows}
@@ -808,8 +804,8 @@ describe("DataTable — DU-2.6 affordances", () => {
       />,
     );
     expect(screen.getByTestId("t-ind")).toHaveTextContent("Page 1 of 2");
-    expect(within(screen.getByTestId("sec-a")).getAllByTestId(/^row-/)).toHaveLength(30);
-    expect(within(screen.getByTestId("sec-b")).getAllByTestId(/^row-/)).toHaveLength(20);
+    expect(within(screen.getByTestId("sec-a")).getAllByTestId(/^row-/)).toHaveLength(60);
+    expect(within(screen.getByTestId("sec-b")).getAllByTestId(/^row-/)).toHaveLength(40);
     expect(screen.getByTestId("sec-a")).toHaveTextContent("Group A");
     expect(screen.getByTestId("sec-b")).toHaveTextContent("Group B");
     expect(screen.getAllByTestId("t-pager")).toHaveLength(1);
@@ -826,10 +822,16 @@ describe("DataTable — Workspace Save slot (WQF-C2)", () => {
       </ToolbarSaveSlot.Provider>,
     );
 
-  it("renders the slot immediately right of the Filter trigger", () => {
-    withSlot(makeRows(11));
-    const filter = screen.getByTestId("button-filter-menu-trigger");
-    expect(filter.nextElementSibling).toBe(screen.getByTestId("data-table-save-slot"));
+  it("renders the slot in the toolbar's right group, after download and before add (D7)", () => {
+    render(
+      <ToolbarSaveSlot.Provider value={slot}>
+        <DataTable<Row> rows={makeRows(11)} rowKey={r => r.id} columns={columns}
+          toolbar={{ download: <span data-testid="dl">download</span>, add: <span data-testid="add">add</span> }} />
+      </ToolbarSaveSlot.Provider>,
+    );
+    const slotWrap = screen.getByTestId("data-table-save-slot");
+    expect(screen.getByTestId("dl").nextElementSibling).toBe(slotWrap);
+    expect(slotWrap.nextElementSibling).toBe(screen.getByTestId("add"));
     expect(within(screen.getByTestId("data-table-save-slot")).getByTestId("slot-save")).toBeInTheDocument();
   });
 
@@ -858,7 +860,7 @@ describe("DataTable — renderToolbarAction (WQF-C5)", () => {
     expect(screen.getByTestId("action")).toHaveTextContent("120");
     await userEvent.click(screen.getByTestId("button-filter-menu-trigger"));
     await userEvent.type(screen.getByTestId("input-filter-id"), "C1");
-    // "C1" matches C1, C10–C19 and C100–C120: 1 + 10 + 21 = 32 rows (the unfiltered 120 above span 3 pages of 50).
+    // "C1" matches C1, C10–C19 and C100–C120: 1 + 10 + 21 = 32 rows (the unfiltered 120 above span 2 pages of 100).
     expect(screen.getByTestId("action")).toHaveTextContent("32");
     expect(seen.at(-1)).toContain("C120");
   });

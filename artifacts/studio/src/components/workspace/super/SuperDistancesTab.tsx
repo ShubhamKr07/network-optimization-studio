@@ -144,7 +144,7 @@ function CircuityFactorField({ value, disabled, onApply }: {
 
 export function SuperDistancesTab(p: SuperDistancesTabProps) {
   return (
-    <div className="space-y-4" data-testid="super-distances-tab">
+    <div className="flex min-h-0 flex-1 flex-col gap-4" data-testid="super-distances-tab">
       <div className="space-y-2 text-sm">
         <MethodSegments value={p.distanceMethod} disabled={p.readOnly}
           onSelect={m => { if (m !== p.distanceMethod) p.onChange({ distanceMethod: m }); }} />

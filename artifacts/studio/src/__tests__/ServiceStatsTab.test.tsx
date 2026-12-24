@@ -904,7 +904,7 @@ describe("ServiceStatsTab Plant Production on DataTable — testid map (SCU-2.P3
     expect(section).toContainElement(screen.getByTestId("button-filter-menu-trigger"));
     const heads = [...section.querySelectorAll("thead th")];
     expect(heads.map(h => h.textContent)).toEqual(["Plant", "Product", "Actual production", "Enabled capacity", "Utilization %"]);
-    expect(heads.map(h => h.classList.contains("text-center"))).toEqual([false, false, true, true, true]);
+    expect(heads.map(h => h.classList.contains("text-right"))).toEqual([false, false, true, true, true]);
   });
 
   it("emits row-plant-production-{plant}-{product} on 16 <tr>s; utilization '—' for a disabled cell", async () => {

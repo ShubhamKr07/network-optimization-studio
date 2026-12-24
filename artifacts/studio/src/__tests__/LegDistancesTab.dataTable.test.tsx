@@ -1,6 +1,6 @@
 // SCU-2.P4.4 — LegDistancesTab (two-echelon-gold-au) on the shared DataTable
 // (spec B2.1–B2.4, D2): matrix testids, leg filter, history read-only, amber
-// changed rows, centred numbers, focus jump, one edit round-trip.
+// changed rows, right-aligned numbers, focus jump, one edit round-trip.
 
 import { useState, type ReactNode } from "react";
 import { describe, expect, it, vi, beforeEach } from "vitest";
@@ -94,11 +94,11 @@ describe("LegDistancesTab on DataTable (SCU-2.P4.4)", () => {
     expect(screen.getByTestId("section-leg-refinery_to_customer")).toContainElement(screen.getByTestId("row-legdistance-cunnamulla-sydney"));
   });
 
-  it("numbers centred; amber on the changed row only", () => {
+  it("numbers right-aligned; amber on the changed row only", () => {
     renderTab();
     const headers = within(screen.getByTestId("section-leg-mine_to_refinery")).getAllByRole("columnheader");
     expect(headers.map(h => h.textContent)).toEqual(["From", "To", "Distance (km)", ""]);
-    expect(headers[2]).toHaveClass("text-center");
+    expect(headers[2]).toHaveClass("text-right");
     expect(screen.getByTestId("row-legdistance-cunnamulla-town-8")).toHaveClass("bg-warning-bg");
     expect(screen.getByTestId("row-legdistance-cunnamulla-sydney")).not.toHaveClass("bg-warning-bg");
   });

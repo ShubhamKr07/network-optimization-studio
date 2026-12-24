@@ -517,7 +517,7 @@ describe("JadeAssignmentsTab — no duplicate title (SCU-1.4)", () => {
   it("renders no 'Customer Assignments' title and keeps the count/filter/Download group right-aligned", () => {
     render(<JadeAssignmentsTab result={twoRowsResult} dataset={dataset} bands={bands} scenarioId={1} />);
     expect(screen.queryByText("Customer Assignments")).not.toBeInTheDocument();
-    const dl = screen.getByTestId("button-download-jadeassignments"); // SCU-2.P3: Download ▾ right-aligned via toolbar.downloadAlign
+    const dl = screen.getByTestId("button-download-jadeassignments"); // SCU-2.P3: Download ▾ in the toolbar right group
     expect(dl.closest("div.ml-auto")).not.toBeNull();
     expect(dl.parentElement!.lastElementChild).toBe(dl);
   });
@@ -560,24 +560,24 @@ describe("JadeAssignmentsTab on DataTable — testid map (SCU-2.P3.3)", () => {
     spy.mockRestore();
   });
 
-  it("thead th texts stay exactly the e2e contract; Products and Distance are centred", () => {
+  it("thead th texts stay exactly the e2e contract; Products and Distance are right-aligned", () => {
     render(<JadeAssignmentsTab result={twoRowsResult} dataset={dataset} bands={bands} distanceUnit="mi" scenarioId={1} />);
     const heads = [...screen.getByTestId("jade-assignments-tab").querySelectorAll("thead th")];
     expect(heads.map(h => h.textContent)).toEqual(["Customer", "Assigned Warehouse", "Products", "Distance", "Distance Band"]);
-    expect(heads.map(h => h.classList.contains("text-center"))).toEqual([false, false, true, true, false]);
+    expect(heads.map(h => h.classList.contains("text-right"))).toEqual([false, false, true, true, false]);
   });
 
-  it("51 rows: shell pager with today's literals (prev/next/indicator); 50 rows: none", () => {
-    const a = render(<JadeAssignmentsTab result={many(50)} dataset={dataset} bands={bands} distanceUnit="mi" scenarioId={1} />);
+  it("101 rows: shell pager with today's literals (prev/next/indicator); 100 rows: none", () => {
+    const a = render(<JadeAssignmentsTab result={many(100)} dataset={dataset} bands={bands} distanceUnit="mi" scenarioId={1} />);
     expect(screen.queryByTestId("jadeassignments-page-indicator")).toBeNull();
     a.unmount();
-    render(<JadeAssignmentsTab result={many(51)} dataset={dataset} bands={bands} distanceUnit="mi" scenarioId={1} />);
+    render(<JadeAssignmentsTab result={many(101)} dataset={dataset} bands={bands} distanceUnit="mi" scenarioId={1} />);
     expect(screen.getByTestId("jadeassignments-page-indicator")).toHaveTextContent("Page 1 of 2");
     expect(screen.getByTestId("button-jadeassignments-prev")).toBeDisabled();
     fireEvent.click(screen.getByTestId("button-jadeassignments-next"));
     expect(screen.getByTestId("jadeassignments-page-indicator")).toHaveTextContent("Page 2 of 2");
-    expect(screen.getByTestId("row-jadeassignment-customer-51")).toBeInTheDocument();
-    expect(screen.getByTestId("text-jadeassignments-count")).toHaveTextContent("51 of 51");
+    expect(screen.getByTestId("row-jadeassignment-customer-101")).toBeInTheDocument();
+    expect(screen.getByTestId("text-jadeassignments-count")).toHaveTextContent("101 of 101");
   });
 
   it("filter descriptor keys and types: warehouse/band select, customer text, products/distance range", async () => {

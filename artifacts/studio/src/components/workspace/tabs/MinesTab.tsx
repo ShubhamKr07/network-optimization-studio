@@ -257,7 +257,7 @@ export function MinesTab({
   );
 
   return (
-    <div data-testid="mines-tab">
+    <div className="flex min-h-0 flex-1 flex-col" data-testid="mines-tab">
       <DataTable<MineTableRow>
         rows={rows}
         rowKey={r => `${r.added ? "added" : "base"}:${r.id}`}

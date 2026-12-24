@@ -334,7 +334,7 @@ export function ServiceStatsTab({
     : (frozenBandCoverageToExclusive(result.metrics.bandCoverage, decimals, frozenBandShape(modelId)) ?? []);
 
   return (
-    <div className="flex flex-col h-full overflow-hidden">
+    <div className="flex min-h-0 flex-1 flex-col">
       <div className="flex items-center justify-end p-2 border-b flex-shrink-0">
         {/* SCU-2.P3.9 (spec B2.4) — tab-level Download ▾ CSV/JSON (server
             `serviceStats`); outside DataTable: it exports the whole tab. */}
@@ -353,7 +353,7 @@ export function ServiceStatsTab({
       {bandCoverage.length === 0 ? (
         <div className="p-4 text-sm text-muted-foreground" data-testid="service-stats-no-bands">No band coverage data for this solve.</div>
       ) : (
-        <div className="p-4 space-y-2">
+        <div className="flex-shrink-0 space-y-2 p-4">
           {/* DU-2.2 — `b.band` is a boundary VALUE (or OVERFLOW_BAND), not an index: the
               index is its position among the sorted real boundaries. Only real boundaries
               go through toDisplay (a converted -1 would render "-0.62"). */}
@@ -411,7 +411,7 @@ export function ServiceStatsTab({
           effective plants × products grid, left-joined to aggregated
           inbound production. */}
       {showPlantProduction && (
-        <div className="mt-2 border-t flex-shrink-0 p-2" data-testid="plant-production-section">
+        <div className="mt-2 flex min-h-0 flex-1 flex-col border-t p-2" data-testid="plant-production-section">
           <DataTable<PlantProductionRow>
             rows={visiblePlantProductionRows}
             rowKey={r => `${r.plantId}|${r.productId}`}

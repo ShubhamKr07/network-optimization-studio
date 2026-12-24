@@ -271,13 +271,13 @@ test.describe("Workspace fixups — JADE (plant icon, plant labels, Plant Capabi
       await expect(page.getByTestId("capability-matrix-tab")).toBeVisible({ timeout: HEADER_TIMEOUT });
       // Item 2 — plant id + City, State (plant-1 is Ashland, KY in the JADE
       // dataset). [Updated post workspace-fixups-2, item 2 (T11): the row
-      // header now renders via the shared stacked `EntityIdCell` — City,
+      // header now renders via the shared stacked `EntityIdCell` (now PlaceCell, MPR-1) — City,
       // State on top, mono display-id below — REPLACING the old single-line
       // "plant-1 — Ashland, KY" dash format; check the two stacked spans
       // directly rather than the cell's flattened text (which concatenates
       // them with no separator).]
       const plantCell = page.getByTestId("text-capability-plant-plant-1");
-      const plantCellSpans = plantCell.locator("span");
+      const plantCellSpans = plantCell.locator("span > span"); // MPR-1: PlaceCell is one wrapper span holding the two stacked spans
       await expect(plantCellSpans).toHaveCount(2);
       await expect(plantCellSpans.nth(0)).toHaveText(/^.+, [A-Z]{2}$/);
       await expect(plantCellSpans.nth(1)).toHaveText("plant-1");

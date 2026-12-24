@@ -112,27 +112,27 @@ describe("DeliveryCostsTab", () => {
     expect(screen.getByTestId("row-deliverycost-W1-C1")).toHaveTextContent("12.50");
   });
 
-  it("paginates at 50 rows", () => {
-    mockReferenceCosts(buildPairs(120));
+  it("paginates at 100 rows", () => {
+    mockReferenceCosts(buildPairs(250));
     render(<DeliveryCostsTab laneCostOverrides={[]} onChange={vi.fn()} modelId="delivery-teaching-us" />);
 
     expect(screen.getByTestId("delivery-costs-page-indicator")).toHaveTextContent("Page 1 of 3");
-    expect(document.querySelectorAll('[data-testid^="row-deliverycost-"]').length).toBe(50);
+    expect(document.querySelectorAll('[data-testid^="row-deliverycost-"]').length).toBe(100);
 
     fireEvent.click(screen.getByTestId("button-delivery-costs-next"));
     expect(screen.getByTestId("delivery-costs-page-indicator")).toHaveTextContent("Page 2 of 3");
-    expect(document.querySelectorAll('[data-testid^="row-deliverycost-"]').length).toBe(50);
+    expect(document.querySelectorAll('[data-testid^="row-deliverycost-"]').length).toBe(100);
   });
 
   it("renders the first page of a 10,329-pair table without materialising every row", () => {
-    // spec 8.4: "pagination works at 10,329 rows" — a 120-row mock (above)
+    // spec 8.4: "pagination works at 10,329 rows" — a 250-row mock (above)
     // cannot prove that; this uses the real dataset's exact cardinality
     // (33 warehouses x 313 customers).
     mockReferenceCosts(buildPairs(10329));
     render(<DeliveryCostsTab laneCostOverrides={[]} onChange={vi.fn()} modelId="delivery-teaching-us" />);
 
-    expect(document.querySelectorAll('[data-testid^="row-deliverycost-"]').length).toBe(50);
-    expect(screen.getByTestId("delivery-costs-page-indicator")).toHaveTextContent(`Page 1 of ${Math.ceil(10329 / 50)}`);
+    expect(document.querySelectorAll('[data-testid^="row-deliverycost-"]').length).toBe(100);
+    expect(screen.getByTestId("delivery-costs-page-indicator")).toHaveTextContent(`Page 1 of ${Math.ceil(10329 / 100)}`);
   });
 
   // SCU-2.P4.7 (B2.2) — From/To are FilterMenu text controls, shown above

@@ -447,7 +447,7 @@ export function DeliveryCostsTab({
   );
 
   return (
-    <div data-testid="delivery-costs-tab">
+    <div className="flex min-h-0 flex-1 flex-col" data-testid="delivery-costs-tab">
       <DataTable<MergedRow>
         rows={referenceQuery.isLoading || referenceQuery.isError ? [] : rows}
         rowKey={r => pairKey(r.fromId, r.toId)}
@@ -463,7 +463,6 @@ export function DeliveryCostsTab({
           loading: "delivery-costs-tab-loading",
         }}
         toolbar={{ upload: files.upload, download: files.download }}
-        scrollClassName="max-h-[55vh] overflow-y-auto"
         loading={referenceQuery.isLoading}
         emptyState={emptyState}
         renderToolbarAction={renderMultiplier}

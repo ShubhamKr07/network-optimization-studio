@@ -184,21 +184,21 @@ test.describe("Bundle 5 — Distances pagination + global filter", () => {
       await expect(page.getByTestId("distances-tab")).toBeVisible({ timeout: HEADER_TIMEOUT });
 
       // Single merged table paginates over the full base matrix (26
-      // warehouses x 200 customers = 5200 pairs -> 104 pages of 50).
+      // warehouses x 200 customers = 5200 pairs -> 52 pages of 100).
       const pageIndicator = page.getByTestId("distances-page-indicator");
-      await expect(pageIndicator).toHaveText("Page 1 of 104");
+      await expect(pageIndicator).toHaveText("Page 1 of 52");
       await expect(page.getByTestId("button-distances-prev")).toBeDisabled();
       await expect(page.getByTestId("button-distances-next")).toBeEnabled();
 
       await page.getByTestId("button-distances-next").click();
-      await expect(pageIndicator).toHaveText("Page 2 of 104");
+      await expect(pageIndicator).toHaveText("Page 2 of 52");
 
       // Global From filter: typing a specific warehouse id resets to page 1
       // and narrows the merged table to just that warehouse's 200 customer
-      // pairs -> 4 pages of 50.
+      // pairs -> 2 pages of 100.
       // SCU-2.P4.3 (B2.2) — the From/To boxes are FilterMenu text controls now.
       await fillTableFilter(page, "from", warehouseIds[0]);
-      await expect(pageIndicator).toHaveText("Page 1 of 4");
+      await expect(pageIndicator).toHaveText("Page 1 of 2");
 
       const rows = page.locator('[data-testid^="row-distance-"]');
       const rowCount = await rows.count();

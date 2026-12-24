@@ -448,7 +448,7 @@ test.describe("chen-bands-units QA — distance-edit commit correctness", () => 
       // post-CH4O-8 — the canonical unit flipped from km to mi) ──────────
       await page.getByTestId("input-new-distance-value").fill("500");
       await page.getByTestId("button-add-distance-confirm").click();
-      // The merged base+override table is paginated (50/page) and this pair
+      // The merged base+override table is paginated (100/page) and this pair
       // may not land on page 1 — filter down to it (same pattern the
       // Distances tab's own filter fields exist for).
       await fillTableFilter(page, "from", "ALN");

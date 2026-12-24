@@ -1,7 +1,7 @@
 // SCU-2.P1 (spec B2.1/B2.2) — the one rendering shell every Workspace table
 // is migrated onto in P3/P4. The adapter supplies effective rows, columns and
-// a literal testid map; the shell owns filter → sort → clamp → slice 50, the filter
-// menu (> 10 rows), the pager (> 50 filtered rows), focus jumps and layout.
+// a literal testid map; the shell owns search → filter → sort → clamp → slice 100, the search box +
+// filter menu (> 10 rows), the pager (> 100 filtered rows), focus jumps and layout.
 // It renders real <table>/<thead>/<th>/<tr>/<td> (e2e reads `thead th` text),
 // puts `cell()` output directly in the <td> (no wrapper element), and never
 // adds a column of its own.
@@ -13,9 +13,11 @@ import { useTableFilters } from "@/lib/useTableFilters";
 import { cn } from "@/lib/utils";
 import { deriveFilterDescriptors, FILTER_ROW_THRESHOLD } from "./deriveFilterDescriptors";
 import { PAGE_SIZE, pageResetKey, usePagedRows } from "./usePagedRows";
+import { ColumnsMenu, readShown } from "./ColumnsMenu";
+import { formatQuantity } from "./formatCell";
 import { TablePager } from "./TablePager";
 import { ToolbarSaveSlot } from "./ToolbarSaveSlot";
-import type { CellValue, ColumnDef, DataTableProps, DataTableSection } from "./types";
+import { NUMERIC_KINDS, type CellValue, type ColumnDef, type ColumnKind, type DataTableProps, type DataTableSection } from "./types";
 
 function DataTableSkeleton({ cols, testId }: { cols: number; testId: string }) {
   return (
@@ -30,6 +32,9 @@ function DataTableSkeleton({ cols, testId }: { cols: number; testId: string }) {
     </div>
   );
 }
+
+const unitSuffix = (c: { unit?: string | null }) =>
+  c.unit ? <span className="font-normal text-muted-foreground"> ({c.unit})</span> : null;
 
 const KEY_SEP = "\u0000";
 
@@ -69,8 +74,8 @@ function sortRows<T>(rows: T[], sort: SortState | null, columns: ColumnDef<T>[],
   return decorated.map(d => d.row);
 }
 
-// Cap so the wrapper is the real scroll ancestor (sticky thead/pager bind to it), in flat and sections mode alike.
-const DEFAULT_SCROLL = "max-h-[55vh] overflow-auto";
+// MPR-1 (spec §4.2) — alignment is the shell's job: numeric kinds right with tabular figures.
+const align = (k: ColumnKind) => (NUMERIC_KINDS.has(k) ? "text-right tabular-nums" : "text-left");
 
 export function DataTable<T>({
   rows,
@@ -83,17 +88,29 @@ export function DataTable<T>({
   noMatchText = "No rows match the current filter.",
   sections,
   focus,
-  scrollClassName,
   loading,
   footer,
   countNoun,
   renderToolbarAction,
+  tableId,
+  search,
+  searchNoun,
 }: DataTableProps<T>) {
   const saveSlot = useContext(ToolbarSaveSlot);
-  // Pipeline (B2.2 + QFX-4, fixed order): effective rows (adapter) → filter → sort → clamp page → slice 50.
+  // Pipeline (B2.2 + QFX-4, fixed order): effective rows (adapter) → filter → sort → clamp page → slice 100.
   const descriptors = useMemo(() => deriveFilterDescriptors(columns, rows), [columns, rows]);
   const tableFilters = useTableFilters(rows, descriptors);
-  const { filteredRows, filterState, setFilter, clearAll } = tableFilters;
+  const { filteredRows: filterMatched, filterState, setFilter, clearAll } = tableFilters;
+  // MPR-1 (D3) — search narrows before sort and paging; part of the page reset key.
+  const [q, setQ] = useState("");
+  const hay = search ?? ((r: T) => columns.filter(c => !c.hidden).map(c => String(c.value(r) ?? "")).join(" "));
+  const needle = q.trim().toLowerCase();
+  const filteredRows = needle ? filterMatched.filter(r => hay(r).toLowerCase().includes(needle)) : filterMatched;
+  // MPR-1 (D4) — optional columns, per table, per viewer.
+  const [shown, setShown] = useState(
+    () => new Set(columns.filter(c => c.optional && tableId && readShown(tableId, c.id)).map(c => c.id)),
+  );
+  const optionalCols = columns.filter(c => c.optional && !c.hidden).map(c => ({ id: c.id, label: typeof c.header === "string" ? c.header : c.id }));
   // QFX-4 — component-local (resets on unmount); asc → desc → off, another column starts asc.
   const [sort, setSort] = useState<SortState | null>(null);
   const cycleSort = (id: string) =>
@@ -102,8 +119,8 @@ export function DataTable<T>({
   // (pageResetKey) + the sort: any filter or sort change, or add/delete, resets to
   // page 1; a cell edit or a reorder does not.
   const resetKey = useMemo(
-    () => pageResetKey(rows, rowKey, filterState) + KEY_SEP + sortKey(sort),
-    [rows, rowKey, filterState, sort],
+    () => pageResetKey(rows, rowKey, filterState) + KEY_SEP + sortKey(sort) + KEY_SEP + needle,
+    [rows, rowKey, filterState, sort, needle],
   );
   // QFX-R1 — the order is frozen between resetKey changes: editable cells commit per
   // keystroke, and re-sorting then would make the edited row jump while typing.
@@ -120,7 +137,7 @@ export function DataTable<T>({
     }
   }
   // The key the table will have once a focus jump has cleared every filter and the sort.
-  const clearedKey = useMemo(() => pageResetKey(rows, rowKey, {}) + KEY_SEP + sortKey(null), [rows, rowKey]);
+  const clearedKey = useMemo(() => pageResetKey(rows, rowKey, {}) + KEY_SEP + sortKey(null) + KEY_SEP, [rows, rowKey]);
   const paged = usePagedRows(sortedRows, resetKey);
 
   // Per-column filter reset: a changed `filterResetKey` clears only that column's filter.
@@ -154,6 +171,7 @@ export function DataTable<T>({
     if (consumedToken.current === consumed) return;
     consumedToken.current = consumed;
     clearAll();
+    setQ("");
     setSort(null);
     paged.setPage(Math.floor(idx / PAGE_SIZE) + 1, clearedKey);
     pendingScrollKey.current = rowKey(rows[idx]);
@@ -177,13 +195,15 @@ export function DataTable<T>({
   const noMatch = rows.length > 0 && filteredRows.length === 0;
   // SCU-2.P3.7 (spec B2.2 exception) — no filterable column, no filter menu.
   const showFilter = rows.length > FILTER_ROW_THRESHOLD && descriptors.length > 0;
+  const showSearch = rows.length > FILTER_ROW_THRESHOLD;
+  const noun = searchNoun ?? countNoun ?? "rows";
 
   const renderTable = (
     allCols: ColumnDef<T>[],
     bodyRows: T[],
     opts: { tableTestId?: string; rowTestId?: (row: T) => string; showNoMatch: boolean },
   ) => {
-    const cols = allCols.filter(c => !c.hidden);
+    const cols = allCols.filter(c => !c.hidden && (!c.optional || shown.has(c.id)));
     return (
       <Table className="table-auto" containerClassName="overflow-visible" data-testid={opts.tableTestId}>
         <TableHeader>
@@ -194,7 +214,7 @@ export function DataTable<T>({
               return (
                 <TableHead
                   key={c.id}
-                  className={cn("h-auto px-3 py-1.5 whitespace-nowrap sticky top-0 z-10 bg-background", c.kind === "number" && "text-center")}
+                  className={cn("h-auto px-3 py-1.5 whitespace-nowrap sticky top-0 z-10 bg-background", align(c.kind))}
                   data-testid={c.headerTestId}
                   aria-sort={!sortable ? undefined : dir === 1 ? "ascending" : dir === -1 ? "descending" : "none"}
                 >
@@ -205,10 +225,14 @@ export function DataTable<T>({
                       onClick={() => cycleSort(c.id)}
                     >
                       {c.header}
+                      {unitSuffix(c)}
                       {dir !== 0 && <span aria-hidden="true">{dir === 1 ? "▲" : "▼"}</span>}
                     </button>
                   ) : (
-                    c.header
+                    <>
+                      {c.header}
+                      {unitSuffix(c)}
+                    </>
                   )}
                 </TableHead>
               );
@@ -223,7 +247,7 @@ export function DataTable<T>({
                 {cols.map(c => (
                   <TableCell
                     key={c.id}
-                    className={cn("px-3 py-1.5", c.kind === "number" && "text-center", c.cellClassName)}
+                    className={cn("px-3 py-1.5", align(c.kind), c.cellClassName)}
                     data-testid={c.cellTestId?.(row)}
                   >
                     {c.cell(row)}
@@ -235,7 +259,10 @@ export function DataTable<T>({
           {opts.showNoMatch && (
             <TableRow>
               <TableCell colSpan={cols.length} className="px-3 py-3 text-xs text-muted-foreground text-center" data-testid={testIds.noMatch}>
-                {noMatchText}
+                {noMatchText}{" "}
+                <button type="button" className="underline" onClick={() => { setQ(""); clearAll(); }}>
+                  {needle ? "Clear search" : "Clear filter"}
+                </button>
               </TableCell>
             </TableRow>
           )}
@@ -284,6 +311,7 @@ export function DataTable<T>({
     <TablePager
       page={paged.page}
       pageCount={paged.pageCount}
+      total={filteredRows.length}
       onPageChange={p => paged.setPage(p)}
       className="sticky bottom-0 z-10 bg-background py-1"
       testIds={{ pager: testIds.pager, prev: testIds.pagerPrev, next: testIds.pagerNext, indicator: testIds.pageIndicator }}
@@ -298,7 +326,7 @@ export function DataTable<T>({
     // One scroll ancestor for thead (sticky top-0) and pager (sticky bottom-0), in both modes.
     // Sections render inside it and never scroll themselves (nested scrollers break sticky).
     body = (
-      <div className={scrollClassName ?? DEFAULT_SCROLL} data-testid={testIds.scroll}>
+      <div className="min-h-[240px] flex-1 overflow-auto" data-testid={testIds.scroll}>
         {sections ? (
           <div className="space-y-3">{renderSections(sections)}</div>
         ) : (
@@ -310,29 +338,43 @@ export function DataTable<T>({
   }
 
   const hasToolbar = Boolean(
-    toolbar?.upload || toolbar?.download || toolbar?.add || toolbar?.extra || showFilter || saveSlot != null || renderToolbarAction != null || testIds.count || testIds.toolbar,
+    toolbar?.upload || toolbar?.download || toolbar?.add || toolbar?.extra || showFilter || showSearch || saveSlot != null ||
+      renderToolbarAction != null || countNoun || testIds.count || testIds.toolbar,
   );
+  const narrowed = filteredRows.length !== rows.length;
+  const countText = countNoun && !narrowed
+    ? `${formatQuantity(filteredRows.length)} ${countNoun}`
+    : `${formatQuantity(filteredRows.length)} of ${formatQuantity(rows.length)}${countNoun ? ` ${countNoun}` : ""}`;
 
+  // D7 — fixed toolbar order. Left: search, filter, count. Right: Columns, action, extra, upload, download, save slot, add.
   return (
-    <div ref={rootRef} data-testid={testIds.root}>
+    <div ref={rootRef} className="flex min-h-0 flex-1 flex-col" data-testid={testIds.root}>
       {hasToolbar && (
-        <div className="mb-2 flex flex-wrap items-center gap-1.5" data-testid={testIds.toolbar}>
-          {toolbar?.upload}
-          {toolbar?.downloadAlign !== "right" && toolbar?.download}
-          {toolbar?.add}
-          {toolbar?.extra}
-          {renderToolbarAction?.(filteredRows)}
-          <div className="ml-auto flex items-center gap-2">
-            {testIds.count && (
-              <span className="text-xs text-muted-foreground" data-testid={testIds.count}>
-                {countNoun && tableFilters.filteredCount === tableFilters.totalCount
-                  ? `${tableFilters.filteredCount} ${countNoun}`
-                  : `${tableFilters.filteredCount} of ${tableFilters.totalCount}${countNoun ? ` ${countNoun}` : ""}`}
-              </span>
-            )}
-            {showFilter && <FilterMenu descriptors={descriptors} tableFilters={tableFilters} triggerTestId={testIds.filterTrigger} />}
+        <div className="mb-2 flex flex-wrap items-center gap-2" data-testid={testIds.toolbar}>
+          {showSearch && (
+            <input
+              type="search"
+              aria-label={`Search ${noun}`}
+              placeholder={`Search ${noun}`}
+              value={q}
+              onChange={e => setQ(e.target.value)}
+              className="h-8 w-60 rounded-md border border-border bg-card px-2.5 text-sm"
+            />
+          )}
+          {showFilter && <FilterMenu descriptors={descriptors} tableFilters={tableFilters} triggerTestId={testIds.filterTrigger} />}
+          {(countNoun || testIds.count) && (
+            <span className="text-xs text-muted-foreground" data-testid={testIds.count}>
+              {countText}
+            </span>
+          )}
+          <div className="ml-auto flex flex-wrap items-center gap-2">
+            {optionalCols.length > 0 && tableId && <ColumnsMenu tableId={tableId} columns={optionalCols} shown={shown} onChange={setShown} />}
+            {renderToolbarAction?.(filteredRows)}
+            {toolbar?.extra}
+            {toolbar?.upload}
+            {toolbar?.download}
             {saveSlot != null && <div className="contents" data-testid="data-table-save-slot">{saveSlot}</div>}
-            {toolbar?.downloadAlign === "right" && toolbar?.download}
+            {toolbar?.add}
           </div>
         </div>
       )}

@@ -343,7 +343,7 @@ export function LaneCostsTab({
   );
 
   return (
-    <div data-testid="lanecosts-tab">
+    <div className="flex min-h-0 flex-1 flex-col" data-testid="lanecosts-tab">
       <DataTable<LaneCostOverride>
         rows={laneCostOverrides}
         rowKey={o => pairKey(o.fromId, o.toId)}
@@ -358,7 +358,6 @@ export function LaneCostsTab({
           empty: "lanecosts-tab-empty",
         }}
         toolbar={{ upload: files.upload, download: files.download }}
-        scrollClassName="max-h-[55vh] overflow-y-auto"
         emptyState={
           <p className="text-sm text-muted-foreground">No lane cost overrides yet — add one below, or upload a CSV/JSON file.</p>
         }

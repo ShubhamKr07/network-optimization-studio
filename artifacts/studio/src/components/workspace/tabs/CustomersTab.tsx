@@ -429,7 +429,7 @@ export function CustomersTab({
   );
 
   return (
-    <div data-testid="customers-tab">
+    <div className="flex min-h-0 flex-1 flex-col" data-testid="customers-tab">
       <DataTable<CustomerRow>
         rows={rows}
         rowKey={r => `${r.added ? "added" : "base"}:${r.id}`}

@@ -10,6 +10,7 @@
 // out of this component means it stays a pure presentational leaf with no
 // dependency on any specific identity-map shape.
 import { formatCityState } from "@/lib/formatLocation";
+import { PlaceCell } from "@/components/data-table/PlaceCell";
 
 export interface EntityIdCellProps {
   /** Canonical id used only for a `data-testid`/key by the caller — kept on
@@ -31,10 +32,6 @@ export function EntityIdCell({ displayId, location }: EntityIdCellProps) {
     // and the pre-bundle bare cells' `font-mono` — review Minor-3).
     return <span className="font-mono">{displayId}</span>;
   }
-  return (
-    <div className="flex flex-col">
-      <span>{formatCityState(location.city, location.state)}</span>
-      <span className="font-mono text-2xs text-muted-foreground whitespace-nowrap">{displayId}</span>
-    </div>
-  );
+  // MPR-1 (D8) — restyled and moved to data-table/PlaceCell; this wrapper stays until MPR-2 removes the import sites.
+  return <PlaceCell name={formatCityState(location.city, location.state)} id={displayId} />;
 }

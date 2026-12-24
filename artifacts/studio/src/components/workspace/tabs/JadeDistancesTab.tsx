@@ -694,7 +694,6 @@ export function JadeDistancesTab({
         empty: "jade-distances-tab-empty",
       }}
       toolbar={{ upload: files.upload, download: files.download }}
-      scrollClassName="max-h-[55vh] overflow-y-auto"
       loading={referenceCapable && referenceQuery.isLoading}
       // Q6 — the leg is a group header, not a column (one filter/sort/pager across both legs).
       sections={(Object.keys(LEG_LABEL) as JadeLeg[]).map(leg => ({
@@ -721,13 +720,13 @@ export function JadeDistancesTab({
   );
 
   return (
-    <div data-testid="jade-distances-tab">
+    <div className="flex min-h-0 flex-1 flex-col" data-testid="jade-distances-tab">
       {referenceCapable && referenceQuery.isError && (
         <p className="text-xs text-destructive mb-2" data-testid="jadedistances-reference-error">
           Failed to load reference distances.
         </p>
       )}
-      {referenceCapable ? <div data-testid="jadedistances-reference-section">{table}</div> : table}
+      {referenceCapable ? <div className="flex min-h-0 flex-1 flex-col" data-testid="jadedistances-reference-section">{table}</div> : table}
       {addRowUi}
       {addError && (
         <p className="text-[11px] text-destructive mt-1" data-testid="text-add-jadedistance-error">
