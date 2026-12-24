@@ -1,0 +1,869 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Model Page Prototype</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&family=Source+Serif+4:opsz,wght@8..60,500;8..60,600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<style>
+
+:root{
+  --bg:#FCFCFA; --fg:#181A15; --card:#fff; --border:#DCE0D2; --muted:#F3F5EE; --mfg:#555B4C; --ink-300:#ADB1A4;
+  --primary:#608028; --primary-hover:#48611E; --on-primary:#fff; --focus:#7DA436; --sel-bg:#EEF3E2; --sel-fg:#3F5419;
+  --band:#181A15; --band-fg:#F4F5EF; --band-mfg:#B9BEAE; --warn-bg:#FDF4E3; --warn-fg:#7A4E00; --warn-border:#EBCB8B;
+  --danger:#B42318; --ok:#3F6E12;
+  --b0:#6F952F; --b1:#597726; --b2:#455C1D; --b3:#314215; --b4:#1B240B; --bo:#7C3AED;
+  --shadow:0 6px 24px -8px rgba(24,26,21,.22), 0 2px 6px -2px rgba(24,26,21,.12);
+  color-scheme:light;
+}
+:root[data-theme="dark"]{
+  --bg:#171915; --fg:#F7F8F3; --card:#21251C; --border:#353A2E; --muted:#2A2F24; --mfg:#AEB4A3; --ink-300:#6E7466;
+  --primary:#7DA436; --primary-hover:#93B747; --on-primary:#141610; --focus:#93B747; --sel-bg:#2F3A1F; --sel-fg:#CFE2A4;
+  --band:#0F110C; --band-fg:#F4F5EF; --band-mfg:#A6AC9B; --warn-bg:#3A2E14; --warn-fg:#F5D68B; --warn-border:#6B5420;
+  --danger:#F97066; --ok:#A6CF5E;
+  --b0:#E5EFD4; --b1:#B5D185; --b2:#8BB444; --b3:#749639; --b4:#5F7B2F; --bo:#A78BFA;
+  --shadow:0 8px 28px -8px rgba(0,0,0,.6), 0 2px 6px -2px rgba(0,0,0,.4);
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--fg);font:14px/1.5 "IBM Plex Sans",system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+::selection{background:color-mix(in srgb,var(--primary) 30%,transparent)}
+:focus-visible{outline:2px solid var(--focus);outline-offset:2px;border-radius:4px}
+button{font:inherit;color:inherit;cursor:pointer}
+input,select{font:inherit;color:inherit}
+.mono,code{font-family:"IBM Plex Mono",ui-monospace,monospace}
+.num{font-variant-numeric:tabular-nums}
+* {scrollbar-width:thin;scrollbar-color:var(--ink-300) transparent}
+.skip{position:absolute;left:8px;top:-40px;z-index:100;background:var(--primary);color:var(--on-primary);padding:8px 12px;border-radius:6px;text-decoration:none}
+.skip:focus{top:8px}
+svg.i{width:18px;height:18px;flex:none;stroke:currentColor;fill:none;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round}
+svg.i.sm{width:15px;height:15px}
+
+/* ---------- shell ---------- */
+.app{display:flex;flex-direction:column;height:100vh;min-height:560px}
+.app>.body{flex:1}
+header.top{background:var(--band);color:var(--band-fg);border-bottom:3px solid var(--primary);display:flex;align-items:center;gap:12px;padding:10px 16px;min-width:0}
+.iconbtn{display:inline-flex;align-items:center;justify-content:center;width:34px;height:34px;border-radius:6px;border:1px solid transparent;background:transparent}
+header .iconbtn:hover{background:rgba(255,255,255,.08)}
+.titleblock{min-width:0;flex:1 1 auto}
+.titleline{display:flex;align-items:baseline;gap:10px;min-width:0}
+.chapter{font:500 12px "IBM Plex Mono",monospace;letter-spacing:.12em;text-transform:uppercase;color:var(--band-mfg);white-space:nowrap}
+h1{font:600 20px/1.2 "Source Serif 4",Georgia,serif;margin:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.subtitle{font-size:13px;color:var(--band-mfg);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:2px}
+.scenctx{display:flex;align-items:center;gap:8px;min-width:0;flex:0 1 auto}
+.ctxchip{display:inline-flex;align-items:center;gap:8px;max-width:280px;padding:5px 10px;border:1px solid rgba(255,255,255,.18);border-radius:999px;font-size:13px;white-space:nowrap}
+.ctxchip .nm{overflow:hidden;text-overflow:ellipsis}
+.pbadge{font:500 12px "IBM Plex Mono",monospace;padding:1px 6px;border-radius:4px;background:rgba(255,255,255,.12)}
+.dirtydot{width:8px;height:8px;border-radius:50%;background:#F0B429;flex:none}
+.stepper{display:inline-flex;align-items:center;gap:2px;font-size:13px;color:var(--band-mfg)}
+.stepper .iconbtn{width:28px;height:28px}
+.hdr-actions{display:flex;align-items:center;gap:8px;flex:none}
+.btn{display:inline-flex;align-items:center;gap:8px;height:34px;padding:0 14px;border-radius:6px;border:1px solid var(--border);background:var(--card);font-weight:500;white-space:nowrap}
+.btn:hover{border-color:var(--primary)}
+.btn.primary{background:var(--primary);border-color:var(--primary);color:var(--on-primary)}
+.btn.primary:hover{background:var(--primary-hover);border-color:var(--primary-hover)}
+.btn[disabled],.btn[aria-disabled="true"]{opacity:.55;cursor:not-allowed}
+.btn.small{height:28px;padding:0 10px;font-size:13px}
+.btn.ghost{background:transparent;border-color:transparent}
+.btn.ghost:hover{background:var(--muted)}
+header .btn.onband{background:rgba(255,255,255,.06);border-color:rgba(255,255,255,.2);color:var(--band-fg)}
+header .btn.onband:hover{background:rgba(255,255,255,.12)}
+header .btn.onband[aria-pressed="true"]{background:var(--band-fg);color:var(--band)}
+kbd{font:500 11.5px "IBM Plex Mono",monospace;padding:1px 5px;border-radius:4px;border:1px solid currentColor;opacity:.75}
+
+.statusbar{display:none}
+.statusbar.show{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:8px 16px;background:var(--warn-bg);color:var(--warn-fg);border-bottom:1px solid var(--warn-border);font-size:13.5px}
+.statusbar .grow{flex:1}
+.linkbtn{background:none;border:0;padding:0;color:inherit;text-decoration:underline;text-underline-offset:3px;font-weight:500}
+
+.body{display:grid;grid-template-columns:256px minmax(0,1fr) auto;min-height:0}
+.body.wb-dock{grid-template-columns:256px minmax(0,1fr) 380px}
+
+/* ---------- sidebar ---------- */
+nav.side{border-right:1px solid var(--border);background:var(--card);overflow:auto;padding:12px 10px 24px;min-height:0}
+.sec{margin-bottom:14px}
+.sec h2{font:600 12px "IBM Plex Sans",sans-serif;letter-spacing:.06em;text-transform:uppercase;color:var(--mfg);margin:6px 8px 6px;display:flex;align-items:center;justify-content:space-between}
+.sec ul{list-style:none;margin:0;padding:0}
+.item{display:flex;align-items:center;gap:10px;width:100%;min-height:34px;padding:6px 8px;border:0;border-radius:6px;background:transparent;text-align:left;font-size:14px;position:relative}
+.item:hover{background:var(--muted)}
+.item[aria-current="true"]{background:var(--sel-bg);color:var(--sel-fg);font-weight:600}
+.item .lbl{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.item .tag{font:500 11.5px "IBM Plex Mono",monospace;padding:1px 6px;border-radius:4px;background:var(--muted);color:var(--mfg);white-space:nowrap}
+.item[aria-current="true"] .tag{background:var(--card)}
+.tag.stale{background:var(--warn-bg)!important;color:var(--warn-fg)!important}
+.item[aria-disabled="true"]{color:var(--ink-300);cursor:not-allowed}
+.scenrow{display:flex;align-items:center;gap:2px;border-radius:6px}
+.scenrow .item{flex:1}
+.scenrow .more{width:30px;height:30px;border-radius:6px;border:0;background:transparent;display:inline-flex;align-items:center;justify-content:center;color:var(--mfg)}
+.scenrow .more:hover{background:var(--muted)}
+.scenrow:not(.active) .more{opacity:0}
+.scenrow:not(.active):hover .more,.scenrow:not(.active):focus-within .more{opacity:1}
+.addscen{display:flex;align-items:center;gap:8px;color:var(--primary);font-weight:500;border:0;background:none;padding:6px 8px;border-radius:6px;width:100%}
+.addscen:hover{background:var(--muted)}
+.menu{position:fixed;z-index:60;min-width:180px;background:var(--card);border:1px solid var(--border);border-radius:8px;box-shadow:var(--shadow);padding:4px}
+.menu button{display:flex;width:100%;align-items:center;gap:8px;border:0;background:none;padding:8px 10px;border-radius:6px;text-align:left}
+.menu button:hover,.menu button:focus-visible{background:var(--muted)}
+.menu .danger{color:var(--danger)}
+.menu .confirm{padding:8px 10px;font-size:13px}
+.menu .confirm .row{display:flex;gap:6px;margin-top:6px}
+
+/* ---------- main ---------- */
+main{min-width:0;min-height:0;overflow:auto;position:relative;display:flex;flex-direction:column}
+.view{padding:20px 24px 28px;display:flex;flex-direction:column;gap:16px;min-height:100%}
+.viewhead{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.viewhead h2{font:600 22px/1.2 "Source Serif 4",Georgia,serif;margin:0}
+.viewhead p{margin:4px 0 0;color:var(--mfg);max-width:70ch}
+.card{background:var(--card);border:1px solid var(--border);border-radius:8px}
+.toolbar{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.search{height:34px;border:1px solid var(--border);border-radius:6px;padding:0 10px;background:var(--card);min-width:220px}
+.banner{display:flex;gap:12px;align-items:flex-start;padding:12px 14px;border-radius:8px;background:var(--warn-bg);color:var(--warn-fg);border:1px solid var(--warn-border)}
+.banner b{display:block}
+.banner .actions{margin-left:auto;display:flex;gap:8px;flex:none}
+
+/* tables */
+.tablebox{flex:1;min-height:240px;overflow:auto;border:1px solid var(--border);border-radius:8px;background:var(--card)}
+table{border-collapse:collapse;width:100%}
+th,td{padding:8px 12px;border-bottom:1px solid var(--border);text-align:left;vertical-align:middle;white-space:nowrap}
+th{position:sticky;top:0;z-index:1;background:var(--muted);font-size:12.5px;font-weight:600;color:var(--mfg)}
+td.r,th.r{text-align:right}
+tr:last-child td{border-bottom:0}
+tbody tr:hover{background:color-mix(in srgb,var(--muted) 60%,transparent)}
+.narrow{max-width:760px}
+.cellinput{width:120px;height:30px;border:1px solid var(--border);border-radius:5px;padding:0 8px;background:var(--bg);text-align:right}
+.cellinput.changed{border-color:#E0A82E;background:var(--warn-bg)}
+.seg{display:inline-flex;border:1px solid var(--border);border-radius:6px;overflow:hidden}
+.seg button{border:0;background:var(--card);padding:4px 10px;font-size:13px;border-right:1px solid var(--border)}
+.seg button:last-child{border-right:0}
+.seg button[aria-pressed="true"]{background:var(--sel-bg);color:var(--sel-fg);font-weight:600}
+.status-pill{font-size:12.5px;padding:2px 8px;border-radius:999px;border:1px solid var(--border)}
+.status-pill.ex{color:var(--mfg);text-decoration:line-through}
+.bulk{display:flex;align-items:center;gap:8px;padding:8px 12px;background:var(--sel-bg);color:var(--sel-fg);border-radius:8px}
+
+/* params */
+.form{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:18px;max-width:820px}
+.field{display:flex;flex-direction:column;gap:6px}
+.field label{font-weight:600}
+.field .help{font-size:13px;color:var(--mfg)}
+.field input[type=text]{height:36px;border:1px solid var(--border);border-radius:6px;padding:0 10px;background:var(--card);max-width:200px}
+.field input.err{border-color:var(--danger)}
+.field .errmsg{font-size:13px;color:var(--danger)}
+.pfield{grid-column:1/-1}
+.prow{display:flex;align-items:center;gap:16px;flex-wrap:wrap}
+input[type=range]{accent-color:var(--primary);width:280px}
+.pval{font:600 28px "Source Serif 4",serif;min-width:2ch}
+.chips{display:flex;gap:6px}
+.chips button{border:1px solid var(--border);background:var(--card);border-radius:999px;padding:3px 12px;font:500 13px "IBM Plex Mono",monospace}
+.chips button[aria-pressed="true"]{background:var(--primary);border-color:var(--primary);color:var(--on-primary)}
+.callout{padding:12px 14px;border-radius:8px;background:var(--muted);color:var(--mfg);font-size:13.5px;max-width:820px}
+
+/* first run */
+.empty{max-width:640px;margin:40px auto;display:flex;flex-direction:column;gap:18px}
+.empty h2{font:600 26px/1.2 "Source Serif 4",serif;margin:0}
+.empty p{margin:0;color:var(--mfg)}
+.steps{list-style:none;margin:0;padding:0;display:grid;gap:10px}
+.steps li{display:grid;grid-template-columns:32px minmax(0,1fr);gap:12px;align-items:start;padding:12px 14px;border:1px solid var(--border);border-radius:8px;background:var(--card)}
+.steps .n{width:28px;height:28px;border-radius:50%;display:grid;place-items:center;font:600 14px "Source Serif 4",serif;background:var(--sel-bg);color:var(--sel-fg)}
+.steps b{display:block}
+.steps span{color:var(--mfg);font-size:13.5px}
+.dataset{font-size:13.5px;color:var(--mfg)}
+
+/* results */
+.answer{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px 18px;padding:16px 18px}
+.answer .lead{font:500 18px/1.45 "Source Serif 4",Georgia,serif;margin:0;max-width:72ch}
+.answer .lead b{font-weight:600}
+.facts{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:13.5px;color:var(--mfg);grid-column:1/-1;align-items:center}
+.facts .sep{opacity:.4}
+.okmark{display:inline-flex;align-items:center;gap:5px;color:var(--ok);font-weight:600}
+.askchip{display:inline-flex;align-items:center;gap:6px;height:30px;padding:0 10px;border-radius:999px;border:1px solid var(--border);background:var(--card);font-size:13px;white-space:nowrap}
+.askchip:hover{border-color:var(--primary)}
+.term{border:0;background:none;padding:0;color:inherit;text-decoration:underline dotted;text-underline-offset:3px;cursor:help;font:inherit}
+.tip{position:fixed;z-index:70;max-width:280px;background:var(--fg);color:var(--bg);padding:8px 10px;border-radius:6px;font-size:13px;box-shadow:var(--shadow)}
+details.more{grid-column:1/-1;font-size:13.5px}
+details.more summary{cursor:pointer;color:var(--mfg);width:max-content}
+details.more dl{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:4px 16px;margin:8px 0 0}
+details.more dt{color:var(--mfg)} details.more dd{margin:0}
+.mapwrap{position:relative;isolation:isolate;flex:1;min-height:380px;border:1px solid var(--border);border-radius:8px;overflow:hidden}
+.map{position:absolute;inset:0}
+.legend{position:absolute;right:12px;bottom:24px;z-index:500;background:var(--card);border:1px solid var(--border);border-radius:8px;padding:10px 12px;font-size:13px;box-shadow:var(--shadow);max-width:260px}
+.legend h3{font:600 13px "IBM Plex Sans";margin:0 0 6px}
+.legend .row{display:flex;align-items:center;gap:8px;margin:3px 0}
+.legend .hint{margin:8px 0 0;color:var(--mfg);font-size:13px}
+.legend.collapsed .body2{display:none}
+.filterchip{position:absolute;left:12px;top:12px;z-index:500}
+.leaflet-container{background:var(--muted);font:inherit}
+:root[data-theme="dark"] .leaflet-tile-pane{filter:invert(1) hue-rotate(180deg) brightness(.85) contrast(.9) saturate(.4)}
+.wh-ico svg{filter:drop-shadow(0 1px 1px rgba(0,0,0,.35))}
+.leaflet-tooltip{font:13px "IBM Plex Sans",sans-serif}
+
+.cmp td.diff{background:var(--sel-bg)}
+.site{display:inline-block;padding:1px 7px;border-radius:4px;background:var(--muted);margin:2px 4px 2px 0;font-size:13px}
+.site.add{background:var(--sel-bg);color:var(--sel-fg);font-weight:600}
+.site.gone{text-decoration:line-through;color:var(--mfg)}
+.cmppick{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center}
+.cmppick label{display:inline-flex;gap:6px;align-items:center}
+.bars{display:grid;gap:12px;max-width:760px}
+.bar{display:grid;grid-template-columns:110px minmax(0,1fr) 52px;gap:12px;align-items:center}
+.bar .track{height:14px;border-radius:4px;background:var(--muted);overflow:hidden}
+.bar .fill{height:100%;background:var(--primary)}
+
+/* overlay + dialog */
+.scrim{position:fixed;inset:0;z-index:80;background:rgba(15,17,12,.45);display:grid;place-items:center;padding:16px}
+.dialog{background:var(--card);border:1px solid var(--border);border-radius:10px;box-shadow:var(--shadow);width:min(460px,100%);padding:20px;display:flex;flex-direction:column;gap:14px}
+.dialog h2{font:600 20px "Source Serif 4",serif;margin:0}
+.dialog .help{font-size:13px;color:var(--mfg)}
+.dialog input[type=text]{height:36px;border:1px solid var(--border);border-radius:6px;padding:0 10px;background:var(--bg)}
+.dialog .row{display:flex;justify-content:flex-end;gap:8px}
+.solving{text-align:left}
+.solving .phase{font:600 18px "Source Serif 4",serif}
+.solving .quip{color:var(--mfg);font-size:13.5px}
+.progress{height:4px;border-radius:2px;background:var(--muted);overflow:hidden}
+.progress i{display:block;height:100%;width:40%;background:var(--primary);animation:slide 1.2s cubic-bezier(.16,1,.3,1) infinite}
+@keyframes slide{from{transform:translateX(-100%)}to{transform:translateX(260%)}}
+@media (prefers-reduced-motion:reduce){.progress i{animation:none;width:100%}}
+
+.toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:90;background:var(--fg);color:var(--bg);padding:10px 16px;border-radius:8px;box-shadow:var(--shadow);display:flex;gap:10px;align-items:center;font-size:14px;max-width:calc(100% - 32px)}
+.toast .okc{color:#B5D185}
+
+/* popovers */
+.pop{position:fixed;z-index:65;background:var(--card);color:var(--fg);border:1px solid var(--border);border-radius:10px;box-shadow:var(--shadow);padding:14px;width:260px;display:flex;flex-direction:column;gap:12px}
+.pop h3{font:600 12px "IBM Plex Sans";letter-spacing:.06em;text-transform:uppercase;color:var(--mfg);margin:0 0 6px}
+
+/* WatBot */
+aside.wb{border-left:1px solid var(--border);background:var(--card);display:flex;flex-direction:column;min-height:0;min-width:0}
+.wb-head{display:flex;align-items:center;gap:8px;padding:12px 16px;border-bottom:1px solid var(--border)}
+.wb-head h2{font:600 16px "Source Serif 4",serif;margin:0;flex:1}
+.wb-ctx{display:flex;align-items:center;gap:8px;padding:10px 16px;border-bottom:1px solid var(--border);font-size:13px;color:var(--mfg);min-width:0}
+.wb-ctx .chip{display:inline-flex;align-items:center;gap:6px;min-width:0;max-width:100%;padding:3px 10px;border:1px solid var(--border);border-radius:999px;color:var(--fg);white-space:nowrap}
+.wb-ctx .chip span{overflow:hidden;text-overflow:ellipsis}
+.wb-body{flex:1;overflow:auto;padding:14px 16px;display:flex;flex-direction:column;gap:10px}
+.wb-body h3{font:600 12px "IBM Plex Sans";letter-spacing:.06em;text-transform:uppercase;color:var(--mfg);margin:0}
+.starter{display:flex;gap:10px;text-align:left;padding:10px 12px;border:1px solid var(--border);border-radius:8px;background:var(--bg);font-size:14px}
+.starter:hover{border-color:var(--primary)}
+.starter .q{font:500 12px "IBM Plex Mono",monospace;color:var(--mfg);padding-top:2px}
+.starter .fortab{margin-left:auto;font-size:12px;color:var(--sel-fg);background:var(--sel-bg);border-radius:999px;padding:1px 8px;white-space:nowrap;align-self:flex-start}
+.msg{padding:10px 12px;border-radius:8px;font-size:14px}
+.msg.me{background:var(--sel-bg);align-self:flex-end;max-width:90%}
+.msg.bot{background:var(--muted);color:var(--mfg)}
+.wb-foot{padding:12px 16px 14px;border-top:1px solid var(--border);display:flex;flex-direction:column;gap:6px}
+.wb-input{display:flex;gap:8px}
+.wb-input input{flex:1;height:38px;border:1px solid var(--border);border-radius:6px;padding:0 10px;background:var(--bg)}
+.wb-input input::placeholder{color:var(--mfg)}
+.wb-foot small{font-size:12.5px;color:var(--mfg)}
+.wb-float-btn{position:fixed;right:20px;bottom:20px;z-index:55;height:48px;padding:0 18px;border-radius:999px;border:0;background:var(--primary);color:var(--on-primary);font-weight:600;display:inline-flex;align-items:center;gap:8px;box-shadow:var(--shadow)}
+aside.wb.floating{position:fixed;right:20px;bottom:80px;z-index:56;width:380px;height:min(600px,calc(100vh - 120px));border:1px solid var(--border);border-radius:12px;box-shadow:var(--shadow)}
+
+/* prototype bar */
+.proto{position:fixed;left:16px;bottom:16px;z-index:95;background:var(--card);border:1px solid var(--border);border-radius:10px;box-shadow:var(--shadow);font-size:13px;max-width:290px}
+.proto[open]{width:290px}
+.proto summary{list-style:none;cursor:pointer;padding:9px 12px;font-weight:600;display:flex;align-items:center;gap:8px}
+.proto summary::-webkit-details-marker{display:none}
+.proto .pb{padding:4px 12px 12px;display:flex;flex-direction:column;gap:10px}
+.proto .pb p{margin:0;color:var(--mfg)}
+.proto .pbrow{display:flex;flex-wrap:wrap;gap:6px}
+.proto label.sw{display:flex;align-items:center;gap:8px}
+
+/* finding tags */
+body.tags [data-f]{position:relative}
+body.tags [data-f]::after{content:attr(data-f);position:absolute;top:-8px;right:-6px;z-index:40;font:500 10.5px/1 "IBM Plex Mono",monospace;padding:3px 5px;border-radius:4px;background:#7C3AED;color:#fff;pointer-events:none;white-space:nowrap}
+
+/* tablet */
+@media (max-width:1180px){
+  .body,.body.wb-dock{grid-template-columns:64px minmax(0,1fr)}
+  nav.side{padding:10px 8px}
+  nav.side:not(.expanded) .sec h2 .t,nav.side:not(.expanded) .lbl,nav.side:not(.expanded) .tag,nav.side:not(.expanded) .more,nav.side:not(.expanded) .addscen span{display:none}
+  nav.side:not(.expanded) .item,nav.side:not(.expanded) .addscen{justify-content:center;padding:8px 0}
+  nav.side:not(.expanded) .scenrow .item::before{content:attr(data-initial);font:600 13px "Source Serif 4";width:28px;height:28px;border-radius:6px;display:grid;place-items:center;background:var(--muted)}
+  nav.side:not(.expanded) .scenrow .item[aria-current="true"]::before{background:var(--primary);color:var(--on-primary)}
+  nav.side.expanded{position:absolute;z-index:58;top:0;bottom:0;left:0;width:272px;box-shadow:var(--shadow)}
+  .body{position:relative}
+  aside.wb.dock{position:fixed;top:0;right:0;bottom:0;z-index:75;width:min(420px,100%);box-shadow:var(--shadow)}
+  .subtitle{display:none}
+  .ctxchip{max-width:200px}
+  .form{grid-template-columns:minmax(0,1fr)}
+  .view{padding:16px}
+}
+.sideexp{display:none}
+@media (max-width:1180px){.sideexp{display:inline-flex}}
+@media (max-width:900px){ .hdr-actions .lbl-hide{display:none} .stepper .txt{display:none} }
+
+body.wb-float main .view{padding-bottom:84px}
+/* ---------- table standard ---------- */
+.std{display:flex;flex-direction:column;gap:10px;flex:1;min-height:0}
+.std-bar{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.std-bar .grow{flex:1}
+.std-bar .count{font-size:13px;color:var(--mfg);white-space:nowrap}
+.std-bar .search{min-width:240px}
+.fchips{display:inline-flex;border:1px solid var(--border);border-radius:6px;overflow:hidden}
+.fchips button{border:0;border-right:1px solid var(--border);background:var(--card);padding:0 10px;height:32px;font-size:13px}
+.fchips button:last-child{border-right:0}
+.fchips button[aria-pressed="true"]{background:var(--sel-bg);color:var(--sel-fg);font-weight:600}
+.std-box{flex:1;min-height:220px;overflow:auto;border:1px solid var(--border);border-radius:8px;background:var(--card)}
+.std-box table{font-size:14px}
+.std-box th{white-space:nowrap}
+.std-box th button.sort{all:unset;cursor:pointer;display:inline-flex;align-items:center;gap:4px}
+.std-box th button.sort:focus-visible{outline:2px solid var(--focus);outline-offset:2px;border-radius:3px}
+.std-box th .unit{font-weight:500;color:var(--mfg)}
+.std-box td.n,.std-box th.n{text-align:right;font-variant-numeric:tabular-nums}
+.std-box td{white-space:nowrap}
+.place b{font-weight:500;display:block}
+.place small{display:block;font:12px "IBM Plex Mono",monospace;color:var(--mfg)}
+.std-box tr.changed td{background:color-mix(in srgb,var(--warn-bg) 70%,transparent)}
+.ednum{width:9.5ch;min-width:9.5ch;height:30px;border:1px solid var(--border);border-radius:5px;padding:0 8px;background:var(--bg);text-align:right;font-variant-numeric:tabular-nums}
+.ednum.changed{border-color:#E0A82E}
+.std-empty{padding:28px;text-align:center;color:var(--mfg)}
+.std-foot{display:flex;justify-content:space-between;align-items:center;font-size:13px;color:var(--mfg)}
+.undo{border:0;background:none;color:var(--mfg);font-size:13px;text-decoration:underline;text-underline-offset:3px}
+.colsmenu{position:fixed;z-index:65;background:var(--card);border:1px solid var(--border);border-radius:8px;box-shadow:var(--shadow);padding:10px 12px;display:flex;flex-direction:column;gap:6px;font-size:14px}
+.bandcell{display:inline-flex;align-items:center;gap:8px}
+.legend .sq{width:11px;height:11px;border-radius:2px;display:inline-block}
+@media (max-width:1180px){.proto:not([open]) summary{font-size:0;gap:0;padding:10px}.proto:not([open]) summary svg{width:18px;height:18px}}
+</style>
+</head>
+<body>
+<a class="skip" href="#main" onclick="event.preventDefault();document.getElementById('main').focus()">Skip to content</a>
+<div class="app" id="app"></div>
+<div id="layer"></div>
+
+<details class="proto" id="proto">
+  <summary><svg class="i sm" viewBox="0 0 24 24"><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M5.6 18.4l2.1-2.1M16.3 7.7l2.1-2.1"/></svg>Prototype controls</summary>
+  <div class="pb">
+    <p>Super Model sample network (4 products, 4 plants, 25 warehouses, 100 customers) with real solver results for P 2 to 5. Nothing here is saved or sent.</p>
+    <div class="pbrow">
+      <button class="btn small" id="pFresh">Start fresh</button>
+      <button class="btn small" id="pSolved">Jump to solved P 3 + P 4</button>
+    </div>
+    <label class="sw"><input type="checkbox" id="pTags"> Show finding tags (F and T)</label>
+    <div>
+      <div style="margin-bottom:4px;font-weight:600">WatBot placement</div>
+      <div class="seg" role="group" aria-label="WatBot placement">
+        <button id="pDock" aria-pressed="true">Docked panel (recommended)</button>
+        <button id="pFloat" aria-pressed="false">Floating</button>
+      </div>
+    </div>
+  </div>
+</details>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script src="super-data.js"></script>
+<script>
+/* ========== icons ========== */
+const P = {
+  back:'<path d="M15 18l-6-6 6-6"/>', gear:'<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>',
+  bot:'<rect x="4" y="8" width="16" height="11" rx="3"/><path d="M12 4v4M9 13h.01M15 13h.01M9 16.5h6"/>', play:'<path d="M7 5l12 7-12 7z"/>',
+  left:'<path d="M15 18l-6-6 6-6"/>', right:'<path d="M9 18l6-6-6-6"/>', map:'<path d="M9 4L3 6v14l6-2 6 2 6-2V4l-6 2-6-2z"/><path d="M9 4v14M15 6v14"/>',
+  users:'<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0M16 4.5a3.5 3.5 0 0 1 0 7M21.5 20a6.5 6.5 0 0 0-4-6"/>', wh:'<path d="M3 21V9l9-5 9 5v12"/><path d="M7 21v-7h10v7M7 17h10"/>',
+  plant:'<path d="M3 21V11l5 3V11l5 3V8l8 4v9z"/><path d="M7 21v-3M12 21v-3M17 21v-3"/>', box:'<path d="M21 8l-9-5-9 5 9 5 9-5z"/><path d="M3 8v8l9 5 9-5V8M12 13v8"/>',
+  grid:'<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M3 15h18M9 3v18M15 3v18"/>', cart:'<circle cx="9" cy="20" r="1.5"/><circle cx="18" cy="20" r="1.5"/><path d="M3 4h2l2.5 11h11L21 7H6.5"/>',
+  dollar:'<path d="M12 3v18M17 7.5C17 5.6 14.8 4.5 12 4.5S7 5.6 7 7.7c0 4.6 10 2.4 10 7.5 0 2.1-2.2 3.3-5 3.3s-5-1.2-5-3.2"/>',
+  sliders:'<path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/>',
+  ruler:'<path d="M3 17L17 3l4 4L7 21z"/><path d="M7 13l2 2M10 10l2 2M13 7l2 2"/>', list:'<path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/>',
+  chart:'<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>', flow:'<path d="M3 7h11M10 3l4 4-4 4M21 17H10M14 13l-4 4 4 4"/>',
+  cmp:'<rect x="3" y="4" width="7" height="16" rx="1.5"/><rect x="14" y="4" width="7" height="16" rx="1.5"/>', plus:'<path d="M12 5v14M5 12h14"/>',
+  more:'<circle cx="5" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="19" cy="12" r="1.2"/>', x:'<path d="M18 6L6 18M6 6l12 12"/>',
+  check:'<path d="M20 6L9 17l-5-5"/>', info:'<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/>', alert:'<path d="M12 3l10 18H2z"/><path d="M12 10v4M12 17h.01"/>',
+  menu:'<path d="M4 6h16M4 12h16M4 18h16"/>', send:'<path d="M5 12h14M13 6l6 6-6 6"/>', sum:'<path d="M18 4H6l6 8-6 8h12"/>',
+  target:'<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/>', up:'<path d="M12 19V5M5 12l7-7 7 7"/>', down:'<path d="M12 5v14M5 12l7 7 7-7"/>',
+  upload:'<path d="M12 16V4M6 10l6-6 6 6M4 20h16"/>', download:'<path d="M12 4v12M6 10l6 6 6-6M4 20h16"/>', filter:'<path d="M3 5h18l-7 8v6l-4 2v-8z"/>', cols:'<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16M15 4v16"/>'
+};
+const I = (n, c='') => `<svg class="i ${c}" viewBox="0 0 24 24" aria-hidden="true">${P[n]}</svg>`;
+
+/* ========== data ========== */
+const D = window.SUPER;
+const PROD = D.products.map(([id,name])=>({id,name}));
+const PLANT = D.plants.map(([id,city,st,lat,lng])=>({id,city,st,lat,lng}));
+const WH = D.warehouses.map(([id,city,st,lat,lng,status])=>({id,city,st,lat,lng,status}));
+const CU = D.customers.map(([id,city,st,lat,lng,status])=>({id,city,st,lat,lng,status}));
+const CAP = D.plantProducts; // [plant, prod, capacity, cost]
+const DEM = D.demand;        // [cust, prod, demand]
+const R = D.results;         // keyed by P (2..5)
+const DISTS = D.distances.map(([a,b,mi],i)=>({i,a,b,mi}));
+const EDGES=[200,400,800,1600];
+const nodeOf = k => ({p:PLANT,w:WH,c:CU})[k[0]][+k.slice(1)];
+const DEF = () => ({p:D.params.p, gap:String(D.params.gap), time:String(D.params.timeLimitSec), circ:String(D.params.circuityFactor), ed:{}, wst:{}, cst:{}});
+const clone = o => JSON.parse(JSON.stringify(o));
+const sameInputs = (a,b) => JSON.stringify(a)===JSON.stringify(b);
+const customEdits = i => Object.keys(i.ed).length || Object.keys(i.cst).length || Object.keys(i.wst).filter(k=>i.wst[k]!==WH[k].status).length;
+const realP = p => Math.min(5,Math.max(2,p));
+
+/* ========== state ========== */
+let S;
+function fresh(){ S = {scen:[], active:null, view:'first', unit:'auto', theme:S?S.theme:'light', wb:{open:false, mode:S?S.wb.mode:'dock', msgs:[]}, side:false, cmp:{}, seq:1, tbl:{}, filterWh:null}; }
+function newScenario(name, p){ const id='s'+(S.seq++); const inp=DEF(); if(p) inp.p=p; const sc={id,name,saved:clone(inp),draft:clone(inp),runs:[],runIdx:-1}; S.scen.push(sc); return sc; }
+const cur = () => S.scen.find(s=>s.id===S.active);
+const run = sc => sc && sc.runIdx>=0 ? sc.runs[sc.runIdx] : null;
+const dirty = (sc=cur()) => sc && !sameInputs(sc.saved, sc.draft);
+const stale = (sc=cur()) => { const r=run(sc); return !!(r && !sameInputs(r.inputs, sc.saved)); };
+const latest = sc => sc.runIdx===sc.runs.length-1;
+function addRun(sc, cached){ const inp=clone(sc.saved); const p=realP(inp.p); sc.runs.push({inputs:inp,p,res:R[p],cached}); sc.runIdx=sc.runs.length-1; }
+function solvedState(){ fresh(); const a=newScenario('Sample network',3); addRun(a); const b=newScenario('Four warehouses',4); addRun(b); S.active=b.id; S.view='map'; }
+
+/* ========== format ========== */
+const KM=1.609344, useKm=()=>S.unit==='km';
+const uw = () => useKm()?'km':'mi';
+const dnum = mi => { const v=useKm()?mi*KM:mi; return v<10? v.toFixed(1) : Math.round(v).toLocaleString(); };
+const dist = mi => dnum(mi)+' '+uw();
+const qty = n => Math.round(n).toLocaleString();
+const money = n => '$'+Math.round(n).toLocaleString();
+const moneyM = n => '$'+(n/1e6).toFixed(1)+' M';
+const pctTxt = v => Math.round(v)+'%';
+function band(mi){ for(let i=0;i<EDGES.length;i++) if(mi<=EDGES[i]) return i; return 4; }
+const BANDLBL = () => ['≤ '+dist(200),dnum(200)+'–'+dist(400),dnum(400)+'–'+dist(800),dnum(800)+'–'+dist(1600),'> '+dist(1600)];
+const DASH=[null,'10 4','6 4','2 4','8 3 2 3'];
+const css = v => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+const bandColor = i => css(i===4?'--bo':'--b'+i);
+const siteName = s => `${s.city}, ${s.st}`;
+const listJoin = a => a.length<2? a.join('') : a.slice(0,-1).join(', ')+' and '+a[a.length-1];
+function esc(s){ return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+const placeCell = s => `<span class="place"><b>${esc(siteName(s))}</b><small>${esc(s.id)}</small></span>`;
+
+function analyze(res){
+  const open=res.open.map(i=>WH[i]); const flow={}, cnt={}; let tot=0; const byBand=[0,0,0,0,0]; let far={d:-1};
+  const seen={};
+  res.assign.forEach(([c,p,w,f,d])=>{ tot+=f; flow[w]=(flow[w]||0)+f; if(!seen[c+'|'+w]){ seen[c+'|'+w]=1; cnt[w]=(cnt[w]||0)+1; } byBand[band(d)]+=f; if(d>far.d) far={d,c:CU[c]}; });
+  let acc=0; const within=EDGES.map((e,i)=>{ acc+=byBand[i]; return acc/tot*100; });
+  return {open, flow, cnt, tot, within, far};
+}
+
+/* ========== render ========== */
+const app=document.getElementById('app'), layer=document.getElementById('layer');
+let map=null;
+function render(){
+  document.body.classList.toggle('wb-float', S.wb.mode==='float');
+  document.documentElement.dataset.theme = S.theme==='system' ? (matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light') : S.theme;
+  const sc=cur();
+  app.innerHTML = header(sc) + statusbar(sc) + `<div class="body ${S.wb.open && S.wb.mode==='dock' ? 'wb-dock':''}">${sidebar(sc)}<main id="main" tabindex="-1">${viewHtml(sc)}</main>${S.wb.open||S.wb.mode==='float'?watbot(sc):''}</div>`;
+  bind(sc);
+  if(['map','inputMap'].includes(S.view) && sc) drawMap(sc);
+}
+function header(sc){
+  return `<header class="top">
+    <button class="iconbtn" id="backBtn" aria-label="Back to labs" title="Back to labs">${I('back')}</button>
+    <div class="titleblock">
+      <div class="titleline"><span class="chapter">Super Model</span><h1>Import your network</h1></div>
+      <div class="subtitle">Plants → warehouses → customers, several products. Choose which warehouses to open at the lowest total cost.</div>
+    </div>
+    ${sc?`<div class="scenctx">
+      <span class="ctxchip" data-f="F5,F8,F19" title="${esc(sc.name)} · P ${sc.draft.p}${dirty(sc)?' · unsaved changes':''}">${dirty(sc)?'<span class="dirtydot" aria-label="Unsaved changes"></span>':''}<span class="nm">${esc(sc.name)}</span><span class="pbadge">P ${sc.draft.p}</span></span>
+      ${sc.runs.length>1?`<span class="stepper" data-f="F36"><button class="iconbtn" id="runPrev" aria-label="Previous run" ${sc.runIdx<=0?'disabled':''}>${I('left','sm')}</button><span class="txt">Run ${sc.runIdx+1} of ${sc.runs.length}</span><button class="iconbtn" id="runNext" aria-label="Next run" ${latest(sc)?'disabled':''}>${I('right','sm')}</button></span>`:''}
+      ${sc.runs.length>1 && !latest(sc)?`<button class="btn small onband" id="saveRunAs" data-f="F36">Save this run as a new scenario</button>`:''}
+    </div>`:''}
+    <div class="hdr-actions">
+      ${S.wb.mode==='dock'?`<button class="btn onband" id="wbBtn" aria-pressed="${S.wb.open}" aria-label="WatBot">${I('bot')}<span class="lbl-hide">WatBot</span></button>`:''}
+      <button class="iconbtn" id="setBtn" aria-label="Display settings: units and theme" title="Units and theme" style="color:var(--band-fg)" data-f="F2">${I('gear')}</button>
+      <span data-f="F10,F13"><button class="btn primary" id="runBtn" ${sc?'':'aria-disabled="true"'} aria-describedby="runWhy" title="${sc?'Run optimizer (⌘↵)':'Load or import a network first'}">${I('play','sm')}Run optimizer</button>
+      <span id="runWhy" hidden>${sc?'Saves your changes, then solves. Shortcut: Command or Control plus Enter.':'Load or import a network first.'}</span></span>
+    </div>
+  </header>`;
+}
+function nameMismatch(sc){ const m=sc.name.match(/p\s*=?\s*(\d+)/i); return m && +m[1]!==sc.draft.p ? +m[1] : null; }
+const isOutput = v => OUTPUTS.some(o=>o[0]===v);
+function statusbar(sc){
+  if(!sc) return '<div class="statusbar"></div>';
+  const mm=nameMismatch(sc);
+  if(dirty(sc)) return `<div class="statusbar show" role="status" data-f="F5,F22,F9"><span class="dirtydot"></span><span><b>Unsaved changes.</b> ${isOutput(S.view)?'Results below reflect the last solve, not your edits.':'Save them, or run the optimizer to save and solve.'}</span><span class="grow"></span><button class="btn small" id="saveBtn">Save <kbd>⌘S</kbd></button><button class="linkbtn" id="discardBtn">Discard</button></div>`;
+  if(mm!==null) return `<div class="statusbar show" role="status" data-f="F8">${I('alert','sm')}<span>This scenario's name says <b>P=${mm}</b>, but its settings say <b>P ${sc.draft.p}</b>.</span><span class="grow"></span><button class="linkbtn" id="renameFix">Rename</button></div>`;
+  return '<div class="statusbar"></div>';
+}
+const INPUTS=[['products','Products','box'],['plants','Plants','plant'],['warehouses','Warehouses','wh'],['customers','Customers','users'],['capability','Plant capability','grid'],['demand','Demand','cart'],['distances','Distances','ruler'],['transport','Transportation costs','dollar'],['params','Optimization parameters','sliders'],['inputMap','Input map','map']];
+const OUTPUTS=[['map','Result map','target'],['summary','Solution summary','sum'],['compare','Compare scenarios','cmp'],['openWh','Open warehouses','wh'],['flows','Flows','flow'],['assign','Customer assignments','list'],['service','Service levels','chart']];
+function sidebar(sc){
+  const solved = sc && sc.runs.length>0, st = stale(sc);
+  return `<nav class="side ${S.side?'expanded':''}" aria-label="Scenario, inputs and results">
+    <button class="iconbtn sideexp" id="sideToggle" aria-label="${S.side?'Collapse':'Expand'} sidebar" aria-expanded="${S.side}" style="margin:0 auto 8px;display:flex">${I('menu')}</button>
+    <div class="sec"><h2><span class="t">Scenarios</span></h2>
+      <ul role="listbox" aria-label="Scenarios" id="scenList" data-f="F17,F24,F34">
+      ${S.scen.map(s=>`<li class="scenrow ${s.id===S.active?'active':''}">
+        <button class="item" role="option" aria-selected="${s.id===S.active}" aria-current="${s.id===S.active}" data-scen="${s.id}" data-initial="${esc(s.name[0]||'S')}" tabindex="${s.id===S.active?0:-1}" title="${esc(s.name)} · P ${s.draft.p}"><span class="lbl">${esc(s.name)}</span><span class="tag">P ${s.draft.p}</span></button>
+        <button class="more" data-more="${s.id}" aria-label="Actions for ${esc(s.name)}" tabindex="-1">${I('more','sm')}</button></li>`).join('')}
+      </ul>
+      <button class="addscen" id="newScen">${I('plus','sm')}<span>New scenario</span></button>
+    </div>
+    <div class="sec"><h2><span class="t">Inputs</span></h2><ul>
+      ${INPUTS.map(([k,l,ic])=>`<li><button class="item" data-view="${k}" aria-current="${S.view===k}" title="${l}" ${sc?'':'aria-disabled="true"'}>${I(ic)}<span class="lbl">${l}</span></button></li>`).join('')}
+    </ul></div>
+    <div class="sec"><h2><span class="t">Results</span>${st?'<span class="tag stale t" data-f="F4">inputs changed</span>':''}</h2><ul data-f="F4,T11">
+      ${OUTPUTS.map(([k,l,ic])=>`<li><button class="item" data-view="${k}" aria-current="${S.view===k}" title="${solved?l:'Run the optimizer to see results'}" ${solved?'':'aria-disabled="true"'}>${I(ic)}<span class="lbl">${l}</span></button></li>`).join('')}
+    </ul></div>
+  </nav>`;
+}
+function viewHtml(sc){
+  if(!sc) return firstRun();
+  if(isOutput(S.view) && !sc.runs.length) return `<div class="view"><div class="empty"><h2>No results yet</h2><p>Run the optimizer to solve this network. The result map, summary, flows and comparisons will appear here.</p><div><button class="btn primary" data-act="run">${I('play','sm')}Run optimizer</button></div></div></div>`;
+  return VIEWS[S.view](sc);
+}
+function firstRun(){
+  return `<div class="view"><div class="empty" data-f="F31,F27">
+    <h2>Design a network from your own data</h2>
+    <p>Bring your plants, warehouses, customers, products and demand. The optimizer chooses which warehouses to open so total transport cost is as low as possible.</p>
+    <ol class="steps">
+      <li><span class="n">1</span><div><b>Import a network, or start from the sample</b><span>The sample has 4 products, 4 plants, 25 candidate warehouses and 100 customers.</span></div></li>
+      <li><span class="n">2</span><div><b>Check the tables</b><span>Plant capability, demand and distances. Fix anything the readiness check flags.</span></div></li>
+      <li><span class="n">3</span><div><b>Set P and run the optimizer</b><span>Results open on the map, with flows and costs one click away.</span></div></li>
+    </ol>
+    <div class="toolbar"><button class="btn primary" id="loadSample">${I('plus','sm')}Start from the sample network</button><button class="btn" data-act="import">${I('upload','sm')}Import a file</button>
+    <button class="askchip" data-ask="What does the Super Model let me do, and what does it minimize?">${I('bot','sm')}Ask WatBot</button></div>
+  </div></div>`;
+}
+
+/* ========== the standard table ========== */
+/* cfg: {id, rows, key(row), cols:[{id,label,unit?,type,get,set?,hide?}], search(row), noun, add?, upload?, filters?:[{id,label,opts:[[v,l]],test(row,v)}]} */
+function tstate(id){ return S.tbl[id] || (S.tbl[id]={q:'',sort:null,dir:1,f:{},page:0,showHidden:false}); }
+function stdTable(cfg){
+  const st=tstate(cfg.id), sc=cur();
+  let rows=cfg.rows;
+  if(st.q){ const q=st.q.toLowerCase(); rows=rows.filter(r=>cfg.search(r).toLowerCase().includes(q)); }
+  (cfg.filters||[]).forEach(f=>{ const v=st.f[f.id] ?? f.opts[0][0]; if(v!=='all') rows=rows.filter(r=>f.test(r,v)); });
+  const cols=cfg.cols.filter(c=>!c.hide || st.showHidden);
+  if(st.sort){ const c=cfg.cols.find(x=>x.id===st.sort); if(c){ const sv=c.sortVal||c.get; rows=[...rows].sort((a,b)=>{ const x=sv(a), y=sv(b); return (typeof x==='number'? x-y : String(x).localeCompare(String(y)))*st.dir; }); } }
+  const total=cfg.rows.length, n=rows.length, PG=100, pages=Math.max(1,Math.ceil(n/PG)); if(st.page>=pages) st.page=0;
+  const shown = n>PG ? rows.slice(st.page*PG, st.page*PG+PG) : rows;
+  const hasHidden=cfg.cols.some(c=>c.hide);
+  const numT=['dist','qty','money','rate','share','editnum'];
+  const head = c => { const u=c.unit?` <span class="unit">(${typeof c.unit==='function'?c.unit():c.unit})</span>`:''; const sorted=st.sort===c.id;
+    return `<th class="${numT.includes(c.type)?'n':''}" scope="col" aria-sort="${sorted?(st.dir>0?'ascending':'descending'):'none'}"><button class="sort" data-sort="${cfg.id}:${c.id}">${esc(c.label)}${u}${sorted?I(st.dir>0?'up':'down','sm'):''}</button></th>`; };
+  const cell = (c,r) => {
+    const v=c.get(r);
+    switch(c.type){
+      case 'place': return `<td>${placeCell(v)}</td>`;
+      case 'dist': return `<td class="n">${dnum(v)}</td>`;
+      case 'qty': return `<td class="n">${qty(v)}</td>`;
+      case 'money': return `<td class="n">${Math.round(v).toLocaleString()}</td>`;
+      case 'rate': return `<td class="n">${(+v).toFixed(2)}</td>`;
+      case 'share': return `<td class="n">${pctTxt(v)}</td>`;
+      case 'band': return `<td><span class="bandcell"><svg width="22" height="8" aria-hidden="true"><line x1="0" y1="4" x2="22" y2="4" stroke="${bandColor(v)}" stroke-width="3" ${DASH[v]?`stroke-dasharray="${DASH[v]}"`:''}/></svg>${BANDLBL()[v]}</span></td>`;
+      case 'status': return `<td><div class="seg" role="group" aria-label="${esc(c.label)}">${c.opts.map(([k,l])=>`<button data-stat="${cfg.id}:${cfg.key(r)}:${k}" aria-pressed="${v===k}">${l}</button>`).join('')}</div></td>`;
+      case 'editnum': { const ch=c.changed&&c.changed(r); return `<td class="n"><input style="width:${c._w}ch" class="ednum ${ch?'changed':''}" inputmode="decimal" value="${c.dp?(+v).toFixed(c.dp):qty(v)}" data-ed="${cfg.id}:${cfg.key(r)}:${c.id}" aria-label="${esc(c.label)} for ${esc(c.aria?c.aria(r):cfg.key(r))}"></td>`; }
+      default: return `<td>${esc(v)}</td>`;
+    }
+  };
+  const rowChanged = r => cfg.cols.some(c=>c.changed&&c.changed(r));
+  cols.filter(c=>c.type==='editnum').forEach(c=>{ c._w=Math.max(8,...shown.map(r=>(c.dp?(+c.get(r)).toFixed(c.dp):qty(c.get(r))).length))+3; });
+  return `<div class="std" data-f="T1,T2,T3,T4,T5,T6,T7,T8">
+    <div class="std-bar">
+      <input class="search" data-q="${cfg.id}" placeholder="Search ${esc(cfg.searchHint||cfg.noun)}" value="${esc(st.q)}" aria-label="Search ${esc(cfg.noun)}">
+      ${(cfg.filters||[]).map(f=>`<div class="fchips" role="group" aria-label="${esc(f.label)}">${f.opts.map(([v,l])=>`<button data-filt="${cfg.id}:${f.id}:${v}" aria-pressed="${(st.f[f.id]??f.opts[0][0])===v}">${esc(l)}</button>`).join('')}</div>`).join('')}
+      <span class="count">${n===total?`${total.toLocaleString()} ${esc(cfg.noun)}`:`${n.toLocaleString()} of ${total.toLocaleString()} ${esc(cfg.noun)}`}</span>
+      <span class="grow"></span>
+      ${hasHidden?`<button class="btn small" data-cols="${cfg.id}" aria-expanded="${st.showHidden}">${I('cols','sm')}${st.showHidden?'Hide coordinates':'Show coordinates'}</button>`:''}
+      ${cfg.upload?`<button class="btn small" data-act="import">${I('upload','sm')}Upload</button>`:''}
+      <button class="btn small" data-act="download">${I('download','sm')}Download</button>
+      ${cfg.add?`<button class="btn small primary" data-act="add">${I('plus','sm')}${esc(cfg.add)}</button>`:''}
+    </div>
+    <div class="std-box">${total? (n? `<table><thead><tr>${cols.map(head).join('')}${cfg.editable?'<th class="n"><span class="sr" style="position:absolute;left:-9999px">Row actions</span></th>':''}</tr></thead><tbody>
+      ${shown.map(r=>`<tr class="${rowChanged(r)?'changed':''}">${cols.map(c=>cell(c,r)).join('')}${cfg.editable?`<td class="n">${rowChanged(r)?`<button class="undo" data-undo="${cfg.id}:${cfg.key(r)}">Undo</button>`:''}</td>`:''}</tr>`).join('')}
+    </tbody></table>` : `<div class="std-empty" data-f="T10">No ${esc(cfg.noun)} match “${esc(st.q)}”. <button class="linkbtn" data-clearq="${cfg.id}">Clear search</button></div>`) : `<div class="std-empty" data-f="T10">${cfg.empty||'Nothing here yet.'}</div>`}</div>
+    ${n>PG?`<div class="std-foot"><span>Showing ${(st.page*PG+1).toLocaleString()}–${Math.min(n,(st.page+1)*PG).toLocaleString()} of ${n.toLocaleString()}. Search to narrow it down.</span><span><button class="btn small" data-page="${cfg.id}:-1" ${st.page===0?'disabled':''}>Previous</button> <button class="btn small" data-page="${cfg.id}:1" ${st.page>=pages-1?'disabled':''}>Next</button></span></div>`:''}
+  </div>`;
+}
+const viewHead = (t,p,extra='') => `<div class="viewhead"><div><h2>${t}</h2><p>${p}</p></div>${extra}</div>`;
+const COORDS = [{id:'lat',label:'Latitude',type:'text',get:r=>r.lat.toFixed(4),hide:true},{id:'lng',label:'Longitude',type:'text',get:r=>r.lng.toFixed(4),hide:true}];
+
+/* edits live in draft.ed keyed "table:key:col" */
+const edv = (sc,k,base) => sc.draft.ed[k]!==undefined ? sc.draft.ed[k] : base;
+const edc = (sc,k) => sc.draft.ed[k]!==undefined;
+
+const VIEWS = {
+  products: sc => `<div class="view">${viewHead('Products','The product families that flow through the network.')}${stdTable({id:'products',rows:PROD,key:r=>r.id,noun:'products',add:'Add product',upload:true,search:r=>r.id+' '+r.name,cols:[{id:'name',label:'Product',type:'name',get:r=>r.name},{id:'id',label:'ID',type:'text',get:r=>r.id}]})}</div>`,
+  plants: sc => `<div class="view">${viewHead('Plants','Where products are made. What each plant can make is under Plant capability.')}${stdTable({id:'plants',rows:PLANT,key:r=>r.id,noun:'plants',add:'Add plant',upload:true,search:r=>r.id+' '+siteName(r),cols:[{id:'place',label:'Plant',type:'place',get:r=>r,sortVal:r=>siteName(r)},...COORDS]})}</div>`,
+  warehouses: sc => `<div class="view">${viewHead('Warehouses','Candidate sites. The optimizer opens P of them; force a site open or exclude it.')}${stdTable({id:'warehouses',rows:WH.map((w,i)=>({...w,i})),key:r=>r.i,noun:'warehouses',add:'Add warehouse',upload:true,search:r=>r.id+' '+siteName(r),
+      cols:[{id:'place',label:'Warehouse',type:'place',get:r=>r,sortVal:r=>siteName(r)},...COORDS,{id:'status',label:'Status',type:'status',opts:[['active','Candidate'],['forced_open','Force open'],['inactive','Excluded']],get:r=>sc.draft.wst[r.i]??r.status}]})}</div>`,
+  customers: sc => `<div class="view">${viewHead('Customers','Where demand is. Demand per product is under Demand.')}${stdTable({id:'customers',rows:CU.map((c,i)=>({...c,i})),key:r=>r.i,noun:'customers',add:'Add customer',upload:true,search:r=>r.id+' '+siteName(r),
+      cols:[{id:'place',label:'Customer',type:'place',get:r=>r,sortVal:r=>siteName(r)},...COORDS,{id:'status',label:'Status',type:'status',opts:[['active','Active'],['excluded','Excluded']],get:r=>sc.draft.cst[r.i]??r.status}]})}</div>`,
+  capability: sc => { const rows=PLANT.map((p,i)=>({p,i}));
+    return `<div class="view">${viewHead('Plant capability','How much of each product a plant can make, and what it costs per unit. A capacity of 0 means the plant doesn\'t make that product.')}${stdTable({id:'capability',rows,key:r=>r.i,noun:'plants',add:'Add plant',upload:true,editable:true,search:r=>siteName(r.p)+' '+r.p.id,
+      cols:[{id:'place',label:'Plant',type:'place',get:r=>r.p,sortVal:r=>siteName(r.p)},
+        ...PROD.map((pr,j)=>({id:'cap'+j,label:pr.name,unit:'units',type:'editnum',get:r=>edv(sc,`capability:${r.i}:cap${j}`,CAP.find(x=>x[0]===r.i&&x[1]===j)[2]),changed:r=>edc(sc,`capability:${r.i}:cap${j}`),aria:r=>siteName(r.p)})),
+        {id:'cost',label:'Cost per unit',unit:'$',type:'editnum',get:r=>edv(sc,`capability:${r.i}:cost`,CAP.find(x=>x[0]===r.i)[3]),changed:r=>edc(sc,`capability:${r.i}:cost`),aria:r=>siteName(r.p)}]})}</div>`; },
+  demand: sc => { const rows=CU.map((c,i)=>({c,i}));
+    return `<div class="view">${viewHead('Demand','Units each customer needs of each product. One row per customer, one column per product.')}${stdTable({id:'demand',rows,key:r=>r.i,noun:'customers',add:'Add customer',upload:true,editable:true,search:r=>siteName(r.c)+' '+r.c.id,
+      cols:[{id:'place',label:'Customer',type:'place',get:r=>r.c,sortVal:r=>siteName(r.c)},
+        ...PROD.map((pr,j)=>({id:'d'+j,label:pr.name,unit:'units',type:'editnum',get:r=>edv(sc,`demand:${r.i}:d${j}`,DEM[r.i*4+j][2]),changed:r=>edc(sc,`demand:${r.i}:d${j}`),aria:r=>siteName(r.c)})),
+        {id:'tot',label:'Total',unit:'units',type:'qty',get:r=>PROD.reduce((s,_,j)=>s+(+edv(sc,`demand:${r.i}:d${j}`,DEM[r.i*4+j][2])),0)}]})}</div>`; },
+  distances: sc => `<div class="view">${viewHead('Distances','Road distance on every lane. Change one to test a different route.')}${stdTable({id:'distances',rows:DISTS,key:r=>r.i,noun:'lanes',searchHint:'a city',upload:true,editable:true,search:r=>siteName(nodeOf(r.a))+' '+siteName(nodeOf(r.b))+' '+nodeOf(r.a).id+' '+nodeOf(r.b).id,
+      filters:[{id:'leg',label:'Leg',opts:[['all','All lanes'],['in','Plant → warehouse'],['out','Warehouse → customer']],test:(r,v)=>v==='in'?r.a[0]==='p':r.a[0]==='w'}],
+      cols:[{id:'from',label:'From',type:'place',get:r=>nodeOf(r.a),sortVal:r=>siteName(nodeOf(r.a))},{id:'to',label:'To',type:'place',get:r=>nodeOf(r.b),sortVal:r=>siteName(nodeOf(r.b))},
+        {id:'mi',label:'Distance',unit:uw,type:'editnum',get:r=>{ const v=edv(sc,`distances:${r.i}:mi`,r.mi); return useKm()?v*KM:v; },sortVal:r=>r.mi,changed:r=>edc(sc,`distances:${r.i}:mi`),aria:r=>siteName(nodeOf(r.a))+' to '+siteName(nodeOf(r.b))}]})}</div>`,
+  transport: sc => { const t=D.transport; const rows=[{id:'in',leg:'Plant → warehouse',rate:t.icTransCost,min:t.icMinTrans},{id:'out',leg:'Warehouse → customer',rate:t.obTransCost,min:t.obMinTrans}];
+    return `<div class="view">${viewHead('Transportation costs','What it costs to move one unit one mile on each leg, with a minimum charge per shipment.')}${stdTable({id:'transport',rows,key:r=>r.id,noun:'legs',editable:true,search:r=>r.leg,
+      cols:[{id:'leg',label:'Leg',type:'name',get:r=>r.leg},{id:'rate',label:'Rate',unit:'$ per unit-mile',type:'editnum',dp:2,get:r=>edv(sc,`transport:${r.id}:rate`,r.rate),changed:r=>edc(sc,`transport:${r.id}:rate`),aria:r=>r.leg},{id:'min',label:'Minimum',unit:'$ per unit',type:'editnum',dp:2,get:r=>edv(sc,`transport:${r.id}:min`,r.min),changed:r=>edc(sc,`transport:${r.id}:min`),aria:r=>r.leg}]})}</div>`; },
+  params: sc => paramsView(sc),
+  inputMap: sc => `<div class="view">${viewHead('Input map','Every plant, candidate warehouse and customer in the network.')}<div class="mapwrap"><div class="map" id="map"></div>
+     <div class="legend"><h3>Map key</h3><div class="row"><span class="sq" style="background:#7A4E00"></span> Plant</div><div class="row">${triSvg('#555B4C')} Candidate warehouse</div><div class="row"><span style="width:10px;height:10px;border-radius:50%;background:var(--primary);display:inline-block"></span> Customer</div></div></div></div>`,
+  map: sc => resultMap(sc), summary: sc => summary(sc), compare: sc => compare(sc),
+  openWh: sc => { const r=run(sc), a=analyze(r.res); const rows=a.open.map(w=>{ const i=WH.indexOf(w); return {w,i,f:a.flow[i]||0,n:a.cnt[i]||0}; });
+    return `<div class="view">${staleBanner(sc)}${viewHead('Open warehouses','The sites the optimizer opened, by the demand each serves.')}${stdTable({id:'openWh',rows,key:r=>r.i,noun:'open warehouses',search:r=>siteName(r.w)+' '+r.w.id,
+      cols:[{id:'w',label:'Warehouse',type:'place',get:r=>r.w,sortVal:r=>siteName(r.w)},{id:'n',label:'Customers served',type:'qty',get:r=>r.n},{id:'f',label:'Demand served',unit:'units',type:'qty',get:r=>r.f},{id:'s',label:'Share of demand',type:'share',get:r=>r.f/a.tot*100}]})}</div>`; },
+  flows: sc => { const r=run(sc); const rows=r.res.edges.map((e,k)=>({k,leg:e[0],from:e[0]===0?PLANT[e[1]]:WH[e[1]],to:e[0]===0?WH[e[2]]:CU[e[2]],prod:e[3],flow:e[4],d:e[5]}));
+    return `<div class="view">${staleBanner(sc)}${viewHead('Flows','What moves on each lane. Plant shipments are by product; customer deliveries combine all products.')}${stdTable({id:'flows',rows,key:r=>r.k,noun:'lanes',searchHint:'a city',search:r=>siteName(r.from)+' '+siteName(r.to),
+      filters:[{id:'leg',label:'Leg',opts:[['0','Plant → warehouse'],['1','Warehouse → customer']],test:(r,v)=>String(r.leg)===v}],
+      cols:[{id:'from',label:'From',type:'place',get:r=>r.from,sortVal:r=>siteName(r.from)},{id:'to',label:'To',type:'place',get:r=>r.to,sortVal:r=>siteName(r.to)},{id:'p',label:'Product',type:'name',get:r=>r.prod<0?'All products':PROD[r.prod].name},
+        {id:'d',label:'Distance',unit:uw,type:'dist',get:r=>r.d},{id:'b',label:'Distance band',type:'band',get:r=>band(r.d)},{id:'f',label:'Flow',unit:'units',type:'qty',get:r=>r.flow}]})}</div>`; },
+  assign: sc => { const r=run(sc); const rows=r.res.assign.map((x,k)=>({k,c:CU[x[0]],p:x[1],w:WH[x[2]],f:x[3],d:x[4]}));
+    return `<div class="view">${staleBanner(sc)}${viewHead('Customer assignments','Which warehouse serves each customer for each product.')}${stdTable({id:'assign',rows,key:r=>r.k,noun:'customer–products',searchHint:'a customer or warehouse',search:r=>siteName(r.c)+' '+siteName(r.w),
+      filters:[{id:'p',label:'Product',opts:[['all','All products'],...PROD.map((p,j)=>[String(j),p.name.replace('Product Family','Family')])],test:(r,v)=>String(r.p)===v}],
+      cols:[{id:'c',label:'Customer',type:'place',get:r=>r.c,sortVal:r=>siteName(r.c)},{id:'p',label:'Product',type:'name',get:r=>PROD[r.p].name},{id:'w',label:'Warehouse',type:'place',get:r=>r.w,sortVal:r=>siteName(r.w)},
+        {id:'d',label:'Distance',unit:uw,type:'dist',get:r=>r.d},{id:'b',label:'Distance band',type:'band',get:r=>band(r.d)},{id:'f',label:'Flow',unit:'units',type:'qty',get:r=>r.f}]})}</div>`; },
+  service: sc => { const r=run(sc), a=analyze(r.res);
+    return `<div class="view">${staleBanner(sc)}${viewHead('Service levels','Share of demand within each distance of the warehouse that serves it.')}
+    <div class="card" style="padding:18px"><div class="bars">${EDGES.map((e,i)=>`<div class="bar"><span>Within ${dist(e)}</span><div class="track" role="img" aria-label="${pctTxt(a.within[i])}"><div class="fill" style="width:${a.within[i]}%"></div></div><b class="num">${pctTxt(a.within[i])}</b></div>`).join('')}</div></div>
+    <div class="card" style="padding:14px 18px;display:flex;gap:28px;flex-wrap:wrap"><span>Average plant → warehouse: <b class="num">${dist(r.res.avgIn)}</b></span><span>Average warehouse → customer: <b class="num">${dist(r.res.avgOut)}</b></span><span>Farthest customer: <b>${esc(siteName(a.far.c))}</b>, ${dist(a.far.d)}</span></div></div>`; },
+};
+
+function paramsView(sc){
+  const d=sc.draft, e=S.perr||{};
+  return `<div class="view">${viewHead('Optimization parameters','These settings go to the solver when you run the optimizer.')}
+  <div class="form">
+    <div class="field pfield"><label for="pRange" id="pLbl">Warehouses to open (P)</label>
+      <div class="prow" data-f="F29"><input type="range" id="pRange" min="2" max="8" value="${d.p}" aria-labelledby="pLbl" aria-valuetext="${d.p} warehouses"><span class="pval num" aria-hidden="true">${d.p}</span>
+      <div class="chips" role="group" aria-label="Quick picks for P">${[2,3,4,5].map(n=>`<button data-p="${n}" aria-pressed="${d.p===n}">${n}</button>`).join('')}</div></div>
+      <span class="help">Two sites are forced open in the sample (Phoenix and Nassau-Suffolk), so P starts at 2.</span></div>
+    ${numField('gap','Optimality gap (%)','0 asks for a proven optimum.',d.gap,e.gap)}
+    ${numField('time','Time limit (seconds)','The solver stops here and returns its best answer so far. You can also cancel a run.',d.time,e.time)}
+    ${numField('circ','Circuity factor','Multiplies straight-line distances to approximate roads, when a lane has no road distance.',d.circ,e.circ)}
+  </div>
+  <div class="callout" data-f="F13">Ready? Use <b>Run optimizer</b> at the top right, or press <kbd>⌘</kbd> <kbd>↵</kbd>. It saves these settings and solves in one step.</div>
+  ${d.p>5?`<div class="callout">Prototype note: real results exist for P 2 to 5; higher values show P 5.</div>`:''}</div>`;
+}
+const numField=(id,l,h,v,err)=>`<div class="field" data-f="F23"><label for="${id}">${l}</label><input type="text" inputmode="decimal" id="${id}" value="${esc(S['d_'+id] ?? v)}" class="${err?'err':''}" aria-describedby="${id}H ${id}E"><span class="help" id="${id}H">${h}</span>${err?`<span class="errmsg" id="${id}E">${err}</span>`:''}</div>`;
+
+/* ---- results ---- */
+function staleBanner(sc){
+  const r=run(sc);
+  if(stale(sc)) return `<div class="banner" role="status" data-f="F4">${I('alert')}<div><b>Your inputs changed after this result.</b>You're looking at the last solve (P ${r.p}). Run the optimizer to see the effect of your changes.</div><div class="actions"><button class="btn small primary" data-act="run">Run optimizer</button></div></div>`;
+  if(!latest(sc)) return `<div class="banner" role="status">${I('info')}<div><b>You're viewing run ${sc.runIdx+1} of ${sc.runs.length}.</b>This is an earlier result for this scenario.</div><div class="actions"><button class="btn small" id="toLatest">Go to latest run</button></div></div>`;
+  return '';
+}
+function answerCard(sc){
+  const r=run(sc), res=r.res, a=analyze(res), names=a.open.map(siteName);
+  const t = r.cached ? `Reused saved result (originally ${res.runTimeSec.toFixed(1)} s)` : `Solved in ${res.runTimeSec.toFixed(1)} s`;
+  return `<section class="card answer" aria-label="Result" data-f="F3,F18,F26,F6">
+    <p class="lead">Open <b>${listJoin(names)}</b>. Total cost is <b>${moneyM(res.total)}</b>: ${moneyM(res.inbound)} to ship from plants to warehouses and ${moneyM(res.outbound)} to deliver to customers. Plants ship ${dist(res.avgIn)} on average; customers are ${dist(res.avgOut)} from their warehouse.</p>
+    <button class="askchip" data-ask="Why did the optimizer open ${listJoin(names)}?">${I('bot','sm')}Ask why these sites</button>
+    <div class="facts">
+      <span class="okmark">${I('check','sm')}<button class="term" data-term="opt">Proven optimal</button></span><span class="sep">·</span>
+      <span><button class="term" data-term="obj">Total cost</button> <b class="num">${money(res.total)}</b></span><span class="sep">·</span>
+      <span>${Math.round(a.within[1])}% of demand within ${dist(400)}</span><span class="sep">·</span><span>${t}</span>
+    </div>
+    <details class="more"><summary>Solver details</summary><dl>
+      <dt><button class="term" data-term="bounds">Upper and lower bound</button></dt><dd class="num">Both equal the total cost</dd>
+      <dt><button class="term" data-term="gap">Gap</button></dt><dd class="num">0.00%</dd><dt>Solver</dt><dd>CBC (PuLP)</dd>
+    </dl></details>
+    ${customEdits(r.inputs)?`<p class="facts" style="margin:0">Prototype note: table edits aren't re-solved here; this shows the sample network's result for P ${r.p}.</p>`:''}
+  </section>`;
+}
+function resultMap(sc){
+  return `<div class="view">${staleBanner(sc)}${answerCard(sc)}
+  <div class="mapwrap" data-f="F33,F30"><div class="map" id="map"></div>
+   ${S.filterWh!=null?`<div class="filterchip"><button class="askchip" id="clearFilter">${I('x','sm')}Showing ${esc(WH[S.filterWh].city)} only · show all</button></div>`:''}
+   <div class="legend ${S.legendCollapsed?'collapsed':''}" data-f="F39"><h3 style="display:flex;justify-content:space-between;align-items:center">Map key <button class="iconbtn" id="legendToggle" style="width:24px;height:24px" aria-label="${S.legendCollapsed?'Show':'Hide'} map key" aria-expanded="${!S.legendCollapsed}">${I(S.legendCollapsed?'plus':'x','sm')}</button></h3>
+   <div class="body2"><div class="row"><span class="sq" style="background:#7A4E00"></span> Plant</div><div class="row">${triSvg(bandColor(1))} Open warehouse</div>
+   <div class="row"><svg width="26" height="8" aria-hidden="true"><line x1="0" y1="4" x2="26" y2="4" stroke="#7A4E00" stroke-width="2.5" stroke-dasharray="2 3"/></svg>Plant shipment</div>
+   ${BANDLBL().map((l,i)=>`<div class="row"><svg width="26" height="8" aria-hidden="true"><line x1="0" y1="4" x2="26" y2="4" stroke="${bandColor(i)}" stroke-width="3" ${DASH[i]?`stroke-dasharray="${DASH[i]}"`:''}/></svg>Delivery ${l}</div>`).join('')}
+   <p class="hint">Click a warehouse to show only its lanes.</p></div></div></div></div>`;
+}
+function summaryRows(r,a){ const res=r.res;
+  return [['Warehouses opened (P)',`<b>${r.p}</b>`],['Open sites',a.open.map(w=>`<span class="site">${esc(siteName(w))}</span>`).join('')],
+   ['Total cost',money(res.total)],['Plant → warehouse cost',money(res.inbound)],['Warehouse → customer cost',money(res.outbound)],['Plant production cost',money(res.plantVar)],
+   ['Average plant → warehouse distance',dist(res.avgIn)],['Average warehouse → customer distance',dist(res.avgOut)],['Total demand',qty(res.totalDemand)+' units'],['Status','Proven optimal']]; }
+function summary(sc){ const r=run(sc), a=analyze(r.res);
+  return `<div class="view">${staleBanner(sc)}${viewHead('Solution summary',`${esc(sc.name)} · run ${sc.runIdx+1}`,`<button class="btn" data-view="compare">${I('cmp','sm')}Compare with another scenario</button>`)}
+  <div class="card narrow" data-f="F7"><table><tbody>${summaryRows(r,a).map(([k,v],i)=>`<tr${i<2?' style="background:var(--sel-bg)"':''}><th scope="row" style="position:static;background:transparent;width:300px">${k}</th><td style="white-space:normal;font-variant-numeric:tabular-nums">${v}</td></tr>`).join('')}</tbody></table></div></div>`; }
+const pct=(a,b)=>{const v=(a-b)/b*100; return (v>0?'+':'')+v.toFixed(1)+'%';};
+function compare(sc){
+  const others=S.scen.filter(s=>s.runs.length && s.id!==sc.id); const picked=[sc,...others.filter(s=>S.cmp[s.id]!==false)];
+  const base=run(sc).res, baseSet=new Set(base.open);
+  const rows=[['Warehouses opened (P)',(s,r)=>`<b>${r.p}</b>`,true],
+   ['Open sites',(s,r,a)=>{const set=new Set(r.res.open); const gone=[...baseSet].filter(i=>!set.has(i)); return a.open.map(w=>{const i=WH.indexOf(w);return `<span class="site ${s!==sc&&!baseSet.has(i)?'add':''}">${esc(siteName(w))}</span>`}).join('')+(s!==sc?gone.map(i=>`<span class="site gone">${esc(siteName(WH[i]))}</span>`).join(''):'')},true],
+   ['Total cost',(s,r)=>`${moneyM(r.res.total)}${s!==sc?` <span style="color:var(--mfg)">(${pct(r.res.total,base.total)})</span>`:''}`],
+   ['Plant → warehouse cost',(s,r)=>moneyM(r.res.inbound)],['Warehouse → customer cost',(s,r)=>moneyM(r.res.outbound)],
+   ['Average plant → warehouse',(s,r)=>dist(r.res.avgIn)],['Average warehouse → customer',(s,r)=>dist(r.res.avgOut)],['Demand within '+dist(400),(s,r,a)=>pctTxt(a.within[1])]];
+  return `<div class="view">${viewHead('Compare scenarios','What changed between scenarios, then what it did to cost and service.')}
+  <div class="cmppick" data-f="F12"><span style="font-weight:600">Comparing</span><label><input type="checkbox" checked disabled> ${esc(sc.name)} <span class="tag" style="font-size:12px">current</span></label>
+    ${others.map(s=>`<label><input type="checkbox" data-cmp="${s.id}" ${S.cmp[s.id]!==false?'checked':''}> ${esc(s.name)}</label>`).join('')}
+    ${others.length?'':'<span style="color:var(--mfg)">Solve a second scenario to compare. Tip: duplicate this one from its ⋯ menu and change P.</span>'}</div>
+  <div class="tablebox cmp" style="flex:0 1 auto" data-f="F7"><table><thead><tr><th style="width:240px"></th>${picked.map(s=>`<th>${esc(s.name)}${s===sc?' · current':''}</th>`).join('')}</tr></thead><tbody>
+  ${rows.map(([k,fn,hl])=>`<tr><th scope="row" style="position:static;background:transparent">${k}</th>${picked.map(s=>{const r=run(s);const a=analyze(r.res);return `<td style="white-space:normal;font-variant-numeric:tabular-nums" class="${hl&&s!==sc&&r.p!==run(sc).p?'diff':''}">${fn(s,r,a)}</td>`}).join('')}</tr>`).join('')}
+  </tbody></table></div>
+  ${picked.length>1?`<button class="askchip" style="align-self:flex-start" data-ask="Why does going from P ${run(sc).p} to P ${run(picked[1]).p} change total cost by ${pct(run(picked[1]).res.total, base.total)}?">${I('bot','sm')}Ask WatBot to explain the difference</button>`:''}</div>`;
+}
+
+/* ---- WatBot ---- */
+const STARTERS={ map:['Why did the optimizer open these warehouses?','Why is inbound cost bigger than outbound here?'], summary:['What makes up total cost in this model?'],
+  compare:['Why does each extra warehouse save less than the one before?'], capability:['What happens if a plant can\'t make a product?'], demand:['How does one customer\'s demand change the answer?'],
+  distances:['What is the circuity factor for?'], flows:['Why does one plant ship so far?'], params:['How should I choose P?'] };
+const BASE=['What decision is this model making, and what does it minimize?','How do plant capacity limits change which warehouses open?'];
+const VIEWNAME=v=>([...INPUTS,...OUTPUTS].find(x=>x[0]===v)||[,'Getting started'])[1];
+function watbot(sc){
+  if(S.wb.mode==='float' && !S.wb.open) return `<button class="wb-float-btn" id="wbFloat">${I('bot')}Ask WatBot</button>`;
+  const spec=STARTERS[S.view]||[];
+  return `<aside class="wb ${S.wb.mode==='float'?'floating':'dock'}" aria-label="WatBot" data-f="F1,F11,F37,F38,F41,F42">
+    <div class="wb-head">${I('bot')}<h2>WatBot</h2><button class="iconbtn" id="wbClose" aria-label="Close WatBot">${I('x')}</button></div>
+    ${sc?`<div class="wb-ctx"><span>Looking at</span><span class="chip" title="${esc(VIEWNAME(S.view))} · ${esc(sc.name)} · P ${sc.draft.p}"><span>${esc(VIEWNAME(S.view))} · ${esc(sc.name)} · P ${sc.draft.p}</span></span></div>`:''}
+    <div class="wb-body">${S.wb.msgs.length? S.wb.msgs.map(m=>`<div class="msg ${m.me?'me':'bot'}">${esc(m.t)}</div>`).join('') : `<h3>Super Model · suggested questions</h3>
+      ${[...spec.map(q=>[q,true]),...BASE.map(q=>[q,false])].slice(0,4).map(([q,t],i)=>`<button class="starter" data-ask="${esc(q)}"><span class="q">Q${i+1}</span><span>${esc(q)}</span>${t?'<span class="fortab">For this view</span>':''}</button>`).join('')}`}</div>
+    <div class="wb-foot"><form class="wb-input" id="wbForm"><input id="wbIn" placeholder="${S.wb.msgs.length?'Ask a follow-up…':'Ask about this model…'}" aria-label="Message WatBot"><button class="btn primary" aria-label="Send">${I('send','sm')}</button></form>
+    <small>Answers come from the course materials and cite them.</small></div></aside>`;
+}
+function ask(q){ S.wb.open=true; S.wb.msgs.push({me:true,t:q},{me:false,t:'In the real app WatBot answers here from the course materials, with citations. This prototype doesn\'t send messages.'}); render(); }
+
+/* ---- map ---- */
+function triSvg(c){ return `<svg width="14" height="13" viewBox="0 0 14 13" aria-hidden="true"><path d="M7 1l6 11H1z" fill="${c}" stroke="var(--card)" stroke-width="1.2"/></svg>`; }
+function drawMap(sc){
+  const el=document.getElementById('map'); if(!el||!window.L) return;
+  if(map){ map.remove(); map=null; }
+  map=L.map(el); L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{attribution:'© OpenStreetMap contributors',maxZoom:12}).addTo(map);
+  const pts=[], plantIcon=L.divIcon({className:'wh-ico',html:'<svg width="14" height="14"><rect x="1" y="1" width="12" height="12" rx="2" fill="#7A4E00" stroke="#fff" stroke-width="1.5"/></svg>',iconSize:[14,14]});
+  PLANT.forEach(p=>{ L.marker([p.lat,p.lng],{icon:plantIcon,title:siteName(p)}).bindTooltip(`Plant · ${siteName(p)}`).addTo(map); pts.push([p.lat,p.lng]); });
+  if(S.view==='inputMap'){
+    CU.forEach((c,i)=>{ if((sc.draft.cst[i]??c.status)==='excluded') return; L.circleMarker([c.lat,c.lng],{radius:4,color:bandColor(1),weight:1,fillColor:bandColor(0),fillOpacity:.7}).bindTooltip(siteName(c)).addTo(map); pts.push([c.lat,c.lng]); });
+    WH.forEach((w,i)=>{ const s=sc.draft.wst[i]??w.status; L.marker([w.lat,w.lng],{icon:L.divIcon({className:'wh-ico',html:triSvg(s==='inactive'?'#ADB1A4':s==='forced_open'?bandColor(1):'#555B4C'),iconSize:[14,13]})}).bindTooltip(`${siteName(w)}${s==='forced_open'?' · forced open':s==='inactive'?' · excluded':''}`).addTo(map); pts.push([w.lat,w.lng]); });
+  } else {
+    const res=run(sc).res;
+    res.edges.forEach(e=>{ const from=e[0]===0?PLANT[e[1]]:WH[e[1]], to=e[0]===0?WH[e[2]]:CU[e[2]]; const wi=e[0]===0?e[2]:e[1]; if(S.filterWh!=null && wi!==S.filterWh) return;
+      if(e[0]===0) L.polyline([[from.lat,from.lng],[to.lat,to.lng]],{color:'#7A4E00',weight:2,opacity:.55,dashArray:'2 4'}).bindTooltip(`${siteName(from)} → ${siteName(to)} · ${PROD[e[3]].name} · ${qty(e[4])} units`,{sticky:true}).addTo(map);
+      else { const b=band(e[5]); L.polyline([[from.lat,from.lng],[to.lat,to.lng]],{color:bandColor(b),weight:1.6,opacity:.85,dashArray:DASH[b]}).bindTooltip(`${siteName(from)} → ${siteName(to)} · ${dist(e[5])}`,{sticky:true}).addTo(map);
+        L.circleMarker([to.lat,to.lng],{radius:3,color:bandColor(2),weight:1,fillColor:bandColor(0),fillOpacity:.9}).bindTooltip(`${siteName(to)} · ${dist(e[5])} from ${from.city}`).addTo(map); pts.push([to.lat,to.lng]); } });
+    res.open.forEach(wi=>{ const w=WH[wi]; L.marker([w.lat,w.lng],{icon:L.divIcon({className:'wh-ico',html:`<svg width="22" height="20" viewBox="0 0 14 13"><path d="M7 1l6 11H1z" fill="${bandColor(1)}" stroke="#fff" stroke-width="1.2"/></svg>`,iconSize:[22,20]}),title:siteName(w)})
+      .on('click',()=>{S.filterWh=S.filterWh===wi?null:wi; render();}).bindTooltip(`${siteName(w)} · open`).addTo(map); pts.push([w.lat,w.lng]); });
+  }
+  map.fitBounds(pts,{padding:[28,28]});
+}
+
+/* ========== interactions ========== */
+const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
+function toast(html, ms=2600){ const t=document.createElement('div'); t.className='toast'; t.setAttribute('role','status'); t.innerHTML=html; document.body.appendChild(t); setTimeout(()=>t.remove(),ms); }
+function go(v){ S.view=v; S.filterWh=null; if(innerWidth<=1180) S.side=false; render(); $('#main')?.focus({preventScroll:true}); }
+const closeLayer=()=>{ layer.innerHTML=''; };
+function keep(sel, fn){ const el=$(sel); const pos=el?.selectionStart; fn(); const n=$(sel); if(n){ n.focus(); if(pos!=null) n.setSelectionRange(pos,pos); } }
+
+function bind(sc){
+  $('#backBtn').onclick=()=>toast('Back to labs (prototype)');
+  $$('[data-view]').forEach(b=>b.onclick=()=>{ if(b.getAttribute('aria-disabled')==='true') return; go(b.dataset.view); });
+  $('#newScen').onclick=()=>createDialog();
+  $('#loadSample')&&($('#loadSample').onclick=()=>{ const s=newScenario('Sample network'); S.active=s.id; S.view='capability'; render(); toast('Loaded the sample network. Check the tables, then run the optimizer.'); });
+  $$('[data-act="import"]').forEach(b=>b.onclick=()=>toast('Opens the import dialog (unchanged from today)'));
+  $$('[data-act="download"]').forEach(b=>b.onclick=()=>toast('Downloads this table as CSV or Excel (unchanged)'));
+  $$('[data-act="add"]').forEach(b=>b.onclick=()=>toast('Opens the add form (unchanged from today)'));
+  $$('[data-scen]').forEach(b=>b.onclick=()=>{ S.active=b.dataset.scen; render(); });
+  $('#scenList')&&($('#scenList').onkeydown=e=>{ const items=$$('[data-scen]'); const i=items.indexOf(document.activeElement); if(i<0) return;
+    if(e.key==='ArrowDown'||e.key==='ArrowUp'){ e.preventDefault(); const n=items[(i+(e.key==='ArrowDown'?1:-1)+items.length)%items.length]; items.forEach(x=>x.tabIndex=-1); n.tabIndex=0; n.focus(); }
+    if(e.key==='Enter'||e.key===' '){ e.preventDefault(); document.activeElement.click(); }
+    if((e.key==='F10'&&e.shiftKey)||e.key==='ContextMenu'){ e.preventDefault(); openMenu(document.activeElement.dataset.scen, document.activeElement); } });
+  $$('[data-more]').forEach(b=>b.onclick=e=>{ e.stopPropagation(); openMenu(b.dataset.more,b); });
+  $('#sideToggle').onclick=()=>{ S.side=!S.side; render(); };
+  $('#runBtn').onclick=()=>{ if(!cur()){ toast('Load or import a network first'); return; } solve(); };
+  $$('[data-act="run"]').forEach(b=>b.onclick=()=>solve());
+  $('#setBtn').onclick=e=>{ if(layer.querySelector('.pop')){ closeLayer(); return; } settingsPop(e.currentTarget); };
+  $('#setBtn').setAttribute('aria-expanded', String(!!layer.querySelector('.pop')));
+  $('#wbBtn')&&($('#wbBtn').onclick=()=>{ S.wb.open=!S.wb.open; render(); });
+  $('#wbClose')&&($('#wbClose').onclick=()=>{ S.wb.open=false; render(); $('#wbBtn')?.focus(); });
+  $('#wbFloat')&&($('#wbFloat').onclick=()=>{ S.wb.open=true; render(); });
+  $('#wbForm')&&($('#wbForm').onsubmit=e=>{ e.preventDefault(); const v=$('#wbIn').value.trim(); if(v) ask(v); });
+  $$('[data-ask]').forEach(b=>b.onclick=()=>ask(b.dataset.ask));
+  $('#saveBtn')&&($('#saveBtn').onclick=save);
+  $('#discardBtn')&&($('#discardBtn').onclick=()=>{ sc.draft=clone(sc.saved); ['d_gap','d_time','d_circ'].forEach(k=>delete S[k]); S.perr={}; render(); toast('Changes discarded'); });
+  $('#renameFix')&&($('#renameFix').onclick=()=>renameDialog(sc));
+  $('#runPrev')&&($('#runPrev').onclick=()=>{ sc.runIdx--; render(); });
+  $('#runNext')&&($('#runNext').onclick=()=>{ sc.runIdx++; render(); });
+  $('#toLatest')&&($('#toLatest').onclick=()=>{ sc.runIdx=sc.runs.length-1; render(); });
+  $('#saveRunAs')&&($('#saveRunAs').onclick=()=>{ const r=run(sc); const n=newScenario(sc.name+' (run '+(sc.runIdx+1)+')', r.p); n.saved=clone(r.inputs); n.draft=clone(r.inputs); n.runs=[{...r,cached:true}]; n.runIdx=0; S.active=n.id; render(); toast('Saved this run as a new scenario'); });
+  $$('[data-term]').forEach(b=>{ const show=()=>tip(b); b.onmouseenter=show; b.onfocus=show; b.onmouseleave=b.onblur=()=>$('.tip')?.remove(); b.onclick=show; });
+  $('#clearFilter')&&($('#clearFilter').onclick=()=>{ S.filterWh=null; render(); });
+  $('#legendToggle')&&($('#legendToggle').onclick=()=>{ S.legendCollapsed=!S.legendCollapsed; render(); });
+  $$('[data-cmp]').forEach(c=>c.onchange=()=>{ S.cmp[c.dataset.cmp]=c.checked; render(); });
+  // standard table
+  $$('[data-q]').forEach(inp=>inp.oninput=()=>{ const st=tstate(inp.dataset.q); st.q=inp.value; st.page=0; keep(`[data-q="${inp.dataset.q}"]`, render); });
+  $$('[data-clearq]').forEach(b=>b.onclick=()=>{ tstate(b.dataset.clearq).q=''; render(); });
+  $$('[data-sort]').forEach(b=>b.onclick=()=>{ const [t,c]=b.dataset.sort.split(':'); const st=tstate(t); if(st.sort!==c){ st.sort=c; st.dir=1; } else if(st.dir===1) st.dir=-1; else st.sort=null; render(); });
+  $$('[data-filt]').forEach(b=>b.onclick=()=>{ const [t,f,v]=b.dataset.filt.split(':'); const st=tstate(t); st.f[f]=v; st.page=0; render(); });
+  $$('[data-page]').forEach(b=>b.onclick=()=>{ const [t,d]=b.dataset.page.split(':'); tstate(t).page+=+d; render(); $('.std-box')?.scrollTo(0,0); });
+  $$('[data-cols]').forEach(b=>b.onclick=()=>{ const st=tstate(b.dataset.cols); st.showHidden=!st.showHidden; render(); });
+  $$('[data-stat]').forEach(b=>b.onclick=()=>{ const [t,k,v]=b.dataset.stat.split(':'); if(t==='warehouses'){ if(v===WH[k].status) delete sc.draft.wst[k]; else sc.draft.wst[k]=v; } else { if(v===CU[k].status) delete sc.draft.cst[k]; else sc.draft.cst[k]=v; } render(); });
+  $$('[data-ed]').forEach(inp=>inp.onchange=()=>{ const [t,k,c]=inp.dataset.ed.split(':'); const key=`${t}:${k}:${c}`; let v=parseFloat(inp.value.replace(/[, ]/g,''));
+    if(isNaN(v)||v<0){ toast('Enter a number of 0 or more'); render(); return; }
+    if(t==='distances' && useKm()) v=v/KM;
+    const base = t==='transport'? D.transport[(k==='in'?(c==='rate'?'icTransCost':'icMinTrans'):(c==='rate'?'obTransCost':'obMinTrans'))] : t==='distances'? DISTS[k].mi : t==='demand'? DEM[k*4+(+c.slice(1))][2] : t==='capability'? (c==='cost'? CAP.find(x=>x[0]==k)[3] : CAP.find(x=>x[0]==k&&x[1]==+c.slice(3))[2]) : null;
+    if(base!==null && Math.abs(v-base)<1e-9) delete sc.draft.ed[key]; else sc.draft.ed[key]=v; render(); });
+  $$('[data-undo]').forEach(b=>b.onclick=()=>{ const [t,k]=b.dataset.undo.split(':'); Object.keys(sc.draft.ed).filter(x=>x.startsWith(`${t}:${k}:`)).forEach(x=>delete sc.draft.ed[x]); render(); });
+  // params
+  const pr=$('#pRange'); if(pr){ pr.oninput=()=>{ sc.draft.p=+pr.value; $('.pval').textContent=pr.value; pr.setAttribute('aria-valuetext',pr.value+' warehouses'); }; pr.onchange=()=>render(); }
+  $$('[data-p]').forEach(b=>b.onclick=()=>{ sc.draft.p=+b.dataset.p; render(); });
+  [['gap',0,100,'Enter a percentage from 0 to 100.'],['time',5,600,'Enter a whole number of seconds from 5 to 600.'],['circ',1,3,'Enter a factor from 1 to 3.']].forEach(([id,lo,hi,msg])=>{ const el=$('#'+id); if(!el) return;
+    el.oninput=()=>{ S['d_'+id]=el.value; }; el.onblur=()=>{ const v=parseFloat(el.value); S.perr=S.perr||{}; if(el.value.trim()===''||isNaN(v)||v<lo||v>hi) S.perr[id]=msg; else { delete S.perr[id]; sc.draft[id]=String(v); delete S['d_'+id]; } render(); }; });
+}
+function save(){ const sc=cur(); if(!sc||!dirty(sc)) return; if(S.perr&&Object.keys(S.perr).length){ toast('Fix the highlighted fields first'); return; } sc.saved=clone(sc.draft); render(); toast(`<span class="okc">${I('check','sm')}</span>Saved`); }
+function solve(){
+  const sc=cur(); if(!sc) return;
+  if(S.perr&&Object.keys(S.perr).length){ toast('Fix the highlighted fields first'); go('params'); return; }
+  const wasDirty=dirty(sc); if(wasDirty) sc.saved=clone(sc.draft);
+  const hit=sc.runs.find(r=>sameInputs(r.inputs,sc.saved));
+  if(hit){ sc.runs.push({...hit,cached:true}); sc.runIdx=sc.runs.length-1; S.view='map'; render(); toast(`<span class="okc">${I('check','sm')}</span>Same inputs as an earlier run · reused that result (originally ${hit.res.runTimeSec.toFixed(1)} s)`,3200); return; }
+  const p=realP(sc.saved.p), dur=Math.min(3400,900+R[p].runTimeSec*220), t0=Date.now(); let cancelled=false;
+  layer.innerHTML=`<div class="scrim"><div class="dialog solving" role="dialog" aria-modal="true" aria-labelledby="solveT" data-f="F21"><div class="phase" id="solveT">${wasDirty?'Saving your changes…':'Running the optimizer…'}</div>
+    <div class="quip" aria-live="polite">P ${sc.saved.p} · 4 products · 25 candidate sites</div><div class="progress"><i></i></div>
+    <div style="display:flex;justify-content:space-between;align-items:center"><span class="num" id="clock" style="color:var(--mfg)">0.0 s</span><button class="btn" id="cancelSolve">Cancel run</button></div></div></div>`;
+  $('#cancelSolve').focus();
+  const clk=setInterval(()=>{ const s=(Date.now()-t0)/1000; $('#clock')&&($('#clock').textContent=s.toFixed(1)+' s'); if(wasDirty&&s>.6&&$('#solveT')) $('#solveT').textContent='Running the optimizer…'; },100);
+  const done=setTimeout(()=>{ clearInterval(clk); closeLayer(); if(cancelled) return; addRun(sc,false); S.view='map'; S.filterWh=null; render(); toast(`<span class="okc">${I('check','sm')}</span>Solved · proven optimal · ${p} warehouses open`,3400); $('#main')?.focus({preventScroll:true}); }, dur);
+  $('#cancelSolve').onclick=()=>{ cancelled=true; clearTimeout(done); clearInterval(clk); closeLayer(); render(); toast('Run cancelled. Your saved inputs are unchanged.'); $('#runBtn').focus(); };
+  layer.querySelector('.scrim').onkeydown=e=>{ if(e.key==='Escape') $('#cancelSolve').click(); };
+}
+function createDialog(){
+  const n=S.scen.length+1;
+  layer.innerHTML=`<div class="scrim"><form class="dialog" role="dialog" aria-modal="true" aria-labelledby="cdT" id="cdForm" data-f="F27,F28,F8"><h2 id="cdT">New scenario</h2>
+    <label for="cdName" style="font-weight:600">Scenario name</label><input type="text" id="cdName" value="Scenario ${n}" aria-describedby="cdHelp">
+    <span class="help" id="cdHelp">It starts from the sample network. Import your own data from any table's Upload button, and change P under Optimization parameters.</span>
+    <div class="row"><button type="button" class="btn" id="cdCancel">Cancel</button><button class="btn primary">Create scenario</button></div></form></div>`;
+  const inp=$('#cdName'); inp.select(); inp.focus(); $('#cdCancel').onclick=closeLayer; layer.querySelector('.scrim').onkeydown=e=>{ if(e.key==='Escape') closeLayer(); };
+  $('#cdForm').onsubmit=e=>{ e.preventDefault(); const nm=inp.value.trim()||('Scenario '+n); const s=newScenario(nm); S.active=s.id; S.view='params'; closeLayer(); render(); toast(`Created “${esc(nm)}”. Set P, then run the optimizer.`); };
+}
+function renameDialog(sc){
+  layer.innerHTML=`<div class="scrim"><form class="dialog" role="dialog" aria-modal="true" aria-labelledby="rnT" id="rnForm"><h2 id="rnT">Rename scenario</h2><label for="rnName" style="font-weight:600">Scenario name</label><input type="text" id="rnName" value="${esc(sc.name)}">
+    <div class="row"><button type="button" class="btn" id="rnCancel">Cancel</button><button class="btn primary">Rename</button></div></form></div>`;
+  const inp=$('#rnName'); inp.select(); inp.focus(); $('#rnCancel').onclick=closeLayer; layer.querySelector('.scrim').onkeydown=e=>{ if(e.key==='Escape') closeLayer(); };
+  $('#rnForm').onsubmit=e=>{ e.preventDefault(); sc.name=inp.value.trim()||sc.name; closeLayer(); render(); };
+}
+function openMenu(id, anchor){
+  const sc=S.scen.find(s=>s.id===id), r=anchor.getBoundingClientRect();
+  layer.innerHTML=`<div class="menu" role="menu" style="left:${Math.min(r.left,innerWidth-200)}px;top:${r.bottom+4}px"><button role="menuitem" data-m="rename">Rename</button><button role="menuitem" data-m="dup">Duplicate</button><button role="menuitem" class="danger" data-m="del">Delete…</button></div>`;
+  const m=layer.querySelector('.menu'); m.querySelector('button').focus();
+  m.onkeydown=e=>{ const bs=[...m.querySelectorAll('button')]; const i=bs.indexOf(document.activeElement); if(e.key==='Escape'){ closeLayer(); anchor.focus(); } if(e.key==='ArrowDown'||e.key==='ArrowUp'){ e.preventDefault(); bs[(i+(e.key==='ArrowDown'?1:-1)+bs.length)%bs.length].focus(); } };
+  m.onclick=e=>{ const k=e.target.closest('[data-m]')?.dataset.m; if(!k) return;
+    if(k==='rename') renameDialog(sc);
+    if(k==='dup'){ const n=newScenario(sc.name+' copy', sc.draft.p); n.saved=clone(sc.saved); n.draft=clone(sc.draft); S.active=n.id; closeLayer(); render(); toast('Duplicated. Change P, then run the optimizer.'); }
+    if(k==='del'){ m.innerHTML=`<div class="confirm">Delete “${esc(sc.name)}” and its ${sc.runs.length} run(s)? This can't be undone.<div class="row"><button class="btn small" id="dNo">Keep it</button><button class="btn small" style="color:var(--danger)" id="dYes">Delete</button></div></div>`; $('#dNo').focus();
+      $('#dNo').onclick=()=>{ closeLayer(); anchor.focus(); }; $('#dYes').onclick=()=>{ S.scen=S.scen.filter(s=>s!==sc); if(S.active===sc.id){ S.active=S.scen[0]?.id||null; if(!S.active) S.view='first'; } closeLayer(); render(); toast('Scenario deleted'); }; } };
+  setTimeout(()=>document.addEventListener('click',function h(e){ if(!m.contains(e.target)){ closeLayer(); document.removeEventListener('click',h); } }),0);
+}
+function settingsPop(anchor){
+  const r=anchor.getBoundingClientRect();
+  layer.innerHTML=`<div class="pop" role="dialog" aria-label="Display settings" style="top:${r.bottom+8}px;left:${Math.max(16,r.right-260)}px">
+    <div><h3>Distance units</h3><div class="seg" role="group" aria-label="Distance units">${[['auto','Auto'],['mi','Miles'],['km','Kilometres']].map(([k,l])=>`<button data-unit="${k}" aria-pressed="${S.unit===k}">${l}</button>`).join('')}</div></div>
+    <div><h3>Theme</h3><div class="seg" role="group" aria-label="Theme">${[['light','Light'],['dark','Dark'],['system','System']].map(([k,l])=>`<button data-th="${k}" aria-pressed="${S.theme===k}">${l}</button>`).join('')}</div></div>
+    <p style="margin:0;font-size:13px;color:var(--mfg)">Applies to every model. Auto uses each model's own unit.</p></div>`;
+  const pop=layer.querySelector('.pop'); pop.querySelector('[aria-pressed="true"]').focus();
+  pop.onclick=e=>{ const u=e.target.closest('[data-unit]'), t=e.target.closest('[data-th]'); if(u) S.unit=u.dataset.unit; if(t) S.theme=t.dataset.th; if(u||t){ render(); settingsPop($('#setBtn')); } };
+  pop.onkeydown=e=>{ if(e.key==='Escape'){ closeLayer(); $('#setBtn').focus(); } };
+  setTimeout(()=>document.addEventListener('click',function h(e){ if(!pop.isConnected){ document.removeEventListener('click',h); return; } if(!pop.contains(e.target)&&!e.target.closest('#setBtn')){ closeLayer(); document.removeEventListener('click',h); } }),0);
+}
+const TERMS={opt:'The solver proved no other choice of sites costs less. The upper and lower bounds met.',obj:'What the model minimizes: shipping from plants to warehouses, plus delivery to customers, plus plant production cost.',
+  bounds:'The best answer found (upper) and the proof of how good any answer could be (lower). Equal bounds mean the answer is optimal.',gap:'How far apart the bounds are. 0% means proven optimal.'};
+function tip(b){ $('.tip')?.remove(); const t=document.createElement('div'); t.className='tip'; t.setAttribute('role','tooltip'); t.textContent=TERMS[b.dataset.term]; document.body.appendChild(t); const r=b.getBoundingClientRect(); t.style.left=Math.min(r.left,innerWidth-300)+'px'; t.style.top=(r.bottom+6)+'px'; }
+
+document.addEventListener('keydown',e=>{ const mod=e.metaKey||e.ctrlKey; if(mod&&e.key.toLowerCase()==='s'){ e.preventDefault(); save(); } if(mod&&e.key==='Enter'){ e.preventDefault(); if(cur()) solve(); } }, true);
+window.addEventListener('resize',()=>{ if(map) map.invalidateSize(); });
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change',()=>{ if(S.theme==='system') render(); });
+$('#pFresh').onclick=()=>{ fresh(); render(); };
+$('#pSolved').onclick=()=>{ const keep={unit:S.unit}; solvedState(); S.unit=keep.unit; render(); };
+$('#pTags').onchange=e=>document.body.classList.toggle('tags',e.target.checked);
+$('#pDock').onclick=()=>{ S.wb.mode='dock'; $('#pDock').setAttribute('aria-pressed','true'); $('#pFloat').setAttribute('aria-pressed','false'); render(); };
+$('#pFloat').onclick=()=>{ S.wb.mode='float'; S.wb.open=false; $('#pFloat').setAttribute('aria-pressed','true'); $('#pDock').setAttribute('aria-pressed','false'); render(); };
+const qs=new URLSearchParams(location.search);
+fresh(); if(qs.get('state')==='solved') solvedState(); if(qs.get('view')) S.view=qs.get('view'); if(qs.get('theme')) S.theme=qs.get('theme');
+render();
+</script>
+</body>
+</html>
