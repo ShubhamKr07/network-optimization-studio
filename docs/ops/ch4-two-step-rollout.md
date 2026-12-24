@@ -202,9 +202,10 @@ the live `nos-api` reports `autoDeploy: yes` / `autoDeployTrigger: commit` /
 false**, and false in the dangerous direction: it would tell an operator that
 pushing a revert to `main` cannot touch the API. `render.yaml`'s own comment
 block records the same correction (made in `06a5b9f`). Separately, the
-`nos-studio` webhook has historically *not* fired on its own in this repo, so
-check `list_deploys` after any push regardless of what the config promises, and
-trigger manually if the commit is not building.
+commit webhook is unreliable in this repo (it did not fire through 2026-11, then
+fired for both services on 2026-12-24), so check `list_deploys` after any push
+regardless of what the config promises, and trigger manually only if the commit
+is not building.
 
 **Caveat, and it has grown since the bundle shipped.** `22be7e8` was a clean
 Chapter-4-only revert on 2026-09-29. It is not one any more: Chapter 5

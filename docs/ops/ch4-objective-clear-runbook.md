@@ -46,7 +46,8 @@ Idempotent: a second run matches nothing.
      No data is lost; the student re-chooses once the new studio loads.
    This branch changes `solve.py` and the API, so `nos-api` must be
    redeployed, not just `nos-studio`. Check `list_deploys`
-   after any push — the commit webhook has not been observed to fire.
+   after any push — the commit webhook is unreliable: it did not fire through
+   2026-11, then fired for both services on 2026-12-24.
 2. Only after both are live: run the migration (below). Until then, rows still
    holding `"coverage"` keep solving as Model 1, which is a valid choice.
 

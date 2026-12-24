@@ -61,8 +61,8 @@ would otherwise have been invisible.
 The ordering above reasons about the migration and `nos-api`. `nos-studio` is
 a **separately deployed static site**, and root `CLAUDE.md`'s Branch
 discipline records that a push to `main` can ship the frontend while leaving
-the API on the previous build (`nos-api`'s commit webhook has not been
-observed to fire). So the default outcome of a push is the one ordering
+the API on the previous build (the commit webhook is unreliable: it did not
+fire through 2026-11, then fired for both services on 2026-12-24). So the default outcome of a push is the one ordering
 nobody wrote down:
 
 > New studio + old API → the new frontend PATCHes
@@ -73,9 +73,10 @@ nobody wrote down:
 > migration.
 
 **The required order is: migration → `nos-api` → `nos-studio`.** `nos-studio`
-must not land before `nos-api`. Since a single push arms both, verify with
-`list_deploys` after pushing and trigger the two deploys explicitly in that
-order rather than relying on webhook timing.
+must not land before `nos-api`. A single push arms both and may deploy both at
+once in the wrong order, so do not push this range while the order matters:
+suspend auto-deploy or hold the push, then trigger the two deploys explicitly
+in that order, verifying with `list_deploys`.
 
 ### Suspending the API is the recommended path, not one option among several
 
