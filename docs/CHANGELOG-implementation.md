@@ -6053,3 +6053,10 @@ Every step had its own owner approval, and the Design Upgrade session was told b
 - **e2e:** 9 specs rewritten (headers, count lines, bare Utilization, Columns menu for ZIP and coordinates, place-cell ID line, grid cells, "Force open" filter, Columns trigger skipped in the read-only sweep). Full `E2E_BASE_URL=http://localhost:5291 pnpm e2e:gate` (api 8191): 280 passed, 2 failed, 0 flaky, run on a studio dev server started **without** `VITE_POSTHOG_KEY`/`VITE_SENTRY_DSN`. The 2 failures were `posthog-analytics` and `sentry-capture`, which need those vars on the dev server, not a regression: with both set on two dev servers (base `92ead6dd` on 5292, MPR-2 on 5291, same api), both specs pass on both, 4 of 4 each. The 9 rewritten specs plus those two, rerun with the vars set after the review fixes: 44 passed.
 - **Review cleanups (lead):** `SummaryRow.mono` and its tuple slot are removed from `CostSummaryTab`; `SuperTableTab` types the long rows once (`CapabilityRow`/`DemandRow`) instead of `as never`.
 - **Not done / next:** the precheck-chip duplication across four tabs and the grid row adapters are left as follow-ups; Compare columns carry scenario-name headers and are not registered (MPR-6 moves Compare out). MPR-3 next.
+
+### MPR-3a — autosave write queue (Phase 6 DU-6.1)
+
+- **`lib/autosave.ts`** (new, pure, no React): `createWriteQueue` with a 1000 ms debounce, per-field coalescing, one request in flight, send order `inputs` → `distanceBands` → `inboundDistanceBands`, client revision ids with stale-ack detection (`isLatest`), failure retention (Retry = `flush()`), a 20-step undo stack (one step per field window), `reset()`, and a `pagehide` keepalive flush (bodies over 60,000 chars go out without keepalive). Built exactly as Phase 6 DU-6.1 specified.
+- **Tests:** `autosave.test.ts` (14 tests). `mutationErrorSurface.test.ts` gains one named `ALLOWED_EMPTY_CATCHES` entry (`ignoreUnloadingKeepalive`).
+- **Gate:** typecheck clean; studio suite 213 files, 3413 tests, all passing.
+- **No consumer yet.** MPR-3b wires it into Workspace.

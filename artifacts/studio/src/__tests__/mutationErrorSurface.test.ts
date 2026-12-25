@@ -124,7 +124,9 @@ describe("Workspace mutation error surface", () => {
   // by name, in ALLOWED_EMPTY_CATCHES below — same shape as the api-server's
   // maxCoverageWriteGuard.test.ts ALLOWED_INPUTS_WRITERS. This list exists so
   // each legitimate exception is a reviewable one-liner, not a loosened regex.
-  const ALLOWED_EMPTY_CATCHES: string[] = [];
+  // DU-6.1 — lib/autosave.ts's pagehide keepalive copies: the page is unloading, so nothing can
+  // show the error, and the edit is still pending in the queue (a bfcache restore resends it).
+  const ALLOWED_EMPTY_CATCHES: string[] = ["ignoreUnloadingKeepalive"];
 
   // Extracts the exact text of the `.catch( ... )` call starting at
   // `charOffset` (the index of its `.catch(`), by counting parens from the
