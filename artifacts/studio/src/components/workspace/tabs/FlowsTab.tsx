@@ -60,7 +60,7 @@ function idCell(id: string, locationById: Record<string, { city: string; state: 
 // entity, unlike the raw id `idCell` always shows); else delegate to the
 // pre-existing, UNTOUCHED `idCell` function so `identityById` unset renders
 // byte-identical output to before this task.
-function resolveCell(
+export function resolveCell(
   id: string,
   locationById: Record<string, { city: string; state: string }> | undefined,
   identityById: Record<string, EntityIdentity> | undefined,

@@ -20,6 +20,7 @@ import { plantProductionColumns } from "../workspace/tabs/ServiceStatsTab";
 import { stationColumns } from "../workspace/tabs/StationsTab";
 import { transportCostColumns } from "../workspace/tabs/TransportCostsTab";
 import { warehouseColumns } from "../workspace/tabs/WarehousesTab";
+import { superAssignmentColumns, superFlowColumns } from "../workspace/super/SuperResultTabs";
 import { gridColumns, SPECS, superColumns } from "../workspace/super/superTables";
 import { TEXTBOOK_TRANSPORT_COSTS } from "@/lib/transportCosts";
 import type { UnitApi } from "@/contexts/UnitContext";
@@ -44,6 +45,8 @@ const warehouses = (header: string) => () => {
 };
 const superTable = (table: keyof typeof SPECS) => () => superColumns(table, {}, false, noop, noop);
 const grid = (table: "plantProducts" | "demand") => () => gridColumns({ table, products: [], places: [], readOnly: false, edit: noop, editCost: noop });
+
+const superResultCtx = { unit, distanceUnit: "mi" as const, productName: label };
 
 export const TABLE_TABS: RegisteredTable[] = [
   { tab: "customers", countNoun: "customers", columns: () => {
@@ -91,6 +94,8 @@ export const TABLE_TABS: RegisteredTable[] = [
   { tab: "jade-flows-wc", countNoun: "flows", columns: () => jadeWarehouseCustomerColumns({ unit, distanceUnit: "mi", resolvedUnitLabel: "mi" }, [200, 400], "200,400") },
   { tab: "service-stats", countNoun: "plant–products", columns: () => plantProductionColumns(undefined) },
   { tab: "cost-summary", countNoun: "metrics", columns: () => summaryColumns("Scenario") },
+  { tab: "super-flows", countNoun: "flows", columns: () => superFlowColumns(superResultCtx) },
+  { tab: "super-assignments", countNoun: "customer–products", columns: () => superAssignmentColumns(superResultCtx) },
   { tab: "super-products", countNoun: "products", columns: superTable("products") },
   { tab: "super-plants", countNoun: "plants", columns: superTable("plants") },
   { tab: "super-warehouses", countNoun: "warehouses", columns: superTable("warehouses") },

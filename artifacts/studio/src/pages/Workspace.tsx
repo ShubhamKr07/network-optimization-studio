@@ -78,6 +78,7 @@ import { ServiceStatsTab } from "@/components/workspace/tabs/ServiceStatsTab";
 import { FlowsTab } from "@/components/workspace/tabs/FlowsTab";
 import { JadeAssignmentsTab } from "@/components/workspace/tabs/JadeAssignmentsTab";
 import { JadeFlowsTab } from "@/components/workspace/tabs/JadeFlowsTab";
+import { SuperAssignmentsTab, SuperFlowsTab, SuperServiceLevelsTab } from "@/components/workspace/super/SuperResultTabs";
 import { PlantsTab, type AddedPlant } from "@/components/workspace/tabs/PlantsTab";
 import { CapabilityMatrixTab, type CapabilityOverride } from "@/components/workspace/tabs/CapabilityMatrixTab";
 import { JadeDistancesTab, type JadeDistanceOverride } from "@/components/workspace/tabs/JadeDistancesTab";
@@ -4305,6 +4306,20 @@ export function Workspace({ modelId, userEmail, writeLimitBytes = MAX_IMPORT_BYT
       // so `??` below always resolves to at most one non-undefined map.
       const chenOutputLocationById =
         modelId === "max-coverage-us" ? chenLocationMapFromInputs(dataset, activeOutputInputs) : undefined;
+      // MPR-8a — Super Model's own result tabs (per-product assignments, two legs, fixed service distances).
+      // Reached only once the manifest lists the grid (the outputGrids gate above).
+      if (modelId === "super-model" && ["customer-assignments", "flows", "service-stats"].includes(activeView.entity)) {
+        const superProps = {
+          result,
+          distanceUnit: canonicalUnit,
+          products: superRowsFromInputs(activeOutputInputs, "products") as { id: string; name: string }[],
+          locationById: jadeOutputLocationById,
+          identityById: outputIdentityById,
+        };
+        if (activeView.entity === "flows") return <SuperFlowsTab {...superProps} />;
+        if (activeView.entity === "customer-assignments") return <SuperAssignmentsTab {...superProps} />;
+        return <SuperServiceLevelsTab {...superProps} />;
+      }
       if (activeView.entity === "open-warehouses")
         return (
           <OpenWarehousesTab
