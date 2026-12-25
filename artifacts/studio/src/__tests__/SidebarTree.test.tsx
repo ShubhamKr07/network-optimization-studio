@@ -323,20 +323,10 @@ describe("SidebarTree — collapsed Scenarios flyout", () => {
     window.localStorage.clear();
   });
 
-  it("renders a Scenarios rail trigger when collapsed and none when expanded", () => {
-    const collapsed = render(<SidebarTree {...baseProps()} collapsed={true} />);
-    expect(screen.getByTestId("button-open-scenarios-flyout")).toBeInTheDocument();
-    collapsed.unmount();
-
-    render(<SidebarTree {...baseProps()} collapsed={false} />);
+  it("has ONE expand control on the rail (the hamburger); the duplicate Scenarios-icon button is gone (O14)", () => {
+    render(<SidebarTree {...baseProps()} collapsed={true} />);
     expect(screen.queryByTestId("button-open-scenarios-flyout")).not.toBeInTheDocument();
-  });
-
-  it("requests expansion of the whole sidebar when the Scenarios rail icon is activated (D7)", async () => {
-    const onCollapsedChange = vi.fn();
-    render(<SidebarTree {...baseProps()} collapsed={true} onCollapsedChange={onCollapsedChange} />);
-    await userEvent.click(screen.getByTestId("button-open-scenarios-flyout"));
-    expect(onCollapsedChange).toHaveBeenCalledWith(false);
+    expect(screen.getAllByRole("button", { name: /expand sidebar/i })).toHaveLength(1);
   });
 
   it("mounts every scenario row exactly once while collapsed", () => {
@@ -534,6 +524,69 @@ describe("SidebarTree — MPR-5 state and navigation", () => {
   it("overlays the content when expanded in overlay (tablet) mode, holding the rail's width", () => {
     render(<SidebarTree {...expanded()} overlay />);
     expect(screen.getByTestId("sidebar-tree").className).toContain("absolute");
-    expect(screen.getByTestId("sidebar-tree").parentElement!.className).toContain("w-11");
+    expect(screen.getByTestId("sidebar-tree").parentElement!.className).toContain("w-12");
+  });
+});
+
+// MPR-10a (F22, F5) — one tab stop across the whole sidebar, arrows between entries, 44px targets.
+describe("SidebarTree — single tab stop with roving focus (F22)", () => {
+  const expandedProps = () => ({ ...baseProps(), collapsed: false, hasAnyRun: true });
+
+  it("only one scenario/view entry is tabbable, and it is the active scenario", () => {
+    render(<SidebarTree {...expandedProps()} />);
+    const entries = Array.from(document.querySelectorAll<HTMLElement>("[data-roving]"));
+    expect(entries.length).toBe(6); // 2 scenarios + 2 inputs + 2 results
+    expect(entries.filter(e => e.tabIndex === 0)).toEqual([screen.getByTestId("sidebar-scenario-1")]);
+  });
+
+  it("scenario row menus are not tab stops (Shift+F10 opens them)", () => {
+    render(<SidebarTree {...expandedProps()} />);
+    expect(screen.getByTestId("button-scenario-menu-1")).toHaveAttribute("tabindex", "-1");
+  });
+
+  it("ArrowDown walks from scenarios into Inputs and Results; focus moves the tab stop; disabled results are skipped", async () => {
+    const { rerender } = render(<SidebarTree {...expandedProps()} hasAnyRun={false} />);
+    screen.getByTestId("sidebar-scenario-1").focus();
+    await userEvent.keyboard("{ArrowDown}{ArrowDown}");
+    expect(screen.getByTestId("sidebar-input-warehouses")).toHaveFocus();
+    expect(screen.getByTestId("sidebar-input-warehouses")).toHaveAttribute("tabindex", "0");
+    expect(screen.getByTestId("sidebar-scenario-1")).toHaveAttribute("tabindex", "-1");
+    await userEvent.keyboard("{ArrowDown}{ArrowDown}"); // customers, then (results disabled) stays put
+    expect(screen.getByTestId("sidebar-input-customers")).toHaveFocus();
+    rerender(<SidebarTree {...expandedProps()} />);
+    await userEvent.keyboard("{ArrowDown}");
+    expect(screen.getByTestId("sidebar-output-open-warehouses")).toHaveFocus();
+    await userEvent.keyboard("{ArrowUp}");
+    expect(screen.getByTestId("sidebar-input-customers")).toHaveFocus();
+  });
+
+  it("tabbing through the sidebar costs the hamburger, New scenario and ONE roving stop", async () => {
+    render(<SidebarTree {...expandedProps()} />);
+    const stops: string[] = [];
+    for (let i = 0; i < 6; i++) {
+      await userEvent.tab();
+      const t = document.activeElement?.getAttribute("data-testid");
+      if (!t || !screen.getByTestId("sidebar-tree").contains(document.activeElement)) break;
+      stops.push(t);
+    }
+    expect(stops).toEqual(["button-toggle-sidebar", "button-create-scenario", "sidebar-scenario-1"]);
+  });
+
+  it("the rail keeps one tab stop too, and its scenario buttons are the roving group", () => {
+    render(<SidebarTree {...baseProps()} collapsed={true} hasAnyRun />);
+    const tabbable = Array.from(screen.getByTestId("sidebar-tree").querySelectorAll<HTMLElement>("button")).filter(b => b.tabIndex === 0);
+    expect(tabbable.map(b => b.dataset.testid)).toEqual(["button-toggle-sidebar", "button-create-scenario", "sidebar-rail-scenario-1"]);
+  });
+
+  it("O14: rail and entry targets are at least 44px (min-h-11 / h-11 w-11) and New scenario is a labelled button", () => {
+    const { unmount } = render(<SidebarTree {...baseProps()} collapsed={true} />);
+    expect(screen.getByTestId("sidebar-rail-scenario-1").className).toContain("h-11 w-11");
+    expect(screen.getByTestId("button-toggle-sidebar").className).toContain("h-11 w-11");
+    expect(screen.getByTestId("sidebar-input-warehouses").className).toContain("min-h-11");
+    unmount();
+    render(<SidebarTree {...baseProps()} collapsed={false} />);
+    expect(screen.getByTestId("button-create-scenario")).toHaveTextContent("New scenario");
+    expect(screen.getByTestId("button-create-scenario").className).toContain("min-h-11");
+    expect(screen.getByTestId("sidebar-input-warehouses").className).toContain("min-h-11");
   });
 });

@@ -313,7 +313,7 @@ test.describe("QFX quick fixes", () => {
       await dialog2.getByTestId("super-add-confirm").click({ timeout: HEADER_TIMEOUT });
       await expect(page.getByTestId("super-add-dialog")).toHaveCount(0, { timeout: HEADER_TIMEOUT });
       // MPR-2: capability is a grid, so the new long row shows up as the plant's product-2 cell.
-      await expect(page.getByTestId("super-capability-plant-1-product-2")).toHaveValue("1234", { timeout: HEADER_TIMEOUT });
+      await expect(page.getByTestId("super-capability-plant-1-product-2")).toHaveValue("1,234", { timeout: HEADER_TIMEOUT });
 
       await waitForAutosave(page);
       await expect

@@ -224,10 +224,10 @@ test("WatBot: history lists past conversations for the chapter and loads one", a
   await expect(panel.getByRole("button", { name: "Report this answer" })).toBeVisible({ timeout: T });
 });
 
-test("WatBot: at tablet width the model tree defaults to the rail, expands as an overlay, and collapses when the panel opens", async ({ page }) => {
+test("WatBot: at narrow tablet width the model tree defaults to the rail, expands as an overlay, and collapses when the panel opens", async ({ page }) => {
   test.setTimeout(90_000);
-  // MPR-5 (F35): the tablet breakpoint is 1180 px; the tree starts collapsed there and expanding overlays the content.
-  await page.setViewportSize({ width: 1100, height: 900 });
+  // MPR-10a (O14): the rail is the default only below 1024 px (the panel is still a sheet up to 1180 px); the tree starts collapsed there and expanding overlays the content.
+  await page.setViewportSize({ width: 900, height: 900 });
   await registerFreshAccount(page, "narrow");
   await stubWatBot(page);
   await page.goto("/chapter-3");

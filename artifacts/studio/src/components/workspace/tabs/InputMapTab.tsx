@@ -1654,7 +1654,7 @@ function TwoEchelonInputMap({
               every real refinery marker below — disabling Refineries hides
               both. */}
           {mine && toggles.warehouses && (
-            <Marker position={[mine.lat, mine.lng]} zIndexOffset={900} data-testid="mine-marker-fixed">
+            <Marker position={[mine.lat, mine.lng]} zIndexOffset={900} title="Mine (fixed)" data-testid="mine-marker-fixed">
               <Tooltip direction="top" offset={[0, -10]} opacity={1} className="nos-map-tooltip">
                 {/* T9 (workspace-fixups-2, item 4) — matches EntityMarkers'
                     own `<Type> · <City>, <State> · <displayId>` tooltip

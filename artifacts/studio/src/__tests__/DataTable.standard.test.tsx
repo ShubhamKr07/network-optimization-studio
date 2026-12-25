@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { DataTable } from "@/components/data-table/DataTable";
+import { useCellLabel } from "@/components/data-table/cellLabel";
 import type { ColumnDef } from "@/components/data-table/types";
 
 type R = { id: string; city: string; lat: number; flow: number };
@@ -20,6 +21,29 @@ describe("DataTable standard (spec §4.1–4.3)", () => {
     const firstFlowCell = within(screen.getByTestId("t")).getAllByRole("cell")[1];
     expect(firstFlowCell.className).toContain("text-right");
     expect(firstFlowCell.className).toContain("tabular-nums");
+  });
+  it("F28: the search field's placeholder uses the muted-foreground token", () => {
+    render(<DataTable rows={rows} rowKey={r => r.id} columns={cols} countNoun="customers" />);
+    expect(screen.getByRole("searchbox", { name: /Search/ }).className).toContain("placeholder:text-muted-foreground");
+  });
+  it("F1: an editNumber cell pushes its input to the cell's right edge, under the right-aligned header", () => {
+    const editCols: ColumnDef<R>[] = [
+      { id: "city", header: "Customer", kind: "text", cell: r => r.city, value: r => r.city },
+      { id: "demand", header: "Demand", kind: "editNumber", cell: r => <input aria-label="x" defaultValue={r.flow} />, value: r => r.flow },
+    ];
+    render(<DataTable rows={rows.slice(0, 3)} rowKey={r => r.id} columns={editCols} countNoun="rows" testIds={{ table: "t" }} />);
+    const cell = within(screen.getByTestId("t")).getAllByRole("cell")[1];
+    expect(screen.getByRole("columnheader", { name: /Demand/ }).className).toContain("text-right");
+    expect(cell.className).toContain("[&_input]:ml-auto");
+  });
+  it("F27: cells see '<column> for <first column value>' as their accessible-name context", () => {
+    const Probe = () => <span data-testid="probe">{useCellLabel()}</span>;
+    const probeCols: ColumnDef<R>[] = [
+      { id: "city", header: "Customer", kind: "text", cell: r => r.city, value: r => r.city },
+      { id: "flow", header: "Flow", kind: "quantity", cell: () => <Probe />, value: r => r.flow },
+    ];
+    render(<DataTable rows={rows.slice(0, 1)} rowKey={r => r.id} columns={probeCols} countNoun="rows" />);
+    expect(screen.getByTestId("probe")).toHaveTextContent("Flow for City 0");
   });
   it("hides optional columns until switched on", () => {
     render(<DataTable rows={rows} rowKey={r => r.id} columns={cols} countNoun="customers" tableId="test" />);

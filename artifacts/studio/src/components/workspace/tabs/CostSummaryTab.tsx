@@ -274,7 +274,10 @@ export function CostSummaryTab({ result, scenarioName, modelId, inputs }: CostSu
   const { data: dataset } = useGetDataset(datasetParams, {
     query: { queryKey: getGetDatasetQueryKey(datasetParams) },
   });
-  const baseFacilities: BaseFacilityLike[] = dataset?.warehouses ?? [];
+  // F3 — the super model has no dataset: its warehouses (with city/state) live in the scenario inputs.
+  const inputWarehouses = (inputs as { warehouses?: BaseFacilityLike[] } | null | undefined)?.warehouses;
+  const baseFacilities: BaseFacilityLike[] =
+    modelId === SUPER_MODEL_ID && Array.isArray(inputWarehouses) ? inputWarehouses : (dataset?.warehouses ?? []);
   const ownName = scenarioName ?? "Current";
 
   // MPR-6 (F7) — the bar only carries the download now; Compare is its own view.

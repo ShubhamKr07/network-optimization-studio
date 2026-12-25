@@ -159,6 +159,17 @@ describe("EntityMarkers", () => {
     expect(container.querySelectorAll(".leaflet-marker-icon").length).toBe(5);
   });
 
+  it("F23: every focusable marker icon carries an accessible name (title)", () => {
+    const { container } = renderMarkers({
+      warehouses: [wh({ id: "W1", city: "Reno", state: "NV" })],
+      customers: [cs({ id: "C1", city: "Austin", state: "TX" })],
+    });
+    const icons = Array.from(container.querySelectorAll<HTMLElement>(".leaflet-marker-icon"));
+    expect(icons).toHaveLength(2);
+    for (const el of icons) expect(el.getAttribute("title"), el.outerHTML).toBeTruthy();
+    expect(icons.map(e => e.getAttribute("title"))).toEqual(expect.arrayContaining([expect.stringContaining("Reno, NV"), expect.stringContaining("Austin, TX")]));
+  });
+
   it("an active warehouse's divIcon carries the outline class, not filled", () => {
     const { container } = renderMarkers({ warehouses: [wh({ id: "W1", status: "active" })] });
     const marker = container.querySelector(".leaflet-marker-icon")!;

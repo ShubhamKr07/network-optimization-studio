@@ -26,9 +26,25 @@ describe("SuperTableTab", () => {
     render(<SuperTableTab network={NET} table="plantProducts" rows={rows} onChange={vi.fn()} readOnly={false} options={options} />);
     expect(screen.getAllByRole("columnheader").map(h => h.textContent)).toEqual(["Plant", "K1 (units)", "K2 (units)", "Cost per unit ($)", "Total (units)"]);
     expect(screen.getAllByTestId(/^super-row-plantProducts-/)).toHaveLength(1); // one plant
-    expect(screen.getByTestId("super-capability-p1-k1")).toHaveValue(5);
-    expect(screen.getByTestId("super-capability-p1-k2")).toHaveValue(7);
+    expect(screen.getByTestId("super-capability-p1-k1")).toHaveValue("5");
+    expect(screen.getByTestId("super-capability-p1-k2")).toHaveValue("7");
     expect(screen.getByTestId("super-row-plantProducts-p1")).toHaveTextContent("12"); // Total
+  });
+  it("F15: grid number inputs show grouped values, not raw digits", () => {
+    const big = [{ plantId: "p1", productId: "k1", capacity: 1234567, costPerUnit: 1 }];
+    render(<SuperTableTab network={NET} table="plantProducts" rows={big} onChange={vi.fn()} readOnly={false} options={options} />);
+    expect(screen.getByTestId("super-capability-p1-k1")).toHaveValue("1,234,567");
+  });
+  it("F27: every grid and table control has an accessible name '<column> for <row>'", () => {
+    const { unmount } = render(<SuperTableTab network={NET} table="plantProducts" rows={rows} onChange={vi.fn()} readOnly={false} options={options} />);
+    expect(screen.getByTestId("super-capability-p1-k1")).toHaveAttribute("aria-label", expect.stringMatching(/^K1 for .*p1/));
+    expect(screen.getByTestId("super-capability-p1-cost")).toHaveAttribute("aria-label", expect.stringMatching(/^Cost per unit for .*p1/));
+    unmount();
+    // the long-row table (distance overrides): select + number cells
+    render(<SuperTableTab network={NET} table="distanceOverrides" rows={[{ fromId: "p1", toId: "k3", miles: 5 }]} onChange={vi.fn()} readOnly={false} options={{ ...options, fromIds: ["p1"], toIds: ["k3"] }} />);
+    const inputs = [...screen.queryAllByRole("combobox"), ...screen.queryAllByRole("textbox"), ...screen.queryAllByRole("spinbutton")];
+    expect(inputs.length).toBeGreaterThan(0);
+    for (const el of inputs) expect(el, el.outerHTML).toHaveAttribute("aria-label");
   });
   it("editing a capacity cell writes the matching long row, in place", () => {
     const onChange = vi.fn();

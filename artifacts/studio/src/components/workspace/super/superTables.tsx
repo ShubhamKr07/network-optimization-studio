@@ -1,11 +1,17 @@
+import type { ComponentProps } from "react";
 import { Input } from "@/components/ui/input";
+import { useCellLabel } from "@/components/data-table/cellLabel";
 import type { ColumnDef } from "@/components/data-table/types";
-import { DeleteRowButton, DraftNumberInput, READ_ONLY_TITLE, StatusToggle } from "@/components/data-table/entityCells";
+import { DeleteRowButton, DemandCell, DraftNumberInput, READ_ONLY_TITLE, StatusToggle } from "@/components/data-table/entityCells";
 import { PlaceCell } from "@/components/data-table/PlaceCell";
 import { formatQuantity } from "@/components/data-table/formatCell";
 import { HEADER } from "@/components/data-table/vocabulary";
 import type { SuperTable } from "@/lib/superNetwork";
 import { superRowKey } from "@/lib/superFiles";
+
+// F27 — the grid's own select/text/number controls take "<column> for <row>" from DataTable's CellLabelContext.
+function CellSelect(props: ComponentProps<"select">) { return <select aria-label={useCellLabel()} {...props} />; }
+function CellInput(props: ComponentProps<typeof Input>) { return <Input aria-label={useCellLabel()} {...props} />; }
 
 export type Row = Record<string, unknown>;
 /** DataTable row: the index is the React/row key, so editing an id cell never remounts its row. */
@@ -97,12 +103,12 @@ export function superColumns(
       const labels = o.labels ?? {};
       const named = (id: string) => (labels[id] ? `${labels[id]} · ${id}` : id);
       return { ...base, kind: "reference", cell: it => (
-        <select className="h-7 text-xs border rounded pl-1" value={String(it.r[s.key] ?? "")} disabled={readOnly}
+        <CellSelect className="h-7 text-xs border rounded pl-1" value={String(it.r[s.key] ?? "")} disabled={readOnly}
           title={readOnly ? READ_ONLY_TITLE : undefined} data-testid={tid(it, s.key)}
           onChange={e => edit(it.i, s.key, e.target.value)}>
           {ids.includes(String(it.r[s.key] ?? "")) ? null : <option value={String(it.r[s.key] ?? "")}>{String(it.r[s.key] ?? "")}</option>}
           {ids.map(id => <option key={id} value={id}>{named(id)}</option>)}
-        </select>
+        </CellSelect>
       ) };
     }
     if (s.kind === "status") {
@@ -117,7 +123,7 @@ export function superColumns(
     // City and state are plain text here: edits go through the row dialog (map), not the grid.
     if (s.key === "city" || s.key === "state") return { ...base, kind: "text", cell: it => String(it.r[s.key] ?? "") };
     return { ...base, kind: "text", cell: it => (
-      <Input className="h-7 text-xs min-w-24" value={String(it.r[s.key] ?? "")} disabled={readOnly}
+      <CellInput className="h-7 text-xs min-w-24" value={String(it.r[s.key] ?? "")} disabled={readOnly}
         title={readOnly ? READ_ONLY_TITLE : undefined} data-testid={tid(it, s.key)}
         onChange={e => edit(it.i, s.key, e.target.value)} />
     ) };
@@ -176,6 +182,12 @@ export type GridRow = { id: string; values: Record<string, number>; total: numbe
 export const demandGridRows = (g: ReturnType<typeof demandGrid>): GridRow[] => g.rows.map(r => ({ id: r.customerId, values: r.values, total: r.total }));
 export const capabilityGridRows = (g: ReturnType<typeof capabilityGrid>): GridRow[] => g.rows.map(r => ({ id: r.plantId, values: r.values, total: r.total, costPerUnit: r.costPerUnit }));
 
+/** F15 — grouped ("1,234") non-negative cell; an emptied field is not saved, the last value returns on blur. */
+function GridNumber({ value, onCommit, disabled, testId }: { value: number; onCommit: (v: number) => void; disabled: boolean; testId: string }) {
+  return <DemandCell value={value} onCommit={v => v != null && onCommit(v)} clearCommits={false} disabled={disabled}
+    title={disabled ? READ_ONLY_TITLE : undefined} ariaLabel={useCellLabel()} testId={testId} />;
+}
+
 export interface GridColumnsCtx {
   table: "plantProducts" | "demand";
   products: { id: string; name: string }[];
@@ -212,8 +224,7 @@ export function gridColumns(c: GridColumnsCtx): ColumnDef<GridRow>[] {
       filter: false,
       value: r => r.values[k.id] ?? 0,
       cell: r => (
-        <DraftNumberInput value={r.values[k.id] ?? 0} parse={parseNum(0)} disabled={c.readOnly}
-          onCommit={v => v != null && c.edit(r.id, k.id, v)} testId={tid(r.id, k.id)} />
+        <GridNumber value={r.values[k.id] ?? 0} disabled={c.readOnly} onCommit={v => c.edit(r.id, k.id, v)} testId={tid(r.id, k.id)} />
       ),
     })),
     ...(c.table === "plantProducts"
@@ -221,8 +232,7 @@ export function gridColumns(c: GridColumnsCtx): ColumnDef<GridRow>[] {
           id: "costPerUnit", header: HEADER.costPerUnit, kind: "editNumber", unit: "$", filter: false,
           value: r => r.costPerUnit ?? 0,
           cell: r => (
-            <DraftNumberInput value={r.costPerUnit ?? 0} parse={parseNum(0)} disabled={c.readOnly}
-              onCommit={v => v != null && c.editCost(r.id, v)} testId={tid(r.id, "cost")} />
+            <GridNumber value={r.costPerUnit ?? 0} disabled={c.readOnly} onCommit={v => c.editCost(r.id, v)} testId={tid(r.id, "cost")} />
           ),
         } satisfies ColumnDef<GridRow>]
       : []),

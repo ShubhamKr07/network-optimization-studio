@@ -78,10 +78,10 @@ test.describe("Sidebar rail — expanded on load, collapses via the toggle only"
     await expect(page.getByTestId("button-toggle-sidebar")).toHaveAttribute("aria-expanded", "true");
     await expect.poll(async () => navWidth(page), { timeout: HEADER_TIMEOUT }).toBe(224);
 
-    // 2. The hamburger collapses it to the 44px rail.
+    // 2. The hamburger collapses it to the 48px rail.
     await page.getByTestId("button-toggle-sidebar").click({ timeout: HEADER_TIMEOUT });
     await expect(nav).toHaveAttribute("data-collapsed", "true");
-    await expect.poll(async () => navWidth(page), { timeout: HEADER_TIMEOUT }).toBe(44);
+    await expect.poll(async () => navWidth(page), { timeout: HEADER_TIMEOUT }).toBe(48);
 
     // 3. Every entry keeps its testid and stays clickable in the rail.
     await expect(page.getByTestId("sidebar-input-input-map")).toBeVisible();
@@ -151,8 +151,8 @@ test.describe("Sidebar rail — expanded on load, collapses via the toggle only"
     await page.getByTestId("button-toggle-sidebar").click({ timeout: HEADER_TIMEOUT });
     await expect(page.getByTestId("sidebar-tree")).toHaveAttribute("data-collapsed", "true");
 
-    // The container must grow by exactly the rail's shrink (224 - 44).
-    await expect.poll(async () => await mapWidth(), { timeout: HEADER_TIMEOUT }).toBe(expandedWidth + 180);
+    // The container must grow by exactly the rail's shrink (224 - 48).
+    await expect.poll(async () => await mapWidth(), { timeout: HEADER_TIMEOUT }).toBe(expandedWidth + 176);
 
     // And Leaflet must have been told about it: tiles have to cover the new
     // container, not the old one (InvalidateOnResize).
@@ -176,7 +176,7 @@ test.describe("Sidebar rail — expanded on load, collapses via the toggle only"
       await expect(page.getByTestId("sidebar-tree")).toHaveAttribute("data-collapsed", "true");
 
       const flyout = page.getByTestId("sidebar-scenarios-flyout");
-      await page.getByTestId("button-open-scenarios-flyout").hover({ timeout: HEADER_TIMEOUT });
+      await page.getByTestId("sidebar-rail-scenario-" + id).hover({ timeout: HEADER_TIMEOUT });
       await page.getByTestId(`button-scenario-menu-${id}`).click({ timeout: HEADER_TIMEOUT });
       await page.getByTestId(`button-delete-scenario-${id}`).click({ timeout: HEADER_TIMEOUT });
       await expect(page.getByTestId(`button-confirm-delete-${id}`)).toBeVisible({ timeout: HEADER_TIMEOUT });

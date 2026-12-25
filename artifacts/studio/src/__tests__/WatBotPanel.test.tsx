@@ -163,3 +163,15 @@ describe("WatBotPanel", () => {
     expect(screen.getByRole("button", { name: "Conversation history" })).toBeDisabled();
   });
 });
+
+describe("WatBotPanel — Escape (F2)", () => {
+  it("Escape inside the panel calls onClose; a handled Escape does not", () => {
+    const onClose = vi.fn();
+    render(panel(vi.fn(), onClose));
+    fireEvent.keyDown(screen.getByRole("textbox", { name: "Ask WatBot" }), { key: "Escape" });
+    expect(onClose).toHaveBeenCalledTimes(1);
+    onClose.mockClear();
+    fireEvent.keyDown(screen.getByRole("textbox", { name: "Ask WatBot" }), { key: "Enter" });
+    expect(onClose).not.toHaveBeenCalled();
+  });
+});

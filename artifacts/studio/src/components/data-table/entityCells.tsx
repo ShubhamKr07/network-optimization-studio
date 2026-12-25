@@ -10,6 +10,7 @@ import { Input } from "@/components/ui/input";
 import type { CanonicalUnit } from "@workspace/units";
 import { useDistanceDraft } from "@/hooks/useDistanceDraft";
 import { FormattedNumberInput } from "./FormattedNumberInput";
+import { useCellLabel } from "./cellLabel";
 
 export const READ_ONLY_TITLE = "Read-only while browsing result history.";
 
@@ -91,6 +92,7 @@ export function DraftNumberInput({
   placeholder?: string;
   testId: string;
 }) {
+  const label = useCellLabel();
   const shown = value == null ? "" : String(value);
   const [draft, setDraft] = useState<{ raw: string; committed: string } | null>(null);
   // Drop the draft on an external change, or when the keystroke text no longer
@@ -113,6 +115,7 @@ export function DraftNumberInput({
       disabled={disabled}
       title={disabled ? READ_ONLY_TITLE : undefined}
       placeholder={placeholder}
+      aria-label={label}
       className="h-7 text-xs w-[13ch] text-right tabular-nums"
       data-testid={testId}
     />
@@ -138,9 +141,11 @@ export function DemandCell({
   title,
   placeholder,
   testId,
+  ariaLabel,
 }: {
   value: number | null;
   onCommit: (value: number | null) => void;
+  ariaLabel?: string;
   clearCommits: boolean;
   integer?: boolean;
   disabled: boolean;
@@ -166,6 +171,7 @@ export function DemandCell({
       disabled={disabled}
       title={title}
       placeholder={placeholder}
+      aria-label={ariaLabel}
       className="h-7 text-xs w-[13ch] text-right tabular-nums"
       data-testid={testId}
     />
@@ -190,6 +196,7 @@ export function DistanceValueCell({
   inputTestId: string;
   readOnly: boolean;
 }) {
+  const label = useCellLabel();
   const draft = useDistanceDraft({
     canonicalUnit,
     value: currentValue,
@@ -214,6 +221,7 @@ export function DistanceValueCell({
         if (e.key === "Enter") draft.commit();
         else if (e.key === "Escape") draft.discard();
       }}
+      aria-label={label}
       className="h-7 text-xs w-[13ch] text-right tabular-nums"
       data-testid={inputTestId}
     />

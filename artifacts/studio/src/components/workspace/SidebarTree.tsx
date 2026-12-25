@@ -121,8 +121,8 @@ function entryClass({
     // past it with no way to scroll. 4px per row x 14 rows on the longest rail
     // (two-echelon-jade-us) buys ~56px of headroom. See the module note below
     // for the residual limit that remains.
-    ? "w-full flex items-center justify-center py-1.5 border-l-2"
-    : "w-full flex items-center text-left px-3 py-1.5 border-l-2";
+    ? "w-full min-h-11 flex items-center justify-center py-1.5 border-l-2"
+    : "w-full min-h-11 flex items-center text-left px-3 py-1.5 border-l-2";
   if (disabled) return `${base} border-transparent text-muted-foreground/40 cursor-not-allowed`;
   return active
     ? `${base} bg-[color:var(--surface-selected)] text-[color:var(--primary-hover)] font-medium border-[color:var(--focus-ring)]`
@@ -137,6 +137,7 @@ function EntryRow({
   active,
   disabled,
   onOpen,
+  tabStop,
 }: {
   entry: SidebarEntry;
   kind: "input" | "output";
@@ -144,6 +145,8 @@ function EntryRow({
   active: boolean;
   disabled: boolean;
   onOpen: (entry: SidebarEntry) => void;
+  /** F22 — roving tabindex: is this the sidebar's single tab stop. */
+  tabStop: boolean;
 }) {
   const Icon = iconForEntity(entry.id);
   return (
@@ -154,6 +157,9 @@ function EntryRow({
         disabled={disabled}
         aria-disabled={disabled}
         aria-current={active}
+        data-roving
+        data-roving-key={`${kind[0]}:${entry.id}`}
+        tabIndex={tabStop ? 0 : -1}
         onClick={() => onOpen(entry)}
         className={entryClass({ collapsed, active, disabled })}
       >
@@ -235,27 +241,34 @@ export function SidebarTree({
     <button
       type="button"
       data-testid="button-create-scenario"
-      aria-label="Create new scenario"
+      aria-label="New scenario"
       onClick={onCreateScenario}
-      className="text-muted-foreground hover:text-foreground"
+      className={`inline-flex min-h-11 items-center justify-center gap-1 rounded text-muted-foreground hover:text-foreground ${collapsed ? "w-11" : "px-2 text-xs normal-case tracking-normal"}`}
     >
-      <Plus className="w-3.5 h-3.5" />
+      <Plus className="w-4 h-4" />
+      {!collapsed && "New scenario"}
     </button>
   );
 
-  // F24 — roving tabindex: exactly one scenario row is a tab stop (the one last focused, else
-  // the active one, else the first). Arrow keys move focus; Enter selects (native button click).
-  const [rovingId, setRovingId] = useState<number | null>(null);
-  useEffect(() => setRovingId(null), [activeScenarioId]);
-  const tabStopId = scenarios.some(s => s.id === rovingId)
-    ? rovingId
-    : scenarios.some(s => s.id === activeScenarioId)
-      ? activeScenarioId
-      : (scenarios[0]?.id ?? null);
+  // F22 — ONE roving tab stop across scenario rows and Inputs/Results entries (F24 did scenarios only).
+  // Arrow keys move focus through every enabled entry in DOM order; Tab leaves the sidebar.
+  const [rovingKey, setRovingKey] = useState<string | null>(null);
+  useEffect(() => setRovingKey(null), [activeScenarioId]);
+  const validKeys = new Set<string>([
+    ...scenarios.map(s => `s:${s.id}`),
+    ...inputs.map(e => `i:${e.id}`),
+    ...(hasAnyRun ? outputs.map(e => `o:${e.id}`) : []),
+  ]);
+  const tabStopKey =
+    rovingKey && validKeys.has(rovingKey)
+      ? rovingKey
+      : validKeys.has(`s:${activeScenarioId}`)
+        ? `s:${activeScenarioId}`
+        : (validKeys.values().next().value ?? null);
 
-  function onListKeyDown(e: React.KeyboardEvent<HTMLUListElement>) {
+  function onNavKeyDown(e: React.KeyboardEvent<HTMLElement>) {
     if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
-    const rows = Array.from(e.currentTarget.querySelectorAll<HTMLElement>("[data-scenario-row]"));
+    const rows = Array.from(e.currentTarget.querySelectorAll<HTMLElement>("[data-roving]:not(:disabled)"));
     const at = rows.indexOf(document.activeElement as HTMLElement);
     if (at < 0) return;
     e.preventDefault();
@@ -263,14 +276,14 @@ export function SidebarTree({
   }
 
   const scenarioList = (
-    <ul onKeyDown={onListKeyDown}>
+    <ul>
       {scenarios.map(s => (
         <ScenarioRow
           key={s.id}
           scenario={s}
           isActive={s.id === activeScenarioId}
-          tabStop={s.id === tabStopId}
-          onFocusRow={() => setRovingId(s.id)}
+          roving={!collapsed}
+          tabStop={`s:${s.id}` === tabStopKey}
           renameSignal={s.id === activeScenarioId ? renameSignal : undefined}
           onSelect={() => onSelectScenario(s.id)}
           onRename={name => onRenameScenario(s.id, name)}
@@ -288,12 +301,14 @@ export function SidebarTree({
 
   const overlaying = overlay && !collapsed;
   return (
-    // The wrapper holds the rail's 44px in the layout when the expanded panel overlays the content.
-    <div className={`relative z-50 flex flex-shrink-0 ${overlaying ? "w-11" : ""}`}>
+    // The wrapper holds the rail's 48px in the layout when the expanded panel overlays the content.
+    <div className={`relative z-50 flex flex-shrink-0 ${overlaying ? "w-12" : ""}`}>
     <nav
       id="workspace-sidebar"
       data-testid="sidebar-tree"
       data-collapsed={collapsed}
+      onKeyDown={onNavKeyDown}
+      onFocus={e => { const k = (e.target as HTMLElement).dataset.rovingKey; if (k) setRovingKey(k); }}
       // `relative z-50`: .leaflet-container carries an explicit z-index:0
       // (index.css:16-18) and the nav precedes the content column in DOM order,
       // so without this the label pills paint UNDER the map on the auto-opened
@@ -303,10 +318,10 @@ export function SidebarTree({
       // forces the other to `auto`, so overflow-y-auto would clip a left-full
       // pill horizontally. The expanded panel has no pills, so it keeps it.
       className={`z-50 border-r flex flex-col flex-shrink-0 text-sm bg-background transition-[width] duration-200 motion-reduce:transition-none ${
-        collapsed ? "relative w-11 overflow-visible" : overlaying ? "absolute inset-y-0 left-0 w-56 overflow-y-auto shadow-xl" : "relative w-56 overflow-y-auto"
+        collapsed ? "relative w-12 overflow-visible" : overlaying ? "absolute inset-y-0 left-0 w-56 overflow-y-auto shadow-xl" : "relative w-56 overflow-y-auto"
       }`}
     >
-      <div className={`border-b py-1.5 flex items-center ${collapsed ? "justify-center" : "px-3"}`}>
+      <div className={`border-b flex items-center ${collapsed ? "justify-center" : "px-1"}`}>
         <button
           type="button"
           data-testid="button-toggle-sidebar"
@@ -314,7 +329,7 @@ export function SidebarTree({
           aria-controls="workspace-sidebar"
           aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
           onClick={toggleCollapsed}
-          className="text-muted-foreground hover:text-foreground p-1"
+          className="flex h-11 w-11 items-center justify-center text-muted-foreground hover:text-foreground"
         >
           <Menu className="w-3.5 h-3.5" />
         </button>
@@ -329,27 +344,6 @@ export function SidebarTree({
           onMouseLeave={releasePendingConfirms}
         >
           <div className="flex flex-col items-center gap-1">
-            <button
-              type="button"
-              data-testid="button-open-scenarios-flyout"
-              // Review finding 6 — this button EXPANDS the sidebar (D7); it does
-              // not open the flyout, which is hover-driven. The testid is kept
-              // despite naming the wrong behaviour because two e2e specs hover
-              // it by that name; the accessible name and state are corrected
-              // here so a screen-reader user is told what actually happens,
-              // matching the hamburger above.
-              aria-label="Expand sidebar to manage scenarios"
-              aria-expanded={false}
-              aria-controls="workspace-sidebar"
-              // D7 — this icon has no tab of its own, so its click expands the
-              // whole sidebar. That is also the touch and keyboard path: Tailwind
-              // v4 wraps group-hover in @media (hover: hover), so on touch the
-              // flyout never appears at all.
-              onClick={() => onCollapsedChange(false)}
-              className="text-muted-foreground hover:text-foreground p-1"
-            >
-              <SCENARIOS_ICON className="w-3.5 h-3.5" />
-            </button>
             {createScenarioButton}
             {scenarios.map(s => (
               <button
@@ -357,10 +351,13 @@ export function SidebarTree({
                 type="button"
                 data-testid={`sidebar-rail-scenario-${s.id}`}
                 aria-current={s.id === activeScenarioId}
+                data-roving
+                data-roving-key={`s:${s.id}`}
+                tabIndex={`s:${s.id}` === tabStopKey ? 0 : -1}
                 title={s.name}
                 aria-label={s.name}
                 onClick={() => onSelectScenario(s.id)}
-                className={`w-7 rounded py-0.5 text-2xs font-mono font-semibold ${
+                className={`h-11 w-11 rounded text-2xs font-mono font-semibold ${
                   s.id === activeScenarioId
                     ? "bg-[color:var(--surface-selected)] text-[color:var(--primary-hover)]"
                     : "text-muted-foreground hover:bg-muted/60 hover:text-foreground"
@@ -415,6 +412,7 @@ export function SidebarTree({
               collapsed={collapsed}
               active={entry.id === activeEntityId}
               disabled={false}
+              tabStop={`i:${entry.id}` === tabStopKey}
               onOpen={onOpenInput}
             />
           ))}
@@ -440,6 +438,7 @@ export function SidebarTree({
               collapsed={collapsed}
               active={entry.id === activeEntityId}
               disabled={!hasAnyRun}
+              tabStop={`o:${entry.id}` === tabStopKey}
               onOpen={onOpenOutput}
             />
           ))}
@@ -457,7 +456,7 @@ function initials(name: string): string {
 }
 
 function rowClass(active: boolean): string {
-  return `w-full text-left px-3 py-1.5 border-l-2 ${
+  return `w-full min-h-11 text-left px-3 py-1.5 border-l-2 ${
     active
       ? "bg-[color:var(--surface-selected)] text-[color:var(--primary-hover)] font-medium border-[color:var(--focus-ring)]"
       : "border-transparent text-muted-foreground hover:bg-muted/60 hover:text-foreground"
@@ -475,8 +474,8 @@ function rowClass(active: boolean): string {
 function ScenarioRow({
   scenario,
   isActive,
+  roving,
   tabStop,
-  onFocusRow,
   renameSignal,
   onSelect,
   onRename,
@@ -487,9 +486,10 @@ function ScenarioRow({
 }: {
   scenario: SidebarScenarioItem;
   isActive: boolean;
-  /** Roving tabindex: is this row the list's single tab stop. */
+  /** Part of the sidebar's roving group (false for the collapsed flyout's copy of the rows). */
+  roving: boolean;
+  /** Roving tabindex: is this row the sidebar's single tab stop. */
   tabStop: boolean;
-  onFocusRow: () => void;
   /** Bumped by the parent to start a rename (active row only). */
   renameSignal?: number;
   onSelect: () => void;
@@ -631,12 +631,11 @@ function ScenarioRow({
         <button
           type="button"
           data-testid={`sidebar-scenario-${scenario.id}`}
-          data-scenario-row
+          {...(roving ? { "data-roving": true, "data-roving-key": `s:${scenario.id}` } : {})}
           aria-current={isActive}
-          tabIndex={tabStop ? 0 : -1}
+          tabIndex={roving && tabStop ? 0 : -1}
           title={scenario.name}
           onClick={onSelect}
-          onFocus={onFocusRow}
           onKeyDown={e => {
             if ((e.key === "F10" && e.shiftKey) || e.key === "ContextMenu") {
               e.preventDefault();
@@ -658,7 +657,9 @@ function ScenarioRow({
               type="button"
               data-testid={`button-scenario-menu-${scenario.id}`}
               aria-label={`Actions for ${scenario.name}`}
-              className={`mr-1 flex-shrink-0 rounded p-1 text-muted-foreground hover:text-foreground focus-visible:opacity-100 ${
+              // F22 — reached with Shift+F10 / ContextMenu on the row, not a tab stop of its own.
+              tabIndex={-1}
+              className={`flex h-11 w-11 flex-shrink-0 items-center justify-center rounded text-muted-foreground hover:text-foreground focus-visible:opacity-100 ${
                 isActive || menuOpen ? "" : "opacity-0 group-hover:opacity-100"
               }`}
             >

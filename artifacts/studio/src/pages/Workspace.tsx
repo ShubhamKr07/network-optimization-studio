@@ -1429,6 +1429,20 @@ function missingCountFor(kind: string, errors: PrecheckErrorLike[], id: string):
 // something real to navigate to. (COSM-1: "sidebar/tab-bar entry" was the
 // original wording; the tab strip is gone, so the sidebar is the only one.)
 const TABLET_QUERY = "(max-width: 1180px)";
+// O14 (MPR-10a) — the labeled sidebar stays open down to 1024px; the icon rail is the default (and expands as
+// an overlay) only below it. WatBot's sheet threshold stays TABLET_QUERY.
+const RAIL_QUERY = "(max-width: 1023px)";
+function useMedia(query: string): boolean {
+  const [matches, setMatches] = useState(() => window.matchMedia?.(query)?.matches ?? false);
+  useEffect(() => {
+    const mq = window.matchMedia?.(query);
+    if (!mq?.addEventListener) return;
+    const onChange = () => setMatches(mq.matches);
+    mq.addEventListener("change", onChange);
+    return () => mq.removeEventListener("change", onChange);
+  }, [query]);
+  return matches;
+}
 
 const OUTPUT_MAP_ENTRY: SidebarEntry = { id: "output-map", label: "Result map" };
 
@@ -2940,15 +2954,9 @@ export function Workspace({ modelId, userEmail, writeLimitBytes = MAX_IMPORT_BYT
   // remounts Workspace and resets this). Run Optimizer no longer collapses it
   // (MPR-4a, F19). Not persisted.
   // F35 — at tablet widths the sidebar defaults to the icon rail and expanding it overlays the content.
-  const [isTablet, setIsTablet] = useState(() => window.matchMedia?.(TABLET_QUERY)?.matches ?? false);
-  useEffect(() => {
-    const mq = window.matchMedia?.(TABLET_QUERY);
-    if (!mq?.addEventListener) return;
-    const onChange = () => setIsTablet(mq.matches);
-    mq.addEventListener("change", onChange);
-    return () => mq.removeEventListener("change", onChange);
-  }, []);
-  const [sidebarCollapsed, setSidebarCollapsed] = useState(isTablet);
+  const isTablet = useMedia(TABLET_QUERY);
+  const isRail = useMedia(RAIL_QUERY);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(isRail);
   // F8 — the name-vs-P notice's Rename action asks the sidebar to start renaming the active scenario.
   const [renameSignal, setRenameSignal] = useState(0);
   const [watbotOpen, setWatBotOpen] = useState(false);
@@ -4563,7 +4571,7 @@ export function Workspace({ modelId, userEmail, writeLimitBytes = MAX_IMPORT_BYT
                 <div data-testid="workspace-chapter-summary" className="min-w-0">
                   <div className="flex items-baseline gap-1.5 min-w-0">
                     <span className="scnd-kicker shrink-0">{activeChapter.chapter}</span>
-                    <span data-testid="workspace-chapter-title" className="scnd-display truncate text-[color:var(--surface-band-fg)]">{activeChapter.title}</span>
+                    <h1 data-testid="workspace-chapter-title" className="scnd-display truncate text-[color:var(--surface-band-fg)]">{activeChapter.title}</h1>
                   </div>
                   <div data-testid="workspace-chapter-subtitle" className="truncate text-[13px] text-[color:var(--ink-300)]" title={activeChapter.description}>{activeChapter.description}</div>
                 </div>
@@ -4671,7 +4679,7 @@ export function Workspace({ modelId, userEmail, writeLimitBytes = MAX_IMPORT_BYT
           )}
           hasAnyRun={hasAnyRun}
           stale={hasAnyRun && !hasFreshSolvedRun}
-          overlay={isTablet}
+          overlay={isRail}
           renameSignal={renameSignal}
           collapsed={sidebarCollapsed}
           onCollapsedChange={setSidebarCollapsed}
@@ -4707,7 +4715,7 @@ export function Workspace({ modelId, userEmail, writeLimitBytes = MAX_IMPORT_BYT
                 with no consumers cannot regress anything). */}
             <ExportProvider value={exportValue}>
               <ToolbarActionSlot.Provider value={superActionsBesideFilter ? superActions : null}>
-              <div id="tab-content-region" tabIndex={-1} className="flex min-w-0 flex-1 flex-col overflow-y-auto p-4 text-sm focus:outline-none" data-testid="tab-content-region">
+              <main id="tab-content-region" tabIndex={-1} className="flex min-w-0 flex-1 flex-col overflow-y-auto p-4 text-sm focus:outline-none" data-testid="tab-content-region">
                 {!currentScenario ? (
                   // First-run empty state: with no scenario, the input tabs'
                   // own `!localInputs` branches would otherwise sit on a
@@ -4760,7 +4768,7 @@ export function Workspace({ modelId, userEmail, writeLimitBytes = MAX_IMPORT_BYT
                 ) : (
                   <span className="text-muted-foreground">Pick an item from the sidebar to view it.</span>
                 )}
-              </div>
+              </main>
               </ToolbarActionSlot.Provider>
             </ExportProvider>
           </div>

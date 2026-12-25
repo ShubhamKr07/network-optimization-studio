@@ -152,13 +152,13 @@ describe("Workspace — super-model input tabs (SM-7)", () => {
     fireEvent.click(screen.getByTestId("sidebar-input-plantProducts"));
     expect(rowCount("plantProducts")).toBe(4);
     expect(screen.getAllByTestId(/^super-capability-plant-\d+-product-\d+$/)).toHaveLength(16);
-    expect(screen.getByTestId("super-capability-plant-1-product-1")).toHaveValue(210000000);
-    expect(screen.getByTestId("super-capability-plant-1-product-2")).toHaveValue(0);
+    expect(screen.getByTestId("super-capability-plant-1-product-1")).toHaveValue("210,000,000");
+    expect(screen.getByTestId("super-capability-plant-1-product-2")).toHaveValue("0");
   });
   it("MPR-2: demand tab shows the sample's 400 stored rows as a 100-customer grid", () => {
     renderWorkspace();
     fireEvent.click(screen.getByTestId("sidebar-input-demand"));
-    expect(screen.getByTestId("super-demand-customer-1-product-1")).toHaveValue(32007.5);
+    expect(screen.getByTestId("super-demand-customer-1-product-1")).toHaveValue("32,007.5");
   });
 
   it("deleting product-1 states the referencing count and cascades on confirm", () => {

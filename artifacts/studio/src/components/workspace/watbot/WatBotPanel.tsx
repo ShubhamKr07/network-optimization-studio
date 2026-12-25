@@ -43,7 +43,9 @@ export function WatBotPanel(props: {
   const ask = (q: string) => { if (q.trim()) props.onAsk(q.trim(), { tab: chip?.tab ?? null, includeContext: contextOn && !!chip }); };
 
   return (
-    <aside ref={asideRef} tabIndex={-1} aria-label="WatBot" data-layout={props.sheet ? "sheet" : "dock"}
+    <aside ref={asideRef} tabIndex={-1} aria-label="WatBot"
+      // F2 — Esc closes the panel (onClose returns focus to the opener); a nested control that handled Esc itself wins.
+      onKeyDown={(e) => { if (e.key === "Escape" && !e.defaultPrevented) { e.stopPropagation(); props.onClose(); } }} data-layout={props.sheet ? "sheet" : "dock"}
       className={`flex flex-col border-l bg-background outline-none ${props.sheet ? "fixed inset-y-0 right-0 z-[75] w-[min(420px,100%)] shadow-xl" : "w-[380px] flex-shrink-0"}`} data-testid="watbot-panel">
       <header className="flex h-11 items-center gap-2 border-b pl-3.5 pr-2">
         <img src={watbotIconUrl} alt="" width={14} height={14} className="size-3.5" />

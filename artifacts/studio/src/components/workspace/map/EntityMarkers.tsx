@@ -266,6 +266,7 @@ export function EntityMarkers({
               key={pl.id}
               position={[pl.lat, pl.lng]}
               icon={plantIcon(selectedKey === `pl:${pl.id}`)}
+              title={markerName("Plant", pl)}
               draggable={draggableIds.has(pl.id)}
               eventHandlers={bindEventHandlers(entity)}
               zIndexOffset={1000}
@@ -287,6 +288,7 @@ export function EntityMarkers({
               key={wh.id}
               position={[wh.lat, wh.lng]}
               icon={warehouseIcon(wh.status, selectedKey === `wh:${wh.id}`)}
+              title={markerName(warehouseTypeLabel(modelId), wh)}
               draggable={draggableIds.has(wh.id)}
               eventHandlers={bindEventHandlers(entity)}
               // Warehouses are the primary interaction target (facility-location
@@ -315,6 +317,7 @@ export function EntityMarkers({
               key={cs.id}
               position={[cs.lat, cs.lng]}
               icon={customerIcon(radius, cs.excluded, tone, selectedKey === `cs:${cs.id}`)}
+              title={markerName(customerTypeLabel(modelId), cs)}
               draggable={draggableIds.has(cs.id)}
               eventHandlers={bindEventHandlers(entity)}
             >
@@ -328,6 +331,11 @@ export function EntityMarkers({
         })}
     </>
   );
+}
+
+/** F23 — Leaflet puts `title` on the marker's focusable icon, so each tab stop on the map is named ("Warehouse Allentown, PA"). */
+function markerName(type: string, e: { id: string; city?: string; state?: string; displayCode?: string }): string {
+  return `${type} ${formatCityState(e.city ?? "", e.state ?? "") || e.displayCode || e.id}`;
 }
 
 /** DU-3.2 — the rendered icon size (px) of one marker, so a card can keep clear of its real envelope.

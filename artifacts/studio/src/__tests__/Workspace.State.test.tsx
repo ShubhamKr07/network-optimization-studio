@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render as rtlRender, screen, fireEvent, waitFor } from "@testing-library/react";
 import { UnitProvider } from "@/contexts/UnitContext";
 
@@ -245,5 +245,43 @@ describe("Workspace — MPR-5 state and navigation", () => {
     renderWorkspace();
     fireEvent.click(screen.getByTestId("button-first-run-ask-watbot"));
     await waitFor(() => expect(screen.getByTestId("button-watbot")).toHaveAttribute("aria-pressed", "true"));
+  });
+
+  it("F29: one h1 (the chapter title) and a <main> landmark that the skip link targets", () => {
+    mockScenarios([{ ...baseScenario, result: null, stale: false }]);
+    renderWorkspace();
+    expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
+    expect(screen.getByRole("heading", { level: 1 })).toBe(screen.getByTestId("workspace-chapter-title"));
+    expect(screen.getByRole("main")).toBe(document.getElementById("tab-content-region"));
+    expect(screen.getByTestId("link-skip-to-content")).toHaveAttribute("href", "#tab-content-region");
+  });
+
+  it("F2: Escape closes WatBot and returns focus to the opener", async () => {
+    mockScenarios([{ ...baseScenario, result: null, stale: false }]);
+    renderWorkspace();
+    fireEvent.click(screen.getByTestId("button-watbot"));
+    const input = await screen.findByRole("textbox", { name: "Ask WatBot" });
+    fireEvent.keyDown(input, { key: "Escape" });
+    await waitFor(() => expect(screen.queryByTestId("watbot-panel")).not.toBeInTheDocument());
+    expect(screen.getByTestId("button-watbot")).toHaveFocus();
+  });
+
+  // O14 — the labeled sidebar stays open down to 1024px; the rail is the default only below it.
+  describe("sidebar default by width (O14)", () => {
+    const original = window.matchMedia;
+    const atWidth = (w: number) => {
+      window.matchMedia = ((q: string) => {
+        const max = Number(/max-width:\s*(\d+)px/.exec(q)?.[1] ?? Infinity);
+        return { matches: w <= max, media: q, addEventListener: vi.fn(), removeEventListener: vi.fn() } as unknown as MediaQueryList;
+      }) as typeof window.matchMedia;
+    };
+    afterEach(() => { window.matchMedia = original; });
+
+    it.each([[1440, "false"], [1180, "false"], [1024, "false"], [1023, "true"], [768, "true"]])("at %ipx the sidebar's data-collapsed is %s", (w, collapsed) => {
+      atWidth(w);
+      mockScenarios([{ ...baseScenario, result: null, stale: false }]);
+      renderWorkspace();
+      expect(screen.getByTestId("sidebar-tree")).toHaveAttribute("data-collapsed", collapsed);
+    });
   });
 });

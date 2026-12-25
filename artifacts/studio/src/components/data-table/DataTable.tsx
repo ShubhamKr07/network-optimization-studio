@@ -17,6 +17,7 @@ import { ColumnsMenu, readShown } from "./ColumnsMenu";
 import { formatQuantity } from "./formatCell";
 import { TablePager } from "./TablePager";
 import { ToolbarActionSlot } from "./ToolbarActionSlot";
+import { CellLabelContext } from "./cellLabel";
 import { NUMERIC_KINDS, type CellValue, type ColumnDef, type ColumnKind, type DataTableProps, type DataTableSection } from "./types";
 
 function DataTableSkeleton({ cols, testId }: { cols: number; testId: string }) {
@@ -247,10 +248,12 @@ export function DataTable<T>({
                 {cols.map(c => (
                   <TableCell
                     key={c.id}
-                    className={cn("px-3 py-1.5", align(c.kind), c.cellClassName)}
+                    className={cn("px-3 py-1.5", align(c.kind), c.kind === "editNumber" && "[&_input]:ml-auto", c.cellClassName)}
                     data-testid={c.cellTestId?.(row)}
                   >
-                    {c.cell(row)}
+                    <CellLabelContext.Provider value={`${typeof c.header === "string" && c.header ? c.header : c.id} for ${String(cols[0]?.value(row) ?? "")}`}>
+                      {c.cell(row)}
+                    </CellLabelContext.Provider>
                   </TableCell>
                 ))}
               </TableRow>
@@ -358,7 +361,7 @@ export function DataTable<T>({
               placeholder={`Search ${noun}`}
               value={q}
               onChange={e => setQ(e.target.value)}
-              className="h-8 w-60 rounded-md border border-border bg-card px-2.5 text-sm"
+              className="h-8 w-60 rounded-md border border-border bg-card px-2.5 text-sm placeholder:text-muted-foreground"
             />
           )}
           {showFilter && <FilterMenu descriptors={descriptors} tableFilters={tableFilters} triggerTestId={testIds.filterTrigger} />}

@@ -50,6 +50,8 @@ Line numbers below were read on `9dd6607e`; they drift, so the plan re-verifies 
 | O11 | **Solve cancel (was Q1): "Keep working".** The overlay can be dismissed and the solve finishes in the background; no backend cancel. | 2026-12-25 |
 | O12 | **Phase 6 plan (was Q2):** `2026-11-23-design-upgrade-phase-6.md` is marked superseded by MPR-3 and kept as the detailed reference. | 2026-12-25 |
 | O13 | **Reused results read as reused.** The Compare table's runtime cell reads "7.1 s (reused)" for a result served from the cache (its time is the original solve's). The Compare CSV keeps runtime numeric and carries the flag in its own `reused` true/false entry. | 2026-12-25 |
+| O14 | **The labeled sidebar stays open by default down to 1024 px; the icon rail is the default (and expands as an overlay) only below 1024 px**, e.g. 768 portrait. The sidebar and rail have targets of at least 44 px, a real-size "New scenario" button, and ONE expand control (the duplicate "Expand sidebar" buttons are merged). This supersedes MPR-5's rail default at 1180 px and below. WatBot's sheet threshold (MPR-7, 1180 px and below) is a separate breakpoint and is unchanged. | 2026-12-26 |
+| O15 | **All 2 P1 and 15 P2 findings of the MPR-9 re-critique are fixed in this bundle before merge** (MPR-10a and MPR-10b). | 2026-12-26 |
 
 ## 3. The model page shell (every model)
 

@@ -14,7 +14,7 @@ vi.mock("@workspace/api-client-react", () => ({
   getGetDatasetQueryKey: (params?: unknown) => ["dataset", params],
 }));
 
-import { CostSummaryTab } from "@/components/workspace/tabs/CostSummaryTab";
+import { CostSummaryTab, openFacilityIds } from "@/components/workspace/tabs/CostSummaryTab";
 import { CompareTab } from "@/components/workspace/tabs/CompareTab";
 
 const result = superResultJson as unknown as SolveResult;
@@ -40,6 +40,16 @@ describe("CostSummaryTab — super-model", () => {
     expect(screen.queryByText("Inbound cost")).not.toBeInTheDocument();
     expect(screen.queryByText("Weighted avg. distance")).not.toBeInTheDocument();
     expect(screen.queryByTestId("cost-summary-rate-ic")).not.toBeInTheDocument();
+  });
+
+  it("F3: Open sites names cities from the scenario's warehouses, never raw ids", () => {
+    const ids = [...openFacilityIds(result)];
+    expect(ids.length).toBeGreaterThan(0);
+    const inputs = { warehouses: ids.map((id, i) => ({ id, city: `Town${i}`, state: "ZZ" })) };
+    wrap(<CostSummaryTab result={result} modelId="super-model" inputs={inputs} />);
+    const text = screen.getByTestId("cost-summary-open-sites").textContent ?? "";
+    expect(text).toContain("Town0 - ZZ");
+    for (const id of ids) expect(text).not.toContain(id);
   });
 
   it("adds the seven rows per column in compare mode", () => {
