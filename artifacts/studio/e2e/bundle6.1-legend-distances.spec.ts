@@ -24,6 +24,7 @@
  */
 import { test, expect, type Page } from "./fixtures";
 import { closePopover, fillTableFilter } from "./helpers/inputTable";
+import { waitForAutosave } from "./helpers/autosave";
 
 const HEADER_TIMEOUT = 10_000;
 
@@ -226,7 +227,7 @@ test.describe("Bundle 6.1 — Distances tab (merged base + override table)", () 
   // (4be058f), but the failure was deterministic since T12 (70385070, 2026-09-21): `.fill()`
   // alone never commits a draft-until-commit field. Fixed by SCU-2.R4 (blur via Tab after the
   // fill); still quarantined until a flake audit re-measures it.
-  test("p-median-us: one merged table (no separate reference sub-table / old two-pager), base row stays read-only while its override marks Changed", { tag: "@flaky" }, async ({ page }) => {
+  test("p-median-us: one merged table (no separate reference sub-table / old two-pager), base row stays read-only while its override autosaves", { tag: "@flaky" }, async ({ page }) => {
     test.setTimeout(90_000);
     await registerAndGoHome(page, "b61-distances-merge");
 
@@ -272,14 +273,18 @@ test.describe("Bundle 6.1 — Distances tab (merged base + override table)", () 
       expect(baseValueBefore).not.toBe("—");
       expect(baseValueBefore).not.toBe("unavailable");
 
-      // Adding an override marks the row Changed and does NOT touch the
-      // base column's value.
-      await page.getByTestId(`input-distance-${warehouseId}-${customerId}`).fill("555");
+      // Adding an override leaves the base column's value alone and autosaves. MPR-9: this spec used to assert the amber
+      // "Changed" badge, but since MPR-3b Workspace re-baselines `savedInputsRef` the instant an edit is enqueued
+      // (Workspace.tsx ~1794), so `isChangedRow` is never true on a live edit and the badge is unreachable (reported as a
+      // finding; the unit tests drive it only by passing `savedDistanceOverrides` directly). Assert what a student sees:
+      // the typed override is kept, the autosave lands, and the pair now has a remove control.
+      const overrideInput = page.getByTestId(`input-distance-${warehouseId}-${customerId}`);
+      await overrideInput.fill("555");
       // Draft-until-commit (e2e/CLAUDE.md): the override only commits on blur.
-      await page.getByTestId(`input-distance-${warehouseId}-${customerId}`).press("Tab");
-      await expect(page.getByTestId(`badge-distance-changed-${warehouseId}-${customerId}`)).toBeVisible({
-        timeout: HEADER_TIMEOUT,
-      });
+      await overrideInput.press("Tab");
+      await waitForAutosave(page);
+      await expect(overrideInput).toHaveValue("555");
+      await expect(page.getByTestId(`button-remove-distance-${warehouseId}-${customerId}`)).toBeVisible({ timeout: HEADER_TIMEOUT });
       const baseValueAfter = (await baseCell.textContent())?.trim();
       expect(baseValueAfter).toBe(baseValueBefore);
     } finally {
