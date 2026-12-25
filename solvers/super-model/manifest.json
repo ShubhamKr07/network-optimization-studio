@@ -6,7 +6,7 @@
   "countryBounds": { "sw": [25.78, -122.69], "ne": [47.61, -71.05] },
   "capabilities": {
     "supportsP": true, "capacityModes": [], "demandEditable": true,
-    "outputGrids": ["openWarehouses", "costSummary"],
+    "outputGrids": ["openWarehouses", "costSummary", "assignments", "flows", "serviceStats"],
     "supportsFacilityStatus": true
   },
   "distanceUnit": "mi",

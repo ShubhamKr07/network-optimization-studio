@@ -8,12 +8,14 @@
 import type { JadeFlowExportRowLeg } from './jadeFlowExportRowLeg';
 
 /**
- * two-echelon-jade-us combined-leg flow row — band is the range text (`≤ a u`, `a–b u`, `> z u`) in the requested unit, classified against that leg's band set.
+ * two-echelon-jade-us and super-model combined-leg flow row — band is the range text (`≤ a u`, `a–b u`, `> z u`) in the requested unit, classified against that leg's band set. productId is set on per-product plant_to_warehouse rows and null where the solver edge is cross-product (warehouse_to_customer).
  */
 export interface JadeFlowExportRow {
   leg: JadeFlowExportRowLeg;
   fromId: string;
   toId: string;
+  /** @nullable */
+  productId: string | null;
   distance: number;
   band: string;
   flows: number;

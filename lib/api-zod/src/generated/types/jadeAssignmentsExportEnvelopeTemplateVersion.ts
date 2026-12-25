@@ -10,5 +10,5 @@ export type JadeAssignmentsExportEnvelopeTemplateVersion = typeof JadeAssignment
 
 
 export const JadeAssignmentsExportEnvelopeTemplateVersion = {
-  NUMBER_4: 4,
+  NUMBER_5: 5,
 } as const;

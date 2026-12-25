@@ -1,9 +1,9 @@
-// DU-4.2 — contract test for the two JADE export grids' own v4 envelopes
+// DU-4.2 — contract test for the two JADE export grids' own envelopes (v4, v5 in MPR-8b)
 // (Q6). Rows come from the PRODUCTION builders over a verbatim solve.py JADE
 // result (fixtures/solveResults/jade.json), never a hand-built row; the
 // envelope is validated against the regenerated zod `ExportScenarioResponse`
 // and pinned to the CONSTANTS, never a literal copy of their current value
-// (a hardcoded 4 is how CH4O's emitter drifted off its published contract).
+// (a hardcoded version is how CH4O's emitter drifted off its published contract).
 import { describe, it, expect } from "vitest";
 import { readFileSync } from "fs";
 import path from "path";
@@ -109,6 +109,42 @@ describe("JADE export v4 envelopes (DU-4.2)", () => {
     expect(kmF.every(r => r.band.endsWith(" km"))).toBe(true);
     expect(ExportScenarioResponse.safeParse(envelope("assignments", "km", kmA.map(toJadeAssignmentJsonRow))).success).toBe(true);
     expect(ExportScenarioResponse.safeParse(envelope("flows", "km", kmF.map(toJadeFlowJsonRow))).success).toBe(true);
+  });
+});
+
+// MPR-8b (v5) — assignments gain `flow`; flows gain `product`, with plant->warehouse rows kept per
+// product. Checked on BOTH models that use these envelopes: JADE's solver fixture and the Super
+// Model's real solve_super output (the studio's superResultP3.json), never a hand-built row.
+const superResult = JSON.parse(
+  readFileSync(new URL("../../../studio/src/__tests__/fixtures/superResultP3.json", import.meta.url), "utf8"),
+) as ResultEnvelope;
+
+describe.each([["two-echelon-jade-us", jade], ["super-model", superResult]] as const)("v5 flow and product columns — %s", (_name, result) => {
+  const a = buildJadeAssignmentRows(result, "mi", bands, "mi");
+  const f = buildJadeFlowRows(result, { distanceBands: bands }, "mi", "mi");
+  const raw = result.details.assignments as { flow: number }[];
+  const inboundEdges = result.edges.filter(e => e.leg === "plant_to_warehouse");
+
+  it("assignments carry the solver's per-(customer, product) flow", () => {
+    expect(a.length).toBeGreaterThan(0);
+    a.forEach((r, i) => expect(r.flow).toBe(raw[i].flow));
+    expect(jadeAssignmentRowsToCsv(a).split("\n")[0]).toMatch(/,flow$/);
+  });
+
+  it("plant->warehouse rows stay per product (not summed); warehouse->customer rows have a null product", () => {
+    const pw = f.filter(r => r.leg === "plant_to_warehouse");
+    expect(inboundEdges.every(e => e.productId != null)).toBe(true); // non-vacuity: the result is product-level
+    expect(pw).toHaveLength(inboundEdges.length);
+    pw.forEach((r, i) => { expect(r.productId).toBe(inboundEdges[i].productId); expect(r.flows).toBe(inboundEdges[i].flow); });
+    f.filter(r => r.leg === "warehouse_to_customer").forEach(r => expect(r.productId).toBeNull());
+    expect(jadeFlowRowsToCsv(f).split("\n")[0]).toContain("to_id,product,distance");
+  });
+
+  it("both envelopes parse against ExportScenarioResponse at the pinned version", () => {
+    expect(JADE_EXPORT_TEMPLATE_VERSION).not.toBe(OUTPUT_TEMPLATE_VERSION);
+    for (const r of [...a, ...f]) expect(r.templateVersion).toBe(JADE_EXPORT_TEMPLATE_VERSION);
+    expect(ExportScenarioResponse.safeParse(envelope("assignments", "mi", a.map(toJadeAssignmentJsonRow))).success).toBe(true);
+    expect(ExportScenarioResponse.safeParse(envelope("flows", "mi", f.map(toJadeFlowJsonRow))).success).toBe(true);
   });
 });
 

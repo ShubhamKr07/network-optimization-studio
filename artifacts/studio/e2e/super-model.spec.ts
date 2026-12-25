@@ -208,6 +208,23 @@ test.describe("Super Model", () => {
       await expect(wh11).toContainText("Phoenix, AZ");
       await expect(wh14).toContainText("wh-14");
       await expect(wh14).toContainText("Nassau-Suffolk, NY");
+
+      // MPR-8b: the manifest now lists the three grids, so their tabs render and each Download returns rows.
+      const downloadCsv = async (menuTestId: string, csvTestId: string): Promise<string[]> => {
+        await page.getByTestId(menuTestId).click({ timeout: HEADER_TIMEOUT });
+        const [dl] = await Promise.all([page.waitForEvent("download", { timeout: 30_000 }), page.getByTestId(csvTestId).click({ timeout: HEADER_TIMEOUT })]);
+        const text = fs.readFileSync((await dl.path())!, "utf8");
+        return text.trim().split("\n");
+      };
+      await page.getByTestId("sidebar-output-flows").click({ timeout: HEADER_TIMEOUT });
+      await expect(page.locator('[data-testid^="flow-row-"]').first()).toBeVisible({ timeout: HEADER_TIMEOUT });
+      expect((await downloadCsv("button-download-flows", "button-download-flows-csv")).length).toBeGreaterThan(1);
+      await page.getByTestId("sidebar-output-customer-assignments").click({ timeout: HEADER_TIMEOUT });
+      await expect(page.locator('[data-testid^="row-assignment-"]').first()).toBeVisible({ timeout: HEADER_TIMEOUT });
+      expect((await downloadCsv("button-download-assignments", "button-download-assignments-csv")).length).toBeGreaterThan(1);
+      await page.getByTestId("sidebar-output-service-stats").click({ timeout: HEADER_TIMEOUT });
+      await expect(page.getByTestId("service-levels-within400")).toBeVisible({ timeout: HEADER_TIMEOUT });
+      expect((await downloadCsv("button-download-service-stats", "button-download-service-stats-csv")).length).toBeGreaterThan(1);
     } finally {
       await page.request.delete(`/api/scenarios/${id}`);
     }

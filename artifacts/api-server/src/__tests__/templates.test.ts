@@ -1501,9 +1501,9 @@ describe("buildJadeAssignmentRows", () => {
   it("reads from details.assignments (product-level), NOT result.edges — band is a DISPLAY-LABEL string, not a numeric index", () => {
     const rows = buildJadeAssignmentRows(makeJadeResult(), "mi", bands);
     expect(rows).toEqual([
-      { templateVersion: JADE_EXPORT_TEMPLATE_VERSION, productId: "P1", customerId: "C1", warehouseId: "WH1", distance: 250, distanceUnit: "mi", band: "200–400 mi" },
-      { templateVersion: JADE_EXPORT_TEMPLATE_VERSION, productId: "P2", customerId: "C1", warehouseId: "WH1", distance: 250, distanceUnit: "mi", band: "200–400 mi" },
-      { templateVersion: JADE_EXPORT_TEMPLATE_VERSION, productId: "P1", customerId: "C2", warehouseId: "WH1", distance: 2000, distanceUnit: "mi", band: "> 1,600 mi" },
+      { templateVersion: JADE_EXPORT_TEMPLATE_VERSION, productId: "P1", customerId: "C1", warehouseId: "WH1", distance: 250, distanceUnit: "mi", band: "200–400 mi", flow: 80 },
+      { templateVersion: JADE_EXPORT_TEMPLATE_VERSION, productId: "P2", customerId: "C1", warehouseId: "WH1", distance: 250, distanceUnit: "mi", band: "200–400 mi", flow: 40 },
+      { templateVersion: JADE_EXPORT_TEMPLATE_VERSION, productId: "P1", customerId: "C2", warehouseId: "WH1", distance: 2000, distanceUnit: "mi", band: "> 1,600 mi", flow: 900 },
     ]);
   });
 
@@ -1532,9 +1532,9 @@ describe("jadeAssignmentRowsToCsv", () => {
     const rows = buildJadeAssignmentRows(makeJadeResult(), "mi", [200, 400, 800, 1600]);
     const csv = jadeAssignmentRowsToCsv(rows);
     const lines = csv.trim().split("\n");
-    expect(lines[0]).toBe("template_version,product,customer,assigned_warehouse,distance,distance_unit,distance_band");
-    expect(lines).toContain(`${JADE_EXPORT_TEMPLATE_VERSION},P1,C1,WH1,250,mi,200–400 mi`);
-    expect(lines).toContain(`${JADE_EXPORT_TEMPLATE_VERSION},P1,C2,WH1,2000,mi,"> 1,600 mi"`);
+    expect(lines[0]).toBe("template_version,product,customer,assigned_warehouse,distance,distance_unit,distance_band,flow");
+    expect(lines).toContain(`${JADE_EXPORT_TEMPLATE_VERSION},P1,C1,WH1,250,mi,200–400 mi,80`);
+    expect(lines).toContain(`${JADE_EXPORT_TEMPLATE_VERSION},P1,C2,WH1,2000,mi,"> 1,600 mi",900`);
   });
 });
 
@@ -1542,7 +1542,7 @@ describe("toJadeAssignmentJsonRow", () => {
   it("strips templateVersion and distanceUnit — the exact locked shape", () => {
     const row = buildJadeAssignmentRows(makeJadeResult(), "mi", [200, 400, 800, 1600])[0];
     const jsonRow = toJadeAssignmentJsonRow(row);
-    expect(jsonRow).toEqual({ productId: "P1", customerId: "C1", warehouseId: "WH1", distance: 250, band: "200–400 mi" });
+    expect(jsonRow).toEqual({ productId: "P1", customerId: "C1", warehouseId: "WH1", distance: 250, band: "200–400 mi", flow: 80 });
     expect("templateVersion" in jsonRow).toBe(false);
     expect("distanceUnit" in jsonRow).toBe(false);
   });
@@ -1551,12 +1551,13 @@ describe("toJadeAssignmentJsonRow", () => {
 describe("buildJadeFlowRows", () => {
   const bands = [200, 400, 800, 1600];
 
-  it("aggregates plant_to_warehouse edges across products (flows summed), one row per customer for warehouse_to_customer — band is a DISPLAY-LABEL string", () => {
+  it("keeps plant_to_warehouse rows per product (flows NOT summed across products), one row per customer for warehouse_to_customer (null product) — band is a DISPLAY-LABEL string", () => {
     const rows = buildJadeFlowRows(makeJadeResult(), { distanceBands: bands }, "mi");
     expect(rows).toEqual([
-      { templateVersion: JADE_EXPORT_TEMPLATE_VERSION, leg: "plant_to_warehouse", fromId: "PL1", toId: "WH1", distance: 150, distanceUnit: "mi", band: "≤ 200 mi", flows: 150 },
-      { templateVersion: JADE_EXPORT_TEMPLATE_VERSION, leg: "warehouse_to_customer", fromId: "WH1", toId: "C1", distance: 250, distanceUnit: "mi", band: "200–400 mi", flows: 120 },
-      { templateVersion: JADE_EXPORT_TEMPLATE_VERSION, leg: "warehouse_to_customer", fromId: "WH1", toId: "C2", distance: 2000, distanceUnit: "mi", band: "> 1,600 mi", flows: 900 },
+      { templateVersion: JADE_EXPORT_TEMPLATE_VERSION, leg: "plant_to_warehouse", fromId: "PL1", toId: "WH1", productId: "P1", distance: 150, distanceUnit: "mi", band: "≤ 200 mi", flows: 100 },
+      { templateVersion: JADE_EXPORT_TEMPLATE_VERSION, leg: "plant_to_warehouse", fromId: "PL1", toId: "WH1", productId: "P2", distance: 150, distanceUnit: "mi", band: "≤ 200 mi", flows: 50 },
+      { templateVersion: JADE_EXPORT_TEMPLATE_VERSION, leg: "warehouse_to_customer", fromId: "WH1", toId: "C1", productId: null, distance: 250, distanceUnit: "mi", band: "200–400 mi", flows: 120 },
+      { templateVersion: JADE_EXPORT_TEMPLATE_VERSION, leg: "warehouse_to_customer", fromId: "WH1", toId: "C2", productId: null, distance: 2000, distanceUnit: "mi", band: "> 1,600 mi", flows: 900 },
     ]);
   });
 
@@ -1568,8 +1569,8 @@ describe("buildJadeFlowRows", () => {
   it("DU-4.1: plant_to_warehouse rows band against inboundDistanceBands, warehouse_to_customer against distanceBands", () => {
     const rows = buildJadeFlowRows(makeJadeResult(), { distanceBands: bands, inboundDistanceBands: [100] }, "mi");
     expect(rows[0]).toMatchObject({ leg: "plant_to_warehouse", distance: 150, band: "> 100 mi" }); // 150 > 100
-    expect(rows[1]).toMatchObject({ leg: "warehouse_to_customer", band: "200–400 mi" });
-    expect(rows[2]).toMatchObject({ leg: "warehouse_to_customer", band: "> 1,600 mi" });
+    expect(rows[2]).toMatchObject({ leg: "warehouse_to_customer", band: "200–400 mi" });
+    expect(rows[3]).toMatchObject({ leg: "warehouse_to_customer", band: "> 1,600 mi" });
   });
 
   it("DU-4.1: an absent inboundDistanceBands exports byte-identically to an inbound set equal to distanceBands", () => {
@@ -1589,9 +1590,9 @@ describe("jadeFlowRowsToCsv", () => {
     const rows = buildJadeFlowRows(makeJadeResult(), { distanceBands: [200, 400, 800, 1600] }, "mi");
     const csv = jadeFlowRowsToCsv(rows);
     const lines = csv.trim().split("\n");
-    expect(lines[0]).toBe("template_version,leg,from_id,to_id,distance,distance_unit,distance_band,flows");
-    expect(lines).toContain(`${JADE_EXPORT_TEMPLATE_VERSION},plant_to_warehouse,PL1,WH1,150,mi,≤ 200 mi,150`);
-    expect(lines).toContain(`${JADE_EXPORT_TEMPLATE_VERSION},warehouse_to_customer,WH1,C2,2000,mi,"> 1,600 mi",900`);
+    expect(lines[0]).toBe("template_version,leg,from_id,to_id,product,distance,distance_unit,distance_band,flows");
+    expect(lines).toContain(`${JADE_EXPORT_TEMPLATE_VERSION},plant_to_warehouse,PL1,WH1,P1,150,mi,≤ 200 mi,100`);
+    expect(lines).toContain(`${JADE_EXPORT_TEMPLATE_VERSION},warehouse_to_customer,WH1,C2,,2000,mi,"> 1,600 mi",900`);
   });
 });
 
@@ -1599,7 +1600,7 @@ describe("toJadeFlowJsonRow", () => {
   it("strips templateVersion and distanceUnit — the exact locked shape, `leg` stays the closed union", () => {
     const row = buildJadeFlowRows(makeJadeResult(), { distanceBands: [200, 400, 800, 1600] }, "mi")[0];
     const jsonRow = toJadeFlowJsonRow(row);
-    expect(jsonRow).toEqual({ leg: "plant_to_warehouse", fromId: "PL1", toId: "WH1", distance: 150, band: "≤ 200 mi", flows: 150 });
+    expect(jsonRow).toEqual({ leg: "plant_to_warehouse", fromId: "PL1", toId: "WH1", productId: "P1", distance: 150, band: "≤ 200 mi", flows: 100 });
     expect("templateVersion" in jsonRow).toBe(false);
     expect("distanceUnit" in jsonRow).toBe(false);
   });
@@ -1637,13 +1638,13 @@ describe("v3 version matrix — emitted artifact carries the correct version", (
     expect(serviceStatsRowsToCsv([row]).split("\n")[1].split(",")[0]).toBe(String(SERVICE_STATS_TEMPLATE_VERSION));
   });
 
-  it("JADE assignments CSV + JSON row both carry JADE_EXPORT_TEMPLATE_VERSION (v4)", () => {
+  it("JADE assignments CSV + JSON row both carry JADE_EXPORT_TEMPLATE_VERSION (v5)", () => {
     const row = buildJadeAssignmentRows(makeJadeResult(), "mi", bands)[0];
     expect(row.templateVersion).toBe(JADE_EXPORT_TEMPLATE_VERSION);
     expect(jadeAssignmentRowsToCsv([row]).split("\n")[1].split(",")[0]).toBe(String(JADE_EXPORT_TEMPLATE_VERSION));
   });
 
-  it("JADE flows CSV + JSON row both carry JADE_EXPORT_TEMPLATE_VERSION (v4)", () => {
+  it("JADE flows CSV + JSON row both carry JADE_EXPORT_TEMPLATE_VERSION (v5)", () => {
     const row = buildJadeFlowRows(makeJadeResult(), { distanceBands: bands }, "mi")[0];
     expect(row.templateVersion).toBe(JADE_EXPORT_TEMPLATE_VERSION);
     expect(jadeFlowRowsToCsv([row]).split("\n")[1].split(",")[0]).toBe(String(JADE_EXPORT_TEMPLATE_VERSION));

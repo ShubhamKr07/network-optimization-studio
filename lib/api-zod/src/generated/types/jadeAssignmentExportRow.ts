@@ -7,7 +7,7 @@
  */
 
 /**
- * two-echelon-jade-us product-level assignment row, sourced from details.assignments — band is the range text (`≤ a u`, `a–b u`, `> z u`) in the requested unit.
+ * two-echelon-jade-us and super-model product-level assignment row, sourced from details.assignments — band is the range text (`≤ a u`, `a–b u`, `> z u`) in the requested unit; flow is that product's flow to the customer.
  */
 export interface JadeAssignmentExportRow {
   productId: string;
@@ -15,4 +15,5 @@ export interface JadeAssignmentExportRow {
   warehouseId: string;
   distance: number;
   band: string;
+  flow: number;
 }

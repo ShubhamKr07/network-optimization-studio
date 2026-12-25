@@ -11,7 +11,7 @@ import type { JadeFlowsExportEnvelopeTemplateVersion } from './jadeFlowsExportEn
 import type { JadeFlowsExportEnvelopeUnit } from './jadeFlowsExportEnvelopeUnit';
 
 /**
- * v4 two-echelon-jade-us flows export (grid-local version, see JadeAssignmentsExportEnvelope). Each leg's band text is classified against that leg's band set.
+ * v5 two-echelon-jade-us and super-model flows export (grid-local version, see JadeAssignmentsExportEnvelope). Each leg's band text is classified against that leg's band set; plant_to_warehouse rows are per product.
  */
 export interface JadeFlowsExportEnvelope {
   templateVersion: JadeFlowsExportEnvelopeTemplateVersion;

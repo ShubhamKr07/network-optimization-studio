@@ -11,7 +11,7 @@ import type { JadeAssignmentsExportEnvelopeTemplateVersion } from './jadeAssignm
 import type { JadeAssignmentsExportEnvelopeUnit } from './jadeAssignmentsExportEnvelopeUnit';
 
 /**
- * v4 two-echelon-jade-us assignments export. Grid-local version (services/templates.ts's JADE_EXPORT_TEMPLATE_VERSION): only the two JADE grids changed their `band` column to range text, so the shared v3 output version stays put for every other model. The enum is single-valued, and templateVersion keeps this envelope distinct from AssignmentsExportEnvelope even when rows is empty.
+ * v5 two-echelon-jade-us and super-model assignments export. Grid-local version (services/templates.ts's JADE_EXPORT_TEMPLATE_VERSION): only these two grids use range-text `band` (v4) and the `flow` column (v5), so the shared v3 output version stays put for every other model. The enum is single-valued, and templateVersion keeps this envelope distinct from AssignmentsExportEnvelope even when rows is empty.
  */
 export interface JadeAssignmentsExportEnvelope {
   templateVersion: JadeAssignmentsExportEnvelopeTemplateVersion;

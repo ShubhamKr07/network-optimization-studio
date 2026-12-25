@@ -2945,15 +2945,13 @@ describe("GET /api/scenarios/:id/export — JADE model-branched assignments/flow
     expect(res.body.templateVersion).toBe(JADE_EXPORT_TEMPLATE_VERSION);
     expect(res.body.unit).toBe("mi");
     expect(res.body.rows).toEqual([
-      { productId: "P1", customerId: "C1", warehouseId: "WH1", distance: 250, band: "200–400 mi" },
-      { productId: "P2", customerId: "C1", warehouseId: "WH1", distance: 250, band: "200–400 mi" },
-      { productId: "P1", customerId: "C2", warehouseId: "WH1", distance: 2000, band: "> 1,600 mi" },
+      { productId: "P1", customerId: "C1", warehouseId: "WH1", distance: 250, band: "200–400 mi", flow: 80 },
+      { productId: "P2", customerId: "C1", warehouseId: "WH1", distance: 250, band: "200–400 mi", flow: 40 },
+      { productId: "P1", customerId: "C2", warehouseId: "WH1", distance: 2000, band: "> 1,600 mi", flow: 900 },
     ]);
-    // No demand/flow column — product-level, per spec §5a.
-    expect(res.body.rows.every((r: Record<string, unknown>) => !("flow" in r) && !("demand" in r))).toBe(true);
   });
 
-  it("exports JADE assignments as CSV with the exact literal header (no demand/flow)", async () => {
+  it("exports JADE assignments as CSV with the exact literal header", async () => {
     const cookie = await loginAs(OWNER);
     mockDb.select.mockReturnValueOnce(makeChain([jadeSolvedRow]));
 
@@ -2965,12 +2963,12 @@ describe("GET /api/scenarios/:id/export — JADE model-branched assignments/flow
     // Chen-bands-units bundle, Part E (sixth-review #3) — JADE serializers
     // become self-describing: the header now carries template_version +
     // distance_unit, matching the locked v3 table exactly.
-    expect(lines[0]).toBe("template_version,product,customer,assigned_warehouse,distance,distance_unit,distance_band");
-    expect(lines).toContain(`${JADE_EXPORT_TEMPLATE_VERSION},P1,C1,WH1,250,mi,200–400 mi`);
-    expect(lines).toContain(`${JADE_EXPORT_TEMPLATE_VERSION},P1,C2,WH1,2000,mi,"> 1,600 mi"`);
+    expect(lines[0]).toBe("template_version,product,customer,assigned_warehouse,distance,distance_unit,distance_band,flow");
+    expect(lines).toContain(`${JADE_EXPORT_TEMPLATE_VERSION},P1,C1,WH1,250,mi,200–400 mi,80`);
+    expect(lines).toContain(`${JADE_EXPORT_TEMPLATE_VERSION},P1,C2,WH1,2000,mi,"> 1,600 mi",900`);
   });
 
-  it("exports JADE flows as JSON — ONE combined file, P->W aggregated across products, W->C one row per customer", async () => {
+  it("exports JADE flows as JSON — ONE combined file, P->W per product, W->C one row per customer", async () => {
     const cookie = await loginAs(OWNER);
     mockDb.select.mockReturnValueOnce(makeChain([jadeSolvedRow]));
 
@@ -2983,11 +2981,12 @@ describe("GET /api/scenarios/:id/export — JADE model-branched assignments/flow
     expect(res.body.templateVersion).toBe(JADE_EXPORT_TEMPLATE_VERSION);
     expect(res.body.unit).toBe("mi");
     expect(res.body.rows).toEqual([
-      // Inbound: PL1->WH1 aggregated across P1 (100) + P2 (50) = 150.
-      { leg: "plant_to_warehouse", fromId: "PL1", toId: "WH1", distance: 150, band: "≤ 200 mi", flows: 150 },
-      // Outbound: one row per customer, no per-product duplication.
-      { leg: "warehouse_to_customer", fromId: "WH1", toId: "C1", distance: 250, band: "200–400 mi", flows: 120 },
-      { leg: "warehouse_to_customer", fromId: "WH1", toId: "C2", distance: 2000, band: "> 1,600 mi", flows: 900 },
+      // Inbound: PL1->WH1 stays per product (P1 100, P2 50), not summed.
+      { leg: "plant_to_warehouse", fromId: "PL1", toId: "WH1", productId: "P1", distance: 150, band: "≤ 200 mi", flows: 100 },
+      { leg: "plant_to_warehouse", fromId: "PL1", toId: "WH1", productId: "P2", distance: 150, band: "≤ 200 mi", flows: 50 },
+      // Outbound: one row per customer, cross-product (null product).
+      { leg: "warehouse_to_customer", fromId: "WH1", toId: "C1", productId: null, distance: 250, band: "200–400 mi", flows: 120 },
+      { leg: "warehouse_to_customer", fromId: "WH1", toId: "C2", productId: null, distance: 2000, band: "> 1,600 mi", flows: 900 },
     ]);
   });
 
@@ -2999,7 +2998,8 @@ describe("GET /api/scenarios/:id/export — JADE model-branched assignments/flow
     const res = await request(app).get("/api/scenarios/12/export?entity=flows&format=json").set("Cookie", cookie);
     expect(res.status).toBe(200);
     expect(res.body.rows.map((r: { leg: string; band: string }) => [r.leg, r.band])).toEqual([
-      ["plant_to_warehouse", "> 100 mi"], // 150 > 100
+      ["plant_to_warehouse", "> 100 mi"], // P1, 150 > 100
+      ["plant_to_warehouse", "> 100 mi"], // P2
       ["warehouse_to_customer", "200–400 mi"],
       ["warehouse_to_customer", "> 1,600 mi"],
     ]);
@@ -3015,9 +3015,9 @@ describe("GET /api/scenarios/:id/export — JADE model-branched assignments/flow
     const lines = (res.text as string).trim().split("\n");
     // Chen-bands-units bundle, Part E (sixth-review #3) — header gains
     // template_version + distance_unit, matching the locked v3 table.
-    expect(lines[0]).toBe("template_version,leg,from_id,to_id,distance,distance_unit,distance_band,flows");
-    expect(lines).toContain(`${JADE_EXPORT_TEMPLATE_VERSION},plant_to_warehouse,PL1,WH1,150,mi,≤ 200 mi,150`);
-    expect(lines).toContain(`${JADE_EXPORT_TEMPLATE_VERSION},warehouse_to_customer,WH1,C2,2000,mi,"> 1,600 mi",900`);
+    expect(lines[0]).toBe("template_version,leg,from_id,to_id,product,distance,distance_unit,distance_band,flows");
+    expect(lines).toContain(`${JADE_EXPORT_TEMPLATE_VERSION},plant_to_warehouse,PL1,WH1,P1,150,mi,≤ 200 mi,100`);
+    expect(lines).toContain(`${JADE_EXPORT_TEMPLATE_VERSION},warehouse_to_customer,WH1,C2,,2000,mi,"> 1,600 mi",900`);
   });
 
   it("JADE distance_band reflects the CURRENT SAVED scenario.inputs.distanceBands, not solve.py's default", async () => {

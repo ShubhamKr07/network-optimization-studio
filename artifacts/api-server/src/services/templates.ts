@@ -82,8 +82,9 @@ export const COST_SUMMARY_TEMPLATE_VERSION = 5;
 // grids whose rows did not change and must stay 3. Read ONLY by
 // buildJadeAssignmentRows, buildJadeFlowRows and the JADE branch of the export
 // route; openapi.yaml's JadeAssignmentsExportEnvelope/JadeFlowsExportEnvelope
-// enum moves with it.
-export const JADE_EXPORT_TEMPLATE_VERSION = 4;
+// enum moves with it. v5 (MPR-8b): assignments gain `flow`, flows gain `product`
+// and keep plant->warehouse rows per product (also served to super-model).
+export const JADE_EXPORT_TEMPLATE_VERSION = 5;
 
 // DU-4.3 — grid-local, same reasoning: only the serviceStats grid gained the
 // `section` + `flow` columns, so the shared OUTPUT_TEMPLATE_VERSION (still read
@@ -2008,6 +2009,7 @@ export interface JadeAssignmentTemplateRow {
   distance: number;
   distanceUnit: string;
   band: string;
+  flow: number;
 }
 
 interface JadeRawDetailAssignment {
@@ -2015,6 +2017,7 @@ interface JadeRawDetailAssignment {
   warehouseId: string;
   productId: string;
   distanceMi: number;
+  flow: number;
 }
 
 function isJadeRawDetailAssignment(value: unknown): value is JadeRawDetailAssignment {
@@ -2023,7 +2026,8 @@ function isJadeRawDetailAssignment(value: unknown): value is JadeRawDetailAssign
   return typeof v.customerId === "string"
     && typeof v.warehouseId === "string"
     && typeof v.productId === "string"
-    && typeof v.distanceMi === "number";
+    && typeof v.distanceMi === "number"
+    && typeof v.flow === "number";
 }
 
 // `canonicalUnit` (existing 2nd param, unchanged position) and `bands`
@@ -2048,6 +2052,7 @@ export function buildJadeAssignmentRows(
     distance: roundForFile(toDisplay(a.distanceMi, canonicalUnit, requestedUnit)),
     distanceUnit: requestedUnit,
     band: bandRangeLabelForDistance(a.distanceMi, bands, canonicalUnit, requestedUnit),
+    flow: a.flow,
   }));
 }
 
@@ -2055,9 +2060,9 @@ export function buildJadeAssignmentRows(
 // version` + `distance_unit` (previously silently dropped the version/unit
 // its own row object already carried).
 export function jadeAssignmentRowsToCsv(rows: JadeAssignmentTemplateRow[]): string {
-  const header = "template_version,product,customer,assigned_warehouse,distance,distance_unit,distance_band";
+  const header = "template_version,product,customer,assigned_warehouse,distance,distance_unit,distance_band,flow";
   const lines = rows.map(r =>
-    [r.templateVersion, r.productId, r.customerId, r.warehouseId, r.distance, r.distanceUnit, r.band].map(csvCell).join(","),
+    [r.templateVersion, r.productId, r.customerId, r.warehouseId, r.distance, r.distanceUnit, r.band, r.flow].map(csvCell).join(","),
   );
   return [header, ...lines].join("\n") + "\n";
 }
@@ -2071,10 +2076,11 @@ export interface JadeAssignmentJsonRow {
   warehouseId: string;
   distance: number;
   band: string;
+  flow: number;
 }
 
 export function toJadeAssignmentJsonRow(r: JadeAssignmentTemplateRow): JadeAssignmentJsonRow {
-  return { productId: r.productId, customerId: r.customerId, warehouseId: r.warehouseId, distance: r.distance, band: r.band };
+  return { productId: r.productId, customerId: r.customerId, warehouseId: r.warehouseId, distance: r.distance, band: r.band, flow: r.flow };
 }
 
 // Matches 5b/5c's combined on-screen contract: ONE file spanning both legs,
@@ -2091,6 +2097,8 @@ export interface JadeFlowTemplateRow {
   leg: "plant_to_warehouse" | "warehouse_to_customer";
   fromId: string;
   toId: string;
+  /** Set for per-product plant->warehouse rows; null where the solver edge is cross-product (warehouse->customer). */
+  productId: string | null;
   distance: number;
   distanceUnit: string;
   band: string;
@@ -2108,24 +2116,27 @@ export function buildJadeFlowRows(
   canonicalUnit: CanonicalUnit = "mi",
   requestedUnit: CanonicalUnit = canonicalUnit,
 ): JadeFlowTemplateRow[] {
-  const inboundByPair = new Map<string, { fromId: string; toId: string; distance: number; flows: number }>();
+  // One row per (plant, warehouse, product) when the edge carries a productId; edges without one
+  // (older results) still collapse per pair, with a null product.
+  const inboundByPair = new Map<string, { fromId: string; toId: string; productId: string | null; distance: number; flows: number }>();
   for (const e of result.edges) {
     if (e.leg !== "plant_to_warehouse") continue;
-    const key = `${e.fromId}|${e.toId}`;
+    const key = `${e.fromId}|${e.toId}|${e.productId ?? ""}`;
     const existing = inboundByPair.get(key);
     if (existing) {
       existing.flows += e.flow;
     } else {
-      inboundByPair.set(key, { fromId: e.fromId, toId: e.toId, distance: e.distance, flows: e.flow });
+      inboundByPair.set(key, { fromId: e.fromId, toId: e.toId, productId: e.productId ?? null, distance: e.distance, flows: e.flow });
     }
   }
-  // Classify on the CANONICAL (aggregated) distance, then convert, then
+  // Classify on the CANONICAL distance, then convert, then
   // round — never the reverse.
   const inboundRows: JadeFlowTemplateRow[] = [...inboundByPair.values()].map(p => ({
     templateVersion: JADE_EXPORT_TEMPLATE_VERSION,
     leg: "plant_to_warehouse",
     fromId: p.fromId,
     toId: p.toId,
+    productId: p.productId,
     distance: roundForFile(toDisplay(p.distance, canonicalUnit, requestedUnit)),
     distanceUnit: requestedUnit,
     band: bandRangeLabelForDistance(p.distance, bandsForLeg("plant_to_warehouse", lens), canonicalUnit, requestedUnit),
@@ -2138,6 +2149,7 @@ export function buildJadeFlowRows(
       leg: "warehouse_to_customer" as const,
       fromId: e.fromId,
       toId: e.toId,
+      productId: e.productId ?? null,
       distance: roundForFile(toDisplay(e.distance, canonicalUnit, requestedUnit)),
       distanceUnit: requestedUnit,
       band: bandRangeLabelForDistance(e.distance, bandsForLeg(e.leg, lens), canonicalUnit, requestedUnit),
@@ -2150,9 +2162,9 @@ export function buildJadeFlowRows(
 // version` + `distance_unit` (previously silently dropped both, despite
 // `JadeFlowTemplateRow` now carrying them).
 export function jadeFlowRowsToCsv(rows: JadeFlowTemplateRow[]): string {
-  const header = "template_version,leg,from_id,to_id,distance,distance_unit,distance_band,flows";
+  const header = "template_version,leg,from_id,to_id,product,distance,distance_unit,distance_band,flows";
   const lines = rows.map(r =>
-    [r.templateVersion, r.leg, r.fromId, r.toId, r.distance, r.distanceUnit, r.band, r.flows].map(csvCell).join(","),
+    [r.templateVersion, r.leg, r.fromId, r.toId, r.productId ?? "", r.distance, r.distanceUnit, r.band, r.flows].map(csvCell).join(","),
   );
   return [header, ...lines].join("\n") + "\n";
 }
@@ -2164,11 +2176,12 @@ export interface JadeFlowJsonRow {
   leg: "plant_to_warehouse" | "warehouse_to_customer";
   fromId: string;
   toId: string;
+  productId: string | null;
   distance: number;
   band: string;
   flows: number;
 }
 
 export function toJadeFlowJsonRow(r: JadeFlowTemplateRow): JadeFlowJsonRow {
-  return { leg: r.leg, fromId: r.fromId, toId: r.toId, distance: r.distance, band: r.band, flows: r.flows };
+  return { leg: r.leg, fromId: r.fromId, toId: r.toId, productId: r.productId, distance: r.distance, band: r.band, flows: r.flows };
 }

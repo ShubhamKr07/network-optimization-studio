@@ -1610,7 +1610,7 @@ export interface FlowExportRow {
 }
 
 /**
- * two-echelon-jade-us product-level assignment row, sourced from details.assignments — band is the range text (`≤ a u`, `a–b u`, `> z u`) in the requested unit.
+ * two-echelon-jade-us and super-model product-level assignment row, sourced from details.assignments — band is the range text (`≤ a u`, `a–b u`, `> z u`) in the requested unit; flow is that product's flow to the customer.
  */
 export interface JadeAssignmentExportRow {
   productId: string;
@@ -1618,6 +1618,7 @@ export interface JadeAssignmentExportRow {
   warehouseId: string;
   distance: number;
   band: string;
+  flow: number;
 }
 
 export type JadeFlowExportRowLeg = typeof JadeFlowExportRowLeg[keyof typeof JadeFlowExportRowLeg];
@@ -1629,12 +1630,14 @@ export const JadeFlowExportRowLeg = {
 } as const;
 
 /**
- * two-echelon-jade-us combined-leg flow row — band is the range text (`≤ a u`, `a–b u`, `> z u`) in the requested unit, classified against that leg's band set.
+ * two-echelon-jade-us and super-model combined-leg flow row — band is the range text (`≤ a u`, `a–b u`, `> z u`) in the requested unit, classified against that leg's band set. productId is set on per-product plant_to_warehouse rows and null where the solver edge is cross-product (warehouse_to_customer).
  */
 export interface JadeFlowExportRow {
   leg: JadeFlowExportRowLeg;
   fromId: string;
   toId: string;
+  /** @nullable */
+  productId: string | null;
   distance: number;
   band: string;
   flows: number;
@@ -1747,7 +1750,7 @@ export const AssignmentsExportEnvelopeUnit = {
 } as const;
 
 /**
- * v3 assignments export — generic rows only (two-echelon-jade-us is served by JadeAssignmentsExportEnvelope at v4).
+ * v3 assignments export — generic rows only (two-echelon-jade-us and super-model are served by JadeAssignmentsExportEnvelope at v5).
  */
 export interface AssignmentsExportEnvelope {
   templateVersion: AssignmentsExportEnvelopeTemplateVersion;
@@ -1779,7 +1782,7 @@ export const FlowsExportEnvelopeUnit = {
 } as const;
 
 /**
- * v3 flows export — generic rows only (two-echelon-jade-us is served by JadeFlowsExportEnvelope at v4).
+ * v3 flows export — generic rows only (two-echelon-jade-us and super-model are served by JadeFlowsExportEnvelope at v5).
  */
 export interface FlowsExportEnvelope {
   templateVersion: FlowsExportEnvelopeTemplateVersion;
@@ -1792,7 +1795,7 @@ export type JadeAssignmentsExportEnvelopeTemplateVersion = typeof JadeAssignment
 
 
 export const JadeAssignmentsExportEnvelopeTemplateVersion = {
-  NUMBER_4: 4,
+  NUMBER_5: 5,
 } as const;
 
 export type JadeAssignmentsExportEnvelopeEntity = typeof JadeAssignmentsExportEnvelopeEntity[keyof typeof JadeAssignmentsExportEnvelopeEntity];
@@ -1811,7 +1814,7 @@ export const JadeAssignmentsExportEnvelopeUnit = {
 } as const;
 
 /**
- * v4 two-echelon-jade-us assignments export. Grid-local version (services/templates.ts's JADE_EXPORT_TEMPLATE_VERSION): only the two JADE grids changed their `band` column to range text, so the shared v3 output version stays put for every other model. The enum is single-valued, and templateVersion keeps this envelope distinct from AssignmentsExportEnvelope even when rows is empty.
+ * v5 two-echelon-jade-us and super-model assignments export. Grid-local version (services/templates.ts's JADE_EXPORT_TEMPLATE_VERSION): only these two grids use range-text `band` (v4) and the `flow` column (v5), so the shared v3 output version stays put for every other model. The enum is single-valued, and templateVersion keeps this envelope distinct from AssignmentsExportEnvelope even when rows is empty.
  */
 export interface JadeAssignmentsExportEnvelope {
   templateVersion: JadeAssignmentsExportEnvelopeTemplateVersion;
@@ -1824,7 +1827,7 @@ export type JadeFlowsExportEnvelopeTemplateVersion = typeof JadeFlowsExportEnvel
 
 
 export const JadeFlowsExportEnvelopeTemplateVersion = {
-  NUMBER_4: 4,
+  NUMBER_5: 5,
 } as const;
 
 export type JadeFlowsExportEnvelopeEntity = typeof JadeFlowsExportEnvelopeEntity[keyof typeof JadeFlowsExportEnvelopeEntity];
@@ -1843,7 +1846,7 @@ export const JadeFlowsExportEnvelopeUnit = {
 } as const;
 
 /**
- * v4 two-echelon-jade-us flows export (grid-local version, see JadeAssignmentsExportEnvelope). Each leg's band text is classified against that leg's band set.
+ * v5 two-echelon-jade-us and super-model flows export (grid-local version, see JadeAssignmentsExportEnvelope). Each leg's band text is classified against that leg's band set; plant_to_warehouse rows are per product.
  */
 export interface JadeFlowsExportEnvelope {
   templateVersion: JadeFlowsExportEnvelopeTemplateVersion;

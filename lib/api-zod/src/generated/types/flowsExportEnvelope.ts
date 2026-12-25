@@ -11,7 +11,7 @@ import type { FlowsExportEnvelopeTemplateVersion } from './flowsExportEnvelopeTe
 import type { FlowsExportEnvelopeUnit } from './flowsExportEnvelopeUnit';
 
 /**
- * v3 flows export — generic rows only (two-echelon-jade-us is served by JadeFlowsExportEnvelope at v4).
+ * v3 flows export — generic rows only (two-echelon-jade-us and super-model are served by JadeFlowsExportEnvelope at v5).
  */
 export interface FlowsExportEnvelope {
   templateVersion: FlowsExportEnvelopeTemplateVersion;

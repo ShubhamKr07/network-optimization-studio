@@ -11,7 +11,7 @@ import type { AssignmentsExportEnvelopeTemplateVersion } from './assignmentsExpo
 import type { AssignmentsExportEnvelopeUnit } from './assignmentsExportEnvelopeUnit';
 
 /**
- * v3 assignments export — generic rows only (two-echelon-jade-us is served by JadeAssignmentsExportEnvelope at v4).
+ * v3 assignments export — generic rows only (two-echelon-jade-us and super-model are served by JadeAssignmentsExportEnvelope at v5).
  */
 export interface AssignmentsExportEnvelope {
   templateVersion: AssignmentsExportEnvelopeTemplateVersion;

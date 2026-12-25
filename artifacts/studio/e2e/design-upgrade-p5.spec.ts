@@ -977,8 +977,8 @@ test.describe("DU-5.4 — Phase 5 real-browser QA (dark mode)", () => {
           const darkRamp = await Promise.all([0, 1, 2, 3, 4].map(i => resolveColor(page, `var(--band-${i})`))).then(a => a.map(rgbStr));
           expect(darkRamp[0], "non-vacuity: the dark ramp differs from the light --band-0 (#7F9224)").not.toBe("rgb(127, 146, 36)");
           for (const s of sw) { expect([...darkRamp, "rgb(179, 173, 159)"], `${slug}: BandLabel swatch ${s} is a dark-ramp value`).toContain(s); swatches.push(s); }
-          // BandLabel is used by ServiceStatsTab (every model that has the tab) and by JADE's Flows + Assignments tabs only (grep: components/BandLabel importers).
-          if (/-service-stats$/.test(entry) || (modelId === "two-echelon-jade-us" && /-(flows|customer-assignments)$/.test(entry))) expect(sw.length, `${slug}: this tab renders BandLabel swatches`).toBeGreaterThan(0);
+          // BandLabel is used by ServiceStatsTab (every model that has the tab except super-model, whose Service levels tab draws bars), and by the Flows + Assignments tabs of JADE and super-model (grep: components/BandLabel importers).
+          if ((modelId !== "super-model" && /-service-stats$/.test(entry)) || ((modelId === "two-echelon-jade-us" || modelId === "super-model") && /-(flows|customer-assignments)$/.test(entry))) expect(sw.length, `${slug}: this tab renders BandLabel swatches`).toBeGreaterThan(0);
           if (sw.length) { expect(sw, `${slug}: control — swatches differ light vs dark`).not.toEqual(lightSw); tabsWithSwatches.push(`${slug}(${sw.length})`); }
           const scan = await legibilityScan(page);
           scanned += scan.checked;

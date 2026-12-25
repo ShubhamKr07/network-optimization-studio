@@ -700,25 +700,27 @@ paths:
       tags: [scenarios]
       summary: Export a scenario's warehouse or customer data, overrides merged over baseline
       description: >-
-        JADE Ch.9 workspace bundle (task A4, spec §5c): for
-        two-echelon-jade-us, entity=assignments and entity=flows use
+        JADE Ch.9 workspace bundle (task A4, spec §5c) and MPR-8b: for
+        two-echelon-jade-us and super-model, entity=assignments and entity=flows use
         model-specific schemas instead of the generic edges-derived export
         every other model gets (branched server-side on the scenario's
         modelId, entity enum unchanged). entity=assignments is
         product-level — one row per (product, customer) sourced from the
         solved result's details.assignments — with columns
-        product,customer,assigned_warehouse,distance,distance_band (no
-        demand/flow). entity=flows is ONE combined file spanning both legs,
-        columns leg,from_id,to_id,distance,distance_band,flows: inbound
-        plant_to_warehouse rows are aggregated per (plant,warehouse) pair
-        with flows summed across products; outbound warehouse_to_customer
-        rows are one per customer. distance_band is the range text from the
+        product,customer,assigned_warehouse,distance,distance_band,flow.
+        entity=flows is ONE combined file spanning both legs,
+        columns leg,from_id,to_id,product,distance,distance_band,flows: inbound
+        plant_to_warehouse rows are one per (plant,warehouse,product) with
+        that product's flow (an older result whose edges carry no product
+        collapses per pair with an empty product); outbound
+        warehouse_to_customer rows are one per customer with an empty
+        product (the solver's edge is cross-product). distance_band is the range text from the
         shared label authority ("≤ a u", "a–b u", "> z u", upper-inclusive
         boundary, boundaries in the requested unit; never "Band N"), derived
         from the scenario's CURRENT SAVED inputs (distanceBands, and for the
         inbound leg inboundDistanceBands when saved) — it reflects the last
-        saved bands, not unsaved UI edits. These two JADE grids are served
-        in their own v4 envelopes (JadeAssignmentsExportEnvelope /
+        saved bands, not unsaved UI edits. These two grids are served
+        in their own v5 envelopes (JadeAssignmentsExportEnvelope /
         JadeFlowsExportEnvelope). Every other model's assignments/flows
         export is unchanged (v3).
       parameters:
@@ -3426,28 +3428,30 @@ components:
 
     JadeAssignmentExportRow:
       type: object
-      description: two-echelon-jade-us product-level assignment row, sourced from details.assignments — band is the range text (`≤ a u`, `a–b u`, `> z u`) in the requested unit.
+      description: two-echelon-jade-us and super-model product-level assignment row, sourced from details.assignments — band is the range text (`≤ a u`, `a–b u`, `> z u`) in the requested unit; flow is that product's flow to the customer.
       properties:
         productId: { type: string }
         customerId: { type: string }
         warehouseId: { type: string }
         distance: { type: number }
         band: { type: string }
-      required: [productId, customerId, warehouseId, distance, band]
+        flow: { type: number }
+      required: [productId, customerId, warehouseId, distance, band, flow]
 
     JadeFlowExportRow:
       type: object
-      description: two-echelon-jade-us combined-leg flow row — band is the range text (`≤ a u`, `a–b u`, `> z u`) in the requested unit, classified against that leg's band set.
+      description: two-echelon-jade-us and super-model combined-leg flow row — band is the range text (`≤ a u`, `a–b u`, `> z u`) in the requested unit, classified against that leg's band set. productId is set on per-product plant_to_warehouse rows and null where the solver edge is cross-product (warehouse_to_customer).
       properties:
         leg:
           type: string
           enum: [plant_to_warehouse, warehouse_to_customer]
         fromId: { type: string }
         toId: { type: string }
+        productId: { type: ["string", "null"] }
         distance: { type: number }
         band: { type: string }
         flows: { type: number }
-      required: [leg, fromId, toId, distance, band, flows]
+      required: [leg, fromId, toId, productId, distance, band, flows]
 
     ServiceStatsExportRow:
       type: object
@@ -3517,7 +3521,7 @@ components:
 
     AssignmentsExportEnvelope:
       type: object
-      description: v3 assignments export — generic rows only (two-echelon-jade-us is served by JadeAssignmentsExportEnvelope at v4).
+      description: v3 assignments export — generic rows only (two-echelon-jade-us and super-model are served by JadeAssignmentsExportEnvelope at v5).
       example: { templateVersion: 3, entity: assignments, unit: mi, rows: [] }
       properties:
         templateVersion:
@@ -3537,7 +3541,7 @@ components:
 
     FlowsExportEnvelope:
       type: object
-      description: v3 flows export — generic rows only (two-echelon-jade-us is served by JadeFlowsExportEnvelope at v4).
+      description: v3 flows export — generic rows only (two-echelon-jade-us and super-model are served by JadeFlowsExportEnvelope at v5).
       example: { templateVersion: 3, entity: flows, unit: km, rows: [] }
       properties:
         templateVersion:
@@ -3558,15 +3562,15 @@ components:
     JadeAssignmentsExportEnvelope:
       type: object
       description: >-
-        v4 two-echelon-jade-us assignments export. Grid-local version (services/templates.ts's
-        JADE_EXPORT_TEMPLATE_VERSION): only the two JADE grids changed their `band` column to range text, so the
+        v5 two-echelon-jade-us and super-model assignments export. Grid-local version (services/templates.ts's
+        JADE_EXPORT_TEMPLATE_VERSION): only these two grids use range-text `band` (v4) and the `flow` column (v5), so the
         shared v3 output version stays put for every other model. The enum is single-valued, and templateVersion
         keeps this envelope distinct from AssignmentsExportEnvelope even when rows is empty.
-      example: { templateVersion: 4, entity: assignments, unit: mi, rows: [] }
+      example: { templateVersion: 5, entity: assignments, unit: mi, rows: [] }
       properties:
         templateVersion:
           type: integer
-          enum: [4]
+          enum: [5]
         entity:
           type: string
           enum: [assignments]
@@ -3582,13 +3586,13 @@ components:
     JadeFlowsExportEnvelope:
       type: object
       description: >-
-        v4 two-echelon-jade-us flows export (grid-local version, see JadeAssignmentsExportEnvelope). Each leg's
-        band text is classified against that leg's band set.
-      example: { templateVersion: 4, entity: flows, unit: km, rows: [] }
+        v5 two-echelon-jade-us and super-model flows export (grid-local version, see JadeAssignmentsExportEnvelope). Each leg's
+        band text is classified against that leg's band set; plant_to_warehouse rows are per product.
+      example: { templateVersion: 5, entity: flows, unit: km, rows: [] }
       properties:
         templateVersion:
           type: integer
-          enum: [4]
+          enum: [5]
         entity:
           type: string
           enum: [flows]

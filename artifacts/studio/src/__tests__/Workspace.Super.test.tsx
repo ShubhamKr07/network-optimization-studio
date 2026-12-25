@@ -90,7 +90,7 @@ vi.mock("@workspace/api-client-react", () => ({
           supportsP: true,
           capacityModes: [],
           demandEditable: false,
-          outputGrids: ["openWarehouses", "assignments", "flows", "costSummary"],
+          outputGrids: ["openWarehouses", "assignments", "flows", "costSummary", "serviceStats"],
           supportsFacilityStatus: true,
         },
       },

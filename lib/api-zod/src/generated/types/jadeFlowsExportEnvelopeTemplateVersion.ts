@@ -10,5 +10,5 @@ export type JadeFlowsExportEnvelopeTemplateVersion = typeof JadeFlowsExportEnvel
 
 
 export const JadeFlowsExportEnvelopeTemplateVersion = {
-  NUMBER_4: 4,
+  NUMBER_5: 5,
 } as const;

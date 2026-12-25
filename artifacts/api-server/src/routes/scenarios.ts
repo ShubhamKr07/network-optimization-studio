@@ -624,6 +624,7 @@ router.get("/scenarios/:scenarioId/export", async (req, res) => {
   // result rather than its inputs. Availability per model is driven by
   // each model's manifest.json capabilities.outputGrids (C6.1) — checked
   // below, not hardcoded to one model.
+  const FIXED_SERVICE_BANDS = [200, 400, 800, 1600];
   const OUTPUT_ENTITIES = ["assignments", "openWarehouses", "costSummary", "serviceStats", "flows"] as const;
   type OutputEntity = typeof OUTPUT_ENTITIES[number];
 
@@ -783,7 +784,10 @@ router.get("/scenarios/:scenarioId/export", async (req, res) => {
     // supplies the result/edges; the lens is always the scenario's
     // currently-saved distanceBands").
     const inputsLens = scenario.inputs as { distanceBands?: number[]; inboundDistanceBands?: number[] };
-    const savedBands = inputsLens.distanceBands ?? [];
+    // super-model carries no distanceBands input (its solver and result tabs use
+    // a fixed [200,400,800,1600] mi set), so default it here or every band-keyed
+    // export row set comes back empty.
+    const savedBands = inputsLens.distanceBands ?? (scenario.modelId === "super-model" ? FIXED_SERVICE_BANDS : []);
     // DU-4.1 — two-echelon inbound legs classify against inboundDistanceBands
     // when saved; every outbound-only builder keeps reading savedBands.
     const savedLens = { distanceBands: savedBands, inboundDistanceBands: inputsLens.inboundDistanceBands };
@@ -797,7 +801,9 @@ router.get("/scenarios/:scenarioId/export", async (req, res) => {
     // per-(plant,warehouse) Flows contracts). Every other model — INCLUDING
     // JADE's own openWarehouses/costSummary/serviceStats entities — falls
     // through to the generic path below, byte-identical to before.
-    if (scenario.modelId === "two-echelon-jade-us" && (entity === "assignments" || entity === "flows")) {
+    // super-model shares them: it too has per-product details.assignments and
+    // per-product inbound edges (MPR-8b).
+    if ((scenario.modelId === "two-echelon-jade-us" || scenario.modelId === "super-model") && (entity === "assignments" || entity === "flows")) {
       // distance_band is derived from the CURRENT SAVED
       // scenario.inputs.distanceBands (spec §5c / review R3-4) — under
       // Option C there is no persisted solved-band snapshot (a bands-only
@@ -806,7 +812,7 @@ router.get("/scenarios/:scenarioId/export", async (req, res) => {
       // the last SAVED bands, diverging only from unsaved UI edits. Falls
       // back to solve.py's own default (solve.py:936) for a
       // legacy/malformed row with no distanceBands at all.
-      const bands = inputsLens.distanceBands ?? [200, 400, 800, 1600];
+      const bands = inputsLens.distanceBands ?? FIXED_SERVICE_BANDS;
       const jadeRows: JadeAssignmentTemplateRow[] | JadeFlowTemplateRow[] =
         entity === "assignments"
           ? buildJadeAssignmentRows(result, canonicalUnit, bands, requestedUnit)

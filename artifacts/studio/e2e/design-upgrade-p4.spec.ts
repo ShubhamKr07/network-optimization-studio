@@ -407,8 +407,8 @@ test.describe("DU-4.5 — Phase 4 real-browser QA", () => {
           const assignments = await exportJson(page, id, "assignments");
           const flows = await exportJson(page, id, "flows");
           if (jade) {
-            expect(assignments.templateVersion).toBe(4);
-            expect(flows.templateVersion).toBe(4);
+            expect(assignments.templateVersion).toBe(5);
+            expect(flows.templateVersion).toBe(5);
             const detail = base.result.details.assignments!;
             expect(assignments.rows).toHaveLength(detail.length);
             expect(detail.length).toBeGreaterThan(0);
@@ -417,6 +417,7 @@ test.describe("DU-4.5 — Phase 4 real-browser QA", () => {
               expect(a, `${r.customerId}/${r.productId}`).toBeTruthy();
               const want = bandRangeLabel(assignBandOrOverflow(a.distanceMi, customerBands), customerBands, "mi");
               expect(r.band).toBe(want);
+              expect(r.flow, `${r.customerId}/${r.productId} flow`).toBe(a.flow);
               expect(r.band).not.toMatch(/Band \d|Overflow/);
             }
             const pw = flows.rows.filter(r => r.leg === "plant_to_warehouse");
@@ -438,9 +439,9 @@ test.describe("DU-4.5 — Phase 4 real-browser QA", () => {
             for (const r of km.rows) expect(String(r.band)).toMatch(/ km$/);
             const csv = await page.request.get(`/api/scenarios/${id}/export?entity=assignments&format=csv`);
             const csvLines = (await csv.text()).split("\n").filter(l => l.trim() !== "");
-            expect(csvLines[0]).toBe("template_version,product,customer,assigned_warehouse,distance,distance_unit,distance_band");
-            expect(parseCsvLine(csvLines[1])[0]).toBe("4");
-            expect(parseCsvLine(csvLines[1]).at(-1)).toMatch(/^(≤ |> )?[\d,.]+( mi|–[\d,.]+ mi)$/);
+            expect(csvLines[0]).toBe("template_version,product,customer,assigned_warehouse,distance,distance_unit,distance_band,flow");
+            expect(parseCsvLine(csvLines[1])[0]).toBe("5");
+            expect(parseCsvLine(csvLines[1]).at(-2)).toMatch(/^(≤ |> )?[\d,.]+( mi|–[\d,.]+ mi)$/);
           } else {
             // gold keeps the generic v3 envelopes; its flows band is the numeric index into that LEG's set (Q7).
             expect(assignments.templateVersion).toBe(3);
