@@ -1,4 +1,5 @@
 import type { SolveResult } from "@workspace/api-client-react";
+import { reusedResultLabel } from "@/lib/solveRunTime";
 import { chapterForModelId } from "@/lib/chapters";
 import { formatChenObjective, formatObjective, scenarioObjectiveMode } from "@/lib/formatObjective";
 import { useDisplayUnit } from "@/contexts/UnitContext";
@@ -89,7 +90,7 @@ export function ObjectiveBar({ result, modelId, scenarioName, distanceUnit }: Ob
                 }
               />
             )}
-            <StatPill label={`run ${result.runTimeSec.toFixed(2)}s`} />
+            <StatPill label={reusedResultLabel(result) ?? `run ${result.runTimeSec.toFixed(2)}s`} />
           </>
         ) : (
           <StatPill label="Not yet solved" />

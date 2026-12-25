@@ -289,7 +289,8 @@ export const ListScenariosResponseItem = zod.object({
 
 }).passthrough().describe('Model-specific extras opaque to this contract — e.g. p-median\'s openWarehouseIds\/assignments, transport\'s per-shipment flowFraction.'),
   "solverUsed": zod.string(),
-  "infeasibilityReason": zod.string().nullable()
+  "infeasibilityReason": zod.string().nullable(),
+  "reused": zod.boolean().optional().describe('True only when this result was served from the result cache (a prior identical solve was reused); `runTimeSec` is then the ORIGINAL solve\'s time. Absent means a fresh solve (and every row stored before this field existed).')
 }).describe('Standardized result envelope (Phase 3.5, G2.1\/Phase 4) — solve.py\'s raw stdout shape, unwrapped by no TS-side shim as of Phase 4.'),zod.null()]),
   "createdAt": zod.coerce.date(),
   "updatedAt": zod.coerce.date(),
@@ -380,7 +381,8 @@ export const GetScenarioResponse = zod.object({
 
 }).passthrough().describe('Model-specific extras opaque to this contract — e.g. p-median\'s openWarehouseIds\/assignments, transport\'s per-shipment flowFraction.'),
   "solverUsed": zod.string(),
-  "infeasibilityReason": zod.string().nullable()
+  "infeasibilityReason": zod.string().nullable(),
+  "reused": zod.boolean().optional().describe('True only when this result was served from the result cache (a prior identical solve was reused); `runTimeSec` is then the ORIGINAL solve\'s time. Absent means a fresh solve (and every row stored before this field existed).')
 }).describe('Standardized result envelope (Phase 3.5, G2.1\/Phase 4) — solve.py\'s raw stdout shape, unwrapped by no TS-side shim as of Phase 4.'),zod.null()]),
   "createdAt": zod.coerce.date(),
   "updatedAt": zod.coerce.date(),
@@ -465,7 +467,8 @@ export const UpdateScenarioResponse = zod.object({
 
 }).passthrough().describe('Model-specific extras opaque to this contract — e.g. p-median\'s openWarehouseIds\/assignments, transport\'s per-shipment flowFraction.'),
   "solverUsed": zod.string(),
-  "infeasibilityReason": zod.string().nullable()
+  "infeasibilityReason": zod.string().nullable(),
+  "reused": zod.boolean().optional().describe('True only when this result was served from the result cache (a prior identical solve was reused); `runTimeSec` is then the ORIGINAL solve\'s time. Absent means a fresh solve (and every row stored before this field existed).')
 }).describe('Standardized result envelope (Phase 3.5, G2.1\/Phase 4) — solve.py\'s raw stdout shape, unwrapped by no TS-side shim as of Phase 4.'),zod.null()]),
   "createdAt": zod.coerce.date(),
   "updatedAt": zod.coerce.date(),
@@ -606,7 +609,8 @@ export const ImportScenarioNetworkResponse = zod.object({
 
 }).passthrough().describe('Model-specific extras opaque to this contract — e.g. p-median\'s openWarehouseIds\/assignments, transport\'s per-shipment flowFraction.'),
   "solverUsed": zod.string(),
-  "infeasibilityReason": zod.string().nullable()
+  "infeasibilityReason": zod.string().nullable(),
+  "reused": zod.boolean().optional().describe('True only when this result was served from the result cache (a prior identical solve was reused); `runTimeSec` is then the ORIGINAL solve\'s time. Absent means a fresh solve (and every row stored before this field existed).')
 }).describe('Standardized result envelope (Phase 3.5, G2.1\/Phase 4) — solve.py\'s raw stdout shape, unwrapped by no TS-side shim as of Phase 4.'),zod.null()]),
   "createdAt": zod.coerce.date(),
   "updatedAt": zod.coerce.date(),
@@ -701,7 +705,8 @@ export const FetchScenarioRoadDistancesResponse = zod.object({
 
 }).passthrough().describe('Model-specific extras opaque to this contract — e.g. p-median\'s openWarehouseIds\/assignments, transport\'s per-shipment flowFraction.'),
   "solverUsed": zod.string(),
-  "infeasibilityReason": zod.string().nullable()
+  "infeasibilityReason": zod.string().nullable(),
+  "reused": zod.boolean().optional().describe('True only when this result was served from the result cache (a prior identical solve was reused); `runTimeSec` is then the ORIGINAL solve\'s time. Absent means a fresh solve (and every row stored before this field existed).')
 }).describe('Standardized result envelope (Phase 3.5, G2.1\/Phase 4) — solve.py\'s raw stdout shape, unwrapped by no TS-side shim as of Phase 4.'),zod.null()]),
   "createdAt": zod.coerce.date(),
   "updatedAt": zod.coerce.date(),
@@ -857,7 +862,8 @@ export const ApplyScenarioImportResponse = zod.object({
 
 }).passthrough().describe('Model-specific extras opaque to this contract — e.g. p-median\'s openWarehouseIds\/assignments, transport\'s per-shipment flowFraction.'),
   "solverUsed": zod.string(),
-  "infeasibilityReason": zod.string().nullable()
+  "infeasibilityReason": zod.string().nullable(),
+  "reused": zod.boolean().optional().describe('True only when this result was served from the result cache (a prior identical solve was reused); `runTimeSec` is then the ORIGINAL solve\'s time. Absent means a fresh solve (and every row stored before this field existed).')
 }).describe('Standardized result envelope (Phase 3.5, G2.1\/Phase 4) — solve.py\'s raw stdout shape, unwrapped by no TS-side shim as of Phase 4.'),zod.null()]),
   "createdAt": zod.date(),
   "updatedAt": zod.date(),
@@ -1075,7 +1081,8 @@ export const UpdateDistanceBandsResponse = zod.object({
 
 }).passthrough().describe('Model-specific extras opaque to this contract — e.g. p-median\'s openWarehouseIds\/assignments, transport\'s per-shipment flowFraction.'),
   "solverUsed": zod.string(),
-  "infeasibilityReason": zod.string().nullable()
+  "infeasibilityReason": zod.string().nullable(),
+  "reused": zod.boolean().optional().describe('True only when this result was served from the result cache (a prior identical solve was reused); `runTimeSec` is then the ORIGINAL solve\'s time. Absent means a fresh solve (and every row stored before this field existed).')
 }).describe('Standardized result envelope (Phase 3.5, G2.1\/Phase 4) — solve.py\'s raw stdout shape, unwrapped by no TS-side shim as of Phase 4.'),zod.null()]),
   "createdAt": zod.coerce.date(),
   "updatedAt": zod.coerce.date(),
@@ -1163,7 +1170,8 @@ export const UpdateInboundDistanceBandsResponse = zod.object({
 
 }).passthrough().describe('Model-specific extras opaque to this contract — e.g. p-median\'s openWarehouseIds\/assignments, transport\'s per-shipment flowFraction.'),
   "solverUsed": zod.string(),
-  "infeasibilityReason": zod.string().nullable()
+  "infeasibilityReason": zod.string().nullable(),
+  "reused": zod.boolean().optional().describe('True only when this result was served from the result cache (a prior identical solve was reused); `runTimeSec` is then the ORIGINAL solve\'s time. Absent means a fresh solve (and every row stored before this field existed).')
 }).describe('Standardized result envelope (Phase 3.5, G2.1\/Phase 4) — solve.py\'s raw stdout shape, unwrapped by no TS-side shim as of Phase 4.'),zod.null()]),
   "createdAt": zod.coerce.date(),
   "updatedAt": zod.coerce.date(),

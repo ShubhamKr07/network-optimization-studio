@@ -794,6 +794,21 @@ describe("OutputMapTab — timing overlay (jade-B1 #8)", () => {
     expect(timing).toHaveTextContent("10.3s");
   });
 
+  it("MPR-4c: a reused result shows the reuse label (original time) instead of the 0.0s timing, with or without `timing`", () => {
+    render(
+      <OutputMapTab
+        dataset={dataset}
+        warehouseStatuses={[]}
+        result={{ ...result, runTimeSec: 7.14, reused: true }}
+        bands={[250, 500, 750]}
+        timing={{ totalSec: 0, queuedSec: 0, activeSec: 0 }}
+      />,
+    );
+    const timing = screen.getByTestId("output-map-timing");
+    expect(timing).toHaveTextContent("Reused saved result (originally 7.1 s)");
+    expect(timing).not.toHaveTextContent("0.0s");
+  });
+
   it("renders nothing (suppressed) when the `timing` prop is absent", () => {
     render(<OutputMapTab dataset={dataset} warehouseStatuses={[]} result={result} bands={[250, 500, 750]} />);
     expect(screen.queryByTestId("output-map-timing")).not.toBeInTheDocument();

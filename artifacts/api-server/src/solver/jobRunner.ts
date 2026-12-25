@@ -1747,8 +1747,9 @@ async function runJob(
         ? composePublishedResult(
             ResultCacheEntryV2Schema.parse(sanitizeCacheEntryV2Objective(cached as unknown as Record<string, unknown>)),
             requestedLimits,
+            true,
           )
-        : cached;
+        : { ...cached, reused: true }; // MPR-4c: runTimeSec stays the original solve's
       const publishOutcome = await markSucceeded(jobId, generation, scenarioId, userId, input.modelId, toPublish, enqueuedSolveInputRevision);
       // A12 — "scenario solve completed" fires ONLY for the "published"
       // outcome: strictly after markSucceeded's transaction has committed

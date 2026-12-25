@@ -21,6 +21,7 @@ import type { EntityIdentity } from "@/lib/entityIdentity";
 import { OutputMapNarrative, ICON_BUTTON } from "@/components/workspace/tabs/OutputMapNarrative";
 import { chapterForModelId } from "@/lib/chapters";
 import { MINE_ROLE, PLANT_ROLE } from "@/components/workspace/map/types";
+import { reusedResultLabel } from "@/lib/solveRunTime";
 import { solveBounds } from "@/lib/solveBounds";
 
 // jade-B1 (#8 timing overlay, spec §9) — a frozen, per-history-entry solve
@@ -515,7 +516,11 @@ export function OutputMapTab({
                 (no DOM at all) when the caller has no matching timing for
                 the displayed result, per the spec's explicit "suppress
                 rather than show a mismatched value" resolution. */}
-            {timing && (
+            {reusedResultLabel(result) ? (
+              // MPR-4c — a cache-served result: the per-run queued/active
+              // timing is meaningless (0.0 s); same label as the other surfaces.
+              <div data-testid="output-map-timing" className="font-medium">{reusedResultLabel(result)}</div>
+            ) : timing && (
               <div data-testid="output-map-timing">
                 <span className="text-muted-foreground">Solve time: </span>
                 <span className="font-medium font-mono">{timing.totalSec.toFixed(1)}s</span>

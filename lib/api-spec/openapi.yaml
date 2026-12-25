@@ -2631,6 +2631,13 @@ components:
           type: string
         infeasibilityReason:
           type: ["string", "null"]
+        reused:
+          type: boolean
+          description: >-
+            True only when this result was served from the result cache
+            (a prior identical solve was reused); `runTimeSec` is then the
+            ORIGINAL solve's time. Absent means a fresh solve (and every row
+            stored before this field existed).
       required:
         - status
         - objective
@@ -2733,6 +2740,13 @@ components:
           type: boolean
           enum: [false]
           description: Always false on a v2 published result — true only on a normalized-legacy read (see NormalizedSolveResult).
+        reused:
+          type: boolean
+          description: >-
+            True only when this result was served from the result cache
+            (a prior identical solve was reused); `runTimeSec` is then the
+            ORIGINAL solve's time. Absent means a fresh solve (and every row
+            stored before this field existed).
       required:
         - envelopeVersion
         - status

@@ -143,6 +143,12 @@ describe("ObjectiveBar — solve stats", () => {
     expect(screen.queryByText("Not yet solved")).not.toBeInTheDocument();
   });
 
+  it("MPR-4c: a reused result shows the reuse label with the original run time, not 'run X s'", () => {
+    render(<ObjectiveBar result={{ ...optimalResult, runTimeSec: 7.14, reused: true }} scenarioId={5} modelId="p-median-us" distanceUnit="mi" />);
+    expect(screen.getByText("Reused saved result (originally 7.1 s)")).toBeInTheDocument();
+    expect(screen.queryByText(/^run /)).not.toBeInTheDocument();
+  });
+
   // chen-bands-units, Part D "No fallback unit — reads": no `distanceUnit`
   // passed means the canonical unit is unresolved — the avg-distance stat
   // must show a loading placeholder, never a guessed "mi".

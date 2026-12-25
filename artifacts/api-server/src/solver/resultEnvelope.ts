@@ -135,6 +135,11 @@ export const ResultEnvelopeSchema = z.object({
   details: z.record(z.string(), z.unknown()),
   solverUsed: z.string(),
   infeasibilityReason: z.string().nullable(),
+  // MPR-4c — set true ONLY at publish time on a result-cache hit; runTimeSec
+  // then still means the ORIGINAL solve's time. Optional (absent === not
+  // reused) so every stored row without it parses unchanged; never written
+  // into a result_cache row itself.
+  reused: z.boolean().optional(),
 });
 
 export type ResultEnvelope = z.infer<typeof ResultEnvelopeSchema>;
@@ -358,6 +363,7 @@ export const PublishedSolveResultV2Schema = resultCacheEntryV2Object
     requestedTimeLimitSec: z.number().nullable(),
     requestedTimeLimitSource: z.literal("request").nullable(),
     legacyUnverified: z.literal(false),
+    reused: z.boolean().optional(), // MPR-4c — see ResultEnvelopeSchema.reused
   })
   .superRefine(addInvariantIssue);
 export type PublishedSolveResultV2 = z.infer<typeof PublishedSolveResultV2Schema>;
@@ -539,6 +545,7 @@ export function sanitizeCacheEntryV2Objective(raw: Record<string, unknown>): Rec
 export function composePublishedResult(
   cacheableResult: ResultCacheEntryV2,
   job: JobRequestedLimits,
+  reused = false,
 ): PublishedSolveResultV2 {
   return PublishedSolveResultV2Schema.parse({
     ...cacheableResult,
@@ -548,5 +555,6 @@ export function composePublishedResult(
     requestedTimeLimitSec: job.requestedTimeLimitSec,
     requestedTimeLimitSource: job.requestedTimeLimitSource,
     legacyUnverified: false,
+    ...(reused ? { reused: true } : {}),
   });
 }

@@ -842,11 +842,12 @@ describe("markSucceeded transaction (Part F / T6)", () => {
     await vi.waitFor(() => expect(setValues(jobUpdateChain).some((s) => s.status === "succeeded")).toBe(true));
 
     const jobSet = setValues(jobUpdateChain).find((s) => s.status === "succeeded")!;
-    expect(jobSet.result).toEqual(envelope);
+    // MPR-4c: this is a cache hit, so the published copy is flagged reused.
+    expect(jobSet.result).toEqual({ ...envelope, reused: true });
 
     const scenarioSet = setValues(scenarioUpdateChain).find((s) => s.resultRunId === jobId)!;
     expect(scenarioSet).toBeDefined();
-    expect(scenarioSet.result).toEqual(envelope);
+    expect(scenarioSet.result).toEqual({ ...envelope, reused: true });
     expect(scenarioSet.resultRunId).toBe(jobId);
   });
 

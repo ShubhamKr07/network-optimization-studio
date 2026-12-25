@@ -223,8 +223,13 @@ test.describe("JADE Ch.9 Workspace Bundle — QA", () => {
       // the queued/active split regardless of solve speed. ────────────────
       const timing = page.getByTestId("output-map-timing");
       await expect(timing).toBeVisible({ timeout: HEADER_TIMEOUT });
-      await expect(timing).toContainText(/Solve time: [\d.]+s/);
-      await expect(timing).toContainText(/queued [\d.]+s\s*·\s*active [\d.]+s/);
+      // MPR-4c — an identical earlier solve (this cache is global, keyed on
+      // inputs) is served from the result cache and the line then reads
+      // "Reused saved result (originally X s)" instead of a queued/active split.
+      await expect(timing).toContainText(/Solve time: [\d.]+s|Reused saved result \(originally [\d.]+ s\)/);
+      if (!/Reused saved result/.test((await timing.textContent()) ?? "")) {
+        await expect(timing).toContainText(/queued [\d.]+s\s*·\s*active [\d.]+s/);
+      }
       // The overlay itself must really be gone (not just occluded) — proves
       // "persistent... AFTER the overlay closes", not "still open".
       await expect(page.getByTestId("solve-progress-overlay")).toHaveCount(0);

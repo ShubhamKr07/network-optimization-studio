@@ -47,4 +47,6 @@ export interface SolveResult {
   solverUsed: string;
   /** @nullable */
   infeasibilityReason: string | null;
+  /** True only when this result was served from the result cache (a prior identical solve was reused); `runTimeSec` is then the ORIGINAL solve's time. Absent means a fresh solve (and every row stored before this field existed). */
+  reused?: boolean;
 }

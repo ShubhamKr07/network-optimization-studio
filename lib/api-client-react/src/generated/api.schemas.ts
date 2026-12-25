@@ -952,6 +952,8 @@ export interface SolveResult {
   solverUsed: string;
   /** @nullable */
   infeasibilityReason: string | null;
+  /** True only when this result was served from the result cache (a prior identical solve was reused); `runTimeSec` is then the ORIGINAL solve's time. Absent means a fresh solve (and every row stored before this field existed). */
+  reused?: boolean;
 }
 
 export type PublishedSolveResultV2EnvelopeVersion = typeof PublishedSolveResultV2EnvelopeVersion[keyof typeof PublishedSolveResultV2EnvelopeVersion];
@@ -1020,6 +1022,8 @@ export interface PublishedSolveResultV2 {
   requestedTimeLimitSource: 'request' | null;
   /** Always false on a v2 published result — true only on a normalized-legacy read (see NormalizedSolveResult). */
   legacyUnverified: false;
+  /** True only when this result was served from the result cache (a prior identical solve was reused); `runTimeSec` is then the ORIGINAL solve's time. Absent means a fresh solve (and every row stored before this field existed). */
+  reused?: boolean;
 }
 
 export type NormalizedLegacySolveResultEnvelopeVersion = typeof NormalizedLegacySolveResultEnvelopeVersion[keyof typeof NormalizedLegacySolveResultEnvelopeVersion];

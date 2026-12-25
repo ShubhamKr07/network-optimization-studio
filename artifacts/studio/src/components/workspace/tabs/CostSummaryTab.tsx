@@ -3,6 +3,7 @@ import type { GetDatasetParams, Scenario, SolveResult } from "@workspace/api-cli
 import { getGetDatasetQueryKey, useGetDataset, useListModels } from "@workspace/api-client-react";
 import { useExport } from "@/contexts/ExportContext";
 import { formatChenObjective, formatMoney, formatObjective, objectiveModeOfDetails, scenarioObjectiveMode } from "@/lib/formatObjective";
+import { reusedResultLabel } from "@/lib/solveRunTime";
 import { buildEntityIdentityById } from "@/lib/entityIdentity";
 import { UnverifiedInfo } from "@/components/UnverifiedInfo";
 import { classifyResultOutcome, hasIncumbent, resultQualityText } from "@/lib/resultOutcome";
@@ -590,7 +591,7 @@ export function CostSummaryTab({ result, scenarioId, modelId, scenarios = [], is
       });
     }
     rows.push(
-      ["Runtime", `${result.runTimeSec.toFixed(2)}s`],
+      ["Runtime", reusedResultLabel(result) ?? `${result.runTimeSec.toFixed(2)}s`],
       // B4.1 — the truthful outcome (never the raw solver `result.quality`,
       // which was hardcoded "optimal" pre-B2 regardless of a gap/time-limit
       // stop). This is the live, reachable rendering path — every chapter
