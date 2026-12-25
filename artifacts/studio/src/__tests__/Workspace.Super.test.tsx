@@ -499,34 +499,27 @@ describe("Workspace — super-model Solve readiness (QFX-3, L2)", () => {
     vi.mocked(usePrecheckScenario).mockReturnValue({ data: { ok: true, errors: [] } } as never);
   });
 
-  it("ready precheck: the tab's Solve enqueues directly, no dialog", () => {
+  it("ready precheck: Run optimizer enqueues directly, no dialog", () => {
     renderWorkspace();
     fireEvent.click(screen.getByTestId("sidebar-input-optimization-parameters"));
     expect(screen.getByTestId("super-readiness-ok")).toBeInTheDocument();
-    fireEvent.click(screen.getByTestId("button-tab-solve"));
-    expect(screen.queryByTestId("solve-dialog")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByTestId("button-run-optimizer"));
+    expect(document.querySelector('[data-testid^="solve-dialog-"]')).toBeNull();
     expect(mockSolve.mutate).toHaveBeenCalledTimes(1);
     expect(mockSolve.mutate.mock.calls[0][0]).toEqual({ scenarioId: 1 });
   });
 
-  it("clean draft + precheck errors: the tab's Solve is disabled with the block message and the FIRST error", () => {
+  it("clean draft + precheck errors: Run optimizer is disabled with the block message (title and described-by) and the FIRST error", () => {
     withErrors();
     renderWorkspace();
     fireEvent.click(screen.getByTestId("sidebar-input-optimization-parameters"));
     expect(screen.getByTestId("super-readiness-error-0")).toHaveTextContent("No plants");
-    expect(screen.getByTestId("button-tab-solve")).toBeDisabled();
-    expect(screen.getByTestId("tab-solve-blocked-hint")).toHaveTextContent(`${BLOCK} No plants`);
-    expect(screen.getByTestId("tab-solve-blocked-hint")).not.toHaveTextContent("Zero demand");
-    fireEvent.click(screen.getByTestId("button-tab-solve"));
+    expect(screen.getByTestId("button-run-optimizer")).toBeDisabled();
+    expect(screen.getByTestId("button-run-optimizer")).toHaveAttribute("title", expect.stringContaining(`${BLOCK} No plants`));
+    expect(screen.getByTestId("run-optimizer-reason")).toHaveTextContent(`${BLOCK} No plants`);
+    expect(screen.getByTestId("run-optimizer-reason")).not.toHaveTextContent("Zero demand");
+    fireEvent.click(screen.getByTestId("button-run-optimizer"));
     expect(mockSolve.mutate).not.toHaveBeenCalled();
-  });
-
-  it("clean draft + precheck errors: the SolveDialog's Solve is blocked by the same value", () => {
-    withErrors();
-    renderWorkspace();
-    fireEvent.click(screen.getByTestId("button-run-optimizer"));   // header button is unchanged: it still opens the dialog
-    expect(screen.getByTestId("solve-dialog-solve")).toBeDisabled();
-    expect(screen.getByTestId("solve-dialog-blocked-hint")).toHaveTextContent(`${BLOCK} No plants`);
   });
 
   it("pending write: precheck errors do NOT block; Solve flushes the autosave first (handleSolve)", async () => {
@@ -541,9 +534,9 @@ describe("Workspace — super-model Solve readiness (QFX-3, L2)", () => {
     fireEvent.change(screen.getByTestId("super-products-product-1-name"), { target: { value: "Renamed" } });
     fireEvent.click(screen.getByTestId("sidebar-input-optimization-parameters"));
     await waitFor(() => expect(mockPatchScenario).toHaveBeenCalledTimes(1));
-    expect(screen.queryByTestId("tab-solve-blocked-hint")).not.toBeInTheDocument();
-    expect(screen.getByTestId("button-tab-solve")).toBeEnabled();
-    fireEvent.click(screen.getByTestId("button-tab-solve"));
+    expect(screen.queryByTestId("run-optimizer-reason")).not.toBeInTheDocument();
+    expect(screen.getByTestId("button-run-optimizer")).toBeEnabled();
+    fireEvent.click(screen.getByTestId("button-run-optimizer"));
     expect(mockSolve.mutate).not.toHaveBeenCalled();
     await act(async () => { landWrite(); });
     await waitFor(() => expect(mockSolve.mutate).toHaveBeenCalledTimes(1));
@@ -555,7 +548,7 @@ describe("Workspace — super-model Solve readiness (QFX-3, L2)", () => {
     vi.mocked(usePrecheckScenario).mockReturnValue({ data: undefined } as never);
     renderWorkspace();
     fireEvent.click(screen.getByTestId("sidebar-input-optimization-parameters"));
-    expect(screen.getByTestId("button-tab-solve")).toBeEnabled();
-    expect(screen.queryByTestId("tab-solve-blocked-hint")).not.toBeInTheDocument();
+    expect(screen.getByTestId("button-run-optimizer")).toBeEnabled();
+    expect(screen.queryByTestId("run-optimizer-reason")).not.toBeInTheDocument();
   });
 });

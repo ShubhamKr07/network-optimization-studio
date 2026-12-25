@@ -63,18 +63,18 @@ describe("BandChipEditor — legacy mode (canonicalUnit omitted)", () => {
     expect(screen.getByTestId("distance-bands-empty")).toBeInTheDocument();
   });
 
-  it("supports the solve-dialog- testid prefix without colliding with the bare ids", () => {
-    render(<BandChipEditor bands={[200]} onChange={vi.fn()} testIdPrefix="solve-dialog-" />);
-    expect(screen.getByTestId("solve-dialog-button-bands-plus")).toBeInTheDocument();
-    expect(screen.getByTestId("solve-dialog-button-remove-band-200")).toBeInTheDocument();
+  it("supports the alt- testid prefix without colliding with the bare ids", () => {
+    render(<BandChipEditor bands={[200]} onChange={vi.fn()} testIdPrefix="alt-" />);
+    expect(screen.getByTestId("alt-button-bands-plus")).toBeInTheDocument();
+    expect(screen.getByTestId("alt-button-remove-band-200")).toBeInTheDocument();
   });
 
-  it("empty state uses the solve-dialog-bands-empty id under that prefix", () => {
-    render(<BandChipEditor bands={[]} onChange={vi.fn()} testIdPrefix="solve-dialog-" />);
-    expect(screen.getByTestId("solve-dialog-bands-empty")).toBeInTheDocument();
+  it("empty state uses the alt-bands-empty id under that prefix", () => {
+    render(<BandChipEditor bands={[]} onChange={vi.fn()} testIdPrefix="alt-" />);
+    expect(screen.getByTestId("alt-bands-empty")).toBeInTheDocument();
   });
 
-  it("disables every control when `disabled` is passed (SolveDialog's busy state)", () => {
+  it("disables every control when `disabled` is passed (a busy parent)", () => {
     render(<BandChipEditor bands={[200, 400]} onChange={vi.fn()} disabled />);
     expect(screen.getByTestId("button-bands-plus")).toBeDisabled();
     expect(screen.getByTestId("button-remove-band-200")).toBeDisabled();

@@ -132,15 +132,13 @@ async function getScenario(page: Page, id: string): Promise<{ solvedAt: string |
   return { solvedAt: body.solvedAt ?? null, result: body.result ?? null };
 }
 
-/** Trigger a solve via the Run Optimizer dialog (auto-saves any dirty edit —
- * SolveDialog's own documented save-before-solve phase), then poll the
+/** Trigger a solve via Run Optimizer (auto-saves any dirty edit — runOptimizer's
+ * own documented save-before-solve phase), then poll the
  * persisted scenario until `solvedAt` advances — same technique as
  * max-coverage.spec.ts's `solveViaUi`. */
 async function solveViaUi(page: Page, id: string): Promise<DeliveryResult> {
   const before = (await getScenario(page, id)).solvedAt;
   await page.getByTestId("button-run-optimizer").click();
-  await expect(page.getByTestId("solve-dialog")).toBeVisible({ timeout: HEADER_TIMEOUT });
-  await page.getByTestId("solve-dialog-solve").click();
   await expect(page.getByTestId("output-map-tab")).toBeVisible({ timeout: SOLVE_TIMEOUT });
 
   let fresh: DeliveryResult | null = null;

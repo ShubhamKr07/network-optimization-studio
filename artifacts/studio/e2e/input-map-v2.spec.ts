@@ -214,8 +214,6 @@ test.describe("Input Map v2 — money path (p-median-us)", () => {
       // `bundle2-fastfollow.spec.ts`'s helper, which was rewritten off it.)
       await expect(page.getByTestId("sidebar-output-output-map")).toBeDisabled();
       await page.getByTestId("button-run-optimizer").click();
-      await expect(page.getByTestId("solve-dialog")).toBeVisible({ timeout: HEADER_TIMEOUT });
-      await page.getByTestId("solve-dialog-solve").click();
       await expect(page.getByTestId("sidebar-output-output-map")).toBeEnabled({ timeout: SOLVE_TIMEOUT });
       // The overlay unmounts on success and PERSISTS (error card) on failure.
       await expect(page.getByTestId("solve-progress-overlay")).toHaveCount(0, { timeout: HEADER_TIMEOUT });

@@ -176,12 +176,9 @@ export interface OptimizationParametersTabProps {
    * every edit is just a draft update, exactly like a keystroke in the
    * Warehouses/Customers tables. */
   onChange: (field: OptimizationParametersField, value: number | number[] | boolean | null) => void;
-  /** CH4UX-2 — instance namespace. The Solve dialog embeds a SECOND copy of
-   * this component while the Optimization Parameters tab may still be mounted
-   * behind it; without a namespace both copies emit the same DOM `id`s (which
-   * breaks `<label htmlFor>` association) and the same `data-testid`s (which
-   * makes every RTL and Playwright locator ambiguous). Defaults to "" so every
-   * existing caller's ids are byte-identical to today's. */
+  /** CH4UX-2 — instance namespace, for mounting two copies at once (duplicate
+   * DOM `id`s break `<label htmlFor>`; duplicate `data-testid`s make locators
+   * ambiguous). Defaults to "" so the single live mount's ids are the bare ones. */
   idPrefix?: string;
   /** See `idPrefix`. Forwarded to the nested `BandChipEditor`, which already
    * takes this exact prop. Defaults to "". */
@@ -193,16 +190,6 @@ export interface OptimizationParametersTabProps {
    * model needs it and the row lacks it". Empty or omitted for every healthy
    * scenario of every model. */
   missingRequiredInputs?: string[];
-  /** QFX-3 — primary "Solve" button at the bottom of the tab. Only the
-   * standalone tab passes it; the Solve dialog's embedded copy does not. */
-  showSolveButton?: boolean;
-  /** QFX-3 — Workspace's `handleSolve` (save-before-solve), no dialog. */
-  onSolve?: () => void;
-  /** QFX-3 — mirrors handleSolve's early returns (no scenario, history, in flight). */
-  solveDisabled?: boolean;
-  /** QFX-3 — Workspace's single shared `solveBlockedReason`; non-null
-   * disables the button and is shown under it. */
-  solveBlockedReason?: string | null;
 }
 
 // WF-5 — label map for the missing-required-inputs notice. Module-level
@@ -307,10 +294,6 @@ export function OptimizationParametersTab({
   idPrefix = "",
   testIdPrefix = "",
   missingRequiredInputs,
-  showSolveButton = false,
-  onSolve,
-  solveDisabled = false,
-  solveBlockedReason = null,
 }: OptimizationParametersTabProps) {
   // CH4UX-2 — one helper per namespace so a missed call site is a visible
   // bare string literal in review rather than a silent collision at runtime.
@@ -751,8 +734,7 @@ export function OptimizationParametersTab({
           `JadeBandEditor` deleted upstream — its schema is `.min(1)` like
           p-median/transport/gold-au). chen-bands-units, T13 — re-enabled
           for Chen too (`showBandEditor` truthy) via the ONE shared
-          `BandChipEditor`, which OptimizationParametersTab and SolveDialog
-          both render now instead of each holding its own copy. */}
+          `BandChipEditor`, now the only band editor copy. */}
       {showBandEditor && (
         <BandChipEditor
           bands={distanceBands}
@@ -793,25 +775,10 @@ export function OptimizationParametersTab({
         </div>
       )}
 
-      {/* QFX-3 — Solve from the tab itself; onSolve is Workspace's handleSolve. */}
-      {showSolveButton && (
-        <div className="space-y-2">
-          <Button
-            type="button"
-            variant="outline"
-            onClick={onSolve}
-            disabled={solveDisabled || !!solveBlockedReason}
-            data-testid={tid("button-tab-solve")}
-          >
-            Solve
-          </Button>
-          {solveBlockedReason && (
-            <p className="text-xs text-muted-foreground" data-testid={tid("tab-solve-blocked-hint")}>
-              {solveBlockedReason}
-            </p>
-          )}
-        </div>
-      )}
+      {/* MPR-4a — solving lives in the header; this tab only points at it. */}
+      <p className="text-xs text-muted-foreground" data-testid={tid("run-pointer")}>
+        Ready? Use Run optimizer at the top right, or press ⌘ ↵.
+      </p>
     </div>
   );
 }

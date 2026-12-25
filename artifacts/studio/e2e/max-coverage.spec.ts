@@ -102,8 +102,6 @@ async function getScenario(page: Page, id: string): Promise<{ result: MaxCoverag
 async function solveViaUi(page: Page, id: string): Promise<MaxCoverageResult> {
   const before = await readSolvedAt(page, id);
   await page.getByTestId("button-run-optimizer").click();
-  await expect(page.getByTestId("solve-dialog")).toBeVisible({ timeout: HEADER_TIMEOUT });
-  await page.getByTestId("solve-dialog-solve").click();
   // Output Map auto-opens on success (Workspace.tsx jobStatus effect) — a
   // cheap UI signal the job finished before we hit the server.
   await expect(page.getByTestId("output-map-tab")).toBeVisible({ timeout: SOLVE_TIMEOUT });

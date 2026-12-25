@@ -169,11 +169,11 @@ describe("Workspace — transport-coal (A5.1)", () => {
     expect(screen.queryByTestId("slider-bom-ratio")).not.toBeInTheDocument();
   });
 
-  it("Solve dialog also has no P field for transport-coal", () => {
+  it("Run optimizer renders no dialog (so no P field) for transport-coal", () => {
     renderWorkspace();
     fireEvent.click(screen.getByTestId("button-run-optimizer"));
-    expect(screen.queryByTestId("solve-dialog-p-value")).not.toBeInTheDocument();
-    expect(screen.queryByTestId("solve-dialog-slider-p")).not.toBeInTheDocument();
+    expect(document.querySelector('[data-testid^="solve-dialog-"]')).toBeNull();
+    expect(screen.queryByTestId("slider-p-value")).not.toBeInTheDocument();
   });
 
   // Task 30 (B6.1 stage 4) — transport-coal's Distances placeholder is gone;

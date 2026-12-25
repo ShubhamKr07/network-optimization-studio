@@ -159,7 +159,6 @@ describe("Workspace — analytics: solve funnel (POSTHOG-5)", () => {
   it("tracks 'solve triggered' on solve", async () => {
     renderWorkspace();
     fireEvent.click(screen.getByTestId("button-run-optimizer"));
-    fireEvent.click(screen.getByTestId("solve-dialog-solve"));
 
     await waitFor(() =>
       expect(mockTrack).toHaveBeenCalledWith(
@@ -173,7 +172,6 @@ describe("Workspace — analytics: solve funnel (POSTHOG-5)", () => {
     mockScenario(staleSolvedScenario);
     renderWorkspace();
     fireEvent.click(screen.getByTestId("button-run-optimizer"));
-    fireEvent.click(screen.getByTestId("solve-dialog-solve"));
 
     await waitFor(() =>
       expect(mockTrack).toHaveBeenCalledWith(
@@ -186,7 +184,6 @@ describe("Workspace — analytics: solve funnel (POSTHOG-5)", () => {
   it("does NOT track 'scenario stale resolved' when the scenario was not stale", async () => {
     renderWorkspace();
     fireEvent.click(screen.getByTestId("button-run-optimizer"));
-    fireEvent.click(screen.getByTestId("solve-dialog-solve"));
 
     await waitFor(() =>
       expect(mockTrack).toHaveBeenCalledWith("solve triggered", expect.anything()),

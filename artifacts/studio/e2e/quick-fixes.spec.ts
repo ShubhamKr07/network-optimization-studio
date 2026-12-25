@@ -82,8 +82,6 @@ async function installStubs(page: Page, id: string, state: { seeded: Record<stri
 
 async function runSolveViaDialog(page: Page): Promise<void> {
   await page.getByTestId("button-run-optimizer").click({ timeout: HEADER_TIMEOUT });
-  await expect(page.getByTestId("solve-dialog")).toBeVisible({ timeout: HEADER_TIMEOUT });
-  await page.getByTestId("solve-dialog-solve").click({ timeout: HEADER_TIMEOUT });
 }
 
 interface SelectStyle { appearance: string; paddingRight: number; backgroundImage: string; testid: string | null }
@@ -125,11 +123,12 @@ test.describe("QFX quick fixes", () => {
       expectChevron(await selectStyles(page), "distances (dark)");
       await page.evaluate(() => document.documentElement.classList.remove("dark"));
 
-      // Run Optimizer dialog: the super model's renders no selects today. If one is added it must get the chevron
-      // check (light + dark, as above) - this assertion fails first so that cannot be forgotten.
-      await page.getByTestId("button-run-optimizer").click({ timeout: HEADER_TIMEOUT });
-      await expect(page.getByTestId("solve-dialog")).toBeVisible({ timeout: HEADER_TIMEOUT });
-      expect(await page.getByTestId("solve-dialog").locator("select:not([multiple]):not([size])").count()).toBe(0);
+      // Optimization Parameters (MPR-4a: the Run Optimizer dialog is gone): the super model's renders no selects
+      // today. If one is added it must get the chevron check (light + dark, as above) - this assertion fails first
+      // so that cannot be forgotten.
+      await page.getByTestId("sidebar-input-optimization-parameters").click({ timeout: HEADER_TIMEOUT });
+      await expect(page.getByTestId("optimization-parameters-tab")).toBeVisible({ timeout: HEADER_TIMEOUT });
+      expect(await selectStyles(page)).toEqual([]);
     } finally {
       await page.request.delete(`/api/scenarios/${id}`);
     }
@@ -251,7 +250,7 @@ test.describe("QFX quick fixes", () => {
     }
   });
 
-  test("QFX-3: the Solve button at the bottom of Optimization Parameters starts the solve overlay without the Run Optimizer dialog", async ({ page }) => {
+  test("QFX-3 (MPR-4a): Run optimizer on Optimization Parameters starts the solve overlay directly, and the tab has no Solve button", async ({ page }) => {
     test.setTimeout(90_000);
     await registerAndGoHome(page);
     const resp = await page.request.post("/api/scenarios", { data: { name: `E2E QFX ${Date.now()}`, modelId: "super-model", inputs: sample } });
@@ -266,12 +265,13 @@ test.describe("QFX quick fixes", () => {
       await page.getByTestId("sidebar-input-optimization-parameters").click({ timeout: HEADER_TIMEOUT });
       // 30s, not HEADER_TIMEOUT: this one missed 10s once in a full gate at load ~50 (green 2/2 alone).
       await expect(page.getByTestId("super-readiness-ok")).toBeVisible({ timeout: 30_000 });
-      const solve = page.getByTestId("button-tab-solve");
-      await expect(solve).toBeEnabled({ timeout: 30_000 });
-      await solve.click({ timeout: HEADER_TIMEOUT });
+      await expect(page.getByTestId("button-tab-solve")).toHaveCount(0);
+      const run = page.getByTestId("button-run-optimizer");
+      await expect(run).toBeEnabled({ timeout: 30_000 });
+      await run.click({ timeout: HEADER_TIMEOUT });
       await expect(page.getByTestId("solve-progress-overlay")).toBeVisible({ timeout: HEADER_TIMEOUT });
       await expect(page.getByRole("dialog", { name: "Run Optimizer" })).toHaveCount(0);
-      await expect(page.getByTestId("solve-dialog")).toHaveCount(0);
+      await expect(page.locator('[data-testid^="solve-dialog-"]')).toHaveCount(0);
     } finally {
       await page.request.delete(`/api/scenarios/${id}`);
     }

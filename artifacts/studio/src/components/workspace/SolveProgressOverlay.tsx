@@ -20,10 +20,8 @@ import { SOLVE_QUIPS, QUIP_INTERVAL_MS } from "@/lib/solveQuips";
  * `"solving"` — the job has been enqueued and/or is being polled.
  * `"failed"` — the save, the enqueue, or the job itself ended in an error.
  *
- * CH4UX-6 made this true: moved out of SolveDialog, whose own phase type is
- * now deleted. That dialog no longer has a progress concept at all, and this
- * type has exactly two consumers — this component and `Workspace.tsx`'s
- * `solvePhase` state.
+ * This type has exactly two consumers — this component and
+ * `Workspace.tsx`'s `solvePhase` state.
  */
 export type SolvePhase = "idle" | "saving" | "solving" | "failed";
 
@@ -38,10 +36,13 @@ export interface SolveProgressOverlayProps {
   jobStatus?: ElapsedJobStatus;
   /** The server's safe public message. Never a raw diagnostic. */
   errorMessage?: string | null;
-  /** Close the overlay and reopen the Solve dialog so the student can change
-   * something before rerunning. The only retry path — a solve that just
+  /** Close the overlay and open Optimization Parameters so the student can
+   * change something before rerunning. The only retry path — a solve that just
    * failed is unlikely to succeed unchanged, so there is no blind retry. */
   onAdjust: () => void;
+  /** MPR-4a (O11) — hide the overlay while the solve keeps running. Not a
+   * cancel: the API has none. */
+  onKeepWorking: () => void;
   /** Dismiss and stay put. */
   onClose: () => void;
 }
@@ -57,7 +58,7 @@ export interface SolveProgressOverlayProps {
 //
 // There is nothing to cancel: the API has no cancel endpoint
 // (`/scenarios/{id}/solve-jobs/{jobId}` is GET-only), so offering a cancel
-// affordance would be a lie.
+// affordance would be a lie. "Keep working" (MPR-4a) only hides this overlay.
 export function SolveProgressOverlay({
   phase,
   queuedAt,
@@ -67,6 +68,7 @@ export function SolveProgressOverlay({
   errorMessage,
   onAdjust,
   onClose,
+  onKeepWorking,
 }: SolveProgressOverlayProps) {
   const open = phase !== "idle";
   const running = phase === "saving" || phase === "solving";
@@ -78,17 +80,13 @@ export function SolveProgressOverlay({
   // leaves `document.activeElement === document.body`, and it STAYS there
   // across a macrotask and an animation frame.
   //
-  // The mechanism is specific to the handoff CH4UX-6 introduced. SolveDialog
-  // closes in the SAME commit this overlay opens, and Radix's Dialog restores
-  // focus to its trigger on close — that trigger is `button-run-optimizer`,
-  // which `solvePhase !== "idle"` has just DISABLED, so `.focus()` on it is a
-  // no-op and focus falls to <body>. The running branch below deliberately
-  // has no focusable child (there is nothing to cancel — the API has no
-  // cancel endpoint), so nothing pulls focus back in.
+  // Since MPR-4a the trigger is `button-run-optimizer` itself, which
+  // `solvePhase !== "idle"` has just DISABLED, so Radix's focus return is a
+  // no-op and focus can fall to <body>.
   //
   // Net effect without the `onOpenAutoFocus` handler below: a keyboard user
   // sits on <body>, OUTSIDE a modal that has set `body { pointer-events:
-  // none }`, with Escape prevented while running — no tab stop, no way back.
+  // none }`.
   //
   // Done via `onOpenAutoFocus` rather than a `useEffect` keyed on `open`: a
   // userland effect would race Radix's own `FocusScope` mount-time auto-focus,
@@ -155,12 +153,11 @@ export function SolveProgressOverlay({
           contentRef.current?.focus();
         }}
         // Radix restores focus, on close, to whatever was focused when this
-        // FocusScope MOUNTED — here that is `solve-dialog-solve`, which
-        // CH4UX-6's handoff has already unmounted (SolveDialog closes in the
-        // same commit this overlay opens). Restoring to a detached node is a
-        // no-op, so without this handler Close/Adjust leave focus on <body> —
-        // the exact mirror of the open-side hole `onOpenAutoFocus` above
-        // fixes. Redirect to the Run Optimizer trigger instead: at the
+        // FocusScope MOUNTED — here the Run Optimizer button, which is
+        // disabled while running, so that restore is a no-op and
+        // Close/Adjust/Keep working would leave focus on <body> — the mirror
+        // of the open-side hole `onOpenAutoFocus` above fixes. Redirect to the
+        // Run Optimizer trigger instead: at the
         // moment Close is clicked the phase is still "failed" and the
         // trigger is still disabled, but that same click synchronously calls
         // `resetSolveState()` (see `Workspace.tsx`'s `onClose`), which
@@ -210,6 +207,12 @@ export function SolveProgressOverlay({
                 {elapsed.label}
               </p>
             )}
+
+            <AlertDialogFooter>
+              <Button type="button" variant="outline" onClick={onKeepWorking} data-testid="solve-progress-keep-working">
+                Keep working
+              </Button>
+            </AlertDialogFooter>
           </>
         ) : (
           <>

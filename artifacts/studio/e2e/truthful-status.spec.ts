@@ -133,8 +133,6 @@ async function getScenario(page: Page, id: string): Promise<{ solvedAt: string |
 async function solveViaUi(page: Page, id: string): Promise<ScenarioResult> {
   const before = (await getScenario(page, id)).solvedAt;
   await page.getByTestId("button-run-optimizer").click();
-  await expect(page.getByTestId("solve-dialog")).toBeVisible({ timeout: HEADER_TIMEOUT });
-  await page.getByTestId("solve-dialog-solve").click();
   await expect(page.getByTestId("output-map-tab")).toBeVisible({ timeout: SOLVE_TIMEOUT });
 
   let fresh: ScenarioResult | null = null;

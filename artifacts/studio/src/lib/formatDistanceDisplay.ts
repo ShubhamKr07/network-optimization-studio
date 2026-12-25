@@ -7,7 +7,7 @@
 // SERIALIZATION contract for exports, which must not change.
 //
 // Scope note: display-only. It is NOT applied to editable distance inputs
-// (SolveDialog / OptimizationParametersTab / WarehouseTable / CustomerTable /
+// (OptimizationParametersTab / WarehouseTable / CustomerTable /
 // BandChipEditor keep raw text) — see `useDistanceDraft`'s `presentation`.
 export { formatDistanceNumber as formatDistanceDisplay } from "@workspace/units";
 

@@ -213,11 +213,7 @@ describe("Workspace — p-median-brazil (A5.2)", () => {
     expect(screen.queryByTestId("slider-bom-ratio")).not.toBeInTheDocument();
   });
 
-  it("Solve dialog shows the P field for p-median-brazil (supportsP: true)", () => {
-    renderWorkspace();
-    fireEvent.click(screen.getByTestId("button-run-optimizer"));
-    expect(screen.getByTestId("solve-dialog-p-value")).toHaveTextContent("7");
-  });
+  // (the former Solve-dialog P assertion is the "shows P" case above — MPR-4a)
 
   it("create-scenario uses Studio.tsx's own p-median-brazil default inputs verbatim", () => {
     renderWorkspace();

@@ -4,7 +4,7 @@ import path from "node:path";
 
 // Guards against reintroducing the hardcoded "199M" total-demand hint that
 // used to live on the Chen coverage-floor input in both
-// OptimizationParametersTab and SolveDialog (see
+// OptimizationParametersTab (and the since-deleted Run dialog; see
 // docs/superpowers/specs/2026-09-19-chen-bands-units-design.md, Part C /
 // decision 3). Since CH4OS the floor-too-high case is reported by the solver
 // itself (Model 1's exact maximum, spec 2026-10-10 §6.3) — no client-side
@@ -20,7 +20,6 @@ const SELF_PATH = path.resolve(__filename);
 
 const PHRASE_NEEDLE = "total demand " + "199M";
 const OPT_TAB_TESTID_NEEDLE = "coverage-floor" + "-hint";
-const SOLVE_DIALOG_TESTID_NEEDLE = "solve-dialog-" + OPT_TAB_TESTID_NEEDLE;
 
 function walk(dir: string, files: string[] = []): string[] {
   for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
@@ -51,20 +50,14 @@ describe("no hardcoded Chen total-demand hint in studio source", () => {
   });
 
   it("does not contain the OptimizationParametersTab coverage-floor-hint test-id anywhere under src/ (excluding this guard)", () => {
-    // Note: this needle is a substring of the SolveDialog test-id below, so
-    // any file reintroducing either surface's hint will show up here too —
-    // that's expected, not double-counting, since both are genuinely gone.
+    // `includes` makes this needle also catch any prefixed variant of the
+    // test-id (e.g. a namespaced instance's), so one needle covers every surface.
     expect(findMatches(OPT_TAB_TESTID_NEEDLE)).toEqual([]);
   });
 
-  it("does not contain the SolveDialog solve-dialog-coverage-floor-hint test-id anywhere under src/ (excluding this guard)", () => {
-    expect(findMatches(SOLVE_DIALOG_TESTID_NEEDLE)).toEqual([]);
-  });
-
-  it("does NOT flag the surviving coverage-floor input test-ids (input-coverage-floor / solve-dialog-input-coverage-floor)", () => {
+  it("does NOT flag the surviving coverage-floor input test-ids (input-coverage-floor)", () => {
     // These elements must survive removal of the hint — sanity-check the
     // needles above don't accidentally match them.
     expect("input-coverage-floor".includes(OPT_TAB_TESTID_NEEDLE)).toBe(false);
-    expect("solve-dialog-input-coverage-floor".includes(SOLVE_DIALOG_TESTID_NEEDLE)).toBe(false);
   });
 });

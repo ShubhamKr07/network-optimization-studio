@@ -189,8 +189,6 @@ test.describe("PostHog analytics — event capture + PII boundary", () => {
     // POST /solve request.
     const solvedAtBeforeSolve = await readSolvedAt(page, scenarioId);
     await page.getByTestId("button-run-optimizer").click();
-    await expect(page.getByTestId("solve-dialog")).toBeVisible({ timeout: HEADER_TIMEOUT });
-    await page.getByTestId("solve-dialog-solve").click();
     // CH4UX-7 — this used to wait for the Solve dialog to disappear, calling
     // that "solve succeeded". The dialog now closes the instant Solve is
     // pressed, so that wait resolves in milliseconds and the PII sweep below

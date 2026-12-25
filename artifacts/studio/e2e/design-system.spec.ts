@@ -269,17 +269,17 @@ test.describe("Bundle 3 — book-cover design system", () => {
       const thumbShadow = await thumb.evaluate((el) => getComputedStyle(el).boxShadow);
       expectRealShadowLayer(thumbShadow, "rgba(24, 26, 21, 0.06) 0px 1px 2px 0px"); // shadow-sm
 
-      // Dialog overlay (Run Optimizer / SolveDialog's DialogContent) — the
-      // deep overlay shadow (shadow-lg), genuinely different from the
-      // Switch thumb's small one above.
-      await page.getByTestId("button-run-optimizer").click();
-      const dialog = page.getByTestId("solve-dialog");
+      // Dialog overlay (the New scenario DialogContent; MPR-4a removed the
+      // Run Optimizer dialog) — the deep overlay shadow (shadow-lg),
+      // genuinely different from the Switch thumb's small one above.
+      await page.getByTestId("button-create-scenario").click();
+      const dialog = page.getByRole("dialog");
       await expect(dialog).toBeVisible({ timeout: HEADER_TIMEOUT });
       const dialogShadow = await dialog.evaluate((el) => getComputedStyle(el).boxShadow);
       expectRealShadowLayer(dialogShadow, "rgba(24, 26, 21, 0.18) 0px 8px 30px 0px"); // shadow-lg
       expect(dialogShadow).not.toBe(thumbShadow);
 
-      await page.getByTestId("solve-dialog-cancel").click();
+      await page.keyboard.press("Escape");
       await expect(dialog).not.toBeVisible({ timeout: HEADER_TIMEOUT });
     } finally {
       await page.request.delete(`/api/scenarios/${id}`);

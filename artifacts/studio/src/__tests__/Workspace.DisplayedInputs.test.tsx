@@ -206,20 +206,6 @@ describe("Workspace — displayedInputs snapshot (T4/R5)", () => {
     expect(mockSolveScenario.mutate).not.toHaveBeenCalled();
   });
 
-  it("editing DRAFT distance bands via the Solve dialog also DOES immediately recolor the Output Map, with zero network calls", () => {
-    renderWorkspace();
-
-    fireEvent.click(screen.getByTestId("button-run-optimizer"));
-    fireEvent.click(screen.getByTestId("solve-dialog-button-remove-band-1600"));
-    fireEvent.click(screen.getByTestId("solve-dialog-cancel"));
-
-    outputMapTabSpy.mockClear();
-    fireEvent.click(screen.getByTestId("sidebar-output-output-map"));
-
-    expect(outputMapTabSpy).toHaveBeenCalledWith(expect.objectContaining({ bands: [200, 400, 800] }));
-    expect(mockUpdateScenario.mutate).not.toHaveBeenCalled();
-    expect(mockSolveScenario.mutate).not.toHaveBeenCalled();
-  });
 });
 
 // T6/R7 backfill (T7 QA) — the other real OUTPUT surface `displayedInputs`

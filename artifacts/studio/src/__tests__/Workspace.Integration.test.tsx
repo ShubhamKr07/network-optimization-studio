@@ -35,7 +35,7 @@ const render = (
 // already uses for OutputMapTab) — this file only needs to prove WHICH
 // values reach those components' props, not their own internal rendering
 // (already covered by their own component tests). OptimizationParametersTab/
-// SolveDialog are left REAL (simple presentational components, no external
+// the tab are left REAL (simple presentational components, no external
 // hooks) so the shared chip-editor tests exercise real behavior, not a
 // mocked stand-in.
 
@@ -670,22 +670,21 @@ describe("Workspace — JADE uses the shared chip band editor, no validity gate 
     expect(screen.getByTestId("button-remove-band-500")).toBeDisabled();
   });
 
-  it("the Solve dialog's chip editor also disables the last band's × control at length 1", () => {
+  it("the (now only) chip editor disables the last band's × control at length 1", () => {
     const oneBandScenario = { ...unsolvedScenario, inputs: { ...jadeInputs, distanceBands: [500] } };
     mockUseGetScenario.mockReturnValue({ data: oneBandScenario } as unknown as ReturnType<typeof useGetScenario>);
     mockUseListScenarios.mockReturnValue({ data: [oneBandScenario] } as unknown as ReturnType<typeof useListScenarios>);
     render(<Workspace modelId="two-echelon-jade-us" userEmail="student@example.com" />);
-    fireEvent.click(screen.getByTestId("button-run-optimizer"));
+    fireEvent.click(screen.getByTestId("sidebar-input-optimization-parameters"));
 
     expect(screen.queryByTestId("jade-band-editor")).not.toBeInTheDocument();
-    expect(screen.getByTestId("solve-dialog-button-remove-band-500")).toBeDisabled();
+    expect(screen.getByTestId("button-remove-band-500")).toBeDisabled();
   });
 
-  it("a valid JADE band edit via the Solve dialog does not block Run — the solve is enqueued", () => {
+  it("a valid JADE band edit does not block Run — the solve is enqueued", () => {
     render(<Workspace modelId="two-echelon-jade-us" userEmail="student@example.com" />);
 
     fireEvent.click(screen.getByTestId("button-run-optimizer"));
-    fireEvent.click(screen.getByTestId("solve-dialog-solve"));
 
     expect(mockSolveScenario.mutate).toHaveBeenCalledTimes(1);
     // CH4UX-6 — the error surface is the overlay's card now; the dialog has
@@ -759,7 +758,6 @@ describe("Workspace — #8 solve timing survives the job-success-then-refetch-ap
     // Enqueue a solve (not dirty — direct solve path).
     mockSolveScenario.mutate.mockImplementation((_vars, opts) => opts.onSuccess({ jobId: 42 }));
     fireEvent.click(screen.getByTestId("button-run-optimizer"));
-    fireEvent.click(screen.getByTestId("solve-dialog-solve"));
     expect(mockSolveScenario.mutate).toHaveBeenCalledTimes(1);
 
     const queuedAt = new Date("2026-02-01T00:00:00.000Z");
@@ -801,7 +799,7 @@ describe("Workspace — #8 solve timing survives the job-success-then-refetch-ap
   });
 });
 
-// ── CH4O-2 — the Solve dialog renders Chapter 4's real parameter panel ──────
+// ── CH4O-2 — Chapter 4's real parameter panel (single instance since MPR-4a) ─
 // CH4UX-4's own describe block ("renders the step that will RUN, not the
 // step being viewed") tested a `selectedStep` vs `stepState.targetStep`
 // distinction that no longer exists now that the two-step workflow is
@@ -815,24 +813,23 @@ describe("Workspace — #8 solve timing survives the job-success-then-refetch-ap
 // scenario — but neither one, on its own, asserted that the dialog
 // actually renders Chapter 4's real (editable) parameter panel. The
 // duplicate-id test below now carries that assertion directly
-// (`solve-dialog-slider-p-value` present, `solve-dialog-input-gap` not
+// (`slider-p-value` present, `input-gap` not
 // disabled), so the block's title is pinned again.
-describe("CH4O-2 — the Solve dialog renders Chapter 4's real parameter panel", () => {
+describe("CH4O-2 — Chapter 4's real parameter panel", () => {
   // Both namespaces, two assertions — see Task 2's note on why they are split.
-  it("emits no duplicate DOM id or data-testid with the parameters tab open behind the dialog", () => {
+  it("emits no duplicate DOM id or data-testid with the parameters tab open and the solve running", () => {
     renderCh4Workspace([ch4Scenario()]);
     fireEvent.click(screen.getByTestId("sidebar-input-optimization-parameters"));
     expect(screen.getByTestId("optimization-parameters-tab")).toBeInTheDocument();
     fireEvent.click(screen.getByTestId("button-run-optimizer"));
-    expect(screen.getByTestId("solve-dialog")).toBeInTheDocument();
+    expect(document.querySelector('[data-testid^="solve-dialog-"]')).toBeNull();
 
-    // The actual pin on this block's title: the dialog embeds the REAL
-    // parameter panel (editable), not a frozen/read-only summary — present
-    // and enabled, not merely rendered.
-    expect(screen.getByTestId("solve-dialog-slider-p-value")).toBeInTheDocument();
-    expect(screen.getByTestId("solve-dialog-input-gap")).not.toBeDisabled();
+    // The real parameter panel (editable), not a frozen/read-only summary —
+    // present and enabled, not merely rendered.
+    expect(screen.getByTestId("slider-p-value")).toBeInTheDocument();
+    expect(screen.getByTestId("input-gap")).not.toBeDisabled();
 
-    // document, not container: the dialog renders through a Radix portal.
+    // document, not container: the overlay renders through a Radix portal.
     const ids = Array.from(document.querySelectorAll<HTMLElement>("[id]"), el => el.id).filter(Boolean);
     expect(new Set(ids).size).toBe(ids.length);
 
@@ -843,11 +840,11 @@ describe("CH4O-2 — the Solve dialog renders Chapter 4's real parameter panel",
     expect(new Set(testIds).size).toBe(testIds.length);
   });
 
-  it("a non-Chapter-4 model keeps the built-in dialog controls", () => {
+  it("a non-Chapter-4 model renders the same single parameters panel", () => {
     render(<Workspace modelId="p-median-us" userEmail="student@example.com" />);
-    fireEvent.click(screen.getByTestId("button-run-optimizer"));
-    expect(screen.getByTestId("solve-dialog-slider-p")).toBeInTheDocument();
-    expect(screen.queryByTestId("solve-dialog-optimization-parameters-tab")).toBeNull();
+    fireEvent.click(screen.getByTestId("sidebar-input-optimization-parameters"));
+    expect(screen.getAllByTestId("optimization-parameters-tab")).toHaveLength(1);
+    expect(screen.getByTestId("slider-p-value")).toBeInTheDocument();
   });
 });
 
@@ -1033,12 +1030,10 @@ describe("Workspace — DU-4.1 inbound distance bands (two-echelon-jade-us)", ()
     expect("inboundDistanceBands" in (mockPatchScenario.mock.calls[0][1].inputs as object)).toBe(false);
   });
 
-  it("the solve flushes the autosave first, which keeps the saved inbound lens, and the Solve dialog has a single band editor (Q5)", async () => {
+  it("the solve flushes the autosave first, which keeps the saved inbound lens, and the parameters tab has a single band editor (Q5)", async () => {
     setup({ ...jadeInputs, inboundDistanceBands: [100, 500] });
     fireEvent.change(screen.getByTestId("input-gap"), { target: { value: "5" } });
     fireEvent.click(screen.getByTestId("button-run-optimizer"));
-    expect(screen.queryByTestId("solve-dialog-inbound-button-bands-plus")).toBeNull();
-    fireEvent.click(screen.getByTestId("solve-dialog-solve"));
     await waitFor(() => expect(mockSolveScenario.mutate).toHaveBeenCalledTimes(1));
     expect(mockPatchScenario).toHaveBeenCalledTimes(1);
     expect((mockPatchScenario.mock.calls[0][1].inputs as Record<string, unknown>).inboundDistanceBands).toEqual([100, 500]);

@@ -77,8 +77,6 @@ async function solveSeeded(page: Page): Promise<void> {
   const run = page.getByTestId("button-run-optimizer");
   await expect(run).toBeEnabled({ timeout: HEADER_TIMEOUT });
   await run.click();
-  await expect(page.getByTestId("solve-dialog")).toBeVisible({ timeout: HEADER_TIMEOUT });
-  await page.getByTestId("solve-dialog-solve").click({ timeout: HEADER_TIMEOUT });
   await expect(page.getByTestId("output-map-tab")).toBeVisible({ timeout: 30_000 });
   await expect(page.getByTestId("solve-progress-overlay")).toHaveCount(0, { timeout: HEADER_TIMEOUT });
 }

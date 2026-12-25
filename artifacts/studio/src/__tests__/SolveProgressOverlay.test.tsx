@@ -6,10 +6,11 @@ import { SOLVE_QUIPS, QUIP_INTERVAL_MS } from "@/lib/solveQuips";
 function renderOverlay(over: Partial<Parameters<typeof SolveProgressOverlay>[0]> = {}) {
   const onAdjust = vi.fn();
   const onClose = vi.fn();
+  const onKeepWorking = vi.fn();
   const view = render(
-    <SolveProgressOverlay phase="solving" onAdjust={onAdjust} onClose={onClose} {...over} />,
+    <SolveProgressOverlay phase="solving" onAdjust={onAdjust} onClose={onClose} onKeepWorking={onKeepWorking} {...over} />,
   );
-  return { ...view, onAdjust, onClose };
+  return { ...view, onAdjust, onClose, onKeepWorking };
 }
 
 describe("SolveProgressOverlay — mount gating", () => {
@@ -40,6 +41,20 @@ describe("SolveProgressOverlay — no escape while running", () => {
     fireEvent.keyDown(document.body, { key: "Escape", code: "Escape" });
     expect(screen.getByTestId("solve-progress-overlay")).toBeInTheDocument();
     expect(onClose).not.toHaveBeenCalled();
+  });
+});
+
+describe("SolveProgressOverlay — Keep working (MPR-4a)", () => {
+  it("offers Keep working while running, and it calls onKeepWorking", () => {
+    const { onKeepWorking, onClose } = renderOverlay({ phase: "solving" });
+    fireEvent.click(screen.getByTestId("solve-progress-keep-working"));
+    expect(onKeepWorking).toHaveBeenCalledTimes(1);
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it("does not offer Keep working on the failed card", () => {
+    renderOverlay({ phase: "failed" });
+    expect(screen.queryByTestId("solve-progress-keep-working")).toBeNull();
   });
 });
 
@@ -82,8 +97,8 @@ describe("SolveProgressOverlay — quips", () => {
   it("resets to the first quip for a new run", () => {
     const { rerender } = renderOverlay({ phase: "solving" });
     act(() => { vi.advanceTimersByTime(QUIP_INTERVAL_MS * 3); });
-    rerender(<SolveProgressOverlay phase="idle" onAdjust={vi.fn()} onClose={vi.fn()} />);
-    rerender(<SolveProgressOverlay phase="solving" onAdjust={vi.fn()} onClose={vi.fn()} />);
+    rerender(<SolveProgressOverlay phase="idle" onAdjust={vi.fn()} onClose={vi.fn()} onKeepWorking={vi.fn()} />);
+    rerender(<SolveProgressOverlay phase="solving" onAdjust={vi.fn()} onClose={vi.fn()} onKeepWorking={vi.fn()} />);
     expect(screen.getByTestId("solve-progress-quip")).toHaveTextContent(SOLVE_QUIPS[0]);
   });
 

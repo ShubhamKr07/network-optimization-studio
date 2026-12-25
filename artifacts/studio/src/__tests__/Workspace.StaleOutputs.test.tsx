@@ -187,7 +187,7 @@ describe("Workspace — stale-state consumption (A3.2)", () => {
     expect(screen.queryByTestId("stale-output-banner")).not.toBeInTheDocument();
   });
 
-  it("blanks the Output Map tab behind the stale banner (instead of real content) when it's active on a stale-but-solved scenario, and the banner's Run Optimizer CTA opens the same Solve dialog", () => {
+  it("blanks the Output Map tab behind the stale banner (instead of real content) when it's active on a stale-but-solved scenario, and the banner's Run Optimizer CTA starts a solve directly", () => {
     mockScenario(staleSolvedScenario);
     mockSolveScenario.mutate.mockImplementation((_vars: unknown, opts: { onSuccess: (r: { jobId: number }) => void }) => {
       opts.onSuccess({ jobId: 7 });
@@ -208,14 +208,15 @@ describe("Workspace — stale-state consumption (A3.2)", () => {
 
     renderWorkspace();
     fireEvent.click(screen.getByTestId("button-run-optimizer"));
-    fireEvent.click(screen.getByTestId("solve-dialog-solve"));
 
     expect(screen.queryByTestId("output-map-tab")).not.toBeInTheDocument();
     const banner = screen.getByTestId("stale-output-banner");
     expect(banner).toBeInTheDocument();
     expect(screen.getByText(/inputs changed since last solve/i)).toBeInTheDocument();
 
+    expect(mockSolveScenario.mutate).toHaveBeenCalledTimes(1);
     fireEvent.click(screen.getByTestId("button-stale-banner-run-optimizer"));
-    expect(screen.getByTestId("solve-dialog")).toBeInTheDocument();
+    expect(mockSolveScenario.mutate).toHaveBeenCalledTimes(2);
+    expect(document.querySelector('[data-testid^="solve-dialog-"]')).toBeNull();
   });
 });

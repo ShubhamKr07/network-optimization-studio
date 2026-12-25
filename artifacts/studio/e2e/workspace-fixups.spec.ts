@@ -20,11 +20,11 @@
  *      JADE's fixed-4-slot `JadeBandEditor` was DELETED — JADE now uses the
  *      SAME free add/remove chip editor as every other model.] Distance-Band
  *      filters show live, unit-aware ranges (not the bare "Band N" cell
- *      label); editing bands via the Run Optimizer (SolveDialog) modal —
- *      which hosts the chip editor over the active tab WITHOUT unmounting
- *      it — re-ranges the filter options live (zero /solve calls), clears
- *      the stale band selection, and leaves an unrelated non-band filter
- *      untouched.
+ *      label); editing bands on the Optimization Parameters tab
+ *      re-ranges the report's filter options (zero /solve calls). [MPR-4a:
+ *      the dialog that edited bands over the mounted report is gone, so the
+ *      "stale band selection cleared / non-band filter survives" half is no
+ *      longer reachable from the UI and is not asserted here.]
  *
  * Target: E2E_BASE_URL env var + a local dev proxy (vite's
  * API_PROXY_TARGET) — see CLAUDE.md's "Local dev DB"/"To run e2e locally"
@@ -123,8 +123,6 @@ async function createJadeScenario(page: Page): Promise<string> {
 async function solveAndWait(page: Page, id: string): Promise<void> {
   const before = await readSolvedAt(page, id);
   await page.getByTestId("button-run-optimizer").click();
-  await expect(page.getByTestId("solve-dialog")).toBeVisible({ timeout: HEADER_TIMEOUT });
-  await page.getByTestId("solve-dialog-solve").click();
   await expect
     .poll(() => readSolvedAt(page, id), { timeout: SOLVE_TIMEOUT, intervals: [500, 1000, 2000] })
     .not.toBe(before);
@@ -348,18 +346,13 @@ test.describe("Workspace fixups — JADE (plant icon, plant labels, Plant Capabi
 
       const solveCallsBeforeEdit = solveCalls.count();
 
-      // Edit bands via the Run Optimizer (SolveDialog) modal — hosts the
-      // SAME shared free add/remove chip band editor every other model uses
-      // (workspace-fixups-2, item 7 deleted the old fixed-4-slot
-      // `JadeBandEditor`) over the active tab WITHOUT unmounting it. Do NOT
-      // navigate to the Optimization Parameters tab for this (that DOES
-      // unmount the report and would produce a false "cleared").
-      await page.getByTestId("button-run-optimizer").click();
-      await expect(page.getByTestId("solve-dialog")).toBeVisible({ timeout: HEADER_TIMEOUT });
-      // Mount-preserving: the report tab underneath is still in the DOM
-      // while the dialog is open (a real navigation/unmount would have torn
-      // it — and its filter state — down).
-      await expect(page.getByTestId("jade-assignments-tab")).toBeVisible();
+      // Edit bands on the Optimization Parameters tab — the one surface that
+      // hosts the shared free add/remove chip band editor (MPR-4a: the Run
+      // Optimizer dialog that used to host a second copy over the mounted
+      // report is gone, so the report now remounts when the student returns;
+      // its filter state is local and starts clean).
+      await page.getByTestId("sidebar-input-optimization-parameters").click();
+      await expect(page.getByTestId("optimization-parameters-tab")).toBeVisible({ timeout: HEADER_TIMEOUT });
       // The obsolete fixed-4-slot editor is gone entirely.
       await expect(page.locator('[data-testid^="jade-band-slot-"]')).toHaveCount(0);
 
@@ -370,32 +363,27 @@ test.describe("Workspace fixups — JADE (plant icon, plant labels, Plant Capabi
       // remove the 4 old ones.
       const newBands = [150, 450, 900, 1800];
       for (const b of newBands) {
-        await page.getByTestId("solve-dialog-button-bands-plus").click();
-        await page.getByTestId("solve-dialog-input-new-band").fill(String(b));
-        await page.getByTestId("solve-dialog-button-add-band-confirm").click();
-        await expect(page.getByTestId(`solve-dialog-band-${b}`)).toBeVisible();
+        await page.getByTestId("button-bands-plus").click();
+        await page.getByTestId("input-new-band").fill(String(b));
+        await page.getByTestId("button-add-band-confirm").click();
+        await expect(page.getByTestId(`band-${b}`)).toBeVisible();
       }
       for (const b of [200, 400, 800, 1600]) {
-        await page.getByTestId(`solve-dialog-button-remove-band-${b}`).click();
+        await page.getByTestId(`button-remove-band-${b}`).click();
       }
-      await expect(page.locator('[data-testid^="solve-dialog-band-"]')).toHaveCount(4);
-      // CH4UX-7 — a `solve-dialog-error` toHaveCount(0) check used to sit
-      // here. It was VACUOUS even before CH4UX-6 deleted that element: the
-      // id only ever rendered under the dialog's `phase === "failed"`
-      // branch, and this block never presses Solve at all (it Cancels
-      // below). `BandChipEditor` renders no error element of its own, so
-      // there is no successor locator — the chip count above is what
-      // actually proves the edit landed, and the failure surface for a real
-      // solve is `solve-progress-overlay`, asserted in `solveAndWait`.
+      await expect(page.locator('[data-testid^="band-"]')).toHaveCount(4);
+      // `BandChipEditor` renders no error element of its own, so the chip
+      // count above is what proves the edit landed; the failure surface for
+      // a real solve is `solve-progress-overlay`, asserted in `solveAndWait`.
 
-      // Close WITHOUT clicking Solve — proves the band edit itself never
-      // fires a solve call, and the dialog can be dismissed mid-edit.
-      await page.getByTestId("solve-dialog-cancel").click();
-      await expect(page.getByTestId("solve-dialog")).not.toBeVisible();
+      // No solve was pressed — proves the band edit itself never fires a
+      // solve call.
       expect(solveCalls.count()).toBe(solveCallsBeforeEdit);
 
-      // Re-open the filter menu: options re-ranged live, band filter
-      // cleared, product filter survived.
+      // Back to the report and re-open the filter menu: options re-ranged
+      // live to the new bands.
+      await page.getByTestId("sidebar-output-customer-assignments").click();
+      await expect(page.getByTestId("jade-assignments-tab")).toBeVisible({ timeout: HEADER_TIMEOUT });
       await filterTrigger.click();
       await expect(page.getByTestId("filter-menu-popover")).toBeVisible();
 
@@ -411,21 +399,8 @@ test.describe("Workspace fixups — JADE (plant icon, plant labels, Plant Capabi
       // The specific stale selection is gone from the new option set.
       expect(newBandOptions).not.toContain(bandLabelBefore);
 
-      // Band filter cleared: no active-filter "Clear" affordance for that
-      // column, and the count reverts to the product-only baseline (proves
-      // the band restriction is gone, not just relabeled).
+      // The report remounted with a clean filter state: no active band filter.
       await expect(page.getByTestId("button-clear-filter-band")).toHaveCount(0);
-      const afterClearCountText = (await page.getByTestId("text-filter-count").textContent())!.trim();
-      expect(Number(afterClearCountText.split(" of ")[0])).toBe(productOnlyCount);
-
-      // Non-band filter survived untouched.
-      await expect(page.getByTestId(productCheckboxTestId)).toBeChecked();
-      await expect(page.getByTestId("button-clear-filter-warehouse")).toBeVisible();
-
-      // Clear the product filter so the next check (band-range correctness)
-      // isn't accidentally starved to zero rows by an unrelated filter.
-      await page.getByTestId(productCheckboxTestId).click();
-      await expect(page.getByTestId(productCheckboxTestId)).not.toBeChecked();
 
       // Filtering by a range selects the right rows: pick the first
       // available (new) range, verify every page-1 row's own Distance cell

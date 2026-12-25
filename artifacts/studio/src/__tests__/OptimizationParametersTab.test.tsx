@@ -570,13 +570,13 @@ describe("CH4UX-2 — instance namespacing", () => {
 
   it("prefixes every emitted id and test id when both prefixes are supplied", () => {
     render(
-      <OptimizationParametersTab {...chenProps} idPrefix="solve-dialog-" testIdPrefix="solve-dialog-" />,
+      <OptimizationParametersTab {...chenProps} idPrefix="alt-" testIdPrefix="alt-" />,
       { wrapper: UnitProvider },
     );
-    expect(screen.getByTestId("solve-dialog-optimization-parameters-tab")).toBeInTheDocument();
-    expect(screen.getByTestId("solve-dialog-input-gap")).toHaveAttribute("id", "solve-dialog-input-gap");
-    expect(screen.getByTestId("solve-dialog-input-high-service-dist")).toBeInTheDocument();
-    expect(screen.getByTestId("solve-dialog-band-200")).toBeInTheDocument();
+    expect(screen.getByTestId("alt-optimization-parameters-tab")).toBeInTheDocument();
+    expect(screen.getByTestId("alt-input-gap")).toHaveAttribute("id", "alt-input-gap");
+    expect(screen.getByTestId("alt-input-high-service-dist")).toBeInTheDocument();
+    expect(screen.getByTestId("alt-band-200")).toBeInTheDocument();
     expect(screen.queryByTestId("optimization-parameters-tab")).toBeNull();
     expect(screen.queryByTestId("input-gap")).toBeNull();
   });
@@ -588,13 +588,13 @@ describe("CH4UX-2 — instance namespacing", () => {
     render(
       <OptimizationParametersTab
         {...chenProps}
-        idPrefix="solve-dialog-"
-        testIdPrefix="solve-dialog-"
+        idPrefix="alt-"
+        testIdPrefix="alt-"
       />,
       { wrapper: UnitProvider },
     );
-    expect(screen.getByTestId("solve-dialog-input-coverage-floor")).toHaveAttribute("id", "solve-dialog-input-coverage-floor");
-    expect(screen.getByTestId("solve-dialog-derived-model-line")).toBeInTheDocument();
+    expect(screen.getByTestId("alt-input-coverage-floor")).toHaveAttribute("id", "alt-input-coverage-floor");
+    expect(screen.getByTestId("alt-derived-model-line")).toBeInTheDocument();
     expect(screen.queryByTestId("input-coverage-floor")).toBeNull();
     expect(screen.queryByTestId("derived-model-line")).toBeNull();
   });
@@ -624,7 +624,7 @@ describe("CH4UX-2 — instance namespacing", () => {
     return render(
       <>
         <OptimizationParametersTab {...chenProps} />
-        <OptimizationParametersTab {...chenProps} idPrefix="solve-dialog-" testIdPrefix="solve-dialog-" />
+        <OptimizationParametersTab {...chenProps} idPrefix="alt-" testIdPrefix="alt-" />
       </>,
       { wrapper: UnitProvider },
     );
@@ -961,9 +961,9 @@ describe("OptimizationParametersTab — CH4OS objective selector", () => {
     expect(screen.getByTestId("objective-coverage")).not.toBeChecked();
   });
 
-  it("namespaces its test ids and radio-group name inside the Solve dialog", () => {
-    render(<OptimizationParametersTab {...ch4Props} coverageFloorDemand={0} idPrefix="solve-dialog-" testIdPrefix="solve-dialog-" onObjectiveChange={vi.fn()} />);
-    expect(screen.getByTestId("solve-dialog-objective-coverage")).toHaveAttribute("name", "solve-dialog-objective-select");
+  it("namespaces its test ids and radio-group name under an instance namespace", () => {
+    render(<OptimizationParametersTab {...ch4Props} coverageFloorDemand={0} idPrefix="alt-" testIdPrefix="alt-" onObjectiveChange={vi.fn()} />);
+    expect(screen.getByTestId("alt-objective-coverage")).toHaveAttribute("name", "alt-objective-select");
     expect(screen.queryByTestId("objective-coverage")).toBeNull();
   });
 
@@ -977,46 +977,13 @@ describe("OptimizationParametersTab — CH4OS objective selector", () => {
   });
 });
 
-// QFX-3 — the tab's own Solve button. Opt-in via `showSolveButton`; the Solve
-// dialog's embedded copy never passes it (the dialog has its own Solve).
-describe("OptimizationParametersTab — Solve button (QFX-3)", () => {
-  it("renders no Solve button by default (the embedded Solve-dialog instance)", () => {
+// MPR-4a — solving lives in the header (Run optimizer); the tab keeps no Solve button, only a pointer.
+describe("OptimizationParametersTab — run pointer (MPR-4a)", () => {
+  it("renders the pointer line and no Solve button", () => {
     renderTab();
+    expect(screen.getByTestId("run-pointer")).toHaveTextContent("Ready? Use Run optimizer at the top right, or press ⌘ ↵.");
     expect(screen.queryByTestId("button-tab-solve")).not.toBeInTheDocument();
-  });
-
-  it("showSolveButton renders a Solve button at the bottom that calls onSolve", () => {
-    const onSolve = vi.fn();
-    renderTab({ showSolveButton: true, onSolve });
-    const btn = screen.getByTestId("button-tab-solve");
-    expect(btn.className).not.toContain("bg-primary");
-    expect(btn).toHaveTextContent("Solve");
-    expect(btn).toBeEnabled();
-    // last element of the tab: nothing renders after it
-    const tab = screen.getByTestId("optimization-parameters-tab");
-    expect(tab.lastElementChild).toContainElement(btn);
-    fireEvent.click(btn);
-    expect(onSolve).toHaveBeenCalledTimes(1);
-  });
-
-  it("solveDisabled disables the button with no hint", () => {
-    const onSolve = vi.fn();
-    renderTab({ showSolveButton: true, onSolve, solveDisabled: true });
-    expect(screen.getByTestId("button-tab-solve")).toBeDisabled();
-    expect(screen.queryByTestId("tab-solve-blocked-hint")).not.toBeInTheDocument();
-    fireEvent.click(screen.getByTestId("button-tab-solve"));
-    expect(onSolve).not.toHaveBeenCalled();
-  });
-
-  it("a non-null solveBlockedReason disables the button and is shown under it", () => {
-    renderTab({ showSolveButton: true, onSolve: vi.fn(), solveBlockedReason: "Blocked for a reason." });
-    expect(screen.getByTestId("button-tab-solve")).toBeDisabled();
-    expect(screen.getByTestId("tab-solve-blocked-hint")).toHaveTextContent("Blocked for a reason.");
-  });
-
-  it("solveBlockedReason without showSolveButton renders nothing (the dialog shows its own hint)", () => {
-    renderTab({ solveBlockedReason: "Blocked for a reason." });
-    expect(screen.queryByTestId("tab-solve-blocked-hint")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Solve" })).not.toBeInTheDocument();
   });
 });
 
@@ -1070,8 +1037,8 @@ describe("OptimizationParametersTab — inbound band editor (DU-4.1)", () => {
   });
 
   it("namespaces the inbound editor and reset testids with testIdPrefix", () => {
-    renderTab({ ...inboundProps, testIdPrefix: "solve-dialog-", idPrefix: "solve-dialog-" });
-    expect(screen.getByTestId("solve-dialog-inbound-band-300")).toBeInTheDocument();
-    expect(screen.getByTestId("solve-dialog-inbound-bands-reset")).toBeInTheDocument();
+    renderTab({ ...inboundProps, testIdPrefix: "alt-", idPrefix: "alt-" });
+    expect(screen.getByTestId("alt-inbound-band-300")).toBeInTheDocument();
+    expect(screen.getByTestId("alt-inbound-bands-reset")).toBeInTheDocument();
   });
 });

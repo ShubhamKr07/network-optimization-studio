@@ -129,8 +129,6 @@ async function createJadeScenario(page: Page): Promise<number> {
 async function solveAndObserveClock(page: Page, id: number): Promise<boolean> {
   const before = await readSolvedAt(page, id);
   await page.getByTestId("button-run-optimizer").click();
-  await expect(page.getByTestId("solve-dialog")).toBeVisible({ timeout: HEADER_TIMEOUT });
-  await page.getByTestId("solve-dialog-solve").click();
 
   const elapsed = page.getByTestId("solve-progress-elapsed");
   let sawSplit = false;
@@ -227,9 +225,9 @@ test.describe("JADE Ch.9 Workspace Bundle — QA", () => {
       await expect(timing).toBeVisible({ timeout: HEADER_TIMEOUT });
       await expect(timing).toContainText(/Solve time: [\d.]+s/);
       await expect(timing).toContainText(/queued [\d.]+s\s*·\s*active [\d.]+s/);
-      // The dialog itself must really be gone (not just occluded) — proves
-      // "persistent... AFTER the dialog auto-closes", not "still open".
-      await expect(page.getByTestId("solve-dialog")).not.toBeVisible();
+      // The overlay itself must really be gone (not just occluded) — proves
+      // "persistent... AFTER the overlay closes", not "still open".
+      await expect(page.getByTestId("solve-progress-overlay")).toHaveCount(0);
 
       // ── Item #2 — plant markers, connected lanes, union-bounds fit ──────
       await expect(page.getByTestId("checkbox-toggle-plants")).toBeVisible({ timeout: HEADER_TIMEOUT });

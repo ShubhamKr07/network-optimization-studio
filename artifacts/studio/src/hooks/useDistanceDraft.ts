@@ -74,7 +74,7 @@ export interface UseDistanceDraftOptions {
   /**
    * ch4-fixes item 4 — how the COMMITTED value renders while the field is
    * idle. Opt-in, default `"raw"`, so the five non-Distances-tab consumers
-   * (SolveDialog, OptimizationParametersTab, WarehouseTable, CustomerTable,
+   * (OptimizationParametersTab, WarehouseTable, CustomerTable,
    * BandChipEditor) are byte-for-byte unchanged.
    *
    * `"grouped"`: idle text is thousands-grouped at max 2 dp ("11,998.25").

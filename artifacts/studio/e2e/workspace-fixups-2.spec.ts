@@ -79,10 +79,7 @@ async function expectNoAddedEntitiesTab(page: Page): Promise<void> {
 }
 
 /**
- * CH4UX-7 — this helper's old completion signal was
- * `expect(solve-dialog).not.toBeVisible()`. The dialog now closes the instant
- * Solve is pressed, so that assertion is true within milliseconds of the
- * click and proves nothing about the solve. `output-map-tab` alone is a
+ * CH4UX-7 — `output-map-tab` alone is a
  * false positive whenever that tab was already open from an earlier run.
  * Capture `solvedAt` BEFORE submitting and require it to change instead —
  * re-read inside the helper on every call, so a test that solves twice
@@ -96,8 +93,6 @@ async function expectNoAddedEntitiesTab(page: Page): Promise<void> {
 async function solveAndWait(page: Page, id: string): Promise<void> {
   const before = await readSolvedAt(page, id);
   await page.getByTestId("button-run-optimizer").click();
-  await expect(page.getByTestId("solve-dialog")).toBeVisible({ timeout: HEADER_TIMEOUT });
-  await page.getByTestId("solve-dialog-solve").click();
   await expect
     .poll(() => readSolvedAt(page, id), { timeout: SOLVE_TIMEOUT, intervals: [500, 1000, 2000] })
     .not.toBe(before);
@@ -594,11 +589,11 @@ test.describe("Workspace fixups 2 — two-echelon-jade-us", () => {
         expect(text.trim()).toMatch(/^(≤ [\d,.]+ \S+|[\d,.]+–[\d,.]+ \S+|> [\d,.]+ \S+)$/);
       }
 
-      // ── Item 7 — Run Optimizer shows the SAME free chip band editor as
-      // Chapter 3 (not a fixed-4 JadeBandEditor): add a 5th band, Save +
-      // solve with no error. ──────────────────────────────────────────────
-      await page.getByTestId("button-run-optimizer").click();
-      await expect(page.getByTestId("solve-dialog")).toBeVisible({ timeout: HEADER_TIMEOUT });
+      // ── Item 7 — Optimization Parameters shows the SAME free chip band
+      // editor as Chapter 3 (not a fixed-4 JadeBandEditor): add a 5th band,
+      // then Run optimizer (MPR-4a: no dialog). ───────────────────────────
+      await page.getByTestId("sidebar-input-optimization-parameters").click();
+      await expect(page.getByTestId("optimization-parameters-tab")).toBeVisible({ timeout: HEADER_TIMEOUT });
 
       // The obsolete fixed-4-slot editor is gone entirely.
       await expect(page.locator('[data-testid^="jade-band-slot-"]')).toHaveCount(0);
@@ -606,14 +601,14 @@ test.describe("Workspace fixups 2 — two-echelon-jade-us", () => {
 
       // The shared chip editor renders the 4 existing bands.
       for (const b of [200, 400, 800, 1600]) {
-        await expect(page.getByTestId(`solve-dialog-band-${b}`)).toBeVisible();
+        await expect(page.getByTestId(`band-${b}`)).toBeVisible();
       }
 
-      await page.getByTestId("solve-dialog-button-bands-plus").click();
-      await page.getByTestId("solve-dialog-input-new-band").fill("2000");
-      await page.getByTestId("solve-dialog-button-add-band-confirm").click();
-      await expect(page.getByTestId("solve-dialog-band-2000")).toBeVisible();
-      await expect(page.locator('[data-testid^="solve-dialog-band-"]')).toHaveCount(5);
+      await page.getByTestId("button-bands-plus").click();
+      await page.getByTestId("input-new-band").fill("2000");
+      await page.getByTestId("button-add-band-confirm").click();
+      await expect(page.getByTestId("band-2000")).toBeVisible();
+      await expect(page.locator('[data-testid^="band-"]')).toHaveCount(5);
 
       // CH4UX-7 — this is the SECOND solve of this same scenario (the first
       // is `solveAndWait` above), so the Output Map tab is already open and
@@ -621,16 +616,11 @@ test.describe("Workspace fixups 2 — two-echelon-jade-us", () => {
       // `solvedAt` immediately before this submit — the whole point of
       // re-capturing per run — and require it to advance.
       const beforeFifthBandSolve = await readSolvedAt(page, id);
-      await page.getByTestId("solve-dialog-solve").click();
+      await page.getByTestId("button-run-optimizer").click();
       await expect
         .poll(() => readSolvedAt(page, id), { timeout: SOLVE_TIMEOUT, intervals: [500, 1000, 2000] })
         .not.toBe(beforeFifthBandSolve);
-      // Replaces two `solve-dialog-error` toHaveCount(0) checks. The
-      // pre-submit one was vacuous even before CH4UX-6 (that id only ever
-      // rendered under the dialog's `phase === "failed"` branch, which a
-      // not-yet-submitted dialog can never be in); the post-solve one is
-      // preserved here in its true successor form — the overlay unmounts on
-      // success and PERSISTS as an error card on failure.
+      // The overlay unmounts on success and PERSISTS as an error card on failure.
       await expect(page.getByTestId("solve-progress-overlay")).toHaveCount(0, { timeout: HEADER_TIMEOUT });
       await expect(page.getByTestId("output-map-tab")).toBeVisible({ timeout: HEADER_TIMEOUT });
 
@@ -645,17 +635,14 @@ test.describe("Workspace fixups 2 — two-echelon-jade-us", () => {
 
       // ── Item 7 (continued) — remove bands down to one; the last "×" is
       // disabled so the count can never reach zero. ─────────────────────
-      await page.getByTestId("button-run-optimizer").click();
-      await expect(page.getByTestId("solve-dialog")).toBeVisible({ timeout: HEADER_TIMEOUT });
+      await page.getByTestId("sidebar-input-optimization-parameters").click();
+      await expect(page.getByTestId("optimization-parameters-tab")).toBeVisible({ timeout: HEADER_TIMEOUT });
       for (const b of [2000, 1600, 800, 400]) {
-        await page.getByTestId(`solve-dialog-button-remove-band-${b}`).click();
+        await page.getByTestId(`button-remove-band-${b}`).click();
       }
-      await expect(page.locator('[data-testid^="solve-dialog-band-"]')).toHaveCount(1);
-      await expect(page.getByTestId("solve-dialog-band-200")).toBeVisible();
-      await expect(page.getByTestId("solve-dialog-button-remove-band-200")).toBeDisabled();
-
-      await page.getByTestId("solve-dialog-cancel").click();
-      await expect(page.getByTestId("solve-dialog")).not.toBeVisible();
+      await expect(page.locator('[data-testid^="band-"]')).toHaveCount(1);
+      await expect(page.getByTestId("band-200")).toBeVisible();
+      await expect(page.getByTestId("button-remove-band-200")).toBeDisabled();
     } finally {
       await page.request.delete(`/api/scenarios/${id}`);
     }

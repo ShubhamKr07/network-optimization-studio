@@ -820,20 +820,15 @@ test.describe("DU-2.9 — Phase 2 real-browser QA", () => {
         } else {
           expect(await presets.evaluateAll(els => els.map(e => e.getAttribute("data-testid"))), "no P control on this chapter").toEqual([]);
         }
-        // computed paint: the tab's own Solve is outline
-        const tabSolve = page.getByTestId("button-tab-solve");
-        await expect(tabSolve).toBeVisible({ timeout: T });
-        const ts = await buttonPaint(page, tabSolve);
-        expect(ts.isPrimary, `button-tab-solve bg ${ts.bg}`).toBe(false);
-        expect(ts.border).toBeGreaterThanOrEqual(1);
+        // MPR-4a: the tab has no Solve button, only the pointer line
+        await expect(page.getByTestId("button-tab-solve")).toHaveCount(0);
+        await expect(page.getByTestId("run-pointer")).toBeVisible({ timeout: T });
+        // computed paint: Run Optimizer (header) is the primary button
         const rp = await buttonPaint(page, page.getByTestId("button-run-optimizer"));
         expect(rp.isPrimary, `button-run-optimizer bg ${rp.bg}`).toBe(true);
-        // Solve dialog helper text (prefixed testids)
-        await page.getByTestId("button-run-optimizer").click({ timeout: T });
-        await expect(page.getByTestId("solve-dialog-text-help-gap")).toBeVisible({ timeout: T });
-        await expect(page.getByTestId("solve-dialog-text-help-time-limit")).toBeVisible();
-        await page.getByTestId("solve-dialog-cancel").click({ timeout: T });
-        await expect(page.getByTestId("solve-dialog-text-help-gap")).toHaveCount(0, { timeout: T });
+        // Helper text now lives only on the tab (the prefixed dialog copy is gone)
+        await expect(page.getByTestId("text-help-gap")).toBeVisible({ timeout: T });
+        await expect(page.getByTestId("text-help-time-limit")).toBeVisible();
 
         // ── 7. Compare toggle is outline (needs a same-model sibling) ──
         await openEntry(page, "sidebar-output-cost-summary");

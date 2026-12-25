@@ -183,8 +183,6 @@ test.describe("Super Model", () => {
 
       const before = await readSolvedAt(page, id);
       await page.getByTestId("button-run-optimizer").click({ timeout: HEADER_TIMEOUT });
-      await expect(page.getByTestId("solve-dialog")).toBeVisible({ timeout: HEADER_TIMEOUT });
-      await page.getByTestId("solve-dialog-solve").click({ timeout: HEADER_TIMEOUT });
       await expect
         .poll(() => readSolvedAt(page, id), { timeout: SOLVE_TIMEOUT, intervals: [500, 1000, 2000] })
         .not.toBe(before);

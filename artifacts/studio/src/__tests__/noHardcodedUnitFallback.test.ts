@@ -6,7 +6,7 @@ import path from "node:path";
 // against reintroducing a hardcoded "(km)"/"(mi)" unit-label literal or a
 // `?? "mi"` unresolved-canonical-unit fallback into any of Task 11's ten
 // owned components. Scoped to exactly those ten files — sibling files
-// (DistancesTab, ServiceStatsTab, OptimizationParametersTab, SolveDialog,
+// (DistancesTab, ServiceStatsTab, OptimizationParametersTab,
 // JadeBandEditor, Workspace.tsx, etc.) still legitimately contain both while
 // their own owning tasks (T12/T13/T14) are in flight, so this guard must
 // never widen to a full-`src` walk.

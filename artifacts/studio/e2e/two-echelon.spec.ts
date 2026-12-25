@@ -88,16 +88,14 @@ async function createTwoEchelonScenario(page: Page): Promise<string> {
 }
 
 /**
- * Trigger a real solve via the Run Optimizer dialog (button-run-optimizer →
- * solve-dialog-solve) and wait for the Output Map / Outputs sidebar to
+ * Trigger a real solve via Run Optimizer (button-run-optimizer, MPR-4a: no
+ * dialog) and wait for the Output Map / Outputs sidebar to
  * ungate — the current async-solve (G3.1) UI contract every other spec in
  * this suite already uses (see workspace-fixups.spec.ts's own
  * solveAndWait).
  */
 async function solveAndWait(page: Page): Promise<void> {
   await page.getByTestId("button-run-optimizer").click();
-  await expect(page.getByTestId("solve-dialog")).toBeVisible({ timeout: HEADER_TIMEOUT });
-  await page.getByTestId("solve-dialog-solve").click();
   await expect(page.getByTestId("output-map-tab")).toBeVisible({ timeout: SOLVE_TIMEOUT });
   await expect(page.getByTestId("sidebar-output-open-warehouses")).toBeEnabled({ timeout: HEADER_TIMEOUT });
 }
@@ -154,10 +152,8 @@ test.describe("Two-Echelon (Chapter 10)", () => {
       // clone mutation's onSuccess navigate() ever fires — assert the id
       // specifically DIFFERS from originalId, so this genuinely waits for
       // the real navigation.
-      // SCU-1.6 (spec B1.5) — Run Optimizer (solveAndWait above) collapses the
-      // sidebar to the rail, so the per-row clone button lives in the hover
-      // flyout: hover its rail trigger first.
-      await page.getByTestId("button-open-scenarios-flyout").hover({ timeout: HEADER_TIMEOUT });
+      // MPR-4a (F19) — Run Optimizer no longer collapses the sidebar, so the
+      // per-row clone button is in the expanded scenario list.
       await page.getByTestId(`button-clone-scenario-${originalId}`).click({ timeout: HEADER_TIMEOUT });
       await expect(page).toHaveURL(new RegExp(`[?&]scenario=(?!${originalId}\\b)\\d+`), { timeout: HEADER_TIMEOUT });
       await expect(page.getByTestId("workspace-page")).toBeVisible({ timeout: HEADER_TIMEOUT });

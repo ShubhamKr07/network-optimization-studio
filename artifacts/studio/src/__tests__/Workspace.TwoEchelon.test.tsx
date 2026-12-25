@@ -289,19 +289,20 @@ describe("Workspace — two-echelon-gold-au (A5.3)", () => {
     expect(thumb).toHaveAttribute("aria-valuenow", "1.1");
   });
 
-  it("Solve dialog has no P field for two-echelon-gold-au", () => {
+  it("Optimization Parameters has no P field for two-echelon-gold-au", () => {
     renderWorkspace();
-    fireEvent.click(screen.getByTestId("button-run-optimizer"));
-    expect(screen.queryByTestId("solve-dialog-p-value")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByTestId("sidebar-input-optimization-parameters"));
+    expect(screen.queryByTestId("text-p-value")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("slider-p-value")).not.toBeInTheDocument();
   });
 
   // B2-T1 — this model's distanceUnit ("mi" after the relabel) reaches
-  // the Solve dialog's band editor via `activeModelManifest?.distanceUnit`.
-  it("Solve dialog's distance-band editor shows 'mi', matching this model's distanceUnit", () => {
+  // the parameters tab's band editor via `activeModelManifest?.distanceUnit`.
+  it("the parameters tab's distance-band editor shows 'mi', matching this model's distanceUnit", () => {
     renderWorkspace();
-    fireEvent.click(screen.getByTestId("button-run-optimizer"));
+    fireEvent.click(screen.getByTestId("sidebar-input-optimization-parameters"));
     expect(screen.getByText("Distance bands (mi)")).toBeInTheDocument();
-    expect(screen.getByTestId("solve-dialog-band-500")).toBeInTheDocument();
+    expect(screen.getByTestId("band-500")).toBeInTheDocument();
   });
 
   it("create-scenario uses Studio.tsx's own two-echelon-gold-au default inputs verbatim", () => {

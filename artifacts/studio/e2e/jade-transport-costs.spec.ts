@@ -64,8 +64,6 @@ async function createScenario(page: Page, name: string): Promise<number> {
 async function solve(page: Page, id: number): Promise<void> {
   const before = await readSolvedAt(page, id);
   await page.getByTestId("button-run-optimizer").click();
-  await expect(page.getByTestId("solve-dialog")).toBeVisible({ timeout: HEADER_TIMEOUT });
-  await page.getByTestId("solve-dialog-solve").click();
   await expect
     .poll(() => readSolvedAt(page, id), { timeout: SOLVE_TIMEOUT, intervals: [500, 1000, 2000] })
     .not.toBe(before);

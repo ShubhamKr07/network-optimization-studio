@@ -157,19 +157,15 @@ test.describe("Workspace UX bundle (R1-R9)", () => {
 
     // ── R5 — Run Optimizer bands are a persisted SOLVE INPUT ───────────────
     const solvedAtBeforeR5 = await readSolvedAt(page, id);
+    await page.getByTestId("sidebar-input-optimization-parameters").click();
+    await page.getByTestId("button-bands-plus").click();
+    await page.getByTestId("input-new-band").fill("1200");
+    await page.getByTestId("button-add-band-confirm").click();
+    await expect(page.getByTestId("band-1200")).toBeVisible();
     await page.getByTestId("button-run-optimizer").click();
-    await expect(page.getByTestId("solve-dialog")).toBeVisible({ timeout: HEADER_TIMEOUT });
-    await page.getByTestId("solve-dialog-button-bands-plus").click();
-    await page.getByTestId("solve-dialog-input-new-band").fill("1200");
-    await page.getByTestId("solve-dialog-button-add-band-confirm").click();
-    await expect(page.getByTestId("solve-dialog-band-1200")).toBeVisible();
-    await page.getByTestId("solve-dialog-solve").click();
-    // CH4UX-7 — this used to wait for the Solve dialog to disappear, calling
-    // that "solve complete". The dialog now closes the instant Solve is
-    // pressed, so that wait resolves in milliseconds and every R5 assertion
-    // below (bands persisted, output surfaces reflecting the SOLVED bands)
-    // would race the real result. Anchor on `solvedAt` advancing, a value
-    // only a completed run can produce.
+    // Every R5 assertion below (bands persisted, output surfaces reflecting
+    // the SOLVED bands) would race the real result. Anchor on `solvedAt`
+    // advancing, a value only a completed run can produce.
     await expect
       .poll(() => readSolvedAt(page, id), { timeout: 60_000, intervals: [500, 1000, 2000] })
       .not.toBe(solvedAtBeforeR5);

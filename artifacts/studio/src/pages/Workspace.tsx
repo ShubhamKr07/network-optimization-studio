@@ -48,7 +48,6 @@ import {
 } from "@/components/ui/dialog";
 import { ToastAction } from "@/components/ui/toast";
 import { SidebarTree, type SidebarEntry } from "@/components/workspace/SidebarTree";
-import { SolveDialog } from "@/components/workspace/SolveDialog";
 import { WatBotPanel } from "@/components/workspace/watbot/WatBotPanel";
 import { useWatBotConversation } from "@/components/workspace/watbot/useWatBotConversation";
 import { WatBotMessages } from "@/components/workspace/watbot/WatBotMessages";
@@ -2128,7 +2127,7 @@ export function Workspace({ modelId, userEmail, writeLimitBytes = MAX_IMPORT_BYT
   }
 
   // chen-bands-units, Part A/G (plan-review HIGH #5) — the ONE onChange
-  // handler passed to BOTH OptimizationParametersTab and SolveDialog, so
+  // handler passed to OptimizationParametersTab, so
   // the two surfaces can never drift onto two different band-editing
   // targets. `distanceBands` is special-cased to the dedicated lens
   // (`activeBandLens`), never `localInputs` — every other field is an
@@ -2304,6 +2303,9 @@ export function Workspace({ modelId, userEmail, writeLimitBytes = MAX_IMPORT_BYT
       : null;
   // The ONE blocked reason both Solve buttons read; an unsaved failure has priority (spec §5.6).
   const solveBlockedReason = autosaveBlockedReason ?? (objectiveRequired ? OBJECTIVE_REQUIRED_HINT : superReadinessBlockedReason);
+  // MPR-4a (D9) — the Run optimizer tooltip: first of no scenario, then solveBlockedReason's own
+  // order (autosave error, objective, super readiness).
+  const runOptimizerReason = !currentScenario ? "Create a scenario first" : solveBlockedReason;
 
   // WQF-C5 / DU-6.2 — the PATCH body an autosave whole-input write sends (the generated client
   // JSON.stringifies exactly this `data`), built in ONE place so the Base multiplier's size guard
@@ -2878,17 +2880,16 @@ export function Workspace({ modelId, userEmail, writeLimitBytes = MAX_IMPORT_BYT
     );
   }
 
-  // A2.1 — Run Optimizer / Solve dialog. Solve is async (G3.1): POST /solve
+  // A2.1 — Run Optimizer (dialog-free since MPR-4a). Solve is async (G3.1): POST /solve
   // enqueues a job and returns {jobId} immediately; useGetSolveJob below
   // polls it until it leaves queued/running — same mechanics as
-  // Studio.tsx's handleSolve/pollingJobId, replicated here rather than
+  // Studio.tsx's solve/pollingJobId, replicated here rather than
   // reinvented.
   const solveScenario = useSolveScenario();
-  const [solveDialogOpen, setSolveDialogOpen] = useState(false);
   // SCU-1.6 (spec B1.5) — the sidebar opens EXPANDED on every model-page
   // mount (App.tsx keys each chapter <Route> by path, so a model switch
-  // remounts Workspace and resets this) and collapses when Run Optimizer
-  // opens the solve dialog. Not persisted.
+  // remounts Workspace and resets this). Run Optimizer no longer collapses it
+  // (MPR-4a, F19). Not persisted.
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [watbotOpen, setWatBotOpen] = useState(false);
   const [watbotHistoryOpen, setWatBotHistoryOpen] = useState(false);
@@ -2905,6 +2906,9 @@ export function Workspace({ modelId, userEmail, writeLimitBytes = MAX_IMPORT_BYT
     if (!watbotOpen && window.matchMedia?.("(max-width: 1279px)")?.matches) setSidebarCollapsed(true);
   };
   const [solvePhase, setSolvePhase] = useState<SolvePhase>("idle");
+  // MPR-4a (O11) — "Keep working" only hides the overlay; the solve keeps
+  // running (no backend cancel). A failure re-surfaces it. Reset on every run.
+  const [overlayHidden, setOverlayHidden] = useState(false);
   const [solveError, setSolveError] = useState<string | null>(null);
   const [pollingJobId, setPollingJobId] = useState<number | null>(null);
 
@@ -2919,7 +2923,7 @@ export function Workspace({ modelId, userEmail, writeLimitBytes = MAX_IMPORT_BYT
 
   // jade-INT (#8, spec §9) — a persisted mirror of the last polled solve-job
   // snapshot, threaded into the live solve clock — which CH4UX-6 moved from
-  // the dialog onto SolveProgressOverlay. Needed because useGetSolveJob's
+  // the old dialog onto SolveProgressOverlay. Needed because useGetSolveJob's
   // cached `data` disappears the instant `pollingJobId` resets to null (a
   // DIFFERENT queryKey, never fetched) — which happens on BOTH success and
   // failure, including the failure case where the surface is required to
@@ -2927,11 +2931,12 @@ export function Workspace({ modelId, userEmail, writeLimitBytes = MAX_IMPORT_BYT
   // overlay's error card).
   const [lastJobSnapshot, setLastJobSnapshot] = useState<SolveJob | null>(null);
 
-  // CH4UX-6 — ONE reset list. `openSolveDialog` used to own it inline; the
+  // CH4UX-6 — ONE reset list. The old dialog opener used to own it inline; the
   // overlay's two callbacks now reuse it, so a failed job's terminal
   // `lastJobSnapshot` can never leak into the next run's clock (which would
   // show the PREVIOUS job's frozen total until the first poll landed).
   function resetSolveState() {
+    setOverlayHidden(false);
     setSolveError(null);
     setSolvePhase("idle");
     setLastJobSnapshot(null);
@@ -2941,24 +2946,15 @@ export function Workspace({ modelId, userEmail, writeLimitBytes = MAX_IMPORT_BYT
 
   // Used by the overlay's "Adjust & re-solve": deliberately UNGUARDED,
   // because it is invoked from `phase === "failed"` and a guard on
-  // `phase !== "idle"` would block exactly the case it exists for.
-  function reopenSolveDialog() {
+  // `phase !== "idle"` would block exactly the case it exists for. MPR-4a —
+  // lands the student on Optimization Parameters instead of a dialog.
+  function adjustAndResolve() {
     resetSolveState();
-    setSolveDialogOpen(true);
-  }
-
-  function openSolveDialog() {
-    // Guarded: reopening the dialog resets the phase to "idle", so a keyboard
-    // Enter reaching the header Run button mid-job would otherwise cancel the
-    // in-flight guard and permit a second enqueue.
-    if (solvePhase !== "idle") return;
-    // SCU-1.6 — give the solve flow the width; the hamburger reopens it.
-    setSidebarCollapsed(true);
-    reopenSolveDialog();
+    openTab("input", { id: "optimization-parameters", label: "Optimization Parameters" });
   }
 
   // CH4UX-6 review (Finding 2) — THE enqueue path. Both callers route
-  // through here (`handleSolve`'s runSolve, and `handleSaveAsScenario`'s
+  // through here (`runOptimizer`'s runSolve, and `handleSaveAsScenario`'s
   // solve-the-clone step), so there is exactly ONE place that raises the
   // in-flight lock, the visible phase, and the failure surface.
   //
@@ -2967,13 +2963,14 @@ export function Workspace({ modelId, userEmail, writeLimitBytes = MAX_IMPORT_BYT
   // `solvePhase`. Two consequences, the first NEW with CH4UX-6: that solve
   // ran with no overlay at all, yet if the job failed the poll effect still
   // set phase "failed" — so a modal error card appeared with no preceding
-  // running state, and its "Adjust & re-solve" opened the Solve dialog for a
+  // running state, and its "Adjust & re-solve" opened a parameters surface for a
   // scenario the student had never opened a dialog for. Second (pre-existing):
   // the header Run button stayed enabled for the duration, so a second
   // enqueue could orphan the first job's poll.
   function enqueueSolve(scenarioId: number) {
     solveInFlightRef.current = true;
     setSolveError(null);
+    setOverlayHidden(false);
     // whole-branch review, M3 — `handleSaveAsScenario` calls this function
     // directly, bypassing `resetSolveState()`. Without clearing the previous
     // job's frozen snapshot here too, the overlay's clock shows the PRIOR
@@ -3017,15 +3014,14 @@ export function Workspace({ modelId, userEmail, writeLimitBytes = MAX_IMPORT_BYT
   // replaces the old "if dirty, save first" branch: the solve is only enqueued
   // once every pending or in-flight write has landed. Never let this become a
   // second place where that bug can recur.
-  function handleSolve() {
+  function runOptimizer() {
     // chen-bands-units, Part A (eighth-review #3) — `Run Optimizer` is
     // disabled at an older history index (the button itself, below), but
-    // `handleSolve` ALSO rejects a historical position defensively, so
+    // `runOptimizer` ALSO rejects a historical position defensively, so
     // neither this save-before-solve branch nor the direct-solve branch can
     // ever run there even if invoked programmatically.
     // CH4UX-6 — THIS path is guarded in four layers, not just by the one
-    // button that calls it: the header button's `disabled`, `openSolveDialog`'s
-    // own guard, the modal overlay, and the check below — each alone has a
+    // button that calls it: the header button's `disabled`, the modal overlay, and the check below — each alone has a
     // hole. `solveInFlightRef` is checked FIRST because it is the only one of
     // the four that holds within a single synchronous tick.
     //
@@ -3050,9 +3046,7 @@ export function Workspace({ modelId, userEmail, writeLimitBytes = MAX_IMPORT_BYT
     ) return;
     solveInFlightRef.current = true;
     setSolveError(null);
-    // CH4UX-6 — the dialog hands off to SolveProgressOverlay immediately;
-    // every progress/error surface now lives there.
-    setSolveDialogOpen(false);
+    setOverlayHidden(false);
     const scenarioId = currentScenario.id;
 
     track("solve triggered", { scenario_id: currentScenario.id, model_id: modelId });
@@ -3086,7 +3080,7 @@ export function Workspace({ modelId, userEmail, writeLimitBytes = MAX_IMPORT_BYT
   // is undefined, which is exactly what a failed or 404'd poll produces: the
   // polling STOPS SILENTLY. Before CH4UX-6 that was a soft annoyance (the
   // dialog still had a Close button); CH4UX-6 removed both escape hatches —
-  // the dialog's Close, and `openSolveDialog`'s old unconditional phase reset
+  // the dialog's Close, and the old unconditional phase reset
   // (now guarded, with the header button disabled) — so an unobserved poll
   // error would strand the student at phase "solving" behind a modal with no
   // Close and a prevented Escape. Page reload only. Hence the branch at the
@@ -3105,7 +3099,7 @@ export function Workspace({ modelId, userEmail, writeLimitBytes = MAX_IMPORT_BYT
   // jade-INT (#8, spec §9) — mirror every poll tick into a state that
   // survives `pollingJobId` resetting to null (see `lastJobSnapshot`'s own
   // comment above for why useGetSolveJob's own `data` can't be trusted past
-  // that point), so SolveDialog's live clock keeps its queuedAt/startedAt/
+  // that point), so the overlay's live clock keeps its queuedAt/startedAt/
   // finishedAt/status even once polling stops (terminal success — the
   // dialog closes anyway — or terminal failure — the dialog stays open and
   // must keep showing the frozen total).
@@ -3163,7 +3157,6 @@ export function Workspace({ modelId, userEmail, writeLimitBytes = MAX_IMPORT_BYT
       // invalidates queries) rather than routing through resetSolveState().
       solveInFlightRef.current = false;
       setPollingJobId(null);
-      setSolveDialogOpen(false);
       openTab("output", OUTPUT_MAP_ENTRY);
       queryClient.invalidateQueries({ queryKey: getListScenariosQueryKey() });
       queryClient.invalidateQueries({ queryKey: getGetScenarioQueryKey(currentScenario.id) });
@@ -3194,12 +3187,12 @@ export function Workspace({ modelId, userEmail, writeLimitBytes = MAX_IMPORT_BYT
   // stepper is to let a student land on an earlier entry first), then
   // triggers a solve on it. Reuses the exact same createScenario/
   // solveScenario mutation hooks and cache-write-before-navigate pattern as
-  // handleCreateConfirm/handleSolve above — no new API surface, no
+  // handleCreateConfirm/runOptimizer above — no new API surface, no
   // mutateAsync (this codebase's established style is .mutate + onSuccess/
-  // onError callbacks, see handleCreateConfirm and handleSolve's runSolve).
+  // onError callbacks, see handleCreateConfirm and runOptimizer's runSolve).
   // A freshly-created scenario's inputs are exactly the entry's inputs, so
   // it's never dirty — safe to go straight to `enqueueSolve` without
-  // handleSolve's save-before-solve branch (which is the only thing this
+  // runOptimizer's save-before-solve branch (which is the only thing this
   // path skips; the solve lifecycle itself is shared — see Finding 2).
   function handleSaveAsScenario() {
     const entry = resultHistoryState.items[resultHistoryState.index];
@@ -3265,8 +3258,7 @@ export function Workspace({ modelId, userEmail, writeLimitBytes = MAX_IMPORT_BYT
     });
   }, [activeModelManifest, localInputs]);
 
-  // CH4UX-4 — ONE base prop object, consumed by two renders: the
-  // Optimization Parameters tab itself and the Solve dialog's embedded copy.
+  // CH4UX-4 — ONE base prop object for the Optimization Parameters tab.
   // Every expression below is moved verbatim from the tab's former inline
   // call site; none was rewritten. `step` is deliberately NOT here — it is
   // the one prop that legitimately differs between the two renders (see
@@ -3306,8 +3298,7 @@ export function Workspace({ modelId, userEmail, writeLimitBytes = MAX_IMPORT_BYT
     coverageFloorDemand: modelId === "max-coverage-us" ? coverageFloorDemandFromInputs(localInputs) : undefined,
     onServiceDistanceChange: updateChenServiceDistance,
     // ch5-del-10 (carried through the CH4UX merge) — delivery-teaching-us's
-    // Adjust Cost Table fields. These live in the SHARED base object, so both
-    // the tab mount and the Solve dialog's embedded mount get them; dropping
+    // Adjust Cost Table fields. These live in the shared base object; dropping
     // them during conflict resolution would delete delivery's cost controls
     // with no test failure.
     costAdjustEnabled: modelId === "delivery-teaching-us" ? costAdjustEnabledFromInputs(localInputs) : undefined,
@@ -3324,13 +3315,7 @@ export function Workspace({ modelId, userEmail, writeLimitBytes = MAX_IMPORT_BYT
   const optimizationTabProps: OptimizationParametersTabProps | null =
     optimizationParamsBaseProps && {
       ...optimizationParamsBaseProps,
-      // QFX-3 — standalone tab ONLY (not the shared base): the dialog has its own Solve.
-      showSolveButton: true,
-      onSolve: handleSolve,
-      solveDisabled: !currentScenario || isBrowsingHistoryNow || solvePhase !== "idle",
-      solveBlockedReason,
-      // DU-4.1 (Q5) — the inbound editor lives on this tab ONLY; the Solve dialog
-      // configures the solve and inbound bands never reach the solver.
+      // DU-4.1 (Q5) — the inbound editor lives on this tab ONLY; inbound bands never reach the solver.
       ...(hasInboundBands(activeModelManifest?.inputsSchema as Record<string, unknown> | undefined) && {
         showInboundBandEditor: true,
         inboundDistanceBands: activeInboundBandLens ?? activeBandLens,
@@ -3338,13 +3323,6 @@ export function Workspace({ modelId, userEmail, writeLimitBytes = MAX_IMPORT_BYT
         inboundBandsLabel: bandLaneLabels(modelId).inbound,
         outboundBandsLabel: bandLaneLabels(modelId).outbound,
       }),
-    };
-
-  const solveDialogParamsProps: OptimizationParametersTabProps | null =
-    optimizationParamsBaseProps && {
-      ...optimizationParamsBaseProps,
-      idPrefix: "solve-dialog-",
-      testIdPrefix: "solve-dialog-",
     };
 
   function renderTabContent(): ReactNode {
@@ -4029,7 +4007,7 @@ export function Workspace({ modelId, userEmail, writeLimitBytes = MAX_IMPORT_BYT
       // edited+saved again without re-solving). Checked before the dataset
       // loading guard so the banner never has to wait on the map's own data.
       if (!hasFreshSolvedRun) {
-        return <StaleOutputBanner onRunOptimizer={openSolveDialog} />;
+        return <StaleOutputBanner onRunOptimizer={runOptimizer} />;
       }
       // T5 (Bundle 2) — p-median-brazil migrated off BrazilMap (which needed
       // no `dataset`) onto the shared NetworkMap, same as every other model —
@@ -4180,7 +4158,7 @@ export function Workspace({ modelId, userEmail, writeLimitBytes = MAX_IMPORT_BYT
       ["open-warehouses", "customer-assignments", "cost-summary", "service-stats", "flows"].includes(activeView.entity)
     ) {
       if (!hasFreshSolvedRun) {
-        return <StaleOutputBanner onRunOptimizer={openSolveDialog} />;
+        return <StaleOutputBanner onRunOptimizer={runOptimizer} />;
       }
       const outputGrids = activeModelManifest?.capabilities?.outputGrids ?? [];
       if (!outputGrids.includes(OUTPUT_ENTITY_TO_CAPABILITY[activeView.entity])) {
@@ -4500,20 +4478,22 @@ export function Workspace({ modelId, userEmail, writeLimitBytes = MAX_IMPORT_BYT
                 browsing an older history entry: POST /solve carries no
                 body and solves whatever is ALREADY PERSISTED, not the
                 historical inputs on screen, so running from history would
-                be misleading. `handleSolve` itself also refuses this
+                be misleading. `runOptimizer` itself also refuses this
                 defensively (see its own guard). */}
             {/* CH4UX-6 — also disabled while a solve is in flight: the
                 overlay is modal, but this header button is the one control
                 a keyboard user could still reach mid-run. */}
             <Button
               size="sm"
-              disabled={!currentScenario || isBrowsingHistoryNow || solvePhase !== "idle" || objectiveRequired || autosave.status === "error"}
-              title={autosaveBlockedReason ?? (objectiveRequired ? OBJECTIVE_REQUIRED_HINT : undefined)}
-              onClick={openSolveDialog}
+              disabled={!currentScenario || isBrowsingHistoryNow || solvePhase !== "idle" || solveBlockedReason != null}
+              title={runOptimizerReason ?? undefined}
+              aria-describedby={runOptimizerReason ? "run-optimizer-reason" : undefined}
+              onClick={runOptimizer}
               data-testid="button-run-optimizer"
             >
               Run Optimizer
             </Button>
+            {runOptimizerReason && <span id="run-optimizer-reason" data-testid="run-optimizer-reason" className="sr-only">{runOptimizerReason}</span>}
           </div>
         </div>
       </header>
@@ -4637,59 +4617,6 @@ export function Workspace({ modelId, userEmail, writeLimitBytes = MAX_IMPORT_BYT
         )}
       </div>
 
-      <SolveDialog
-        open={solveDialogOpen}
-        onOpenChange={setSolveDialogOpen}
-        modelId={modelId}
-        p={pFromInputs(localInputs)}
-        // CH4UX-6 — the max-coverage-us `pMax` arm that used to sit here is
-        // DELETED as provably dead (and is deliberately NOT quoted verbatim
-        // in this comment: MIG-8 greps this file as SOURCE TEXT, so a
-        // quotation would count as a second declaration). Reason: this
-        // dialog's whole built-in region is `{paramsSlot ?? (…)}`,
-        // max-coverage-us is the only model that supplies a `paramsSlot`, so
-        // the built-in `max={pMax}` slider never mounts for it. The one
-        // fallback path (no `solveDialogParamsProps`, i.e. `localInputs ==
-        // null`) can't render it either — that block is gated `p != null`
-        // and `pFromInputs(null)` is undefined. Chapter 4's cap now lives in
-        // exactly one place, the hoisted `optimizationParamsBaseProps`.
-        // chen-bands-units, Part A (plan-review HIGH #5) — Chen's band
-        // editor is re-enabled here too (`showBandEditor` omitted, defaults
-        // true), edited through the SAME `activeBandLens`/
-        // `handleOptimizationParamsChange` as OptimizationParametersTab, so
-        // the two surfaces can never drift onto two different states.
-        // CH4UX-4 — Chapter 4 renders the REAL parameter tab here. Every
-        // other model passes nothing and keeps SolveDialog's built-in
-        // controls verbatim.
-        paramsSlot={
-          modelId === "max-coverage-us" && solveDialogParamsProps
-            ? <OptimizationParametersTab {...solveDialogParamsProps} />
-            : undefined
-        }
-        // MERGE (CH4UX x ch5-del-10) — CH4UX-6 deleted this prop as dead
-        // because max-coverage-us, its only consumer at the time, now renders
-        // the embedded tab via `paramsSlot` and never mounts the built-in P
-        // slider. Chapter 5 then added delivery-teaching-us as a SECOND
-        // consumer, and delivery gets NO paramsSlot — so its built-in slider
-        // does mount and does need the cap. Restored for delivery only.
-        // Deliberately not `max-coverage-us ? 26` here: that would re-add the
-        // dead arm AND give MIG-8's source grep a second match.
-        pMax={modelId === "delivery-teaching-us" ? 33 : undefined}
-        gap={gapFromInputs(localInputs)}
-        timeLimitSec={timeLimitSecFromInputs(localInputs)}
-        // chen-bands-units, Part A/G — the DEDICATED band lens (decision
-        // 1f), same source `OptimizationParametersTab` reads — this dialog
-        // and that tab are a single source of truth for bands too, not just
-        // p/gap/timeLimitSec.
-        distanceBands={activeBandLens}
-        // chen-bands-units, Task 14 Step 6a — no `?? "mi"` fallback;
-        // `canonicalUnit` supersedes the legacy `distanceUnit` label prop.
-        canonicalUnit={canonicalUnit}
-        onChange={handleOptimizationParamsChange}
-        onSolve={handleSolve}
-        solveBlockedReason={solveBlockedReason}
-      />
-
       {/* CH4UX-6 — mounted UNCONDITIONALLY from this component's single main
           return and self-gated on `phase`, per this repo's documented
           dialog-in-an-unreachable-branch gotcha. The timing props come from
@@ -4697,14 +4624,15 @@ export function Workspace({ modelId, userEmail, writeLimitBytes = MAX_IMPORT_BYT
           on both success and failure (see that state's own comment), so a
           failed job's frozen total stays visible on the error card. */}
       <SolveProgressOverlay
-        phase={solvePhase}
+        phase={overlayHidden && solvePhase !== "failed" ? "idle" : solvePhase}
         queuedAt={lastJobSnapshot?.queuedAt ?? null}
         startedAt={lastJobSnapshot?.startedAt ?? null}
         finishedAt={lastJobSnapshot?.finishedAt ?? null}
         jobStatus={lastJobSnapshot?.status}
         errorMessage={solveError}
-        onAdjust={reopenSolveDialog}
+        onAdjust={adjustAndResolve}
         onClose={resetSolveState}
+        onKeepWorking={() => setOverlayHidden(true)}
       />
 
       {/* SM-7 (D3) — cascade-delete confirmation. Workspace has one

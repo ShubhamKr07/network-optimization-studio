@@ -142,13 +142,11 @@ function solveJobBody(status: "running" | "failed", errorMessage: string | null 
   };
 }
 
-/** Press Solve and hand off to the overlay. Both stubs must already be
- * installed — the dialog closes on submit, so there is no later opportunity
+/** Press Run optimizer and hand off to the overlay. Both stubs must already be
+ * installed — the solve starts on this click, so there is no later opportunity
  * to intercept. */
 async function submitSolve(page: Page): Promise<void> {
   await page.getByTestId("button-run-optimizer").click();
-  await expect(page.getByTestId("solve-dialog")).toBeVisible({ timeout: HEADER_TIMEOUT });
-  await page.getByTestId("solve-dialog-solve").click();
 }
 
 function focusIsInside(page: Page, testId: string): Promise<boolean> {
@@ -170,15 +168,13 @@ test.describe("solve progress overlay — contract (CH4UX-5/6)", () => {
       const overlay = page.getByTestId("solve-progress-overlay");
       await expect(overlay).toBeVisible({ timeout: OVERLAY_TIMEOUT });
       await expect(page.getByTestId("solve-progress-phase")).toHaveText("Solving…");
-      // The dialog handed off immediately — it is not merely covered.
-      await expect(page.getByTestId("solve-dialog")).not.toBeVisible({ timeout: HEADER_TIMEOUT });
+      // There is no solve dialog any more (MPR-4a).
+      await expect(page.locator('[data-testid^="solve-dialog-"]')).toHaveCount(0);
 
       // Focus lands INSIDE the overlay. This is the `onOpenAutoFocus`
-      // redirect in SolveProgressOverlay.tsx: the running branch has no
-      // focusable child, and Radix's default fallback would leave focus on
-      // <body> — outside a modal that has set `pointer-events: none` on the
-      // body and prevents Escape. A keyboard user would have no tab stop
-      // and no way back.
+      // redirect in SolveProgressOverlay.tsx: Radix's default fallback would
+      // leave focus on <body> — outside a modal that has set
+      // `pointer-events: none` on the body and prevents Escape.
       await expect.poll(() => focusIsInside(page, "solve-progress-overlay")).toBe(true);
 
       // Tabbing in either direction cannot escape the focus scope.
@@ -198,16 +194,45 @@ test.describe("solve progress overlay — contract (CH4UX-5/6)", () => {
       // The one control a keyboard user could otherwise still reach mid-run.
       await expect(page.getByTestId("button-run-optimizer")).toBeDisabled();
 
-      // The running branch offers no dismissal of any kind.
+      // The running branch offers no Close/Adjust — only "Keep working",
+      // which hides the overlay and cancels nothing.
       await expect(page.getByTestId("solve-progress-close")).toHaveCount(0);
       await expect(page.getByTestId("solve-progress-adjust")).toHaveCount(0);
+      await expect(page.getByTestId("solve-progress-keep-working")).toBeVisible();
     } finally {
       await page.unrouteAll({ behavior: "ignoreErrors" });
       await page.request.delete(`/api/scenarios/${id}`);
     }
   });
 
-  test("on failure: the error card focuses Adjust, Adjust reopens the dialog, Close dismisses and re-enables the trigger", async ({ page }) => {
+  test("Keep working hides the overlay while the solve keeps running (MPR-4a, O11)", async ({ page }) => {
+    test.setTimeout(90_000);
+    await registerAndGoHome(page);
+    const id = await createScenario(page);
+
+    try {
+      await openWorkspace(page, id);
+      await stubEnqueue(page);
+      await stallSolveJob(page, STALL_MS);
+      await submitSolve(page);
+
+      const overlay = page.getByTestId("solve-progress-overlay");
+      await expect(overlay).toBeVisible({ timeout: OVERLAY_TIMEOUT });
+      await page.getByTestId("solve-progress-keep-working").click({ timeout: HEADER_TIMEOUT });
+      await expect(overlay).toHaveCount(0);
+      // No backend cancel: the solve is still in flight, so Run stays disabled.
+      await expect(page.getByTestId("button-run-optimizer")).toBeDisabled();
+      // The page is usable again (no leftover pointer-events: none).
+      await expect(page.getByTestId("sidebar-input-optimization-parameters")).toBeEnabled();
+      await page.getByTestId("sidebar-input-optimization-parameters").click({ timeout: HEADER_TIMEOUT });
+      await expect(page.getByTestId("optimization-parameters-tab")).toBeVisible({ timeout: HEADER_TIMEOUT });
+    } finally {
+      await page.unrouteAll({ behavior: "ignoreErrors" });
+      await page.request.delete(`/api/scenarios/${id}`);
+    }
+  });
+
+  test("on failure: the error card focuses Adjust, Adjust opens Optimization Parameters, Close dismisses and re-enables the trigger", async ({ page }) => {
     test.setTimeout(90_000);
     await registerAndGoHome(page);
     const id = await createScenario(page);
@@ -227,23 +252,22 @@ test.describe("solve progress overlay — contract (CH4UX-5/6)", () => {
       await expect(page.getByTestId("solve-progress-adjust")).toBeFocused();
 
       // Adjust is the ONLY retry path (a solve that just failed is unlikely
-      // to succeed unchanged), so it must really reopen the parameter
-      // dialog rather than blind-retry.
+      // to succeed unchanged), so it must really open Optimization Parameters
+      // rather than blind-retry.
       await page.getByTestId("solve-progress-adjust").click({ timeout: HEADER_TIMEOUT });
-      await expect(page.getByTestId("solve-dialog")).toBeVisible({ timeout: HEADER_TIMEOUT });
+      await expect(page.getByTestId("optimization-parameters-tab")).toBeVisible({ timeout: HEADER_TIMEOUT });
       await expect(overlay).toHaveCount(0);
       // (No `solve-progress-elapsed` toHaveCount(0) check here: the overlay
       // as a whole is already asserted absent one line above, so a check on
       // one of its children could not fail independently — it would be
       // vacuous. `resetSolveState` clearing `lastJobSnapshot` is covered by
       // Workspace.test.tsx, which can observe the state directly.)
-      await expect.poll(() => focusIsInside(page, "solve-dialog")).toBe(true);
 
       // Close path: fail again and dismiss. `resetSolveState` releases the
       // in-flight lock, so the trigger becomes usable again.
       // (Where FOCUS lands after this dismissal is asserted separately
       // below — see the `Close restores focus…` test below.)
-      await page.getByTestId("solve-dialog-solve").click();
+      await page.getByTestId("button-run-optimizer").click({ timeout: HEADER_TIMEOUT });
       await expect(overlay).toBeVisible({ timeout: OVERLAY_TIMEOUT });
       await expect(page.getByTestId("solve-progress-error")).toHaveText("Solve failed — please try again.");
       await page.getByTestId("solve-progress-close").click({ timeout: HEADER_TIMEOUT });

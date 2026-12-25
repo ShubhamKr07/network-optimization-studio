@@ -8,9 +8,8 @@ import { useDisplayUnit } from "@/contexts/UnitContext";
 import { isComplete } from "@/hooks/useDistanceDraft";
 
 // T13 (chen-bands-units) — the ONE free-band add/remove chip editor, shared
-// by OptimizationParametersTab and SolveDialog (plan-review #5: two parents
-// used to hold their own copy of this add/remove logic; extracted here so
-// they can never drift onto two different implementations again — the same
+// by OptimizationParametersTab (plan-review #5: two parents used to hold
+// their own copy of this add/remove logic; extracted here so they can never drift onto two different implementations again — the same
 // bug class this codebase has hit 5+ times, see model-integration-precheck.md
 // Gate 1).
 //
@@ -46,11 +45,9 @@ export interface BandChipEditorProps {
    *   re-implemented here).
    */
   canonicalUnit?: CanonicalUnit | null;
-  /** Distinguishes OptimizationParametersTab's bare testids
-   * (`button-bands-plus`, …) from SolveDialog's `solve-dialog-`-prefixed
-   * ones, so both surfaces can render through this one component without
-   * any testid collision or churn to either caller's existing tests.
-   * Defaults to "" (OptimizationParametersTab's existing bare ids). */
+  /** Namespaces the testids (`button-bands-plus`, …) so two editors can render
+   * through this one component without a collision (e.g. the inbound lane's
+   * `inbound-` prefix). Defaults to "" (the bare ids). */
   testIdPrefix?: string;
   /** DU-4.1 — replaces the "Distance bands" text (e.g. "Inbound lanes (plant → warehouse)").
    * The unit suffix is unchanged. */

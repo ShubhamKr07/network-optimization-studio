@@ -1411,7 +1411,7 @@ describe("Workspace — delivery-teaching-us Delivery Costs tab (Task 11)", () =
   // whole-branch review, Important 2 — the merge (16021ec) hand-resolved a
   // delete-hunk-vs-modify-hunk conflict onto exactly this line
   // (`pMax={modelId === "delivery-teaching-us" ? 33 : undefined}` at the
-  // <SolveDialog> call site) with NO test on either branch protecting it:
+  // dialog call site, since removed) with NO test on either branch protecting it:
   // the Chen D27 pair only asserts max-coverage-us's cap, and MIG-8's source
   // grep only matches `"max-coverage-us"`. Dropping this prop fails silent —
   // no type error, no other red test — and a delivery student could drag P
@@ -1420,11 +1420,11 @@ describe("Workspace — delivery-teaching-us Delivery Costs tab (Task 11)", () =
   // Mutation-proven: deleting the `pMax` prop from the call site turns this
   // red (aria-valuemax reverts to the unbounded-slider default) before being
   // restored.
-  it("caps P at 33 in the Solve dialog's built-in slider for delivery-teaching-us (no paramsSlot, so the built-in slider mounts)", () => {
+  it("caps P at 33 on the Optimization Parameters slider for delivery-teaching-us", () => {
     renderDeliveryWorkspace();
-    fireEvent.click(screen.getByTestId("button-run-optimizer"));
-    const dialogThumb = screen.getByTestId("solve-dialog-slider-p").querySelector('[role="slider"]');
-    expect(dialogThumb).toHaveAttribute("aria-valuemax", "33");
+    fireEvent.click(screen.getByTestId("sidebar-input-optimization-parameters"));
+    const thumb = screen.getByTestId("slider-p-value").querySelector('[role="slider"]');
+    expect(thumb).toHaveAttribute("aria-valuemax", "33");
   });
 });
 
@@ -1689,7 +1689,6 @@ describe("Workspace — history stepping flushes the autosave (DU-6.2, replaces 
     );
     const view = renderWorkspace();
     fireEvent.click(screen.getByTestId("button-run-optimizer"));
-    fireEvent.click(screen.getByTestId("solve-dialog-solve"));
     mockUseGetScenario.mockReturnValue({ data: scenarioWithA } as unknown as ReturnType<typeof useGetScenario>);
     view.rerender(<Workspace modelId="p-median-us" userEmail="student@example.com" />);
     // one run: no pager (DU-2.4); save-as is the "history loaded" signal
@@ -1699,7 +1698,6 @@ describe("Workspace — history stepping flushes the autosave (DU-6.2, replaces 
     fireEvent.click(screen.getByTestId("sidebar-input-optimization-parameters"));
     fireEvent.click(screen.getByTestId("button-p-quick-5"));
     fireEvent.click(screen.getByTestId("button-run-optimizer"));
-    fireEvent.click(screen.getByTestId("solve-dialog-solve"));
     mockUseGetScenario.mockReturnValue({ data: scenarioWithB } as unknown as ReturnType<typeof useGetScenario>);
     view.rerender(<Workspace modelId="p-median-us" userEmail="student@example.com" />);
     expect(await screen.findByTestId("text-result-history-position")).toHaveTextContent("Run 2 of 2");
@@ -1941,46 +1939,48 @@ describe("Workspace — autosave flush callers (DU-6.2)", () => {
   });
 });
 
-// ── A2.1 — Solve dialog ──────────────────────────────────────────────────────
-describe("Workspace — Solve dialog", () => {
-  it("Run Optimizer opens the dialog showing the scenario's current p/gap/timeLimitSec — synced with Optimization Parameters", () => {
+// ── A2.1 — Run Optimizer (dialog-free since MPR-4a) ──────────────────────────
+describe("Workspace — Run Optimizer", () => {
+  it("Run Optimizer solves directly: POST /solve fires and no solve-dialog-* element ever renders", () => {
     renderWorkspace();
     fireEvent.click(screen.getByTestId("button-run-optimizer"));
-    expect(screen.getByTestId("solve-dialog")).toBeInTheDocument();
-    expect(screen.getByTestId("solve-dialog-p-value")).toHaveTextContent("3");
-    expect(screen.getByTestId("solve-dialog-input-gap")).toHaveValue(0);
-    expect(screen.getByTestId("solve-dialog-input-time-limit")).toHaveValue(120);
+    expect(mockSolveScenario.mutate).toHaveBeenCalledTimes(1);
+    expect(mockSolveScenario.mutate.mock.calls[0][0]).toEqual({ scenarioId: 1 });
+    expect(document.querySelector('[data-testid^="solve-dialog-"]')).toBeNull();
   });
 
-  it("editing p in the Optimization Parameters tab is reflected in the Solve dialog (single source of truth)", () => {
+  it("the Optimization Parameters tab shows the scenario's current p/gap/timeLimitSec", () => {
     renderWorkspace();
     fireEvent.click(screen.getByTestId("sidebar-input-optimization-parameters"));
-    fireEvent.click(screen.getByTestId("button-p-quick-5"));
-
-    fireEvent.click(screen.getByTestId("button-run-optimizer"));
-    expect(screen.getByTestId("solve-dialog-p-value")).toHaveTextContent("5");
+    expect(screen.getByTestId("text-p-value")).toHaveTextContent("3");
+    expect(screen.getByTestId("input-gap")).toHaveValue(0);
+    expect(screen.getByTestId("input-time-limit")).toHaveValue(120);
   });
 
-  it("editing gap in the Solve dialog is reflected in the Optimization Parameters tab (single source of truth)", () => {
+  it("the tab keeps no Solve button, only the pointer line", () => {
     renderWorkspace();
-    fireEvent.click(screen.getByTestId("button-run-optimizer"));
-    fireEvent.change(screen.getByTestId("solve-dialog-input-gap"), { target: { value: "0.05" } });
-    fireEvent.click(screen.getByTestId("solve-dialog-cancel"));
-
     fireEvent.click(screen.getByTestId("sidebar-input-optimization-parameters"));
+    expect(screen.queryByTestId("button-tab-solve")).not.toBeInTheDocument();
+    expect(screen.getByTestId("run-pointer")).toBeInTheDocument();
+  });
+
+  it("editing gap on the Optimization Parameters tab is what the next solve flushes", async () => {
+    renderWorkspace();
+    fireEvent.click(screen.getByTestId("sidebar-input-optimization-parameters"));
+    fireEvent.change(screen.getByTestId("input-gap"), { target: { value: "0.05" } });
     expect(screen.getByTestId("input-gap")).toHaveValue(0.05);
+    fireEvent.click(screen.getByTestId("button-run-optimizer"));
+    await waitFor(() => expect(mockSolveScenario.mutate).toHaveBeenCalledTimes(1));
+    expect(mockPatchScenario.mock.calls[0][1].inputs).toMatchObject({ gap: 0.05 });
   });
 
   // T4/R5 — same "single source of truth" contract as p/gap above, now for
   // the new distance-band editor: this dialog and the Optimization
   // Parameters tab both read/write the SAME localInputs.distanceBands draft.
-  it("editing distance bands in the Solve dialog is reflected in the Optimization Parameters tab (single source of truth)", () => {
+  it("editing distance bands on the Optimization Parameters tab removes the band from the lens", () => {
     renderWorkspace();
-    fireEvent.click(screen.getByTestId("button-run-optimizer"));
-    fireEvent.click(screen.getByTestId("solve-dialog-button-remove-band-1600"));
-    fireEvent.click(screen.getByTestId("solve-dialog-cancel"));
-
     fireEvent.click(screen.getByTestId("sidebar-input-optimization-parameters"));
+    fireEvent.click(screen.getByTestId("button-remove-band-1600"));
     expect(screen.queryByTestId("button-remove-band-1600")).not.toBeInTheDocument();
     expect(screen.getByTestId("button-remove-band-800")).toBeInTheDocument();
   });
@@ -1989,7 +1989,7 @@ describe("Workspace — Solve dialog", () => {
   // test's fixture used to (correctly, at the time) describe the model
   // manifest fixture as having no `distanceUnit`, and asserted the dialog
   // fell back to a GUESSED "mi" label — exactly the fallback this bundle
-  // deletes. `canonicalUnit` is now threaded into the Solve dialog with NO
+  // deletes. `canonicalUnit` is now threaded into the parameters tab with NO
   // fallback: while the manifest is genuinely unresolved, the editor must
   // render a loading placeholder, never a guessed unit — a Chen (km) value
   // must never transiently render (or be editable) under an "mi" label.
@@ -2005,10 +2005,10 @@ describe("Workspace — Solve dialog", () => {
     );
     try {
       renderWorkspace();
-      fireEvent.click(screen.getByTestId("button-run-optimizer"));
+      fireEvent.click(screen.getByTestId("sidebar-input-optimization-parameters"));
       expect(screen.queryByText(/Distance bands \(m/i)).not.toBeInTheDocument();
-      expect(screen.getByTestId("solve-dialog-bands-unit-pending")).toBeInTheDocument();
-      expect(screen.getByTestId("solve-dialog-button-bands-plus")).toBeDisabled();
+      expect(screen.getByTestId("bands-unit-pending")).toBeInTheDocument();
+      expect(screen.getByTestId("button-bands-plus")).toBeDisabled();
     } finally {
       if (defaultImpl) mockUseListModels.mockImplementation(defaultImpl);
     }
@@ -2016,12 +2016,12 @@ describe("Workspace — Solve dialog", () => {
 
   // chen-bands-units — bands are the dedicated LENS (decision 1f), never a solver input. DU-6.2: a band edit is an
   // ordinary autosave through the field-scoped route, so Solve flushes it first and sends NO whole-input write.
-  it("clicking Solve after editing ONLY bands in the Solve dialog flushes the band write, with no whole-input save", async () => {
+  it("clicking Run optimizer after editing ONLY bands flushes the band write, with no whole-input save", async () => {
     renderWorkspace();
 
+    fireEvent.click(screen.getByTestId("sidebar-input-optimization-parameters"));
+    fireEvent.click(screen.getByTestId("button-remove-band-1600"));
     fireEvent.click(screen.getByTestId("button-run-optimizer"));
-    fireEvent.click(screen.getByTestId("solve-dialog-button-remove-band-1600"));
-    fireEvent.click(screen.getByTestId("solve-dialog-solve"));
 
     await waitFor(() => expect(mockSolveScenario.mutate).toHaveBeenCalledTimes(1));
     expect(mockSolveScenario.mutate.mock.calls[0][0]).toEqual({ scenarioId: 1 });
@@ -2040,9 +2040,8 @@ describe("Workspace — Solve dialog", () => {
     mockPatchBands.mockRejectedValue(apiErr);
 
     renderWorkspace();
-    fireEvent.click(screen.getByTestId("button-run-optimizer"));
-    fireEvent.click(screen.getByTestId("solve-dialog-button-remove-band-1600"));
-    fireEvent.click(screen.getByTestId("solve-dialog-cancel"));
+    fireEvent.click(screen.getByTestId("sidebar-input-optimization-parameters"));
+    fireEvent.click(screen.getByTestId("button-remove-band-1600"));
 
     await waitFor(() => expect(screen.getByTestId("autosave-status")).toHaveAttribute("data-status", "error"));
     expect(screen.getByTestId("autosave-status")).toHaveTextContent("Coverage floor is required.");
@@ -2053,7 +2052,7 @@ describe("Workspace — Solve dialog", () => {
   // The one test that must exist per the task brief: this repo already shipped
   // and fixed this exact bug once in Studio.tsx (CLAUDE.md's "Round 2" —
   // handleSolve firing against stale persisted inputs because POST /solve has
-  // no body and reads whatever's already saved). SolveDialog's Solve button
+  // no body and reads whatever's already saved). Run optimizer
   // must let every pending autosave write land first, and only enqueue the solve once
   // that write succeeds.
   it("clicking Solve with unsaved edits FLUSHES THE AUTOSAVE FIRST, then solves only after the write succeeds", async () => {
@@ -2063,7 +2062,6 @@ describe("Workspace — Solve dialog", () => {
     fireEvent.click(screen.getByTestId("button-p-quick-5"));
 
     fireEvent.click(screen.getByTestId("button-run-optimizer"));
-    fireEvent.click(screen.getByTestId("solve-dialog-solve"));
 
     await waitFor(() => expect(mockSolveScenario.mutate).toHaveBeenCalledTimes(1));
     expect(mockPatchScenario).toHaveBeenCalledTimes(1);
@@ -2085,7 +2083,6 @@ describe("Workspace — Solve dialog", () => {
     fireEvent.click(screen.getByTestId("button-p-quick-5"));
 
     fireEvent.click(screen.getByTestId("button-run-optimizer"));
-    fireEvent.click(screen.getByTestId("solve-dialog-solve"));
 
     await waitFor(() => expect(mockPatchScenario).toHaveBeenCalledTimes(1));
     expect(mockSolveScenario.mutate).not.toHaveBeenCalled();
@@ -2097,7 +2094,6 @@ describe("Workspace — Solve dialog", () => {
   it("clicking Solve with no unsaved changes solves immediately, without saving first", () => {
     renderWorkspace();
     fireEvent.click(screen.getByTestId("button-run-optimizer"));
-    fireEvent.click(screen.getByTestId("solve-dialog-solve"));
 
     expect(mockPatchScenario).not.toHaveBeenCalled();
     expect(mockSolveScenario.mutate).toHaveBeenCalledTimes(1);
@@ -2113,7 +2109,6 @@ describe("Workspace — Solve dialog", () => {
   it("shows the solving phase on the overlay while the solve is in flight", () => {
     renderWorkspace();
     fireEvent.click(screen.getByTestId("button-run-optimizer"));
-    fireEvent.click(screen.getByTestId("solve-dialog-solve"));
 
     expect(screen.getByTestId("solve-progress-phase")).toHaveTextContent("Solving…");
   });
@@ -2130,7 +2125,6 @@ describe("Workspace — Solve dialog", () => {
     fireEvent.click(screen.getByTestId("button-p-quick-5"));
 
     fireEvent.click(screen.getByTestId("button-run-optimizer"));
-    fireEvent.click(screen.getByTestId("solve-dialog-solve"));
     await waitFor(() => expect(mockPatchScenario).toHaveBeenCalledTimes(1));
     await act(async () => { failWrite(); });
 
@@ -2152,7 +2146,6 @@ describe("Workspace — Solve dialog", () => {
     });
     renderWorkspace();
     fireEvent.click(screen.getByTestId("button-run-optimizer"));
-    fireEvent.click(screen.getByTestId("solve-dialog-solve"));
 
     expect(mockToast).toHaveBeenCalledWith(expect.objectContaining({
       title: "Solve failed to start",
@@ -2176,7 +2169,6 @@ describe("Workspace — Solve dialog", () => {
     );
     renderWorkspace();
     fireEvent.click(screen.getByTestId("button-run-optimizer"));
-    fireEvent.click(screen.getByTestId("solve-dialog-solve"));
 
     expect(mockToast).not.toHaveBeenCalledWith(expect.objectContaining({ title: "Solve failed to start" }));
     expect(screen.getByTestId("sidebar-output-output-map")).toHaveAttribute("aria-current", "true");
@@ -2193,9 +2185,8 @@ describe("Workspace — Solve dialog", () => {
     );
     renderWorkspace();
     fireEvent.click(screen.getByTestId("button-run-optimizer"));
-    fireEvent.click(screen.getByTestId("solve-dialog-solve"));
 
-    expect(screen.queryByTestId("solve-dialog")).not.toBeInTheDocument();
+    expect(document.querySelector('[data-testid^="solve-dialog-"]')).toBeNull();
     // COSM-1 — the open-tab strip is gone, so "activated Output Map" is now
     // the sidebar's aria-current PLUS the content region having actually left
     // Input Map for the Output Map view. This fixture's scenario carries
@@ -2218,7 +2209,6 @@ describe("Workspace — Solve dialog", () => {
     );
     renderWorkspace();
     fireEvent.click(screen.getByTestId("button-run-optimizer"));
-    fireEvent.click(screen.getByTestId("solve-dialog-solve"));
 
     expect(mockToast).toHaveBeenCalledWith(expect.objectContaining({
       title: "Solve failed",
@@ -2247,7 +2237,6 @@ describe("Workspace — Solve dialog", () => {
     );
     renderWorkspace();
     fireEvent.click(screen.getByTestId("button-run-optimizer"));
-    fireEvent.click(screen.getByTestId("solve-dialog-solve"));
 
     expect(mockToast).toHaveBeenCalledWith(expect.objectContaining({
       title: "Solve failed",
@@ -2268,7 +2257,6 @@ describe("Workspace — Solve dialog", () => {
     );
     renderWorkspace();
     fireEvent.click(screen.getByTestId("button-run-optimizer"));
-    fireEvent.click(screen.getByTestId("solve-dialog-solve"));
 
     expect(screen.getByTestId("solve-progress-error")).toHaveTextContent("Solve timed out");
     expect(screen.getByTestId("solve-progress-adjust")).toBeInTheDocument();
@@ -2285,7 +2273,6 @@ describe("Workspace — Solve dialog", () => {
     );
     renderWorkspace();
     fireEvent.click(screen.getByTestId("button-run-optimizer"));
-    fireEvent.click(screen.getByTestId("solve-dialog-solve"));
 
     expect(screen.getByTestId("solve-progress-error")).toHaveTextContent("Solver timed out");
   });
@@ -2329,7 +2316,6 @@ describe("Workspace — result history stepper (Task 6)", () => {
     // useGetScenario refetch that a real invalidateQueries triggers (jobRunner
     // itself is fully mocked in this test file).
     fireEvent.click(screen.getByTestId("button-run-optimizer"));
-    fireEvent.click(screen.getByTestId("solve-dialog-solve"));
     mockUseGetScenario.mockReturnValue({ data: scenarioWithA } as unknown as ReturnType<typeof useGetScenario>);
     view.rerender(<Workspace modelId="p-median-us" userEmail="student@example.com" />);
 
@@ -2342,7 +2328,6 @@ describe("Workspace — result history stepper (Task 6)", () => {
     fireEvent.click(screen.getByTestId("sidebar-input-optimization-parameters"));
     fireEvent.click(screen.getByTestId("button-p-quick-5"));
     fireEvent.click(screen.getByTestId("button-run-optimizer"));
-    fireEvent.click(screen.getByTestId("solve-dialog-solve"));
     mockUseGetScenario.mockReturnValue({ data: scenarioWithB } as unknown as ReturnType<typeof useGetScenario>);
     view.rerender(<Workspace modelId="p-median-us" userEmail="student@example.com" />);
 
@@ -2391,7 +2376,6 @@ describe("Workspace — result history stepper (Task 6)", () => {
     // Build the same 2-entry history as Task 6's own test (resultA then
     // resultB, objective 111 then 222).
     fireEvent.click(screen.getByTestId("button-run-optimizer"));
-    fireEvent.click(screen.getByTestId("solve-dialog-solve"));
     mockUseGetScenario.mockReturnValue({ data: scenarioWithA } as unknown as ReturnType<typeof useGetScenario>);
     view.rerender(<Workspace modelId="p-median-us" userEmail="student@example.com" />);
     // one run: no pager (DU-2.4); save-as is the "history loaded" signal
@@ -2401,7 +2385,6 @@ describe("Workspace — result history stepper (Task 6)", () => {
     fireEvent.click(screen.getByTestId("sidebar-input-optimization-parameters"));
     fireEvent.click(screen.getByTestId("button-p-quick-5"));
     fireEvent.click(screen.getByTestId("button-run-optimizer"));
-    fireEvent.click(screen.getByTestId("solve-dialog-solve"));
     mockUseGetScenario.mockReturnValue({ data: scenarioWithB } as unknown as ReturnType<typeof useGetScenario>);
     view.rerender(<Workspace modelId="p-median-us" userEmail="student@example.com" />);
     expect(await screen.findByTestId("text-result-history-position")).toHaveTextContent("Run 2 of 2");
@@ -2449,7 +2432,6 @@ describe("Workspace — save as scenario from a history entry (Task 7)", () => {
     // back to entry 1 (p=3, resultA) — that's the "currently-viewed" entry
     // this test asserts Save as scenario reads from, NOT entry 2 (p=5).
     fireEvent.click(screen.getByTestId("button-run-optimizer"));
-    fireEvent.click(screen.getByTestId("solve-dialog-solve"));
     mockUseGetScenario.mockReturnValue({ data: scenarioWithA } as unknown as ReturnType<typeof useGetScenario>);
     view.rerender(<Workspace modelId="p-median-us" userEmail="student@example.com" />);
     // one run: no pager (DU-2.4); save-as is the "history loaded" signal
@@ -2459,7 +2441,6 @@ describe("Workspace — save as scenario from a history entry (Task 7)", () => {
     fireEvent.click(screen.getByTestId("sidebar-input-optimization-parameters"));
     fireEvent.click(screen.getByTestId("button-p-quick-5"));
     fireEvent.click(screen.getByTestId("button-run-optimizer"));
-    fireEvent.click(screen.getByTestId("solve-dialog-solve"));
     mockUseGetScenario.mockReturnValue({ data: scenarioWithB } as unknown as ReturnType<typeof useGetScenario>);
     view.rerender(<Workspace modelId="p-median-us" userEmail="student@example.com" />);
     expect(await screen.findByTestId("text-result-history-position")).toHaveTextContent("Run 2 of 2");
@@ -2855,14 +2836,12 @@ describe("Workspace — header grid layout (Bundle 6 T2)", () => {
     );
     const view = renderWorkspace();
     fireEvent.click(screen.getByTestId("button-run-optimizer"));
-    fireEvent.click(screen.getByTestId("solve-dialog-solve"));
     mockUseGetScenario.mockReturnValue({ data: scenarioWithA } as unknown as ReturnType<typeof useGetScenario>);
     view.rerender(<Workspace modelId="p-median-us" userEmail="student@example.com" />);
     expect(await screen.findByTestId("button-save-as-scenario")).toBeInTheDocument();
     fireEvent.click(screen.getByTestId("sidebar-input-optimization-parameters"));
     fireEvent.click(screen.getByTestId("button-p-quick-5"));
     fireEvent.click(screen.getByTestId("button-run-optimizer"));
-    fireEvent.click(screen.getByTestId("solve-dialog-solve"));
     mockUseGetScenario.mockReturnValue({ data: scenarioWithB } as unknown as ReturnType<typeof useGetScenario>);
     view.rerender(<Workspace modelId="p-median-us" userEmail="student@example.com" />);
     expect(await screen.findByTestId("text-result-history-position")).toHaveTextContent("Run 2 of 2");
@@ -3138,7 +3117,7 @@ describe("defaultInputsForModel — two-echelon-jade-us (ch9-tc)", () => {
 // mode toggle (which seeds the newly-required field AND clears the previous
 // mode's field so only the active field persists), the derived-band resync on
 // a threshold edit, and pMax=26 (ch4-mig-8) flowing to BOTH the Optimization
-// Parameters tab and the Solve dialog. Integration tests (not the component-level ones)
+// Parameters tab. Integration tests (not the component-level ones)
 // because the atomic seed/clear/resync logic lives in Workspace, and the
 // save-payload assertion is what proves "only the active field is persisted".
 describe("Workspace — Chen inputs UI (max-coverage-us, C4.12)", () => {
@@ -3235,47 +3214,26 @@ describe("Workspace — Chen inputs UI (max-coverage-us, C4.12)", () => {
     expect(sent.distanceBands).toEqual([700, 5000]);
   });
 
-  // CH4UX-4 — supersedes CH4-17/R5's "read-only summary" behavior: the
-  // Solve dialog now embeds the REAL OptimizationParametersTab (namespaced
-  // "solve-dialog-") instead of a read-only summary, so P is editable from
-  // BOTH surfaces and both caps must agree (D27's 26 is now enforced twice,
-  // not once).
-  it("caps P at 26 in both the Optimization Parameters tab and the Solve dialog's embedded copy (27 unreachable via either surface, D27)", () => {
+  // D27 — Chapter 4's P cap of 26. The Solve dialog's embedded copy is gone
+  // (MPR-4a), so the Optimization Parameters tab is the one surface; this is
+  // behavioural evidence, not a text match, and must not be weakened.
+  it("caps P at 26 on the Optimization Parameters tab (27 unreachable, D27)", () => {
     renderChen();
-
-    // Tab slider.
     openParamsTab();
     const tabThumb = screen.getByTestId("slider-p-value").querySelector('[role="slider"]');
     expect(tabThumb).toHaveAttribute("aria-valuemax", "26");
-
-    // Solve dialog's embedded copy of the same tab. CH4UX-6 — this is now
-    // the ONLY guard on Chapter 4's 26 cap at the dialog surface (MIG-8's
-    // source grep dropped to a single declaration when the dead `pMax` prop
-    // on <SolveDialog> was deleted), so it is behavioural evidence rather
-    // than a text match and must not be weakened.
-    fireEvent.click(screen.getByTestId("button-run-optimizer"));
-    const dialogThumb = screen.getByTestId("solve-dialog-slider-p-value").querySelector('[role="slider"]');
-    expect(dialogThumb).toHaveAttribute("aria-valuemax", "26");
   });
 
   // chen-bands-units — superseded (was "hides the distance-band editor ...
   // D13/D19"): Chen's bands are no longer derived/hidden in the tab — Part A
-  // re-enabled the free add/remove chip editor there. CH4UX-4 supersedes
-  // CH4-17/R5's "Solve dialog hides the band editor" behavior too: the
-  // dialog now embeds the SAME tab (namespaced "solve-dialog-"), so the
-  // identical editable band chip editor is visible there as well.
-  it("shows the free-edit band chip editor for Chen in BOTH the tab and the Solve dialog's embedded copy", () => {
+  // re-enabled the free add/remove chip editor there.
+  it("shows the free-edit band chip editor for Chen on the tab", () => {
     renderChen();
 
     openParamsTab();
     expect(screen.getByTestId("button-bands-plus")).toBeInTheDocument();
     expect(screen.getByTestId("button-remove-band-600")).toBeInTheDocument();
     expect(screen.getByTestId("button-remove-band-5000")).toBeInTheDocument();
-
-    fireEvent.click(screen.getByTestId("button-run-optimizer"));
-    expect(screen.getByTestId("solve-dialog-button-bands-plus")).toBeInTheDocument();
-    expect(screen.getByTestId("solve-dialog-button-remove-band-600")).toBeInTheDocument();
-    expect(screen.getByTestId("solve-dialog-button-remove-band-5000")).toBeInTheDocument();
   });
 
   // CH4O-2 review finding (Important 1) — positive coverage for the three
@@ -3311,7 +3269,6 @@ describe("Workspace — Chen inputs UI (max-coverage-us, C4.12)", () => {
     expect(screen.queryByTestId("text-result-history-position")).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByTestId("button-run-optimizer"));
-    fireEvent.click(screen.getByTestId("solve-dialog-solve"));
 
     const solvedScenario = {
       ...maxCoverageScenario,
@@ -3342,7 +3299,6 @@ describe("Workspace — Chen inputs UI (max-coverage-us, C4.12)", () => {
     const view = renderChen();
 
     fireEvent.click(screen.getByTestId("button-run-optimizer"));
-    fireEvent.click(screen.getByTestId("solve-dialog-solve"));
 
     const solvedScenario = {
       ...maxCoverageScenario,
@@ -3409,7 +3365,6 @@ describe("Workspace — Chen inputs UI (max-coverage-us, C4.12)", () => {
     fireEvent.blur(avgCap);
 
     fireEvent.click(screen.getByTestId("button-run-optimizer"));
-    fireEvent.click(screen.getByTestId("solve-dialog-solve"));
 
     // The flush ran (objective sent as-is), and the solve was enqueued only after it resolved.
     await waitFor(() => expect(mockSolveScenario.mutate).toHaveBeenCalledTimes(1));
@@ -3466,28 +3421,26 @@ describe("Workspace — Chen inputs UI (max-coverage-us, C4.12)", () => {
     expect(mockUpdateScenario.mutate).not.toHaveBeenCalled();
   });
 
-  it("the Solve dialog's own Solve button disables from the same local draft, with the hint, and re-enables on a choice", () => {
+  it("Run optimizer disables from the same local draft, with the hint as its title, and re-enables on a choice", () => {
     // A positive stored floor with no objective is solvable (Model 1, then
-    // Model 2), so Run Optimizer opens the dialog; editing the floor to 0
-    // there leaves no objective and blocks the dialog's Solve.
+    // Model 2); editing the floor to 0 on the tab leaves no objective and blocks Run.
     const { objective: _o, ...noObjective } = maxCoverageCoverageInputs;
     void _o;
     const unselected = { ...maxCoverageScenario, inputs: { ...noObjective, coverageFloorDemand: 5 } };
     mockUseGetScenario.mockReturnValue({ data: unselected } as unknown as ReturnType<typeof useGetScenario>);
     mockUseListScenarios.mockReturnValue({ data: [unselected] } as unknown as ReturnType<typeof useListScenarios>);
     render(<Workspace modelId="max-coverage-us" userEmail="student@example.com" />);
-    fireEvent.click(screen.getByTestId("button-run-optimizer"));
-    fireEvent.change(screen.getByTestId("solve-dialog-input-coverage-floor"), { target: { value: "0" } });
+    openParamsTab();
+    fireEvent.change(screen.getByTestId("input-coverage-floor"), { target: { value: "0" } });
 
-    expect(screen.getByTestId("solve-dialog-solve")).toBeDisabled();
-    expect(screen.getByTestId("solve-dialog-blocked-hint")).toHaveTextContent(OBJECTIVE_HINT);
+    expect(screen.getByTestId("button-run-optimizer")).toBeDisabled();
+    expect(screen.getByTestId("button-run-optimizer")).toHaveAttribute("title", OBJECTIVE_HINT);
 
-    fireEvent.click(screen.getByTestId("solve-dialog-objective-min-distance"));
-    expect(screen.getByTestId("solve-dialog-solve")).toBeEnabled();
-    expect(screen.queryByTestId("solve-dialog-blocked-hint")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByTestId("objective-min-distance"));
+    expect(screen.getByTestId("button-run-optimizer")).toBeEnabled();
     expect(mockUpdateScenario.mutate).not.toHaveBeenCalled();
   });
-  it("QFX-3: the tab's Solve shows the same objective hint and is disabled; choosing re-enables it", () => {
+  it("QFX-3: Run optimizer shows the same objective hint and is disabled; choosing re-enables it", () => {
     const { objective: _o, ...noObjective } = maxCoverageCoverageInputs;
     void _o;
     const unselected = { ...maxCoverageScenario, inputs: noObjective };
@@ -3495,21 +3448,21 @@ describe("Workspace — Chen inputs UI (max-coverage-us, C4.12)", () => {
     mockUseListScenarios.mockReturnValue({ data: [unselected] } as unknown as ReturnType<typeof useListScenarios>);
     render(<Workspace modelId="max-coverage-us" userEmail="student@example.com" />);
     openParamsTab();
-    expect(screen.getByTestId("button-tab-solve")).toBeDisabled();
-    expect(screen.getByTestId("tab-solve-blocked-hint")).toHaveTextContent(OBJECTIVE_HINT);
+    expect(screen.getByTestId("button-run-optimizer")).toBeDisabled();
+    expect(screen.getByTestId("button-run-optimizer")).toHaveAttribute("title", OBJECTIVE_HINT);
+    expect(screen.getByTestId("button-run-optimizer")).toHaveAttribute("aria-describedby", "run-optimizer-reason");
+    expect(screen.getByTestId("run-optimizer-reason")).toHaveTextContent(OBJECTIVE_HINT);
     fireEvent.click(screen.getByTestId("objective-coverage"));
-    expect(screen.getByTestId("button-tab-solve")).toBeEnabled();
-    expect(screen.queryByTestId("tab-solve-blocked-hint")).not.toBeInTheDocument();
+    expect(screen.getByTestId("button-run-optimizer")).toBeEnabled();
+    expect(screen.queryByTestId("run-optimizer-reason")).not.toBeInTheDocument();
+    expect(screen.getByTestId("button-run-optimizer")).not.toHaveAttribute("aria-describedby");
   });
 
-  it("QFX-3: the Solve dialog's embedded parameters instance shows no extra Solve button", () => {
+  it("QFX-3: the parameters tab renders a single instance and no Solve button", () => {
     renderChen();
     openParamsTab();
-    fireEvent.click(screen.getByTestId("button-run-optimizer"));
-    expect(screen.getByTestId("solve-dialog-optimization-parameters-tab")).toBeInTheDocument();
-    expect(screen.queryByTestId("solve-dialog-button-tab-solve")).not.toBeInTheDocument();
-    expect(screen.getAllByTestId("button-tab-solve")).toHaveLength(1);   // the standalone tab behind the dialog only
-    expect(screen.getAllByTestId("solve-dialog-solve")).toHaveLength(1);
+    expect(screen.getAllByTestId("optimization-parameters-tab")).toHaveLength(1);
+    expect(screen.queryByTestId("button-tab-solve")).not.toBeInTheDocument();
   });
 });
 
@@ -3524,8 +3477,7 @@ it("caps p at 26 in the single pMax declaration for max-coverage-us (MIG-8)", ()
   );
   const caps = [...src.matchAll(/modelId === "max-coverage-us" \? (\d+)/g)].map(m => m[1]);
   // CH4UX-6 — ONE pMax declaration now: the hoisted base prop object. The
-  // SolveDialog arm was deleted as dead (Chapter 4 renders the embedded tab
-  // via paramsSlot, so the dialog's own P slider never mounts for it).
+  // dialog arm was deleted as dead (CH4UX-6) and the dialog itself in MPR-4a.
   // NOTE: this regex needs `modelId === "max-coverage-us" ? <n>` unbroken on
   // ONE line — reformatting the ternary across lines silently drops a match.
   // CH4UX-6 review (Finding 6) — the symmetric trap, cross-referenced here
@@ -3534,9 +3486,8 @@ it("caps p at 26 in the single pMax declaration for max-coverage-us (MIG-8)", ()
   // SOURCE TEXT, so a COMMENT that quotes the ternary counts as a match too.
   // Explaining why an arm was deleted by quoting it verbatim re-breaks this
   // test, for a comment. Describe the deleted arm; never quote it.
-  // The REAL two-surface cap guard is the D27 test's pair of DOM assertions
-  // (tab thumb + solve-dialog-slider-p-value thumb, both aria-valuemax=26),
-  // which is behavioural evidence rather than a source grep.
+  // The REAL cap guard is the D27 test's DOM assertion (tab thumb
+  // aria-valuemax=26), which is behavioural evidence rather than a source grep.
   expect(caps).toEqual(["26"]);
 });
 
@@ -3861,14 +3812,13 @@ describe("CH4UX-6 — the solve overlay owns the running and failed phases", () 
   }
   function openAndSolve() {
     fireEvent.click(screen.getByTestId("button-run-optimizer"));
-    fireEvent.click(screen.getByTestId("solve-dialog-solve"));
   }
 
-  it("closes the Solve dialog and shows the overlay the moment Solve is pressed", () => {
+  it("shows the overlay the moment Run optimizer is pressed, and never a solve dialog", () => {
     enqueueSucceeds();
     renderWorkspace();
     openAndSolve();
-    expect(screen.queryByTestId("solve-dialog")).toBeNull();
+    expect(document.querySelector('[data-testid^="solve-dialog-"]')).toBeNull();
     expect(screen.getByTestId("solve-progress-overlay")).toBeInTheDocument();
   });
 
@@ -3928,14 +3878,14 @@ describe("CH4UX-6 — the solve overlay owns the running and failed phases", () 
     expect(mockSolveScenario.mutate).not.toHaveBeenCalled();
   });
 
-  it("Adjust & re-solve reopens the dialog and clears the failed job's clock", () => {
+  it("Adjust & re-solve opens Optimization Parameters and clears the failed job's clock", () => {
     enqueueSucceeds();
     jobSnapshot({ status: "failed", errorMessage: "Solver ran out of time.", errorCode: "TIMEOUT" });
     renderWorkspace();
     openAndSolve();
     expect(screen.getByTestId("solve-progress-elapsed")).toBeInTheDocument();
     fireEvent.click(screen.getByTestId("solve-progress-adjust"));
-    expect(screen.getByTestId("solve-dialog")).toBeInTheDocument();
+    expect(screen.getByTestId("optimization-parameters-tab")).toBeInTheDocument();
     expect(screen.queryByTestId("solve-progress-overlay")).toBeNull();
     // NOTE (honesty about what this last line proves): the overlay is
     // unmounted at phase "idle", so this passes for that reason alone — it
@@ -3958,20 +3908,20 @@ describe("CH4UX-6 — the solve overlay owns the running and failed phases", () 
     fireEvent.click(screen.getByTestId("solve-progress-adjust"));
     // Second run, poll not yet returned: nothing timing-related is known.
     mockUseGetSolveJob.mockReturnValue({ data: undefined } as unknown as ReturnType<typeof useGetSolveJob>);
-    fireEvent.click(screen.getByTestId("solve-dialog-solve"));
+    fireEvent.click(screen.getByTestId("button-run-optimizer"));
 
     expect(screen.getByTestId("solve-progress-overlay")).toBeInTheDocument();
     expect(screen.queryByTestId("solve-progress-elapsed")).toBeNull();
   });
 
-  it("Close dismisses the overlay without reopening the dialog", () => {
+  it("Close dismisses the overlay without navigating to Optimization Parameters", () => {
     enqueueSucceeds();
     jobSnapshot({ status: "failed", errorMessage: "Solver ran out of time.", errorCode: "TIMEOUT" });
     renderWorkspace();
     openAndSolve();
     fireEvent.click(screen.getByTestId("solve-progress-close"));
     expect(screen.queryByTestId("solve-progress-overlay")).toBeNull();
-    expect(screen.queryByTestId("solve-dialog")).toBeNull();
+    expect(screen.queryByTestId("optimization-parameters-tab")).toBeNull();
     // CH4UX-6 review (Finding 5) — Close and Adjust call the SAME
     // `resetSolveState()`, but only Adjust's release was covered (by the
     // clean-clock test). Without this line, Close's wiring to the lock
@@ -4086,8 +4036,8 @@ describe("CH4UX-6 — the solve overlay owns the running and failed phases", () 
   // directly, touching neither the phase nor the in-flight lock: the solve
   // ran with no overlay, the header Run button stayed live beside it, and a
   // failure of THAT job still raised the modal error card — whose "Adjust &
-  // re-solve" would open the Solve dialog for a scenario the student had
-  // never opened a dialog for. Both callers now share `enqueueSolve`.
+  // re-solve" would open Optimization Parameters for a scenario the student had
+  // never opened. Both callers now share `enqueueSolve`.
   it("shows the same overlay lifecycle when the solve is enqueued by Save as scenario", async () => {
     const resultA = {
       status: "optimal" as const, objective: 111, runTimeSec: 0.1, quality: "Proven optimal",
@@ -4134,8 +4084,7 @@ describe("CH4UX-6 — the solve overlay owns the running and failed phases", () 
   it("two synchronous solve invocations enqueue exactly one job", () => {
     enqueueSucceeds();
     renderWorkspace();
-    fireEvent.click(screen.getByTestId("button-run-optimizer"));
-    const solveBtn = screen.getByTestId("solve-dialog-solve");
+    const solveBtn = screen.getByTestId("button-run-optimizer");
     act(() => {
       solveBtn.click();
       solveBtn.click(); // same tick — phase state has not committed yet
@@ -4145,8 +4094,8 @@ describe("CH4UX-6 — the solve overlay owns the running and failed phases", () 
 });
 
 // SCU-1.6 (spec B1.5) — Workspace owns the sidebar's collapsed state:
-// expanded on every model-page mount, collapsed when Run Optimizer opens the
-// solve dialog, hamburger still toggles, nothing persisted.
+// expanded on every model-page mount, hamburger still toggles, nothing persisted.
+// MPR-4a (F19): Run Optimizer no longer collapses it.
 describe("Workspace — sidebar auto open/close (SCU-1.6)", () => {
   it("loads with the sidebar EXPANDED and never touches the retired localStorage key", () => {
     const getItem = vi.spyOn(Storage.prototype, "getItem");
@@ -4159,11 +4108,10 @@ describe("Workspace — sidebar auto open/close (SCU-1.6)", () => {
     setItem.mockRestore();
   });
 
-  it("collapses the sidebar when Run Optimizer opens the solve dialog", () => {
+  it("leaves the sidebar expanded when Run Optimizer starts a solve (F19)", () => {
     renderWorkspace();
     fireEvent.click(screen.getByTestId("button-run-optimizer"));
-    expect(screen.getByTestId("solve-dialog")).toBeInTheDocument();
-    expect(screen.getByTestId("sidebar-tree")).toHaveAttribute("data-collapsed", "true");
+    expect(screen.getByTestId("sidebar-tree")).toHaveAttribute("data-collapsed", "false");
   });
 
   it("the hamburger still toggles both ways", () => {
@@ -4174,9 +4122,9 @@ describe("Workspace — sidebar auto open/close (SCU-1.6)", () => {
     expect(screen.getByTestId("sidebar-tree")).toHaveAttribute("data-collapsed", "false");
   });
 
-  it("a fresh mount (model-page load / model switch) starts expanded again after Run Optimizer collapsed it", () => {
+  it("a fresh mount (model-page load / model switch) starts expanded again after the hamburger collapsed it", () => {
     const view = renderWorkspace();
-    fireEvent.click(screen.getByTestId("button-run-optimizer"));
+    fireEvent.click(screen.getByTestId("button-toggle-sidebar"));
     expect(screen.getByTestId("sidebar-tree")).toHaveAttribute("data-collapsed", "true");
     view.unmount();
     renderWorkspace();
@@ -4184,37 +4132,34 @@ describe("Workspace — sidebar auto open/close (SCU-1.6)", () => {
   });
 });
 
-// QFX-3 — the Optimization Parameters tab's own Solve: handleSolve directly,
-// no dialog; disabled on exactly handleSolve's early-return conditions.
-describe("Workspace — Optimization Parameters Solve button (QFX-3)", () => {
-  it("a clean draft: the tab's Solve enqueues the solve directly, with no dialog", () => {
+// MPR-4a — Run optimizer (header) is the only solve control; it is disabled on
+// exactly runOptimizer's early-return conditions.
+describe("Workspace — Run optimizer from the parameters tab (QFX-3 → MPR-4a)", () => {
+  it("a clean draft: Run optimizer enqueues the solve directly", () => {
     renderWorkspace();
     fireEvent.click(screen.getByTestId("sidebar-input-optimization-parameters"));
-    fireEvent.click(screen.getByTestId("button-tab-solve"));
-    expect(screen.queryByTestId("solve-dialog")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByTestId("button-run-optimizer"));
     expect(mockUpdateScenario.mutate).not.toHaveBeenCalled();
     expect(mockSolveScenario.mutate).toHaveBeenCalledTimes(1);
     expect(mockSolveScenario.mutate.mock.calls[0][0]).toEqual({ scenarioId: 1 });
   });
 
-  it("a dirty draft is flushed first (handleSolve's flushAutosave), then solved", async () => {
+  it("a dirty draft is flushed first (runOptimizer's flushAutosave), then solved", async () => {
     renderWorkspace();
     fireEvent.click(screen.getByTestId("sidebar-input-optimization-parameters"));
     fireEvent.click(screen.getByTestId("button-p-quick-5"));
-    fireEvent.click(screen.getByTestId("button-tab-solve"));
+    fireEvent.click(screen.getByTestId("button-run-optimizer"));
     await waitFor(() => expect(mockSolveScenario.mutate).toHaveBeenCalledTimes(1));
     expect(mockPatchScenario).toHaveBeenCalledTimes(1);
     expect(mockPatchScenario.mock.calls[0][1].inputs).toMatchObject({ p: 5 });
-    expect(screen.queryByTestId("solve-dialog")).not.toBeInTheDocument();
   });
 
   it("is disabled while a solve is in flight, so a second click cannot enqueue twice", () => {
     // mutate never calls back: the phase stays "solving".
     renderWorkspace();
-    fireEvent.click(screen.getByTestId("sidebar-input-optimization-parameters"));
-    fireEvent.click(screen.getByTestId("button-tab-solve"));
-    expect(screen.getByTestId("button-tab-solve")).toBeDisabled();
-    fireEvent.click(screen.getByTestId("button-tab-solve"));
+    fireEvent.click(screen.getByTestId("button-run-optimizer"));
+    expect(screen.getByTestId("button-run-optimizer")).toBeDisabled();
+    fireEvent.click(screen.getByTestId("button-run-optimizer"));
     expect(mockSolveScenario.mutate).toHaveBeenCalledTimes(1);
   });
 
@@ -4231,17 +4176,15 @@ describe("Workspace — Optimization Parameters Solve button (QFX-3)", () => {
     mockUseGetScenario.mockReturnValue({ data: next } as unknown as ReturnType<typeof useGetScenario>);
     mockUseListScenarios.mockReturnValue({ data: [next, scenario2] } as unknown as ReturnType<typeof useListScenarios>);
     view.rerender(<Workspace modelId="p-median-us" userEmail="student@example.com" />);
-    fireEvent.click(screen.getByTestId("sidebar-input-optimization-parameters"));
-    expect(screen.getByTestId("button-tab-solve")).toBeEnabled();
+    expect(screen.getByTestId("button-run-optimizer")).toBeEnabled();
     fireEvent.click(await screen.findByTestId("button-result-back"));
-    expect(screen.getByTestId("button-tab-solve")).toBeDisabled();
+    expect(screen.getByTestId("button-run-optimizer")).toBeDisabled();
   });
 
   it("no super readiness block for a chapter model, even when its precheck has errors", () => {
     mockUsePrecheckScenario.mockReturnValue({ data: { ok: false, errors: [{ code: "x", message: "Something" }] } } as unknown as ReturnType<typeof usePrecheckScenario>);
     renderWorkspace();
-    fireEvent.click(screen.getByTestId("sidebar-input-optimization-parameters"));
-    expect(screen.getByTestId("button-tab-solve")).toBeEnabled();
-    expect(screen.queryByTestId("tab-solve-blocked-hint")).not.toBeInTheDocument();
+    expect(screen.getByTestId("button-run-optimizer")).toBeEnabled();
+    expect(screen.queryByTestId("run-optimizer-reason")).not.toBeInTheDocument();
   });
 });

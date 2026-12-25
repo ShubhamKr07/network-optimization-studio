@@ -222,12 +222,12 @@ describe("Workspace tab coverage — table registry", () => {
   });
 });
 
-// QFX-3 — the Optimization Parameters tab's own Solve starts a solve (no dialog) for this model. A draft that
+// MPR-4a — Run optimizer starts a solve (no dialog) for this model. A draft that
 // the autosave has to write first (a load-time-normalised one) still reaches the enqueue once the write lands.
 async function assertTabSolveStartsSolve(scenarioId: number) {
   fireEvent.click(screen.getByTestId("sidebar-input-optimization-parameters"));
-  fireEvent.click(screen.getByTestId("button-tab-solve"));
-  expect(screen.queryByTestId("solve-dialog")).not.toBeInTheDocument();
+  fireEvent.click(screen.getByTestId("button-run-optimizer"));
+  expect(document.querySelector('[data-testid^="solve-dialog-"]')).toBeNull();
   await waitFor(() => expect(mockSolveScenario.mutate).toHaveBeenCalledTimes(1));
   expect(mockSolveScenario.mutate.mock.calls[0][0]).toEqual({ scenarioId });
 }

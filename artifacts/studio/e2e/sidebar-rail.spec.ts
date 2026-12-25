@@ -1,7 +1,7 @@
 /**
  * SBR (review finding 7) — real-browser coverage for the collapsible sidebar
  * rail. SCU-1.6 (spec B1.5): the sidebar loads EXPANDED on every model page,
- * collapses when Run Optimizer opens the solve dialog, and nothing is persisted.
+ * is not collapsed by Run Optimizer (MPR-4a, F19), and nothing is persisted.
  *
  * Why this spec has to exist: the bundle's other new assertions are all
  * jsdom/RTL, and jsdom cannot verify either of the two mechanisms the feature
@@ -63,8 +63,8 @@ async function navWidth(page: Page): Promise<number> {
     .evaluate(el => Math.round(el.getBoundingClientRect().width));
 }
 
-test.describe("Sidebar rail — expanded on load, collapses on Run Optimizer", () => {
-  test("loads expanded, collapses to the rail, reveals exactly one label on hover, does not persist, and Run Optimizer collapses it", async ({ page }) => {
+test.describe("Sidebar rail — expanded on load, collapses via the toggle only", () => {
+  test("loads expanded, collapses to the rail, reveals exactly one label on hover, does not persist, and Run Optimizer leaves it expanded", async ({ page }) => {
     test.setTimeout(120_000);
     await registerFreshAccount(page, "sbr-rail");
     const id = await createPMedianScenario(page, `E2E SBR rail ${Date.now()}`, 3);
@@ -117,10 +117,10 @@ test.describe("Sidebar rail — expanded on load, collapses on Run Optimizer", (
     await expect(page.getByTestId("workspace-page")).toBeVisible({ timeout: HEADER_TIMEOUT });
     await expect(page.getByTestId("sidebar-tree")).toHaveAttribute("data-collapsed", "false");
 
-    // 7. Run Optimizer collapses it as it opens the solve dialog.
+    // 7. Run Optimizer starts the solve directly and no longer collapses the rail (MPR-4a, F19).
     await page.getByTestId("button-run-optimizer").click({ timeout: HEADER_TIMEOUT });
-    await expect(page.getByTestId("solve-dialog")).toBeVisible({ timeout: HEADER_TIMEOUT });
-    await expect(page.getByTestId("sidebar-tree")).toHaveAttribute("data-collapsed", "true");
+    await expect(page.locator('[data-testid^="solve-dialog-"]')).toHaveCount(0);
+    await expect(page.getByTestId("sidebar-tree")).toHaveAttribute("data-collapsed", "false");
   });
 
   test("the map redraws to the new width when the rail toggles", async ({ page }) => {
