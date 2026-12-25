@@ -1760,6 +1760,20 @@ describe("Workspace — history stepping flushes the autosave (DU-6.2, replaces 
     expect(screen.getByTestId("text-p-value")).toHaveTextContent("7");
   });
 
+  it("Undo is disabled while an older result is displayed, and stepping clears the undo history (OQ4)", async () => {
+    await buildTwoEntryHistoryAtLatest();
+    fireEvent.click(screen.getByTestId("sidebar-input-optimization-parameters"));
+    fireEvent.click(screen.getByTestId("button-p-quick-7"));
+    await waitFor(() => expect(screen.getByTestId("button-undo")).toBeEnabled());
+
+    fireEvent.click(screen.getByTestId("button-result-back"));
+    await waitFor(() => expect(screen.getByTestId("text-result-history-position")).toHaveTextContent("Run 1 of 2"));
+    expect(screen.getByTestId("button-undo")).toBeDisabled();           // browsing history
+    fireEvent.click(screen.getByTestId("button-result-forward"));
+    await waitFor(() => expect(screen.getByTestId("text-result-history-position")).toHaveTextContent("Run 2 of 2"));
+    expect(screen.getByTestId("button-undo")).toBeDisabled();           // the step cleared the stack
+  });
+
   it("a band-lens-only edit lands through the field-scoped route and does not stop stepping", async () => {
     await buildTwoEntryHistoryAtLatest();
     fireEvent.click(screen.getByTestId("sidebar-input-optimization-parameters"));
@@ -1846,6 +1860,63 @@ describe("Workspace — autosave flush callers (DU-6.2)", () => {
     await waitFor(() => expect(mockPatchScenario).toHaveBeenCalledTimes(2));
     expect(screen.getByTestId("text-p-value")).toHaveTextContent("7");
     expect((mockPatchScenario.mock.calls[1][1].inputs as { p: number }).p).toBe(7);
+  });
+
+  // DU-6.3 (D14, OQ2) — undo restores the last edit through the normal setters; the restored value is saved as an
+  // ordinary write and is not itself undoable.
+  it("the header Undo restores the last edit and saves the restored value", async () => {
+    renderWorkspace();
+    fireEvent.click(screen.getByTestId("sidebar-input-warehouses"));
+    expect(screen.getByTestId("button-undo")).toBeDisabled();
+    fireEvent.click(screen.getByTestId("button-wh-CHI-forced_open"));
+    await waitFor(() => expect(mockPatchScenario).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(screen.getByTestId("autosave-status")).toHaveAttribute("data-status", "saved"));
+    fireEvent.click(screen.getByTestId("button-undo"));
+    await waitFor(() => expect(mockPatchScenario).toHaveBeenCalledTimes(2));
+    const restored = mockPatchScenario.mock.calls[1][1].inputs as { warehouseOverrides?: { id: string; status: string }[] };
+    expect(restored.warehouseOverrides ?? []).toEqual([]);
+    expect(screen.getByTestId("button-undo")).toBeDisabled();           // the undo itself is not undoable
+  });
+
+  it("Ctrl+Z undoes outside text inputs, is ignored inside one, and does nothing once the stack is empty", async () => {
+    renderWorkspace();
+    fireEvent.click(screen.getByTestId("sidebar-input-customers"));
+    const demand = screen.getByTestId("input-customer-demand-C1");
+    fireEvent.change(demand, { target: { value: "250" } });
+    await waitFor(() => expect(mockPatchScenario).toHaveBeenCalledTimes(1));
+    fireEvent.keyDown(demand, { key: "z", ctrlKey: true });
+    await new Promise(r => setTimeout(r, 20));
+    expect(mockPatchScenario).toHaveBeenCalledTimes(1);
+    fireEvent.keyDown(document.body, { key: "z", ctrlKey: true });
+    await waitFor(() => expect(mockPatchScenario).toHaveBeenCalledTimes(2));
+    fireEvent.keyDown(document.body, { key: "z", metaKey: true });      // nothing left: no third write
+    await new Promise(r => setTimeout(r, 20));
+    expect(mockPatchScenario).toHaveBeenCalledTimes(2);
+  });
+
+  it("a band edit is undoable through the field-scoped route", async () => {
+    renderWorkspace();
+    fireEvent.click(screen.getByTestId("sidebar-input-optimization-parameters"));
+    fireEvent.click(screen.getByTestId("button-remove-band-400"));
+    await waitFor(() => expect(mockPatchBands).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(screen.getByTestId("button-undo")).toBeEnabled());
+    fireEvent.click(screen.getByTestId("button-undo"));
+    await waitFor(() => expect(mockPatchBands).toHaveBeenCalledTimes(2));
+    expect(mockPatchBands.mock.calls[1].slice(0, 2)).toEqual([1, { distanceBands: [200, 400, 800, 1600] }]);
+    expect(mockPatchScenario).not.toHaveBeenCalled();
+  });
+
+  it("a burst of edits to one field inside a save window undoes as ONE step (OQ2)", async () => {
+    renderWorkspace();
+    fireEvent.click(screen.getByTestId("sidebar-input-optimization-parameters"));
+    fireEvent.click(screen.getByTestId("button-p-quick-5"));
+    fireEvent.click(screen.getByTestId("button-p-quick-7"));
+    await waitFor(() => expect(mockPatchScenario).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(screen.getByTestId("autosave-status")).toHaveAttribute("data-status", "saved"));
+    fireEvent.click(screen.getByTestId("button-undo"));
+    await waitFor(() => expect(mockPatchScenario).toHaveBeenCalledTimes(2));
+    expect((mockPatchScenario.mock.calls[1][1].inputs as { p: number }).p).toBe(3);   // the window's first "before"
+    expect(screen.getByTestId("button-undo")).toBeDisabled();
   });
 
   it("a WatBot question asked with scenario context waits for the write; without context it does not", async () => {

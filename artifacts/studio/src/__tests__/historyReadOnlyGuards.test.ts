@@ -51,6 +51,8 @@ const GUARDED_MUTATORS = [
   "handleJadeMapInputsChange",
   // DU-6.2 (D20) — the Base multiplier is an ordinary draft edit now (autosave writes it).
   "handleApplyDeliveryCosts",
+  // DU-6.3 (D14) — undo restores a "before" value through setLocalInputs, so it is a user edit too.
+  "applyUndo",
 ] as const;
 
 describe("Workspace — history read-only guards (Task 14 Step 4)", () => {
@@ -120,6 +122,8 @@ describe("Workspace — history read-only guards (Task 14 Step 4)", () => {
     // autosave ack adoption (+1, a server-response non-edit, like CH4O-P1) and the Base
     // multiplier's Apply (+1, a USER edit, so `handleApplyDeliveryCosts` joins GUARDED_MUTATORS)
     // are new.
-    ).toBe(18);
+    //
+    // DU-6.3 — was 18, now 19: `applyUndo`'s restore of the "before" draft (+1, a USER edit, guarded and listed above).
+    ).toBe(19);
   });
 });

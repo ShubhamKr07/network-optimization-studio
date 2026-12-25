@@ -33,7 +33,7 @@ import {
   type SolveJob,
   getWatBotConversation,
 } from "@workspace/api-client-react";
-import { ArrowLeft, ChevronLeft, ChevronRight } from "lucide-react";
+import { ArrowLeft, ChevronLeft, ChevronRight, Undo2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { DownloadMenu } from "@/components/data-table/DownloadMenu";
 import { ToolbarActionSlot } from "@/components/data-table/ToolbarActionSlot";
@@ -1692,6 +1692,8 @@ export function Workspace({ modelId, userEmail, writeLimitBytes = MAX_IMPORT_BYT
   // Latest-render handlers: queues outlive renders, so they call through this ref, never a stale closure.
   const autosaveHandlersRef = useRef({
     ack: (_s: number, _f: AutosaveField, _p: unknown, _u: Scenario, _l: boolean) => {},
+    applyUndo: (_f: AutosaveField, _p: unknown) => {},
+    undo: () => {},
   });
 
   function queueFor(scenarioId: number): WriteQueue {
@@ -1707,7 +1709,9 @@ export function Workspace({ modelId, userEmail, writeLimitBytes = MAX_IMPORT_BYT
               ? patchDistanceBands(scenarioId, { distanceBands: payload as number[] }, init)
               : patchInboundDistanceBands(scenarioId, { inboundDistanceBands: payload as number[] | null }, init),
         onAck: (field, payload, updated, isLatest) => autosaveHandlersRef.current.ack(scenarioId, field, payload, updated, isLatest),
-        onUndo: () => undefined, // wired in DU-6.3
+        onUndo: (field, previous) => {
+          if (liveScenarioIdRef.current === scenarioId) autosaveHandlersRef.current.applyUndo(field, previous);
+        },
         onChange: state => {
           if (liveScenarioIdRef.current === scenarioId) setAutosave(state);
           else if (state.status === "error") {
@@ -1748,20 +1752,30 @@ export function Workspace({ modelId, userEmail, writeLimitBytes = MAX_IMPORT_BYT
   // never differ here and never write. Deps are the draft only: on a scenario
   // switch the draft has not changed yet in that commit, so nothing is enqueued
   // for the new id until its own seeded draft is compared to its own refs.
+  //
+  // DU-6.3 (D14) — each edit records the value it replaced (`previous`) for undo, except an undo's own write.
+  const undoingRef = useRef(false);
   useEffect(() => {
     if (!currentScenario || localInputs == null) return;
     const q = queueFor(currentScenario.id);
+    const record = !undoingRef.current;
+    undoingRef.current = false;
+    const edit = (field: AutosaveField, payload: unknown, previous: unknown) =>
+      q.enqueue(record ? { field, payload, previous } : { field, payload });
     if (JSON.stringify(localInputs) !== JSON.stringify(savedInputsRef.current)) {
+      const previous = savedInputsRef.current;
       savedInputsRef.current = localInputs;
-      q.enqueue({ field: "inputs", payload: buildWholeInputPayload() });
+      edit("inputs", buildWholeInputPayload(), previous);
     }
     if (JSON.stringify(activeBandLens) !== JSON.stringify(savedBandLensRef.current)) {
+      const previous = savedBandLensRef.current;
       savedBandLensRef.current = activeBandLens;
-      q.enqueue({ field: "distanceBands", payload: activeBandLens });
+      edit("distanceBands", activeBandLens, previous);
     }
     if (JSON.stringify(activeInboundBandLens) !== JSON.stringify(savedInboundBandLensRef.current)) {
+      const previous = savedInboundBandLensRef.current;
       savedInboundBandLensRef.current = activeInboundBandLens;
-      q.enqueue({ field: "inboundDistanceBands", payload: activeInboundBandLens });
+      edit("inboundDistanceBands", activeInboundBandLens, previous);
     }
   }, [localInputs, activeBandLens, activeInboundBandLens]);
 
@@ -1776,6 +1790,19 @@ export function Workspace({ modelId, userEmail, writeLimitBytes = MAX_IMPORT_BYT
         toast({ title: "Couldn't save your last change", description: describeWriteError(err), variant: "destructive" }));
     };
   }, [currentScenario?.id]);
+
+  // D14 — Cmd/Ctrl+Z outside text fields and dialogs.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key.toLowerCase() !== "z" || !(e.metaKey || e.ctrlKey) || e.shiftKey || e.altKey) return;
+      const t = e.target as Element | null;
+      if (t?.closest?.("input, textarea, select, [contenteditable], [role='dialog']")) return;
+      e.preventDefault();
+      autosaveHandlersRef.current.undo();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
 
   // D7 / OQ1 — closing or reloading the tab.
   useEffect(() => {
@@ -2058,6 +2085,22 @@ export function Workspace({ modelId, userEmail, writeLimitBytes = MAX_IMPORT_BYT
   // chen-bands-units, Part A — `isBrowsingHistoryNow` mirrors `canGoForwardResult`
   // exactly ("the stepper is parked on a non-latest entry").
   const isBrowsingHistoryNow = canGoForwardResult;
+
+  // DU-6.3 (D14) — restores the "before" value through the normal setters; the diff effect then enqueues it as an
+  // ordinary write, without `previous`, so an undo is not itself undoable (no redo).
+  function applyUndo(field: AutosaveField, previous: unknown) {
+    if (isBrowsingHistoryNow) return;
+    undoingRef.current = true;
+    if (field === "inputs") setLocalInputs(previous as Record<string, unknown>);
+    else if (field === "distanceBands") setActiveBandLens(previous as number[]);
+    else setActiveInboundBandLens(previous as number[] | null);
+  }
+  function handleUndo() {
+    if (isBrowsingHistoryNow || !currentScenario) return;
+    queueFor(currentScenario.id).undo();
+  }
+  autosaveHandlersRef.current.applyUndo = applyUndo;
+  autosaveHandlersRef.current.undo = handleUndo;
 
   // Part A (decision 1h) — "ordinary input editing is disabled" while
   // browsing history, enforced at this single choke point (every generic
@@ -4436,6 +4479,12 @@ export function Workspace({ modelId, userEmail, writeLimitBytes = MAX_IMPORT_BYT
             )}
             {/* chen-bands-units, Task 14 Step 7a — the model-page mount of
                 UnitToggle (AppShell owns the Landing-header mount, T10). */}
+            <button type="button" data-testid="button-undo" onClick={handleUndo}
+              disabled={!autosave.canUndo || isBrowsingHistoryNow}
+              title="Undo last change (Ctrl+Z / ⌘Z)" aria-label="Undo last change"
+              className="w-8 h-8 rounded flex items-center justify-center border border-[color:var(--ink-500)] text-[color:var(--surface-band-fg)] hover:bg-white/10 disabled:opacity-30 disabled:hover:bg-transparent transition-colors">
+              <Undo2 className="w-4 h-4" />
+            </button>
             <AutosaveIndicator state={autosave} onRetry={() => {
               flushAutosave().catch(err => toast({ title: "Still couldn't save", description: describeWriteError(err), variant: "destructive" }));
             }} />
