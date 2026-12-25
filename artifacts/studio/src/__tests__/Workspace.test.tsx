@@ -1691,8 +1691,8 @@ describe("Workspace — history stepping flushes the autosave (DU-6.2, replaces 
     fireEvent.click(screen.getByTestId("button-run-optimizer"));
     mockUseGetScenario.mockReturnValue({ data: scenarioWithA } as unknown as ReturnType<typeof useGetScenario>);
     view.rerender(<Workspace modelId="p-median-us" userEmail="student@example.com" />);
-    // one run: no pager (DU-2.4); save-as is the "history loaded" signal
-    expect(await screen.findByTestId("button-save-as-scenario")).toBeInTheDocument();
+    // one run: no pager (DU-2.4); the enabled Output Map entry is the "history loaded" signal (Save is only offered on an older run, MPR-4b)
+    expect(await screen.findByTestId("sidebar-output-output-map")).toBeEnabled();
     expect(screen.queryByTestId("text-result-history-position")).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByTestId("sidebar-input-optimization-parameters"));
@@ -2319,8 +2319,8 @@ describe("Workspace — result history stepper (Task 6)", () => {
     mockUseGetScenario.mockReturnValue({ data: scenarioWithA } as unknown as ReturnType<typeof useGetScenario>);
     view.rerender(<Workspace modelId="p-median-us" userEmail="student@example.com" />);
 
-    // one run: no pager (DU-2.4); save-as is the "history loaded" signal
-    expect(await screen.findByTestId("button-save-as-scenario")).toBeInTheDocument();
+    // one run: no pager (DU-2.4); the enabled Output Map entry is the "history loaded" signal (Save is only offered on an older run, MPR-4b)
+    expect(await screen.findByTestId("sidebar-output-output-map")).toBeEnabled();
     expect(screen.queryByTestId("text-result-history-position")).not.toBeInTheDocument();
 
     // Change P (dirty draft), solve again — handleSolve saves first, then
@@ -2378,8 +2378,8 @@ describe("Workspace — result history stepper (Task 6)", () => {
     fireEvent.click(screen.getByTestId("button-run-optimizer"));
     mockUseGetScenario.mockReturnValue({ data: scenarioWithA } as unknown as ReturnType<typeof useGetScenario>);
     view.rerender(<Workspace modelId="p-median-us" userEmail="student@example.com" />);
-    // one run: no pager (DU-2.4); save-as is the "history loaded" signal
-    expect(await screen.findByTestId("button-save-as-scenario")).toBeInTheDocument();
+    // one run: no pager (DU-2.4); the enabled Output Map entry is the "history loaded" signal (Save is only offered on an older run, MPR-4b)
+    expect(await screen.findByTestId("sidebar-output-output-map")).toBeEnabled();
     expect(screen.queryByTestId("text-result-history-position")).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByTestId("sidebar-input-optimization-parameters"));
@@ -2434,8 +2434,8 @@ describe("Workspace — save as scenario from a history entry (Task 7)", () => {
     fireEvent.click(screen.getByTestId("button-run-optimizer"));
     mockUseGetScenario.mockReturnValue({ data: scenarioWithA } as unknown as ReturnType<typeof useGetScenario>);
     view.rerender(<Workspace modelId="p-median-us" userEmail="student@example.com" />);
-    // one run: no pager (DU-2.4); save-as is the "history loaded" signal
-    expect(await screen.findByTestId("button-save-as-scenario")).toBeInTheDocument();
+    // one run: no pager (DU-2.4); the enabled Output Map entry is the "history loaded" signal (Save is only offered on an older run, MPR-4b)
+    expect(await screen.findByTestId("sidebar-output-output-map")).toBeEnabled();
     expect(screen.queryByTestId("text-result-history-position")).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByTestId("sidebar-input-optimization-parameters"));
@@ -2789,7 +2789,7 @@ describe("Workspace — header grid layout (Bundle 6 T2)", () => {
     expect(grid.className).toContain("md:grid-cols-[minmax(0,1fr)_auto]");
   });
 
-  it("the result-history stepper, Save as scenario, and Run Optimizer share the right-hand grid track", () => {
+  it("the settings gear and Run Optimizer share the right-hand grid track (Save is only offered on an older run, MPR-4b)", () => {
     const solvedScenario = {
       ...scenario,
       result: {
@@ -2809,7 +2809,8 @@ describe("Workspace — header grid layout (Bundle 6 T2)", () => {
     mockUseListScenarios.mockReturnValue({ data: [solvedScenario, scenario2] } as unknown as ReturnType<typeof useListScenarios>);
     renderWorkspace();
     const runOptimizer = screen.getByTestId("button-run-optimizer");
-    const saveAsScenario = screen.getByTestId("button-save-as-scenario");
+    const saveAsScenario = screen.getByTestId("button-display-settings");
+    expect(screen.queryByTestId("button-save-as-scenario")).not.toBeInTheDocument();
     // Both live in the SAME right-hand zone (share a common ancestor closer
     // than the header itself).
     const rightZone = runOptimizer.closest('[class*="justify-end"]') as HTMLElement;
@@ -2838,7 +2839,7 @@ describe("Workspace — header grid layout (Bundle 6 T2)", () => {
     fireEvent.click(screen.getByTestId("button-run-optimizer"));
     mockUseGetScenario.mockReturnValue({ data: scenarioWithA } as unknown as ReturnType<typeof useGetScenario>);
     view.rerender(<Workspace modelId="p-median-us" userEmail="student@example.com" />);
-    expect(await screen.findByTestId("button-save-as-scenario")).toBeInTheDocument();
+    expect(await screen.findByTestId("sidebar-output-output-map")).toBeEnabled();
     fireEvent.click(screen.getByTestId("sidebar-input-optimization-parameters"));
     fireEvent.click(screen.getByTestId("button-p-quick-5"));
     fireEvent.click(screen.getByTestId("button-run-optimizer"));
@@ -3281,8 +3282,8 @@ describe("Workspace — Chen inputs UI (max-coverage-us, C4.12)", () => {
     mockUseGetScenario.mockReturnValue({ data: solvedScenario } as unknown as ReturnType<typeof useGetScenario>);
     view.rerender(<Workspace modelId="max-coverage-us" userEmail="student@example.com" />);
 
-    // one run: no pager (DU-2.4); save-as is the "history loaded" signal
-    expect(await screen.findByTestId("button-save-as-scenario")).toBeInTheDocument();
+    // one run: no pager (DU-2.4); the enabled Output Map entry is the "history loaded" signal (Save is only offered on an older run, MPR-4b)
+    expect(await screen.findByTestId("sidebar-output-output-map")).toBeEnabled();
     expect(screen.queryByTestId("text-result-history-position")).not.toBeInTheDocument();
   });
 
@@ -3310,9 +3311,15 @@ describe("Workspace — Chen inputs UI (max-coverage-us, C4.12)", () => {
     };
     mockUseGetScenario.mockReturnValue({ data: solvedScenario } as unknown as ReturnType<typeof useGetScenario>);
     view.rerender(<Workspace modelId="max-coverage-us" userEmail="student@example.com" />);
-    // one run: no pager (DU-2.4); save-as is the "history loaded" signal
-    expect(await screen.findByTestId("button-save-as-scenario")).toBeInTheDocument();
+    // one run: no pager (DU-2.4); the enabled Output Map entry is the "history loaded" signal (Save is only offered on an older run, MPR-4b)
+    expect(await screen.findByTestId("sidebar-output-output-map")).toBeEnabled();
     expect(screen.queryByTestId("text-result-history-position")).not.toBeInTheDocument();
+
+    // MPR-4b — Save is only offered on an older run: solve a second time, then step back.
+    fireEvent.click(screen.getByTestId("button-run-optimizer"));
+    mockUseGetScenario.mockReturnValue({ data: { ...solvedScenario, result: { ...solvedScenario.result, objective: 43 } } } as unknown as ReturnType<typeof useGetScenario>);
+    view.rerender(<Workspace modelId="max-coverage-us" userEmail="student@example.com" />);
+    fireEvent.click(await screen.findByTestId("button-result-back"));
 
     const created = { ...solvedScenario, id: 99, name: "Chen coverage (saved run)", result: null };
     mockCreateScenario.mutate.mockImplementation((_vars: unknown, opts: { onSuccess: (s: typeof created) => void }) => {
@@ -3357,6 +3364,9 @@ describe("Workspace — Chen inputs UI (max-coverage-us, C4.12)", () => {
     mockSolveScenario.mutate.mockImplementation((_vars: unknown, opts: { onSuccess: (r: { jobId: number }) => void }) =>
       opts.onSuccess({ jobId: 12 }),
     );
+    // MPR-4b — the chip swaps the autosave indicator for "Solving…" while a job runs, so let this one finish.
+    mockUseGetSolveJob.mockImplementation((_s: number, jobId: number) =>
+      (jobId ? { data: { id: 12, status: "succeeded", error: null, resultSummary: null } } : { data: undefined }) as unknown as ReturnType<typeof useGetSolveJob>);
     renderChen();
     openParamsTab();
 
@@ -4053,12 +4063,18 @@ describe("CH4UX-6 — the solve overlay owns the running and failed phases", () 
     openAndSolve();
     mockUseGetScenario.mockReturnValue({ data: scenarioWithA } as unknown as ReturnType<typeof useGetScenario>);
     view.rerender(<Workspace modelId="p-median-us" userEmail="student@example.com" />);
-    // one run: no pager (DU-2.4); save-as is the "history loaded" signal
-    expect(await screen.findByTestId("button-save-as-scenario")).toBeInTheDocument();
+    // one run: no pager (DU-2.4); the enabled Output Map entry is the "history loaded" signal (Save is only offered on an older run, MPR-4b)
+    expect(await screen.findByTestId("sidebar-output-output-map")).toBeEnabled();
     expect(screen.queryByTestId("text-result-history-position")).not.toBeInTheDocument();
     // The first solve finished, so nothing is in flight at this point.
     expect(screen.queryByTestId("solve-progress-overlay")).toBeNull();
     expect(screen.getByTestId("button-run-optimizer")).toBeEnabled();
+
+    // MPR-4b — Save is only offered on an older run: solve a second time, then step back.
+    fireEvent.click(screen.getByTestId("button-run-optimizer"));
+    mockUseGetScenario.mockReturnValue({ data: { ...scenarioWithA, result: { ...resultA, objective: 222 } } } as unknown as ReturnType<typeof useGetScenario>);
+    view.rerender(<Workspace modelId="p-median-us" userEmail="student@example.com" />);
+    fireEvent.click(await screen.findByTestId("button-result-back"));
 
     // Now the clone's solve — with its poll deliberately not yet returning,
     // so the in-flight state is observable.

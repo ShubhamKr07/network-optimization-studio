@@ -1,3 +1,4 @@
+import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -257,6 +258,33 @@ export const MISSING_INPUT_LABELS: Record<string, string> = {
 // persistence: Workspace.tsx owns localInputs/isDirty/handleSaveInputs
 // (the standing manual-Save pattern from A1.1), this component only calls
 // `onChange`.
+// MPR-4b (F23) — a number field that keeps the typed string, commits each valid
+// value as it is typed, and explains an invalid one on blur instead of silently
+// snapping it (the old `parseFloat(...) || 0` turned an emptied box into 0).
+function NumberDraftField({ id, testId, label, step, value, parse, error, onCommit, help, helpTestId }: {
+  id: string; testId: string; label: string; step?: string; value: number;
+  parse: (draft: string) => number | null; error: string; onCommit: (v: number) => void;
+  help: string; helpTestId: string;
+}) {
+  const [draft, setDraft] = useState(String(value));
+  const [invalid, setInvalid] = useState(false);
+  useEffect(() => { setDraft(d => (parse(d) === value ? d : String(value))); setInvalid(false); }, [value]); // eslint-disable-line react-hooks/exhaustive-deps
+  return (
+    <div>
+      <Label htmlFor={id} className="text-xs text-muted-foreground">{label}</Label>
+      <Input
+        id={id} type="number" step={step} value={draft}
+        aria-invalid={invalid || undefined} aria-describedby={invalid ? `${id}-error` : undefined}
+        onChange={e => { setDraft(e.target.value); const v = parse(e.target.value); if (v != null) { setInvalid(false); onCommit(v); } }}
+        onBlur={() => setInvalid(parse(draft) == null)}
+        className="h-8 text-sm mt-1 font-mono" data-testid={testId}
+      />
+      {invalid && <p id={`${id}-error`} role="alert" className="text-2xs text-destructive mt-1" data-testid={`${testId}-error`}>{error}</p>}
+      <p className="text-2xs text-muted-foreground mt-1" data-testid={helpTestId}>{help}</p>
+    </div>
+  );
+}
+
 export function OptimizationParametersTab({
   // modelId is intentionally NOT destructured (item 7 — JADE renders the
   // same shared chip band editor as every other model now, so nothing in
@@ -363,6 +391,7 @@ export function OptimizationParametersTab({
             step={1}
             value={[p]}
             onValueChange={([v]) => onChange("p", v)}
+            thumbLabel="Warehouses to open (P)"
             data-testid={tid("slider-p-value")}
             className="my-1"
           />
@@ -576,31 +605,18 @@ export function OptimizationParametersTab({
       )}
 
       <div className="grid grid-cols-2 gap-3">
-        <div>
-          <Label htmlFor={pid("input-gap")} className="text-xs text-muted-foreground">Optimization gap (%)</Label>
-          <Input
-            id={pid("input-gap")}
-            type="number"
-            step="0.01"
-            value={gap}
-            onChange={e => onChange("gap", parseFloat(e.target.value) || 0)}
-            className="h-8 text-sm mt-1 font-mono"
-            data-testid={tid("input-gap")}
-          />
-          <p className="text-2xs text-muted-foreground mt-1" data-testid={tid("text-help-gap")}>Stop when the solution is within this % of the best possible.</p>
-        </div>
-        <div>
-          <Label htmlFor={pid("input-time-limit")} className="text-xs text-muted-foreground">Max time (seconds)</Label>
-          <Input
-            id={pid("input-time-limit")}
-            type="number"
-            value={timeLimitSec}
-            onChange={e => onChange("timeLimitSec", parseInt(e.target.value, 10) || 120)}
-            className="h-8 text-sm mt-1 font-mono"
-            data-testid={tid("input-time-limit")}
-          />
-          <p className="text-2xs text-muted-foreground mt-1" data-testid={tid("text-help-time-limit")}>The solver stops after this many seconds and keeps the best solution found.</p>
-        </div>
+        <NumberDraftField
+          id={pid("input-gap")} testId={tid("input-gap")} label="Optimization gap (%)" step="0.01"
+          value={gap} parse={d => { const n = Number(d); return d.trim() !== "" && n >= 0 && n <= 100 ? n : null; }}
+          error="Enter a percentage from 0 to 100." onCommit={v => onChange("gap", v)}
+          help="Stop when the solution is within this % of the best possible." helpTestId={tid("text-help-gap")}
+        />
+        <NumberDraftField
+          id={pid("input-time-limit")} testId={tid("input-time-limit")} label="Max time (seconds)"
+          value={timeLimitSec} parse={d => { const n = Number(d); return d.trim() !== "" && Number.isInteger(n) && n >= 5 && n <= 600 ? n : null; }}
+          error="Enter a whole number of seconds from 5 to 600." onCommit={v => onChange("timeLimitSec", v)}
+          help="The solver stops after this many seconds and keeps the best solution found." helpTestId={tid("text-help-time-limit")}
+        />
       </div>
 
       {/* A5.1 — transport-coal's mine capacity factor (Studio.tsx:1273-1285). */}

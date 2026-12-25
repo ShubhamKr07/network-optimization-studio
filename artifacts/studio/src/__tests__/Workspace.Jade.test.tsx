@@ -359,8 +359,8 @@ describe("ch9-tc — Transportation Costs tab registration", () => {
     mockUseGetScenario.mockReturnValue({ data: scenarioWithA } as unknown as ReturnType<typeof mockUseGetScenario>);
     mockUseListScenarios.mockReturnValue({ data: [scenarioWithA] } as unknown as ReturnType<typeof mockUseListScenarios>);
     const view = renderWorkspace();
-    // one run: no pager (DU-2.4); save-as is the "history loaded" signal
-    expect(await screen.findByTestId("button-save-as-scenario")).toBeInTheDocument();
+    // one run: no pager (DU-2.4); the enabled Output Map entry is the "history loaded" signal (Save is only offered on an older run, MPR-4b)
+    expect(await screen.findByTestId("sidebar-output-output-map")).toBeEnabled();
     expect(screen.queryByTestId("text-result-history-position")).not.toBeInTheDocument();
 
     mockUseGetScenario.mockReturnValue({ data: scenarioWithB } as unknown as ReturnType<typeof mockUseGetScenario>);

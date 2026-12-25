@@ -175,8 +175,8 @@ test.describe("Bundle 6 — Workspace (authenticated)", () => {
       await expect(page.getByTestId("workspace-chapter-summary")).toContainText("Chapter 3");
 
       // T2 item 5 — DU-2.4: with one run the stepper is hidden (nothing to
-      // step to) while Save as scenario still shows.
-      await expect(page.getByTestId("button-save-as-scenario")).toBeVisible();
+      // step to), and Save this run is only offered on an older run (MPR-4b).
+      await expect(page.getByTestId("button-save-as-scenario")).toHaveCount(0);
       await expect(page.getByTestId("button-result-back")).toHaveCount(0);
       await expect(page.getByTestId("button-result-forward")).toHaveCount(0);
 

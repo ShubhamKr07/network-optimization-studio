@@ -44,6 +44,7 @@ import { test, expect, type Page } from "./fixtures";
 import { readSolvedAt } from "./helpers/solvedAt";
 import { closePopover, fillTableFilter, grouped, readGroupedNumber } from "./helpers/inputTable";
 import { waitForAutosave } from "./helpers/autosave";
+import { openDisplaySettings } from "./helpers/displaySettings";
 
 const HEADER_TIMEOUT = 10_000;
 const SOLVE_TIMEOUT = 120_000;
@@ -173,7 +174,9 @@ test.describe("chen-bands-units QA — unit toggle + no-wrong-unit-render", () =
       // km, converted (not identical to the mi number, not "mi" mislabeled
       // as "km"). mi -> km MULTIPLIES by 1.609344 — the opposite direction
       // from the old km-canonical world, because mi is now canonical.
+      await openDisplaySettings(page);
       await page.getByTestId("unit-toggle-km").click();
+      await openDisplaySettings(page);
       await expect(page.getByTestId("unit-toggle-km")).toHaveAttribute("aria-pressed", "true");
       await expect(wavg).toContainText("km", { timeout: HEADER_TIMEOUT });
       const kmText = (await wavg.innerText()).trim();
@@ -188,6 +191,7 @@ test.describe("chen-bands-units QA — unit toggle + no-wrong-unit-render", () =
       // one.
       await page.reload();
       await expect(page.getByTestId("workspace-page")).toBeVisible({ timeout: HEADER_TIMEOUT });
+      await openDisplaySettings(page);
       await expect(page.getByTestId("unit-toggle-km")).toHaveAttribute("aria-pressed", "true", { timeout: HEADER_TIMEOUT });
       await page.getByTestId("sidebar-output-cost-summary").click();
       await expect(page.getByTestId("cost-summary-value-avg-distance-to-customers")).toContainText("km", { timeout: HEADER_TIMEOUT });
@@ -195,7 +199,9 @@ test.describe("chen-bands-units QA — unit toggle + no-wrong-unit-render", () =
       // "auto" is a genuine no-op: switching back re-renders the model's own
       // canonical unit (mi for max-coverage-us), matching the very first
       // reading exactly.
+      await openDisplaySettings(page);
       await page.getByTestId("unit-toggle-auto").click();
+      await openDisplaySettings(page);
       await expect(page.getByTestId("unit-toggle-auto")).toHaveAttribute("aria-pressed", "true");
       await expect(page.getByTestId("cost-summary-value-avg-distance-to-customers")).toContainText("mi", { timeout: HEADER_TIMEOUT });
       const autoAgainText = (await page.getByTestId("cost-summary-value-avg-distance-to-customers").innerText()).trim();
@@ -209,12 +215,14 @@ test.describe("chen-bands-units QA — unit toggle + no-wrong-unit-render", () =
     // "auto"/"mi" must render identically for a model whose canonical unit IS mi.
     const pmId = await createScenario(page, "p-median-us", "/chapter-3", pMedianInputs());
     try {
+      await openDisplaySettings(page);
       await page.getByTestId("unit-toggle-auto").click();
       await solveViaUi(page, pmId);
       await page.getByTestId("sidebar-output-cost-summary").click();
       const pmAuto = (await page.getByTestId("cost-summary-value-weighted-avg-distance").innerText()).trim();
       expect(pmAuto).toContain("mi");
 
+      await openDisplaySettings(page);
       await page.getByTestId("unit-toggle-mi").click();
       const pmMi = (await page.getByTestId("cost-summary-value-weighted-avg-distance").innerText()).trim();
       expect(pmMi).toBe(pmAuto); // auto === mi for an already-mi-canonical model
@@ -371,15 +379,18 @@ test.describe("chen-bands-units QA — free band editor, overflow bucket, live r
       expect(overflowLabel).not.toMatch(/-\d/); // no negative distance ever rendered
       // SCU-2.P3.9 (user decision 2026-10-17) — km band labels round like every other
       // displayed distance (formatDistanceDisplay, at most 2 dp): never "1086.8688 km".
+      await openDisplaySettings(page);
       await page.getByTestId("unit-toggle-km").click();
       await expect(overflowRow).toContainText(" km", { timeout: HEADER_TIMEOUT });
       expect((await overflowRow.innerText()).trim()).toMatch(/^> [\d,]+(\.\d{1,2})? km/);
+      await openDisplaySettings(page);
       await page.getByTestId("unit-toggle-auto").click();
 
       // ── Non-integer boundary via unit toggle ────────────────────────────
       // CH4O-8 flipped the canonical unit to mi, so the "away from auto"
       // toggle that exercises a real conversion is now km (not mi).
       await page.getByTestId("sidebar-input-optimization-parameters").click();
+      await openDisplaySettings(page);
       await page.getByTestId("unit-toggle-km").click();
       await page.getByTestId("button-bands-plus").click();
       await page.getByTestId("input-new-band").fill("150.25");
@@ -387,6 +398,7 @@ test.describe("chen-bands-units QA — free band editor, overflow bucket, live r
       // fromDisplay(150.25, "km" -> "mi") = 150.25 / 1.609344 = 93.36102...,
       // roundForFile (4dp) = 93.361 — a genuinely non-integer canonical band.
       await expect(page.getByTestId("band-93.361")).toBeVisible({ timeout: HEADER_TIMEOUT });
+      await openDisplaySettings(page);
       await page.getByTestId("unit-toggle-auto").click();
 
       // ── Removal blocked at the last boundary ────────────────────────────
@@ -465,6 +477,7 @@ test.describe("chen-bands-units QA — distance-edit commit correctness", () => 
 
       // ── Toggle to km: displays the converted value. mi -> km MULTIPLIES
       // (the opposite direction from the old km-canonical world) ─────────
+      await openDisplaySettings(page);
       await page.getByTestId("unit-toggle-km").click();
       const kmInput = page.getByTestId("input-distance-ALN-C4");
       // ch4-fixes item 2 — `inputValue()` does not auto-retry, so a React
@@ -481,16 +494,20 @@ test.describe("chen-bands-units QA — distance-edit commit correctness", () => 
       expect(Number(kmText1.replace(/,/g, ""))).toBeCloseTo(500 * 1.609344, 1);
 
       // ── Repeated toggles introduce no drift ─────────────────────────────
+      await openDisplaySettings(page);
       await page.getByTestId("unit-toggle-auto").click();
       await expect(kmInput).toHaveValue("500", { timeout: HEADER_TIMEOUT });
+      await openDisplaySettings(page);
       await page.getByTestId("unit-toggle-km").click();
       // idempotent — not accumulating drift; dynamic expected value, so
       // assert directly against `kmText1` rather than a hardcoded literal.
       await expect(kmInput).toHaveValue(kmText1, { timeout: HEADER_TIMEOUT });
+      await openDisplaySettings(page);
       await page.getByTestId("unit-toggle-mi").click();
       await expect(kmInput).toHaveValue("500", { timeout: HEADER_TIMEOUT }); // explicit "mi" button matches canonical too
 
       // ── Edit while displayed in km: confirm the stored CANONICAL value ──
+      await openDisplaySettings(page);
       await page.getByTestId("unit-toggle-km").click();
       const overrideInput = page.getByTestId("input-distance-ALN-C4");
       // ch4-fixes item 4's "grouped" presentation swaps the idle 2-dp text
@@ -742,6 +759,7 @@ test.describe("chen-bands-units QA — export controls", () => {
       await expect(page.getByTestId("distances-tab-toolbar")).toBeVisible({ timeout: HEADER_TIMEOUT });
       await expect(page.getByTestId("button-download-distances")).toBeEnabled();
 
+      await openDisplaySettings(page);
       await page.getByTestId("unit-toggle-mi").click();
       const [reqMi] = await Promise.all([
         page.waitForRequest(req => req.url().includes("/export") && req.method() === "GET"),
@@ -752,6 +770,7 @@ test.describe("chen-bands-units QA — export controls", () => {
       ]);
       expect(reqMi.url()).toContain("unit=mi");
 
+      await openDisplaySettings(page);
       await page.getByTestId("unit-toggle-km").click();
       const [reqKm] = await Promise.all([
         page.waitForRequest(req => req.url().includes("/export") && req.method() === "GET"),

@@ -108,6 +108,29 @@ describe("OptimizationParametersTab", () => {
     expect(onChange).toHaveBeenCalledWith("timeLimitSec", 300);
   });
 
+  it("MPR-4b: gap and time-limit keep the typed draft and explain an invalid value on blur", () => {
+    const onChange = vi.fn();
+    render(<OptimizationParametersTab {...baseProps} onChange={onChange} />);
+    const gap = screen.getByTestId("input-gap");
+    fireEvent.change(gap, { target: { value: "" } });
+    expect(onChange).not.toHaveBeenCalled(); // an emptied box is no longer coerced to 0
+    fireEvent.blur(gap);
+    expect(screen.getByRole("alert")).toHaveTextContent("Enter a percentage from 0 to 100.");
+    fireEvent.change(gap, { target: { value: "5" } });
+    expect(onChange).toHaveBeenCalledWith("gap", 5);
+    expect(screen.queryByRole("alert")).toBeNull();
+    const time = screen.getByTestId("input-time-limit");
+    fireEvent.change(time, { target: { value: "2" } });
+    fireEvent.blur(time);
+    expect(screen.getByRole("alert")).toHaveTextContent("Enter a whole number of seconds from 5 to 600.");
+    expect(onChange).not.toHaveBeenCalledWith("timeLimitSec", 2);
+  });
+
+  it("MPR-4b: the P slider thumb is labelled", () => {
+    render(<OptimizationParametersTab {...baseProps} onChange={vi.fn()} />);
+    expect(screen.getByRole("slider", { name: "Warehouses to open (P)" })).toBeInTheDocument();
+  });
+
   it("removing a distance band calls onChange('distanceBands', ...) without that value", () => {
     const onChange = vi.fn();
     render(<OptimizationParametersTab {...baseProps} onChange={onChange} />);

@@ -69,6 +69,7 @@
 import { test, expect, type Page } from "./fixtures";
 import { closePopover, fillTableFilter } from "./helpers/inputTable";
 import { downloadVia } from "./helpers/download";
+import { openDisplaySettings } from "./helpers/displaySettings";
 
 const HEADER_TIMEOUT = 10_000;
 const SOLVE_TIMEOUT = 60_000;
@@ -315,6 +316,7 @@ test.describe("Chapter 5 (modified) — Delivery Company Teaching Example", () =
     await laneCost.fill("123.5");
     await laneCost.press("Enter");
     await solveViaUi(page, id); // persists the draft, like every override above
+    await openDisplaySettings(page);
     await page.getByTestId("unit-toggle-km").click();
     await page.getByTestId("sidebar-input-deliveryCosts").click();
     await expect(page.getByTestId("delivery-costs-tab")).toBeVisible({ timeout: HEADER_TIMEOUT });

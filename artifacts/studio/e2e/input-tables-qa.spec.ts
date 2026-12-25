@@ -21,6 +21,7 @@
 import { test, expect, type Page } from "./fixtures";
 import { readSolvedAt } from "./helpers/solvedAt";
 import { waitForAutosave } from "./helpers/autosave";
+import { openDisplaySettings } from "./helpers/displaySettings";
 
 const HEADER_TIMEOUT = 10_000;
 const READ_ONLY_TITLE = "Read-only while browsing result history.";
@@ -184,6 +185,7 @@ test.describe("Input tables — history read-only (D2) and unit-reset (SCU-2.P4.
       await page.goto(`/chapter-5/transport?scenario=${id}`);
       await expect(page.getByTestId("workspace-page")).toBeVisible({ timeout: HEADER_TIMEOUT });
       await openTab(page, "sidebar-input-laneCosts", "lanecosts-tab");
+      await openDisplaySettings(page);
       await page.getByTestId("unit-toggle-mi").click();
 
       await page.getByTestId("button-filter-menu-trigger").click({ timeout: HEADER_TIMEOUT });
@@ -193,6 +195,7 @@ test.describe("Input tables — history read-only (D2) and unit-reset (SCU-2.P4.
       // 12 rows, cost-min 105 drops the four 100-103 rows: 110-113 and 120-123 remain.
       await expect(page.locator('tr[data-row-key]')).toHaveCount(8);
 
+      await openDisplaySettings(page);
       await page.getByTestId("unit-toggle-km").click();
       await page.getByTestId("button-filter-menu-trigger").click({ timeout: HEADER_TIMEOUT });
       await expect(page.getByTestId("input-filter-cost-min")).toHaveValue("");

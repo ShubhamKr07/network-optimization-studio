@@ -19,6 +19,8 @@ const ALLOWED: Array<[string, string, string]> = [
   ["components/AppShell.tsx", "var(--green-400)", "ink header band title (Q8)"],
   ["pages/Workspace.tsx", "var(--ink-", "ink header band :4593-4629 (Q8)"],
   ["components/workspace/AutosaveIndicator.tsx", "var(--ink-300)", "ink header band (Q8)"],
+  ["components/workspace/ScenarioChip.tsx", "var(--ink-", "ink header band (Q8, MPR-4b)"],
+  ["components/workspace/SettingsPopover.tsx", "var(--ink-", "ink header band gear (Q8, MPR-4b)"],
 ];
 function walk(dir: string): string[] {
   return readdirSync(dir).flatMap(n => {

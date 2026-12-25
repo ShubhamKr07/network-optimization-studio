@@ -149,10 +149,14 @@ test.describe("home cover (HCV)", () => {
     const focused = await page.evaluate(() => {
       const el = document.activeElement as HTMLElement;
       const cs = getComputedStyle(el);
-      return { id: el.getAttribute("data-testid"), outline: cs.outlineColor, radius: cs.borderTopLeftRadius };
+      return { id: el.getAttribute("data-testid"), outline: cs.outlineColor, outlineStyle: cs.outlineStyle, outlineWidth: cs.outlineWidth, radius: cs.borderTopLeftRadius };
     });
     expect(focused.id).toBe("feedback-input");
-    expect(focused.outline, "home focus-ring green must not reach the textarea").not.toBe("rgb(23, 102, 27)");
+    // MPR-4b (F16): the app-wide :focus-visible rule in index.css now gives every control the brand ring, so a green
+    // outline here is the intended global ring, not a leak of the home rule. What home scoping must still not leak
+    // is its 3px radius (asserted below); the outline is asserted to be the global 2px rule, not home's.
+    expect(focused.outlineStyle).toBe("solid");
+    expect(focused.outlineWidth, "the global 2px ring, not a home-specific width").toBe("2px");
     expect(focused.radius, "home 3px focus radius must not reach the textarea").not.toBe("3px");
   });
 

@@ -40,6 +40,7 @@
 import { test, expect, type Page } from "./fixtures";
 import { expectCsvJsonDownload } from "./helpers/download";
 import { waitForAutosave } from "./helpers/autosave";
+import { openDisplaySettings } from "./helpers/displaySettings";
 
 const HEADER_TIMEOUT = 10_000;
 const SOLVE_TIMEOUT = 60_000;
@@ -127,8 +128,10 @@ test.describe("Two-Echelon (Chapter 10)", () => {
       await expect(flowRows.first()).toBeVisible({ timeout: HEADER_TIMEOUT });
       await expect(page.getByRole("columnheader", { name: "Distance (mi)" })).toBeVisible();
       await expect(flowRows.first().locator("td").nth(2)).toHaveText(/^[\d,]+(\.\d{1,2})?$/);
+      await openDisplaySettings(page);
       await page.getByTestId("unit-toggle-km").click();
       await expect(page.getByRole("columnheader", { name: "Distance (km)" })).toBeVisible();
+      await openDisplaySettings(page);
       await page.getByTestId("unit-toggle-mi").click();
       await expect(page.getByRole("columnheader", { name: "Distance (mi)" })).toBeVisible();
       const flowCount = await flowRows.count();

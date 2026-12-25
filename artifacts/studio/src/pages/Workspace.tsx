@@ -102,8 +102,10 @@ import { StaleOutputBanner } from "@/components/workspace/StaleOutputBanner";
 import { AutosaveIndicator } from "@/components/workspace/AutosaveIndicator";
 import { ExportProvider, type ExportProviderValue } from "@/contexts/ExportContext";
 import { useDisplayUnit } from "@/contexts/UnitContext";
-import { UnitToggle } from "@/components/UnitToggle";
-import { ThemeToggle } from "@/components/ThemeToggle";
+import { SettingsPopover } from "@/components/workspace/SettingsPopover";
+import { ScenarioChip } from "@/components/workspace/ScenarioChip";
+import { resultQualityText } from "@/lib/resultOutcome";
+import { openSiteIds } from "@/lib/openSites";
 import type { WarehouseOverride } from "@/components/tables/WarehouseTable";
 import type { CustomerOverride } from "@/components/tables/CustomerTable";
 import type { MineOverride } from "@/components/tables/MineTable";
@@ -1790,11 +1792,20 @@ export function Workspace({ modelId, userEmail, writeLimitBytes = MAX_IMPORT_BYT
     };
   }, [currentScenario?.id]);
 
-  // D14 — Cmd/Ctrl+Z outside text fields and dialogs.
+  // D14 — Cmd/Ctrl+Z outside text fields and dialogs. MPR-4b — Cmd/Ctrl+Enter
+  // runs the optimizer (allowed from inputs, never from a dialog; runOptimizer
+  // itself no-ops whenever the Run button is disabled).
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key.toLowerCase() !== "z" || !(e.metaKey || e.ctrlKey) || e.shiftKey || e.altKey) return;
+      if (!(e.metaKey || e.ctrlKey) || e.shiftKey || e.altKey) return;
       const t = e.target as Element | null;
+      if (e.key === "Enter") {
+        if (t?.closest?.("[role='dialog']")) return;
+        e.preventDefault();
+        runOptimizerRef.current();
+        return;
+      }
+      if (e.key.toLowerCase() !== "z") return;
       if (t?.closest?.("input, textarea, select, [contenteditable], [role='dialog']")) return;
       e.preventDefault();
       autosaveHandlersRef.current.undo();
@@ -2920,6 +2931,21 @@ export function Workspace({ modelId, userEmail, writeLimitBytes = MAX_IMPORT_BYT
   // reset helper. Deliberately NOT cleared when the job fails — the failure
   // card is still up and Close/Adjust own that transition.
   const solveInFlightRef = useRef(false);
+  const runOptimizerRef = useRef<() => void>(() => {});
+  // MPR-4b — whole-seconds clock for the scenario chip's "Solving… n s".
+  const solveActive = solvePhase === "saving" || solvePhase === "solving";
+  const [solveSeconds, setSolveSeconds] = useState(0);
+  useEffect(() => {
+    if (!solveActive) return;
+    const t0 = Date.now();
+    setSolveSeconds(0);
+    const id = setInterval(() => setSolveSeconds(Math.floor((Date.now() - t0) / 1000)), 1000);
+    return () => clearInterval(id);
+  }, [solveActive]);
+  // MPR-4b — armed when a job succeeds; the effect below toasts once the scenario row shows that job's publication
+  // (resultRunId === jobId, or solvedAt moved). Keyed on the job, not on result identity: a re-solve of unchanged
+  // inputs returns a deep-equal result whose reference React Query keeps.
+  const arrivalToastRef = useRef<{ jobId: number; prevSolvedAt: string | null } | null>(null);
 
   // jade-INT (#8, spec §9) — a persisted mirror of the last polled solve-job
   // snapshot, threaded into the live solve clock — which CH4UX-6 moved from
@@ -3075,6 +3101,8 @@ export function Workspace({ modelId, userEmail, writeLimitBytes = MAX_IMPORT_BYT
     });
   }
 
+  runOptimizerRef.current = runOptimizer;
+
   // CH4UX-6 review (Finding 1) — `isError` is NOT optional bookkeeping here.
   // `refetchInterval` below returns `false` whenever `query.state.data?.status`
   // is undefined, which is exactly what a failed or 404'd poll produces: the
@@ -3156,6 +3184,7 @@ export function Workspace({ modelId, userEmail, writeLimitBytes = MAX_IMPORT_BYT
       // branch sets the phase directly (it also opens the Output Map tab and
       // invalidates queries) rather than routing through resetSolveState().
       solveInFlightRef.current = false;
+      if (pollingJobId != null) arrivalToastRef.current = { jobId: pollingJobId, prevSolvedAt: currentScenario.solvedAt ?? null };
       setPollingJobId(null);
       openTab("output", OUTPUT_MAP_ENTRY);
       queryClient.invalidateQueries({ queryKey: getListScenariosQueryKey() });
@@ -3180,6 +3209,20 @@ export function Workspace({ modelId, userEmail, writeLimitBytes = MAX_IMPORT_BYT
       });
     }
   }, [jobStatus, jobPollFailed, currentScenario?.id, queryClient]);
+
+  // MPR-4b — arrival toast, fired once when the freshly solved result lands.
+  useEffect(() => {
+    const r = currentScenario?.result;
+    const armed = arrivalToastRef.current;
+    if (!armed || !r || !currentScenario) return;
+    if (currentScenario.resultRunId !== armed.jobId && (currentScenario.solvedAt ?? null) === armed.prevSolvedAt) return;
+    arrivalToastRef.current = null;
+    const ids = openSiteIds(r, modelId);
+    const noun = modelId === "transport-coal" ? "mine" : "warehouse";
+    toast({
+      title: ["Solved", resultQualityText(r), ids ? `${ids.length} ${noun}${ids.length === 1 ? "" : "s"} open` : null].filter(Boolean).join(" · "),
+    });
+  }, [currentScenario?.result, currentScenario?.resultRunId, currentScenario?.solvedAt]);
 
   // Task 7 (C5.1) — "Save as scenario" from a history entry (DD-7). Creates a
   // NEW scenario from the CURRENTLY-VIEWED history entry's inputs (not
@@ -4426,7 +4469,7 @@ export function Workspace({ modelId, userEmail, writeLimitBytes = MAX_IMPORT_BYT
                     <span className="scnd-kicker shrink-0">{activeChapter.chapter}</span>
                     <span data-testid="workspace-chapter-title" className="scnd-display truncate text-[color:var(--surface-band-fg)]">{activeChapter.title}</span>
                   </div>
-                  <div data-testid="workspace-chapter-subtitle" className="truncate text-2xs text-[color:var(--ink-300)]" title={activeChapter.description}>{activeChapter.description}</div>
+                  <div data-testid="workspace-chapter-subtitle" className="truncate text-[13px] text-[color:var(--ink-300)]" title={activeChapter.description}>{activeChapter.description}</div>
                 </div>
               );
             })()}
@@ -4434,7 +4477,7 @@ export function Workspace({ modelId, userEmail, writeLimitBytes = MAX_IMPORT_BYT
           {/* Right — stepper + save-as + run (own grid track at md+; wraps/stacks
               below md, never forces horizontal overflow). */}
           <div className="flex items-center gap-2 flex-wrap justify-end">
-            {resultHistoryState.items.length > 0 && (
+            {(resultHistoryState.items.length > 1 || canGoForwardResult) && (
               <div className="flex items-center gap-1 text-xs">
                 {resultHistoryState.items.length > 1 && (<>
                 <button type="button" data-testid="button-result-back" disabled={!canGoBackResult} onClick={stepResultBack} title="Previous result"
@@ -4449,25 +4492,33 @@ export function Workspace({ modelId, userEmail, writeLimitBytes = MAX_IMPORT_BYT
                   <ChevronRight className="w-4 h-4" />
                 </button>
                 </>)}
-                <button type="button" data-testid="button-save-as-scenario" onClick={handleSaveAsScenario} disabled={createScenario.isPending}
-                  className="text-xs border border-[color:var(--ink-500)] text-[color:var(--ink-300)] rounded px-2 py-1 hover:bg-white/10 hover:text-[color:var(--surface-band-fg)]">
-                  Save as scenario
-                </button>
+                {canGoForwardResult && (
+                  <button type="button" data-testid="button-save-as-scenario" onClick={handleSaveAsScenario} disabled={createScenario.isPending}
+                    className="text-xs border border-[color:var(--ink-500)] text-[color:var(--ink-300)] rounded px-2 py-1 hover:bg-white/10 hover:text-[color:var(--surface-band-fg)]">
+                    Save this run as a new scenario
+                  </button>
+                )}
               </div>
             )}
-            {/* chen-bands-units, Task 14 Step 7a — the model-page mount of
-                UnitToggle (AppShell owns the Landing-header mount, T10). */}
             <button type="button" data-testid="button-undo" onClick={handleUndo}
               disabled={!autosave.canUndo || isBrowsingHistoryNow}
               title="Undo last change (Ctrl+Z / ⌘Z)" aria-label="Undo last change"
               className="w-8 h-8 rounded flex items-center justify-center border border-[color:var(--ink-500)] text-[color:var(--surface-band-fg)] hover:bg-white/10 disabled:opacity-30 disabled:hover:bg-transparent transition-colors">
               <Undo2 className="w-4 h-4" />
             </button>
-            <AutosaveIndicator state={autosave} onRetry={() => {
-              flushAutosave().catch(err => toast({ title: "Still couldn't save", description: describeWriteError(err), variant: "destructive" }));
-            }} />
-            <UnitToggle />
-            <ThemeToggle />
+            {currentScenario && (
+              <ScenarioChip
+                name={currentScenario.name}
+                p={activeModelManifest?.capabilities?.supportsP ? (pFromInputs(currentScenario.inputs as Record<string, unknown> | null) ?? null) : null}
+                solving={solveActive ? { seconds: solveSeconds } : null}
+                autosaveSlot={<AutosaveIndicator state={autosave} onRetry={() => {
+                  flushAutosave().catch(err => toast({ title: "Still couldn't save", description: describeWriteError(err), variant: "destructive" }));
+                }} />}
+              />
+            )}
+            {/* chen-bands-units, Task 14 Step 7a — the model-page mount of the unit
+                toggle (AppShell owns the Landing-header mount, T10); MPR-4b moved it into the gear. */}
+            <SettingsPopover />
             <Button type="button" size="sm" variant={watbotOpen ? "secondary" : "outline"} aria-pressed={watbotOpen}
               disabled={watbotStatus ? !watbotStatus.available && !watbotOpen : false}
               ref={watbotButtonRef} onClick={openWatBot} data-testid="button-watbot">
@@ -4686,8 +4737,9 @@ export function Workspace({ modelId, userEmail, writeLimitBytes = MAX_IMPORT_BYT
           </DialogHeader>
           <div className="space-y-3 py-2">
             <div className="space-y-1">
-              <Label className="text-xs">Scenario name</Label>
+              <Label htmlFor="create-scenario-name" className="text-xs">Scenario name</Label>
               <Input
+                id="create-scenario-name"
                 value={newScenarioName}
                 onChange={e => setNewScenarioName(e.target.value)}
                 onKeyDown={e => {
@@ -4700,7 +4752,9 @@ export function Workspace({ modelId, userEmail, writeLimitBytes = MAX_IMPORT_BYT
               />
             </div>
             <p className="text-[11px] text-muted-foreground">
-              Starts with P = 3, CBC solver, default settings. You can change everything in the configure panel.
+              {activeModelManifest?.capabilities?.supportsP
+                ? "Change P and other settings later under Optimization parameters."
+                : "Change settings later under Optimization parameters."}
             </p>
           </div>
           <DialogFooter>

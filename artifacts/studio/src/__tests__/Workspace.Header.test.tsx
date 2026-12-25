@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render as rtlRender, screen, fireEvent } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { UnitProvider } from "@/contexts/UnitContext";
 
 // chen-bands-units, Part D — components rendered inside this tree now read the
@@ -109,6 +110,7 @@ vi.mock("@workspace/api-client-react", () => ({
   getPrecheckScenarioQueryKey: vi.fn((id: number) => ["precheck", id]),
 }));
 
+import { toast } from "@/hooks/use-toast";
 import { Workspace } from "@/pages/Workspace";
 import { useGetScenario, useListScenarios, useGetSolveJob } from "@workspace/api-client-react";
 
@@ -169,7 +171,7 @@ describe("Workspace header — dialog-free Run optimizer (MPR-4a)", () => {
     expect(screen.queryByTestId("solve-progress-overlay")).toBeNull();
     expect(screen.getByTestId("button-run-optimizer")).toBeDisabled();
     expect(mockSolveScenario.mutate).toHaveBeenCalledTimes(1);
-    // (MPR-4b: the scenario chip shows "Solving…" here.)
+    expect(screen.getByTestId("scenario-chip-solving")).toHaveTextContent(/^Solving… \d+ s$/);
   });
 
   it("a failure after Keep working brings the overlay's error card back", () => {
@@ -194,5 +196,95 @@ describe("Workspace header — dialog-free Run optimizer (MPR-4a)", () => {
     expect(screen.getByTestId("optimization-parameters-tab")).toBeInTheDocument();
     expect(screen.queryByTestId("solve-progress-overlay")).toBeNull();
     expect(screen.getByTestId("run-pointer")).toHaveTextContent("Ready? Use Run optimizer at the top right, or press ⌘ ↵.");
+  });
+});
+
+describe("Workspace header — settings, chip, shortcuts (MPR-4b)", () => {
+  it("moves unit and theme into a gear popover that the gear toggles", async () => {
+    mockScenario(unsolvedScenario);
+    renderWorkspace();
+    expect(screen.queryByRole("group", { name: "Distance units" })).toBeNull();
+    const gear = screen.getByRole("button", { name: "Display settings: units and theme" });
+    await userEvent.click(gear);
+    expect(screen.getByRole("group", { name: "Distance units" })).toBeTruthy();
+    expect(screen.getByRole("group", { name: "Theme" })).toBeTruthy();
+    expect(screen.getByText("Applies to every model. Auto uses each model's own unit.")).toBeTruthy();
+    await userEvent.click(gear);
+    expect(screen.queryByRole("group", { name: "Distance units" })).toBeNull();
+  });
+
+  it("the chip shows the scenario name and P, and the subtitle is 13px", () => {
+    mockScenario(unsolvedScenario);
+    renderWorkspace();
+    expect(screen.getByTestId("scenario-chip-name")).toHaveTextContent("3 Warehouses");
+    expect(screen.getByTestId("scenario-chip-p")).toHaveTextContent("P 1");
+    expect(screen.getByTestId("workspace-chapter-subtitle").className).toContain("text-[13px]");
+  });
+
+  it("shows Save this run only while viewing an older run", () => {
+    const resultA = { status: "optimal" as const, objective: 1, runTimeSec: 0.1, quality: "Proven optimal", edges: [], metrics: {}, details: {}, solverUsed: "CBC", infeasibilityReason: null };
+    mockSolveScenario.mutate.mockImplementation((_v: unknown, opts: { onSuccess: (j: { jobId: number }) => void }) => opts.onSuccess({ jobId: 7 }));
+    mockUseGetSolveJob.mockImplementation(((_s: number, jobId: number) => (jobId ? { data: { id: 7, status: "succeeded" } } : { data: undefined })) as never);
+    mockScenario(unsolvedScenario);
+    const view = renderWorkspace();
+    const solveAgain = (objective: number) => {
+      fireEvent.click(screen.getByTestId("button-run-optimizer"));
+      mockScenario({ ...unsolvedScenario, result: { ...resultA, objective }, stale: false } as never);
+      view.rerender(<Workspace modelId="p-median-us" userEmail="student@example.com" />);
+    };
+    solveAgain(1);
+    expect(screen.queryByTestId("button-result-back")).toBeNull(); // one run: no stepper
+    solveAgain(2);
+    expect(screen.queryByTestId("button-save-as-scenario")).toBeNull(); // latest run
+    fireEvent.click(screen.getByTestId("button-result-back"));
+    expect(screen.getByTestId("button-save-as-scenario")).toHaveTextContent("Save this run as a new scenario");
+  });
+
+  it("Cmd/Ctrl+Enter runs the optimizer; ignored while Run is disabled", () => {
+    mockScenario(unsolvedScenario);
+    renderWorkspace();
+    fireEvent.keyDown(window, { key: "Enter", ctrlKey: true });
+    expect(mockSolveScenario.mutate).toHaveBeenCalledTimes(1);
+    // the solve is now in flight, so Run is disabled
+    expect(screen.getByTestId("button-run-optimizer")).toBeDisabled();
+    fireEvent.keyDown(window, { key: "Enter", metaKey: true });
+    expect(mockSolveScenario.mutate).toHaveBeenCalledTimes(1);
+  });
+
+  it("Cmd/Ctrl+Enter with no scenario does nothing", () => {
+    mockUseGetScenario.mockReturnValue({ data: undefined } as unknown as ReturnType<typeof useGetScenario>);
+    mockUseListScenarios.mockReturnValue({ data: [] } as unknown as ReturnType<typeof useListScenarios>);
+    renderWorkspace();
+    fireEvent.keyDown(window, { key: "Enter", ctrlKey: true });
+    expect(mockSolveScenario.mutate).not.toHaveBeenCalled();
+  });
+
+  it("the create dialog labels its input and words the help by P support", async () => {
+    mockScenario(unsolvedScenario);
+    renderWorkspace();
+    fireEvent.click(screen.getByTestId("button-create-scenario"));
+    expect(screen.getByLabelText("Scenario name")).toBe(screen.getByTestId("input-new-scenario-name"));
+    expect(screen.getByText("Change P and other settings later under Optimization parameters.")).toBeTruthy();
+  });
+
+  it("toasts once per completed solve, even when two solves return deep-equal results", () => {
+    const result = { status: "optimal" as const, objective: 1, runTimeSec: 0.1, quality: "Proven optimal", terminationReason: "optimality_proven", achievedGap: 0, solutionStatus: "optimal", edges: [], metrics: {}, details: { openWarehouseIds: ["CHI"] }, solverUsed: "CBC", infeasibilityReason: null };
+    let nextJob = 7;
+    mockSolveScenario.mutate.mockImplementation((_v: unknown, opts: { onSuccess: (j: { jobId: number }) => void }) => opts.onSuccess({ jobId: nextJob }));
+    mockUseGetSolveJob.mockImplementation(((_s: number, jobId: number) => (jobId ? { data: { id: jobId, status: "succeeded" } } : { data: undefined })) as never);
+    mockScenario(unsolvedScenario);
+    const view = renderWorkspace();
+    const solveOnce = (jobId: number, solvedAt: string) => {
+      nextJob = jobId;
+      fireEvent.click(screen.getByTestId("button-run-optimizer"));
+      // a fresh row object each time but the SAME result reference (React Query structural sharing on the server cache-hit path)
+      mockScenario({ ...unsolvedScenario, result, solvedAt, resultRunId: jobId, stale: false } as never);
+      view.rerender(<Workspace modelId="p-median-us" userEmail="student@example.com" />);
+    };
+    solveOnce(7, "2026-01-01T00:00:01Z");
+    expect(vi.mocked(toast)).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(toast).mock.calls[0][0]).toEqual({ title: "Solved · Proven optimal · 1 warehouse open" });
+    solveOnce(8, "2026-01-01T00:00:09Z");
+    expect(vi.mocked(toast)).toHaveBeenCalledTimes(2);
   });
 });

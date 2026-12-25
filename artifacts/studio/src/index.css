@@ -436,6 +436,12 @@
     outline: none;
     box-shadow: 0 0 0 1px hsl(var(--ring));
   }
+
+  /* MPR-4b (F16) — one focus ring for every native control, brand-coloured in both themes. */
+  :where(button, a, input, select, textarea, [tabindex]):focus-visible {
+    outline: 2px solid var(--focus-ring);
+    outline-offset: 2px;
+  }
 }
 
 /**

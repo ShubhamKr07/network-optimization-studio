@@ -26,6 +26,7 @@ import { seedSolvedResult } from "./helpers/seedSolvedResult";
 import { measureCoverContrast } from "./helpers/coverContrast";
 import { SOLVED_MODEL_INPUTS, SUPER_SAMPLE_PATH } from "./helpers/solvedModelInputs";
 import { CHAPTERS } from "../src/lib/chapters";
+import { openDisplaySettings } from "./helpers/displaySettings";
 
 const T = 10_000;
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -305,25 +306,32 @@ test.describe("DU-5.4 — Phase 5 real-browser QA (dark mode)", () => {
     const id = await createScenario(page, "p-median-us");
     try {
       await openWorkspace(page, "p-median-us", id);
+      await openDisplaySettings(page);
       const toggle = page.getByTestId("theme-toggle");
       await expect(toggle).toBeVisible({ timeout: T });
+      await openDisplaySettings(page);
       await expect(page.getByTestId("theme-toggle-system")).toHaveAttribute("aria-pressed", "true");
       await expectTheme(page, true, "default system + OS dark");
 
+      await openDisplaySettings(page);
       await page.getByTestId("theme-toggle-light").click();
       await expectTheme(page, false, "Light overrides OS-dark");
       await page.reload();
+      await openDisplaySettings(page);
       await expect(page.getByTestId("theme-toggle-light")).toHaveAttribute("aria-pressed", "true", { timeout: T });
       await expectTheme(page, false, "Light survives reload while the OS is dark");
 
+      await openDisplaySettings(page);
       await page.getByTestId("theme-toggle-dark").click();
       await expectTheme(page, true);
       await scheme(page, "light"); // OS goes light; explicit Dark must NOT follow
       await page.reload();
+      await openDisplaySettings(page);
       await expect(page.getByTestId("theme-toggle-dark")).toHaveAttribute("aria-pressed", "true", { timeout: T });
       await expectTheme(page, true, "Dark survives reload while the OS is light");
       expect(await page.evaluate(() => localStorage.getItem("nos:theme-pref"))).toBe("dark");
 
+      await openDisplaySettings(page);
       await page.getByTestId("theme-toggle-system").click();
       await expectTheme(page, false, "System + OS light");
       await scheme(page, "dark"); // mid-session OS change, no reload
@@ -359,6 +367,7 @@ test.describe("DU-5.4 — Phase 5 real-browser QA (dark mode)", () => {
       const id = await createScenario(page, "p-median-us");
       try {
         await openWorkspace(page, "p-median-us", id);
+        await openDisplaySettings(page);
         await page.getByTestId(`theme-toggle-${choice}`).click();
         await expectTheme(page, want);
         const wsBg = await bodyBg(page);
@@ -421,9 +430,12 @@ test.describe("DU-5.4 — Phase 5 real-browser QA (dark mode)", () => {
       const create = await page.request.post("/api/scenarios", { data: { name: "nostore", modelId: "p-median-us", inputs: SOLVED_MODEL_INPUTS["p-median-us"] } });
       const id = String((await create.json()).id);
       await page.goto(`${chapterPath("p-median-us")}?scenario=${id}`);
+      await openDisplaySettings(page);
       await expect(page.getByTestId("theme-toggle")).toBeVisible({ timeout: 15_000 });
+      await openDisplaySettings(page);
       await page.getByTestId("theme-toggle-light").click();
       await expectTheme(page, false, "switches to Light in-session without storage");
+      await openDisplaySettings(page);
       await page.getByTestId("theme-toggle-dark").click();
       await expectTheme(page, true, "switches back to Dark in-session");
       await page.request.delete(`/api/scenarios/${id}`);
@@ -1134,7 +1146,9 @@ test.describe("DU-5.4 — Phase 5 real-browser QA (dark mode)", () => {
       const scan = await legibilityScan(page, ".leaflet-container", 3);
       expect(scan.findings, "light: legible (3:1; the 4.5:1 bar is the dark scans' job)").toEqual([]);
       // The real UnitToggle's inactive segment is the white card in light.
+      await openDisplaySettings(page);
       const seg = await page.getByTestId("unit-toggle-mi").evaluate(el => ({ bg: getComputedStyle(el).backgroundColor, pressed: el.getAttribute("aria-pressed") }));
+      await openDisplaySettings(page);
       const inactive = await page.locator('[data-testid^="unit-toggle-"][aria-pressed="false"]').first().evaluate(el => getComputedStyle(el).backgroundColor);
       expect(inactive, "light inactive unit segment = bg-card white").toBe("rgb(255, 255, 255)");
       expect(seg.pressed).not.toBeNull();

@@ -17,7 +17,7 @@ export function UnitToggle() {
     <div
       className="inline-flex rounded border border-border overflow-hidden"
       role="group"
-      aria-label="Distance unit"
+      aria-label="Distance units"
       data-testid="unit-toggle"
     >
       {OPTIONS.map(({ value, label }) => (
