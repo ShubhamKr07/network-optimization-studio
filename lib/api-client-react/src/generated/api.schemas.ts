@@ -77,6 +77,7 @@ export const AskWatBotRequestContextTab = {
   transportCosts: 'transportCosts',
   deliveryCosts: 'deliveryCosts',
   laneCosts: 'laneCosts',
+  compare: 'compare',
 } as const;
 
 export type AskWatBotRequestContext = {
