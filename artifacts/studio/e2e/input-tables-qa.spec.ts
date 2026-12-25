@@ -20,6 +20,7 @@
  */
 import { test, expect, type Page } from "./fixtures";
 import { readSolvedAt } from "./helpers/solvedAt";
+import { waitForAutosave } from "./helpers/autosave";
 
 const HEADER_TIMEOUT = 10_000;
 const READ_ONLY_TITLE = "Read-only while browsing result history.";
@@ -78,11 +79,9 @@ async function solveViaUi(page: Page, id: string): Promise<void> {
   await expect(page.getByTestId("solve-progress-overlay")).toHaveCount(0, { timeout: HEADER_TIMEOUT });
 }
 
+// DU-6.2 — no Save button: wait for the edit just made to autosave.
 async function saveViaHeader(page: Page): Promise<void> {
-  const save = page.getByTestId("button-save").first();
-  await expect(save).toBeEnabled({ timeout: HEADER_TIMEOUT });
-  await save.click();
-  await expect(save).toBeDisabled({ timeout: HEADER_TIMEOUT });
+  await waitForAutosave(page);
 }
 
 async function openTab(page: Page, sidebar: string, root: string): Promise<void> {
@@ -131,6 +130,7 @@ test.describe("Input tables — history read-only (D2) and unit-reset (SCU-2.P4.
       const demand = page.locator('[data-testid^="input-station-demand-"]').first();
       await expect(demand).toBeVisible({ timeout: HEADER_TIMEOUT });
       await demand.fill("1500");
+      await demand.blur(); // the draft input commits on blur (e2e/CLAUDE.md)
       await saveViaHeader(page);
       await solveViaUi(page, id);
       await expect(page.getByTestId("text-result-history-position")).toHaveText("Run 2 of 2", { timeout: HEADER_TIMEOUT });

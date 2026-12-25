@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { MapContainer, TileLayer, Marker, Tooltip } from "react-leaflet";
 import type L from "leaflet";
-import { Save } from "lucide-react";
 import { useListModels } from "@workspace/api-client-react";
 import type { Product } from "@workspace/api-client-react";
 import { getMapBoundsProps, type CountryBounds } from "@/lib/mapBounds";
@@ -152,27 +151,6 @@ export type InputMapTabProps =
       customers: MapCustomer[];
       inputs: PMedianMapInputs;
       onInputsChange: (next: PMedianMapInputs) => void;
-      /** R4 — Save relocated into this tab's own `Layers:` row for
-       * p-median-us (Workspace.tsx suppresses its own toolbar Save exactly
-       * when this prop is wired — see that file's `saveInLayersRow`).
-       * Optional/capability-gated on `onSave` being present, not on `mode`
-       * alone, matching this codebase's standing "gate on the callback, not
-       * the entity name" convention (CLAUDE.md's model-integration-precheck
-       * Gate 1) — keeps every existing caller that doesn't pass these
-       * (InputMapTabV2.test.tsx) compiling unchanged. */
-      isDirty?: boolean;
-      onSave?: () => void;
-      saving?: boolean;
-      /** Label for the Layers-row Save. Omitted -> "Save".
-       *
-       *  Exists so this control can mirror Workspace.tsx's shared toolbar
-       *  Save exactly, which renders "Save bands" when the ONLY pending
-       *  change is the distance-band lens. Without it the two surfaces
-       *  disagree about the same state: the toolbar says "Save bands", this
-       *  one would say "Save" — and on a tab where the toolbar Save is
-       *  suppressed, "Save" is the more misleading of the two, because it
-       *  implies a whole-input write that is not what will happen. */
-      saveLabel?: string;
       /** ch5-del-9 — delivery-teaching-us's only editable dataset surface was
        * the cost table (Task 8's fixed three-tab surface); Input Map was
        * pure geography context there. ch5-edit-6 (§14.5) — narrowed: §14
@@ -194,9 +172,7 @@ export type InputMapTabProps =
        * stays suppressed at this arm's own render sites below, never inside
        * the shared AddEntityMenu/MapActionMenu components (those are reused
        * by transport/twoEchelon/jade too — this arm passes
-       * `ctx={{ fixedGeography }}` to the shared MapActionMenu). SCU-1.5 (spec B1.2)
-       * — the Layers-row Save is NOT a geometry affordance and is gated on
-       * `onSave` alone. Defaults false —
+       * `ctx={{ fixedGeography }}` to the shared MapActionMenu). Defaults false —
        * every existing caller (InputMapTabV2.test.tsx etc.) keeps today's
        * fully-editable behavior unchanged. */
       fixedGeography?: boolean;
@@ -230,21 +206,6 @@ export type InputMapTabProps =
       stations: MapCustomer[];
       inputs: TransportMapInputs;
       onInputsChange: (next: TransportMapInputs) => void;
-      /** R4 — Save relocated into this tab's own Layers row, same as
-       * "pmedian" mode's onSave (see that variant's own comment). */
-      isDirty?: boolean;
-      onSave?: () => void;
-      saving?: boolean;
-      /** Label for the Layers-row Save. Omitted -> "Save".
-       *
-       *  Exists so this control can mirror Workspace.tsx's shared toolbar
-       *  Save exactly, which renders "Save bands" when the ONLY pending
-       *  change is the distance-band lens. Without it the two surfaces
-       *  disagree about the same state: the toolbar says "Save bands", this
-       *  one would say "Save" — and on a tab where the toolbar Save is
-       *  suppressed, "Save" is the more misleading of the two, because it
-       *  implies a whole-input write that is not what will happen. */
-      saveLabel?: string;
     }
   | {
       // T7 (Bundle 2) — two-echelon-gold-au's full-v2 editor. Refineries
@@ -273,22 +234,6 @@ export type InputMapTabProps =
       customers: MapCustomer[];
       inputs: TwoEchelonMapInputs;
       onInputsChange: (next: TwoEchelonMapInputs) => void;
-      /** R4 — Save relocated into this tab's own Layers row, same as
-       * "pmedian"/"transport" mode's onSave (see those variants' own
-       * comments). */
-      isDirty?: boolean;
-      onSave?: () => void;
-      saving?: boolean;
-      /** Label for the Layers-row Save. Omitted -> "Save".
-       *
-       *  Exists so this control can mirror Workspace.tsx's shared toolbar
-       *  Save exactly, which renders "Save bands" when the ONLY pending
-       *  change is the distance-band lens. Without it the two surfaces
-       *  disagree about the same state: the toolbar says "Save bands", this
-       *  one would say "Save" — and on a tab where the toolbar Save is
-       *  suppressed, "Save" is the more misleading of the two, because it
-       *  implies a whole-input write that is not what will happen. */
-      saveLabel?: string;
     }
   | {
       // jade-T12 (Chapter 9 JADE) — two-echelon-jade-us's full-v2 editor,
@@ -317,21 +262,6 @@ export type InputMapTabProps =
       customers: MapCustomer[];
       inputs: JadeMapInputs;
       onInputsChange: (next: JadeMapInputs) => void;
-      /** R4 — Save relocated into this tab's own Layers row, same as every
-       * other mode's onSave (see those variants' own comments). */
-      isDirty?: boolean;
-      onSave?: () => void;
-      saving?: boolean;
-      /** Label for the Layers-row Save. Omitted -> "Save".
-       *
-       *  Exists so this control can mirror Workspace.tsx's shared toolbar
-       *  Save exactly, which renders "Save bands" when the ONLY pending
-       *  change is the distance-band lens. Without it the two surfaces
-       *  disagree about the same state: the toolbar says "Save bands", this
-       *  one would say "Save" — and on a tab where the toolbar Save is
-       *  suppressed, "Save" is the more misleading of the two, because it
-       *  implies a whole-input write that is not what will happen. */
-      saveLabel?: string;
     };
 
 export function InputMapTab(props: InputMapTabProps): ReactNode {
@@ -494,19 +424,13 @@ type CreateState = {
 // pmedianMapCustomers comment), rendered via T4's EntityMarkers/MapLegend,
 // T5's inspect card/action menu, T6's edit dialogs, T7's create/move
 // dialogs. Every interaction produces a NEW `inputs` object and calls
-// `onInputsChange` — nothing persists until the student clicks Save
-// (Workspace.tsx's manual-Save-only toolbar, gated on isEditableInputTab
-// including "input-map" for this model).
+// `onInputsChange` — Workspace's autosave diff effect persists the edit.
 function PMedianInputMap({
   countryBounds,
   warehouses,
   customers,
   inputs,
   onInputsChange,
-  isDirty,
-  onSave,
-  saving,
-  saveLabel,
   demandEditable = true,
   modelId,
   fixedGeography = false,
@@ -771,37 +695,6 @@ function PMedianInputMap({
             </Button>
           </div>
         )}
-        {/* R4 — Save relocated here (out of Workspace.tsx's own toolbar) for
-            p-median-us's Input Map only; reuses the exact same
-            `button-save`/`text-unsaved-changes` testids the toolbar Save
-            used so no existing assertion needs to know WHERE Save lives,
-            only that it's present and behaves the same. `ml-auto` pins it to
-            the row's right edge regardless of how many layer/placement chips
-            precede it. SCU-1.5 (spec B1.2) — gated on `onSave` ALONE:
-            every "pmedian"-arm model (p-median-us, p-median-brazil,
-            max-coverage-us, delivery-teaching-us) wires it, and
-            `fixedGeography` no longer hides it — saving a status/demand
-            edit is not a geometry change. */}
-        {onSave && (
-          <div className="flex items-center gap-2 ml-auto">
-            {isDirty && (
-              <span className="text-xs text-muted-foreground" data-testid="text-unsaved-changes">
-                Unsaved changes
-              </span>
-            )}
-            <Button
-              size="sm"
-              variant="outline"
-              onClick={onSave}
-              disabled={!isDirty || saving}
-              data-testid="button-save"
-              className={isDirty ? "border-primary text-[var(--text-primary)] hover:bg-primary/10" : ""}
-            >
-              <Save className="w-3.5 h-3.5 mr-1" />
-              {saving ? "Saving…" : (saveLabel ?? "Save")}
-            </Button>
-          </div>
-        )}
       </div>
 
       <div className="flex-1 min-h-0 relative" ref={wrapperRef}>
@@ -1048,10 +941,6 @@ function TransportInputMap({
   stations,
   inputs,
   onInputsChange,
-  isDirty,
-  onSave,
-  saving,
-  saveLabel,
 }: Extract<InputMapTabProps, { mode: "transport" }>) {
   const [toggles, setToggles] = useState<EntityMarkersToggles>({ warehouses: true, customers: true, showInactive: false, sizeByDemand: false });
   const [pinMode, setPinMode] = useState<{ key: "wh" | "cs" } | null>(null);
@@ -1270,28 +1159,6 @@ function TransportInputMap({
             </span>
             <Button size="sm" variant="outline" className="h-6 text-2xs" onClick={() => setArmed(null)} data-testid="button-armed-cancel">
               Cancel
-            </Button>
-          </div>
-        )}
-        {/* R4 — Save relocated here, same as PMedianInputMap's Layers row
-            (reuses the exact same button-save/text-unsaved-changes testids). */}
-        {onSave && (
-          <div className="flex items-center gap-2 ml-auto">
-            {isDirty && (
-              <span className="text-xs text-muted-foreground" data-testid="text-unsaved-changes">
-                Unsaved changes
-              </span>
-            )}
-            <Button
-              size="sm"
-              variant="outline"
-              onClick={onSave}
-              disabled={!isDirty || saving}
-              data-testid="button-save"
-              className={isDirty ? "border-primary text-[var(--text-primary)] hover:bg-primary/10" : ""}
-            >
-              <Save className="w-3.5 h-3.5 mr-1" />
-              {saving ? "Saving…" : (saveLabel ?? "Save")}
             </Button>
           </div>
         )}
@@ -1539,10 +1406,6 @@ function TwoEchelonInputMap({
   customers,
   inputs,
   onInputsChange,
-  isDirty,
-  onSave,
-  saving,
-  saveLabel,
 }: Extract<InputMapTabProps, { mode: "twoEchelon" }>) {
   // T8 (Bundle 2.2, A3) — unlike "pmedian" mode (shared by p-median-us AND
   // p-median-brazil, needs a caller-supplied `modelId`), this mode
@@ -1767,29 +1630,6 @@ function TwoEchelonInputMap({
             </span>
             <Button size="sm" variant="outline" className="h-6 text-2xs" onClick={() => setArmed(null)} data-testid="button-armed-cancel">
               Cancel
-            </Button>
-          </div>
-        )}
-        {/* R4 — Save relocated here, same as PMedianInputMap/TransportInputMap's
-            Layers row (reuses the exact same button-save/text-unsaved-changes
-            testids). */}
-        {onSave && (
-          <div className="flex items-center gap-2 ml-auto">
-            {isDirty && (
-              <span className="text-xs text-muted-foreground" data-testid="text-unsaved-changes">
-                Unsaved changes
-              </span>
-            )}
-            <Button
-              size="sm"
-              variant="outline"
-              onClick={onSave}
-              disabled={!isDirty || saving}
-              data-testid="button-save"
-              className={isDirty ? "border-primary text-[var(--text-primary)] hover:bg-primary/10" : ""}
-            >
-              <Save className="w-3.5 h-3.5 mr-1" />
-              {saving ? "Saving…" : (saveLabel ?? "Save")}
             </Button>
           </div>
         )}
@@ -2104,10 +1944,6 @@ function JadeInputMap({
   customers,
   inputs,
   onInputsChange,
-  isDirty,
-  onSave,
-  saving,
-  saveLabel,
 }: Extract<InputMapTabProps, { mode: "jade" }>) {
   // jade-T12 — two-echelon-jade-us's manifest sets `supportsAddedCustomerExclusion:
   // true` (spec §5); an unambiguous literal lookup key (registry capability,
@@ -2354,28 +2190,6 @@ function JadeInputMap({
             </span>
             <Button size="sm" variant="outline" className="h-6 text-2xs" onClick={() => setArmed(null)} data-testid="button-armed-cancel">
               Cancel
-            </Button>
-          </div>
-        )}
-        {/* R4 — Save relocated here, same as every other mode's Layers row
-            (reuses the exact same button-save/text-unsaved-changes testids). */}
-        {onSave && (
-          <div className="flex items-center gap-2 ml-auto">
-            {isDirty && (
-              <span className="text-xs text-muted-foreground" data-testid="text-unsaved-changes">
-                Unsaved changes
-              </span>
-            )}
-            <Button
-              size="sm"
-              variant="outline"
-              onClick={onSave}
-              disabled={!isDirty || saving}
-              data-testid="button-save"
-              className={isDirty ? "border-primary text-[var(--text-primary)] hover:bg-primary/10" : ""}
-            >
-              <Save className="w-3.5 h-3.5 mr-1" />
-              {saving ? "Saving…" : (saveLabel ?? "Save")}
             </Button>
           </div>
         )}

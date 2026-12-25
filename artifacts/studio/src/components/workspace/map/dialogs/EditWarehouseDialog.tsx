@@ -139,7 +139,7 @@ export function EditWarehouseDialog({
             Cancel
           </Button>
           <Button type="button" onClick={handleSave} data-testid="edit-warehouse-save">
-            Save
+            Apply
           </Button>
         </DialogFooter>
       </DialogContent>

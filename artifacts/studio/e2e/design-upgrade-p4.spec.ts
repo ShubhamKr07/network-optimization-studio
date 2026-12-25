@@ -30,6 +30,7 @@ import { readSolvedAt } from "./helpers/solvedAt";
 import { seedSolvedResult } from "./helpers/seedSolvedResult";
 import { SOLVED_MODEL_INPUTS } from "./helpers/solvedModelInputs";
 import { CHAPTERS } from "../src/lib/chapters";
+import { waitForAutosave } from "./helpers/autosave";
 
 const T = 10_000;
 const SOLVE_TIMEOUT = 60_000;
@@ -183,15 +184,10 @@ async function editInbound(page: Page, add: number[], remove: number[]): Promise
   }
 }
 
+// DU-6.2 — there is no "Save bands": the lens edit autosaves through its own field-scoped route, and the indicator
+// settles on Saved once that write has landed.
 async function saveBands(page: Page): Promise<void> {
-  await expect(page.getByTestId("button-save")).toBeEnabled({ timeout: T });
-  await expect(page.getByTestId("button-save")).toHaveText(/Save bands/);
-  const [resp] = await Promise.all([
-    page.waitForResponse(r => r.url().includes("/inbound-distance-bands") && r.request().method() === "PATCH", { timeout: T }),
-    page.getByTestId("button-save").click({ timeout: T }),
-  ]);
-  expect(resp.status()).toBe(200);
-  await expect(page.getByTestId("text-unsaved-changes")).toHaveCount(0, { timeout: T });
+  await waitForAutosave(page, T);
 }
 
 interface TwoEchelonCase {
@@ -256,7 +252,7 @@ test.describe("DU-4.5 — Phase 4 real-browser QA", () => {
           await expect(page.getByTestId("inbound-bands-reset")).toHaveCount(0);
           expect(await chipValues(page, "band-"), "customer-facing chips").toEqual(customerBands);
           expect(await chipValues(page, "inbound-band-"), "inbound chips mirror the customer-facing set while falling back").toEqual(customerBands);
-          await expect(page.getByTestId("button-save")).toBeDisabled(); // showing the fallback copy is not a dirty edit
+          await expect(page.getByTestId("autosave-status")).toHaveCount(0); // showing the fallback copy is not an edit: nothing is written
         });
 
         // Lane baseline before any inbound edit, and the per-class expectation under the fallback.
@@ -295,7 +291,6 @@ test.describe("DU-4.5 — Phase 4 real-browser QA", () => {
           expect(await chipValues(page, "band-"), "the customer-facing editor is untouched").toEqual(customerBands);
           await expect(page.getByTestId("inbound-bands-hint")).toHaveCount(0);
           await expect(page.getByTestId("inbound-bands-reset")).toBeVisible();
-          await expect(page.getByTestId("text-unsaved-changes")).toBeVisible();
           await saveBands(page);
 
           const saved = await getScenario(page, id);

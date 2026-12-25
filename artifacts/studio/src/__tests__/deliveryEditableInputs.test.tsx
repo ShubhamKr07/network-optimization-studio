@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render as rtlRender, screen, fireEvent } from "@testing-library/react";
+import { render as rtlRender, screen, fireEvent, waitFor } from "@testing-library/react";
 import { UnitProvider } from "@/contexts/UnitContext";
 
 // ch5-edit-5 (Chapter 5, §14) — delivery-teaching-us gains two new editable
@@ -8,8 +8,7 @@ import { UnitProvider } from "@/contexts/UnitContext";
 // coverage for Task 5: the sidebar entry list, the "no added-entity
 // section" rule (§14.5 — supportsAddedCustomerExclusion stays false,
 // capacityModes stays []), and — the part a render-only test would miss —
-// that an edit on either new tab actually reaches useUpdateScenario via the
-// shared Save button, not just that the tab mounts.
+// that an edit on either new tab autosaves (DU-6.2), not just that the tab mounts.
 //
 // Mocking convention mirrors Workspace.TabCoverage.test.tsx exactly (mock
 // @workspace/api-client-react at the generated-hooks level, mock
@@ -65,11 +64,17 @@ const mockCloneScenario = { mutate: vi.fn(), mutateAsync: vi.fn(), isPending: fa
 const mockDeleteScenario = { mutate: vi.fn(), mutateAsync: vi.fn(), isPending: false };
 const mockLogoutUser = { mutate: vi.fn(), mutateAsync: vi.fn(), isPending: false };
 
+// DU-6.2 (D15) — debounce 0 so RTL waits with `waitFor` on real timers; the 1 s value is pinned in autosave.test.ts.
+vi.mock("@/lib/autosave", async importOriginal => ({ ...(await importOriginal<typeof import("@/lib/autosave")>()), AUTOSAVE_DEBOUNCE_MS: 0 }));
 vi.mock("@workspace/api-client-react", () => ({
   useListScenarios: vi.fn(),
   useGetScenario: vi.fn(),
   useGetDataset: vi.fn(),
   useUpdateScenario: vi.fn(() => mockUpdateScenario),
+  // DU-6.2 — the autosave queue writes through the generated plain functions (default: echo the sent body).
+  updateScenario: vi.fn(async (id: number, body: { inputs: unknown }) => ({ id, inputs: body.inputs })),
+  updateDistanceBands: vi.fn(async (id: number, body: { distanceBands: number[] }) => ({ id, inputs: { distanceBands: body.distanceBands } })),
+  updateInboundDistanceBands: vi.fn(async (id: number) => ({ id, inputs: {} })),
   useUpdateDistanceBands: vi.fn(() => ({ mutate: vi.fn(), isPending: false })),
   useUpdateInboundDistanceBands: vi.fn(() => ({ mutate: vi.fn(), isPending: false })),
   useSolveScenario: vi.fn(() => mockSolveScenario),
@@ -96,6 +101,10 @@ vi.mock("@workspace/api-client-react", () => ({
 }));
 
 import { Workspace, inputEntriesForModel } from "@/pages/Workspace";
+import { updateScenario as patchScenario, updateDistanceBands as patchBands, updateInboundDistanceBands as patchInbound } from "@workspace/api-client-react";
+const mockPatchScenario = vi.mocked(patchScenario);
+const mockPatchBands = vi.mocked(patchBands);
+const mockPatchInbound = vi.mocked(patchInbound);
 import { useGetScenario, useListScenarios, useGetDataset, useListModels } from "@workspace/api-client-react";
 
 const mockUseGetScenario = vi.mocked(useGetScenario);
@@ -236,52 +245,40 @@ describe("delivery-teaching-us — five input tabs (section 14.5)", () => {
     expect(screen.queryByTestId("tab-content-placeholder")).not.toBeInTheDocument();
   });
 
-  // The gap a render-only test misses: proving the edit actually reaches
-  // useUpdateScenario via the shared Save button (isEditableInputTab +
-  // the onChange wiring), not just that the tab mounts and shows a widget.
-  it("a warehouse status edit persists via the shared Save button", () => {
+  // The gap a render-only test misses: proving the edit actually reaches the
+  // autosave write (the diff effect + the field-scoped writer), not just that
+  // the tab mounts and shows a widget. DU-6.2 — there is no Save button.
+  it("a warehouse status edit autosaves through the whole-input PATCH", async () => {
     renderDeliveryWorkspaceTab("warehouses");
 
-    expect(screen.getByTestId("button-save")).toBeDisabled();
-    expect(mockUpdateScenario.mutate).not.toHaveBeenCalled();
+    expect(screen.queryByTestId("button-save")).toBeNull();
+    expect(mockPatchScenario).not.toHaveBeenCalled();
 
     fireEvent.click(screen.getByTestId("button-wh-W1-forced_open"));
-    expect(screen.getByTestId("button-save")).toBeEnabled();
-    expect(mockUpdateScenario.mutate).not.toHaveBeenCalled();
 
-    fireEvent.click(screen.getByTestId("button-save"));
-
-    expect(mockUpdateScenario.mutate).toHaveBeenCalledTimes(1);
-    const [args] = mockUpdateScenario.mutate.mock.calls[0];
-    expect(args).toEqual({
-      scenarioId: 50,
-      data: {
-        inputs: expect.objectContaining({
-          warehouseOverrides: [{ id: "W1", status: "forced_open", capacity: undefined }],
-        }),
-      },
+    await waitFor(() => expect(mockPatchScenario).toHaveBeenCalledTimes(1));
+    const [id, body] = mockPatchScenario.mock.calls[0];
+    expect(id).toBe(50);
+    expect(body).toEqual({
+      inputs: expect.objectContaining({
+        warehouseOverrides: [{ id: "W1", status: "forced_open", capacity: undefined }],
+      }),
     });
   });
 
-  it("a customer demand edit persists via the shared Save button (demandEditable: true)", () => {
+  it("a customer demand edit autosaves through the whole-input PATCH (demandEditable: true)", async () => {
     renderDeliveryWorkspaceTab("customers");
 
-    expect(screen.getByTestId("button-save")).toBeDisabled();
+    expect(screen.queryByTestId("button-save")).toBeNull();
     fireEvent.change(screen.getByTestId("input-customer-demand-C1"), { target: { value: "250" } });
-    expect(screen.getByTestId("button-save")).toBeEnabled();
-    expect(mockUpdateScenario.mutate).not.toHaveBeenCalled();
 
-    fireEvent.click(screen.getByTestId("button-save"));
-
-    expect(mockUpdateScenario.mutate).toHaveBeenCalledTimes(1);
-    const [args] = mockUpdateScenario.mutate.mock.calls[0];
-    expect(args).toEqual({
-      scenarioId: 50,
-      data: {
-        inputs: expect.objectContaining({
-          customerOverrides: [{ id: "C1", status: "active", demand: 250 }],
-        }),
-      },
+    await waitFor(() => expect(mockPatchScenario).toHaveBeenCalledTimes(1));
+    const [id, body] = mockPatchScenario.mock.calls[0];
+    expect(id).toBe(50);
+    expect(body).toEqual({
+      inputs: expect.objectContaining({
+        customerOverrides: [{ id: "C1", status: "active", demand: 250 }],
+      }),
     });
   });
 });

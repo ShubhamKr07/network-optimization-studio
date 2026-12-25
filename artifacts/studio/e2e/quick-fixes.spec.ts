@@ -13,6 +13,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { test, expect, type Page } from "./fixtures";
 import { downloadVia } from "./helpers/download";
+import { waitForAutosave } from "./helpers/autosave";
 
 test.use({ actionTimeout: 15_000 });
 
@@ -169,7 +170,7 @@ test.describe("QFX quick fixes", () => {
       await expect(page.getByTestId("workspace-page")).toBeVisible({ timeout: HEADER_TIMEOUT });
       await expect(page.getByTestId("super-toolbar-export")).toBeVisible({ timeout: HEADER_TIMEOUT });
 
-      // DOM order: Save, then Import network, then Export.
+      // DOM order (DU-6.2: no Save any more): Import network, then Export.
       const order = await page.getByTestId("workspace-toolbar-row").evaluate(row => {
         const pos = (tid: string) => {
           const el = row.querySelector(`[data-testid="${tid}"]`);
@@ -177,13 +178,13 @@ test.describe("QFX quick fixes", () => {
         };
         return { save: pos("button-save"), imp: pos("super-toolbar-import"), exp: pos("super-toolbar-export") };
       });
-      expect(order.save).toBeGreaterThanOrEqual(0);
-      expect(order.imp).toBeGreaterThan(order.save);
+      expect(order.save).toBe(-1);
+      expect(order.imp).toBeGreaterThanOrEqual(0);
       expect(order.exp).toBeGreaterThan(order.imp);
 
       // Vertical alignment of the trio (REPORT-only measurement; recorded as annotations).
       const boxes: Record<string, { y: number; h: number } | null> = {};
-      for (const tid of ["button-save", "super-toolbar-import", "super-toolbar-export"]) {
+      for (const tid of ["super-toolbar-import", "super-toolbar-export"]) {
         const b = await page.getByTestId(tid).boundingBox();
         boxes[tid] = b ? { y: b.y, h: b.height } : null;
       }
@@ -242,11 +243,8 @@ test.describe("QFX quick fixes", () => {
       await page.getByTestId("super-upload-replace").click({ timeout: HEADER_TIMEOUT });
       await expect(page.getByTestId("super-upload-dialog")).toHaveCount(0, { timeout: HEADER_TIMEOUT });
 
-      // Save only if the draft considers itself changed; either way the end state must be clean and equal.
-      const save = page.getByTestId("button-save");
-      if (await save.isEnabled()) await save.click({ timeout: HEADER_TIMEOUT });
-      await expect(page.getByTestId("text-unsaved-changes")).toHaveCount(0, { timeout: HEADER_TIMEOUT });
-      expect((await serverInputs(page, id)).warehouses).toEqual(before);
+      // DU-6.2 — no Save: if the replace changed the draft it autosaves; either way the end state must be equal.
+      await expect.poll(async () => (await serverInputs(page, id)).warehouses, { timeout: HEADER_TIMEOUT }).toEqual(before);
       for (const w of before.slice(0, 3)) await expect(page.getByTestId(`super-row-warehouses-${w.id}`)).toBeVisible();
     } finally {
       await page.request.delete(`/api/scenarios/${id}`);
@@ -317,7 +315,7 @@ test.describe("QFX quick fixes", () => {
       // MPR-2: capability is a grid, so the new long row shows up as the plant's product-2 cell.
       await expect(page.getByTestId("super-capability-plant-1-product-2")).toHaveValue("1234", { timeout: HEADER_TIMEOUT });
 
-      await page.getByTestId("button-save").click({ timeout: HEADER_TIMEOUT });
+      await waitForAutosave(page);
       await expect
         .poll(async () => (await serverInputs(page, id)).warehouses.some((w: { id: string }) => w.id === newId), { timeout: HEADER_TIMEOUT })
         .toBe(true);
@@ -369,9 +367,9 @@ test.describe("QFX quick fixes", () => {
       await expect(page.getByTestId("super-circuity-error")).toHaveCount(0);
       await expect(apply).toBeEnabled();
       await factor.press("Enter");
-      // Applying makes the factor part of the draft; Save persists it.
+      // Applying makes the factor part of the draft; autosave persists it.
       await expect(apply).toBeDisabled({ timeout: HEADER_TIMEOUT });
-      await page.getByTestId("button-save").click({ timeout: HEADER_TIMEOUT });
+      await waitForAutosave(page);
       await expect
         .poll(async () => (await serverInputs(page, id)).circuityFactor, { timeout: HEADER_TIMEOUT })
         .toBe(1.234);

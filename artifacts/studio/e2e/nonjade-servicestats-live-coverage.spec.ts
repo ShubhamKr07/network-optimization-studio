@@ -247,9 +247,9 @@ test.describe("Non-JADE ServiceStats live coverage — p-median-us (single-echel
       await page.getByTestId("sidebar-input-optimization-parameters").click();
       await expect(page.getByTestId("optimization-parameters-tab")).toBeVisible({ timeout: HEADER_TIMEOUT });
       await replaceBandsViaChipEditor(page, [200, 400, 800, 1600], [TINY_BOUNDARY]);
-      // Genuinely unsaved — proves this is a live client-side lens, not a
-      // silently-applied save.
-      await expect(page.getByTestId("text-unsaved-changes")).toBeVisible({ timeout: HEADER_TIMEOUT });
+      // The edit is in flight to autosave (a lens edit, never a solver input) — and it is a live client-side
+      // lens: nothing below re-solves.
+      await expect(page.getByTestId("autosave-status")).toBeVisible({ timeout: HEADER_TIMEOUT });
 
       const callsBeforeCheck = solveCalls.count();
 
@@ -343,7 +343,7 @@ test.describe("Non-JADE ServiceStats live coverage — two-echelon-gold-au (outb
       await page.getByTestId("sidebar-input-optimization-parameters").click();
       await expect(page.getByTestId("optimization-parameters-tab")).toBeVisible({ timeout: HEADER_TIMEOUT });
       await replaceBandsViaChipEditor(page, [500, 1000, 1500, 2000, 2600], [BOUNDARY]);
-      await expect(page.getByTestId("text-unsaved-changes")).toBeVisible({ timeout: HEADER_TIMEOUT });
+      await expect(page.getByTestId("autosave-status")).toBeVisible({ timeout: HEADER_TIMEOUT });
 
       const callsBeforeCheck = solveCalls.count();
 
@@ -446,9 +446,9 @@ test.describe("Non-JADE ServiceStats live coverage — max-coverage-us (single-e
       await page.getByTestId("sidebar-input-optimization-parameters").click();
       await expect(page.getByTestId("optimization-parameters-tab")).toBeVisible({ timeout: HEADER_TIMEOUT });
       await replaceBandsViaChipEditor(page, [450, 900, 1800, 3400], [TINY_BOUNDARY]);
-      // Genuinely unsaved — proves this is a live client-side lens, not a
-      // silently-applied save.
-      await expect(page.getByTestId("text-unsaved-changes")).toBeVisible({ timeout: HEADER_TIMEOUT });
+      // The edit is in flight to autosave (a lens edit, never a solver input) — and it is a live client-side
+      // lens: nothing below re-solves.
+      await expect(page.getByTestId("autosave-status")).toBeVisible({ timeout: HEADER_TIMEOUT });
 
       const callsBeforeCheck = solveCalls.count();
 

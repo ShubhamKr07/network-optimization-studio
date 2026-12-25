@@ -51,6 +51,7 @@ import { chooseMenuItem, closePopover, fillTableFilter, readGroupedNumber } from
 // `nonjade-servicestats-live-coverage.spec.ts`'s copy. The helper carries the
 // `objective: "coverage"` rationale (CH4OS).
 import { maxCoverageInputs } from "./helpers/maxCoverageInputs";
+import { waitForAutosave } from "./helpers/autosave";
 
 const HEADER_TIMEOUT = 10_000;
 // ch4-2s-9 — widened from 120_000: a real CBC solve of this 26-warehouse/
@@ -121,11 +122,9 @@ async function solveViaUi(page: Page, id: string): Promise<MaxCoverageResult> {
   return after.result!;
 }
 
+// DU-6.2 — no Save button: wait for the edit just made to autosave.
 async function saveViaHeader(page: Page): Promise<void> {
-  const save = page.getByTestId("button-save").first();
-  await expect(save).toBeEnabled({ timeout: HEADER_TIMEOUT });
-  await save.click();
-  await expect(save).toBeDisabled({ timeout: HEADER_TIMEOUT });
+  await waitForAutosave(page);
 }
 
 /** Locates the row whose FIRST cell (the entity-id column) is exactly
@@ -363,14 +362,10 @@ test.describe("Chapter 4 — Al's Athletics Max Coverage", () => {
       await page.getByTestId("create-entity-submit").click({ timeout: HEADER_TIMEOUT });
       await expect(page.getByTestId("create-entity-dialog")).not.toBeVisible({ timeout: HEADER_TIMEOUT });
 
-      // SCU-1.5 (spec B1.2) — this model's Save is INLINE in the Input Map's
-      // Layers row again (`saveInLayersRow` lists max-coverage-us), and the
-      // shared toolbar row does not render on this view.
+      // DU-6.2 — no Save anywhere on this view (Layers row or toolbar row): the add autosaves.
       await expect(page.getByTestId("workspace-toolbar-row")).toHaveCount(0);
-      const mapSave = page.locator('[data-testid="pmedian-map-toolbar"] [data-testid="button-save"]');
-      await expect(mapSave).toBeEnabled({ timeout: HEADER_TIMEOUT });
-      await mapSave.click();
-      await expect(mapSave).toBeDisabled({ timeout: HEADER_TIMEOUT });
+      await expect(page.getByTestId("button-save")).toHaveCount(0);
+      await waitForAutosave(page);
 
       // The added warehouse's estimated (mi) distances now appear in the
       // Distances tab, filtered by its display code.

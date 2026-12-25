@@ -16,6 +16,9 @@ import type { ExportEntity } from "@/lib/exportEntity";
 // behavior (disabledReasonFor / download's hard guard / unit+runId
 // forwarding) is under test.
 
+const { mockToast } = vi.hoisted(() => ({ mockToast: vi.fn() }));
+vi.mock("@/hooks/use-toast", () => ({ toast: mockToast }));
+
 vi.mock("@/lib/exportEntity", async () => {
   const actual = await vi.importActual<typeof import("@/lib/exportEntity")>("@/lib/exportEntity");
   return {
@@ -268,5 +271,36 @@ describe("ExportProvider", () => {
     expect(result.current.scenarioId).toBe(9);
     expect(result.current.unit).toBe("km");
     expect(result.current.runId).toBe(3);
+  });
+});
+
+// DU-6.2 (OQ3) — an INPUT export reads the saved row, so pending autosave writes land first; a result export reads the
+// solved run and does not wait. A failed flush must not export a file that misses the student's last change.
+describe("useExport — beforeDownload (autosave flush)", () => {
+  const wrapperWith = (beforeDownload: () => Promise<void>) => exportProviderWrapper({ scenarioId: 5, unit: "mi", beforeDownload });
+
+  it("awaits beforeDownload before an input export", async () => {
+    const order: string[] = [];
+    const beforeDownload = vi.fn(async () => { order.push("flush"); });
+    mockedDownload.mockImplementation(async () => { order.push("download"); });
+    const { result } = renderHook(() => useExport(), { wrapper: wrapperWith(beforeDownload) });
+    await act(async () => { await result.current.download("distances", "csv"); });
+    expect(order).toEqual(["flush", "download"]);
+  });
+
+  it("does not wait for it on a result export", async () => {
+    const beforeDownload = vi.fn(async () => undefined);
+    const { result } = renderHook(() => useExport(), { wrapper: wrapperWith(beforeDownload) });
+    await act(async () => { await result.current.download("flows", "csv"); });
+    expect(beforeDownload).not.toHaveBeenCalled();
+    expect(mockedDownload).toHaveBeenCalledTimes(1);
+  });
+
+  it("exports nothing and toasts the sentence when the flush fails", async () => {
+    const err = Object.assign(new Error("HTTP 422"), { status: 422, data: { error: "Demand must be positive." } });
+    const { result } = renderHook(() => useExport(), { wrapper: wrapperWith(async () => { throw err; }) });
+    await act(async () => { await result.current.download("distances", "csv"); });
+    expect(mockedDownload).not.toHaveBeenCalled();
+    expect(mockToast).toHaveBeenCalledWith(expect.objectContaining({ description: "Demand must be positive.", variant: "destructive" }));
   });
 });

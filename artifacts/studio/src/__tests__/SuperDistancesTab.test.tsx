@@ -24,7 +24,7 @@ function setup(over: Partial<SuperDistancesTabProps> = {}, initial: { method?: M
         if (typeof patch.circuityFactor === "number") setFactor(patch.circuityFactor);
         if (typeof patch.distanceMethod === "string") setMethod(patch.distanceMethod as Method);
       }}
-      onFetchRoad={onFetchRoad} fetchDisabledReason={null}
+      onFetchRoad={onFetchRoad}
       readOnly={false} plantIds={[]} warehouseIds={[]} customerIds={[]} network={NET} {...over} />;
   }
   render(<Host />);
@@ -196,7 +196,7 @@ describe("SuperDistancesTab circuity factor + Apply (QFX-9)", () => {
   it("re-syncs to the stored value when the draft changes from elsewhere (import, history restore)", async () => {
     const props: SuperDistancesTabProps = {
       distanceMethod: "circuity", circuityFactor: 1.17, overrides: [], onChange: vi.fn(), onFetchRoad: vi.fn(),
-      fetchDisabledReason: null, readOnly: false, plantIds: [], warehouseIds: [], customerIds: [], network: NET,
+      readOnly: false, plantIds: [], warehouseIds: [], customerIds: [], network: NET,
     };
     const { rerender } = render(<SuperDistancesTab {...props} />);
     const el = screen.getByTestId("super-circuity-factor");
@@ -220,11 +220,6 @@ describe("SuperDistancesTab road method", () => {
     expect(screen.queryByTestId("super-circuity-factor")).toBeNull();
     await userEvent.click(screen.getByTestId("super-road-fetch"));
     expect(h.onFetchRoad).toHaveBeenCalled();
-  });
-  it("is disabled with the reason as title", () => {
-    setup({ fetchDisabledReason: "Save your changes first" }, { method: "road" });
-    expect(screen.getByTestId("super-road-fetch")).toBeDisabled();
-    expect(screen.getByTestId("super-road-fetch")).toHaveAttribute("title", "Save your changes first");
   });
   it("is disabled read-only (history)", () => {
     setup({ readOnly: true }, { method: "road" });

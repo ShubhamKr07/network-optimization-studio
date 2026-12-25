@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render as rtlRender, screen, fireEvent } from "@testing-library/react";
+import { render as rtlRender, screen, fireEvent, waitFor } from "@testing-library/react";
 import { UnitProvider } from "@/contexts/UnitContext";
 
 // chen-bands-units, Part D — components rendered inside this tree now read the
@@ -86,11 +86,17 @@ const mockCloneScenario = { mutate: vi.fn(), mutateAsync: vi.fn(), isPending: fa
 const mockDeleteScenario = { mutate: vi.fn(), mutateAsync: vi.fn(), isPending: false };
 const mockLogoutUser = { mutate: vi.fn(), mutateAsync: vi.fn(), isPending: false };
 
+// DU-6.2 (D15) — debounce 0 so RTL waits with `waitFor` on real timers; the 1 s value is pinned in autosave.test.ts.
+vi.mock("@/lib/autosave", async importOriginal => ({ ...(await importOriginal<typeof import("@/lib/autosave")>()), AUTOSAVE_DEBOUNCE_MS: 0 }));
 vi.mock("@workspace/api-client-react", () => ({
   useListScenarios: vi.fn(),
   useGetScenario: vi.fn(),
   useGetDataset: vi.fn(),
   useUpdateScenario: vi.fn(() => mockUpdateScenario),
+  // DU-6.2 — the autosave queue writes through the generated plain functions (default: echo the sent body).
+  updateScenario: vi.fn(async (id: number, body: { inputs: unknown }) => ({ id, inputs: body.inputs })),
+  updateDistanceBands: vi.fn(async (id: number, body: { distanceBands: number[] }) => ({ id, inputs: { distanceBands: body.distanceBands } })),
+  updateInboundDistanceBands: vi.fn(async (id: number) => ({ id, inputs: {} })),
   // chen-bands-units, T14 - field-scoped distanceBands PATCH. Minimal mock;
   // only Workspace.test.tsx asserts on its call args (Save-bands routing).
   useUpdateDistanceBands: vi.fn(() => ({ mutate: vi.fn(), isPending: false })),
@@ -122,7 +128,11 @@ vi.mock("@workspace/api-client-react", () => ({
   getPrecheckScenarioQueryKey: vi.fn((id: number) => ["precheck", id]),
 }));
 
-import { Workspace, inputEntriesForModel, SAVE_BESIDE_FILTER_TABS } from "@/pages/Workspace";
+import { Workspace, inputEntriesForModel, SUPER_ACTIONS_BESIDE_FILTER_TABS } from "@/pages/Workspace";
+import { updateScenario as patchScenario, updateDistanceBands as patchBands, updateInboundDistanceBands as patchInbound } from "@workspace/api-client-react";
+const mockPatchScenario = vi.mocked(patchScenario);
+const mockPatchBands = vi.mocked(patchBands);
+const mockPatchInbound = vi.mocked(patchInbound);
 import { TABLE_TABS } from "@/components/data-table/tableRegistry";
 import { useGetScenario, useListScenarios, useGetDataset, useListModels } from "@workspace/api-client-react";
 
@@ -168,26 +178,14 @@ const FLOWS: TabCoverageEntry = { sidebarId: "flows", tabTestId: "button-downloa
 const COST_SUMMARY: TabCoverageEntry = { sidebarId: "cost-summary", tabTestId: "button-download-cost-summary" };
 const SERVICE_STATS: TabCoverageEntry = { sidebarId: "service-stats", tabTestId: "button-download-service-stats" };
 
-// WQF-C2 — where the shared Save rendered: beside Filter in a DataTable, in the toolbar row, or inline (Input Map Layers row).
-function saveLocation(): "table" | "row" | "inline" | "none" {
-  const save = screen.queryByTestId("button-save");
-  if (!save) return "none";
-  if (save.closest('[data-testid="data-table-save-slot"]')) return "table";
-  if (save.closest('[data-testid="workspace-toolbar-row"]')) return "row";
-  return "inline";
-}
-
+// MPR-3b (DU-6.2, D19) — there is no Save on any input tab: edits autosave. This replaces the WQF-C2 "where does Save
+// render" check, and the old inputMapSaveWiring.test.ts, whose bug class (an inert or doubled Save) cannot exist now.
 function runTabCoverage(inputs: TabCoverageEntry[], outputs: TabCoverageEntry[], modelId?: string) {
   for (const { sidebarId, tabTestId } of inputs) {
     fireEvent.click(screen.getByTestId(`sidebar-input-${sidebarId}`));
     expect(screen.getByTestId(tabTestId)).toBeInTheDocument();
     expect(screen.queryByTestId("tab-content-placeholder")).not.toBeInTheDocument();
-    // WQF-C2 — a listed tab must really mount a DataTable (else Save would vanish: "none"); every other
-    // tab keeps Save in the toolbar row. Input Map is skipped: its inline Save is not part of this change.
-    if (modelId && sidebarId !== "input-map") {
-      const expected = (SAVE_BESIDE_FILTER_TABS[modelId] ?? []).includes(sidebarId) ? "table" : "row";
-      expect(saveLocation(), `${modelId}/${sidebarId}`).toBe(expected);
-    }
+    if (modelId) expect(screen.queryByTestId("button-save"), `${modelId}/${sidebarId}`).not.toBeInTheDocument();
   }
   for (const { sidebarId, tabTestId } of outputs) {
     fireEvent.click(screen.getByTestId(`sidebar-output-${sidebarId}`));
@@ -196,6 +194,18 @@ function runTabCoverage(inputs: TabCoverageEntry[], outputs: TabCoverageEntry[],
   }
 }
 
+// The input tabs that mount a DataTable, per model (WQF-C2's former SAVE_BESIDE_FILTER_TABS, now owned by this test).
+const TABLE_TABS_BY_MODEL: Record<string, readonly string[]> = {
+  "p-median-us": ["customers", "warehouses", "distances"],
+  "p-median-brazil": ["customers", "warehouses", "distances"],
+  "max-coverage-us": ["customers", "warehouses", "distances"],
+  "delivery-teaching-us": ["customers", "warehouses", "deliveryCosts"],
+  "transport-coal": ["mines", "stations", "laneCosts"],
+  "two-echelon-gold-au": ["refineries", "customers", "distances"],
+  "two-echelon-jade-us": ["plants", "capability-matrix", "warehouses", "customers", "distances", "transportCosts"],
+  "super-model": ["products", "plants", "warehouses", "customers", "plantProducts", "demand", "transportCosts"],
+};
+
 // MPR-2 (spec §4.6) — a table tab that skips the registry would also skip tableStandard.test.ts. The Super Model's
 // own tables register as `super-<id>` (its Plants/Customers/Warehouses are not the JADE/p-median tabs); Transportation
 // Costs is the one shared tab.
@@ -203,7 +213,7 @@ describe("Workspace tab coverage — table registry", () => {
   const OUTPUT_TABLE_TABS = ["open-warehouses", "customer-assignments", "flows", "cost-summary", "service-stats"];
   it("every table tab id is in TABLE_TABS", () => {
     const registered = new Set(TABLE_TABS.map(t => t.tab));
-    for (const [modelId, tabs] of Object.entries(SAVE_BESIDE_FILTER_TABS))
+    for (const [modelId, tabs] of Object.entries(TABLE_TABS_BY_MODEL))
       for (const id of tabs) {
         const tab = modelId === "super-model" && id !== "transportCosts" ? `super-${id}` : id;
         expect(registered.has(tab), `${modelId}/${id} -> ${tab}`).toBe(true);
@@ -212,18 +222,13 @@ describe("Workspace tab coverage — table registry", () => {
   });
 });
 
-// QFX-3 — the Optimization Parameters tab's own Solve starts a solve (no
-// dialog) for this model. The save mock resolves with the persisted row so a
-// load-time-normalised (dirty) draft still reaches the enqueue.
-function assertTabSolveStartsSolve(scenarioId: number) {
-  mockUpdateScenario.mutate.mockImplementation(
-    (vars: { data: { inputs: Record<string, unknown> } }, opts: { onSuccess: (u: unknown) => void }) =>
-      opts.onSuccess({ id: scenarioId, inputs: vars.data.inputs }),
-  );
+// QFX-3 — the Optimization Parameters tab's own Solve starts a solve (no dialog) for this model. A draft that
+// the autosave has to write first (a load-time-normalised one) still reaches the enqueue once the write lands.
+async function assertTabSolveStartsSolve(scenarioId: number) {
   fireEvent.click(screen.getByTestId("sidebar-input-optimization-parameters"));
   fireEvent.click(screen.getByTestId("button-tab-solve"));
   expect(screen.queryByTestId("solve-dialog")).not.toBeInTheDocument();
-  expect(mockSolveScenario.mutate).toHaveBeenCalledTimes(1);
+  await waitFor(() => expect(mockSolveScenario.mutate).toHaveBeenCalledTimes(1));
   expect(mockSolveScenario.mutate.mock.calls[0][0]).toEqual({ scenarioId });
 }
 
@@ -318,9 +323,9 @@ describe("Workspace tab coverage — p-median-us", () => {
     );
   });
 
-  it("QFX-3: the Optimization Parameters tab's Solve starts a solve with no dialog", () => {
+  it("QFX-3: the Optimization Parameters tab's Solve starts a solve with no dialog", async () => {
     render(<Workspace modelId="p-median-us" userEmail="student@example.com" />);
-    assertTabSolveStartsSolve(solvedScenario.id);
+    await assertTabSolveStartsSolve(solvedScenario.id);
   });
 });
 
@@ -424,9 +429,9 @@ describe("Workspace tab coverage — transport-coal", () => {
     expect(screen.getByTestId("flow-row-KY-CHI")).toHaveTextContent("300");
   });
 
-  it("QFX-3: the Optimization Parameters tab's Solve starts a solve with no dialog", () => {
+  it("QFX-3: the Optimization Parameters tab's Solve starts a solve with no dialog", async () => {
     render(<Workspace modelId="transport-coal" userEmail="student@example.com" />);
-    assertTabSolveStartsSolve(solvedScenario.id);
+    await assertTabSolveStartsSolve(solvedScenario.id);
   });
 });
 
@@ -527,9 +532,9 @@ describe("Workspace tab coverage — two-echelon-gold-au", () => {
     );
   });
 
-  it("QFX-3: the Optimization Parameters tab's Solve starts a solve with no dialog", () => {
+  it("QFX-3: the Optimization Parameters tab's Solve starts a solve with no dialog", async () => {
     render(<Workspace modelId="two-echelon-gold-au" userEmail="student@example.com" />);
-    assertTabSolveStartsSolve(solvedScenario.id);
+    await assertTabSolveStartsSolve(solvedScenario.id);
   });
 });
 
@@ -653,9 +658,9 @@ describe("Workspace tab coverage — two-echelon-jade-us", () => {
     );
   });
 
-  it("QFX-3: the Optimization Parameters tab's Solve starts a solve with no dialog", () => {
+  it("QFX-3: the Optimization Parameters tab's Solve starts a solve with no dialog", async () => {
     render(<Workspace modelId="two-echelon-jade-us" userEmail="student@example.com" />);
-    assertTabSolveStartsSolve(solvedScenario.id);
+    await assertTabSolveStartsSolve(solvedScenario.id);
   });
 });
 
@@ -752,9 +757,9 @@ describe("Workspace tab coverage — p-median-brazil", () => {
     );
   });
 
-  it("QFX-3: the Optimization Parameters tab's Solve starts a solve with no dialog", () => {
+  it("QFX-3: the Optimization Parameters tab's Solve starts a solve with no dialog", async () => {
     render(<Workspace modelId="p-median-brazil" userEmail="student@example.com" />);
-    assertTabSolveStartsSolve(solvedScenario.id);
+    await assertTabSolveStartsSolve(solvedScenario.id);
   });
 });
 
@@ -855,9 +860,9 @@ describe("Workspace tab coverage — max-coverage-us", () => {
     );
   });
 
-  it("QFX-3: the Optimization Parameters tab's Solve starts a solve with no dialog", () => {
+  it("QFX-3: the Optimization Parameters tab's Solve starts a solve with no dialog", async () => {
     render(<Workspace modelId="max-coverage-us" userEmail="student@example.com" />);
-    assertTabSolveStartsSolve(solvedScenario.id);
+    await assertTabSolveStartsSolve(solvedScenario.id);
   });
 });
 
@@ -967,9 +972,9 @@ describe("Workspace tab coverage — delivery-teaching-us", () => {
     expect(screen.queryByTestId("sidebar-output-flows")).not.toBeInTheDocument();
   });
 
-  it("QFX-3: the Optimization Parameters tab's Solve starts a solve with no dialog", () => {
+  it("QFX-3: the Optimization Parameters tab's Solve starts a solve with no dialog", async () => {
     render(<Workspace modelId="delivery-teaching-us" userEmail="student@example.com" />);
-    assertTabSolveStartsSolve(solvedScenario.id);
+    await assertTabSolveStartsSolve(solvedScenario.id);
   });
 });
 
@@ -995,10 +1000,16 @@ describe("Workspace tab coverage — super-model", () => {
   });
 });
 
-it("WQF-C2: every SAVE_BESIDE_FILTER_TABS entry names a real sidebar tab of its model (31 pairs)", () => {
-  for (const [model, tabs] of Object.entries(SAVE_BESIDE_FILTER_TABS)) {
+it("every TABLE_TABS_BY_MODEL entry names a real sidebar tab of its model (31 pairs)", () => {
+  for (const [model, tabs] of Object.entries(TABLE_TABS_BY_MODEL)) {
     const ids = inputEntriesForModel(model as Parameters<typeof inputEntriesForModel>[0]).map(e => e.id);
     for (const t of tabs) expect(ids, `${model}/${t}`).toContain(t);
   }
-  expect(Object.values(SAVE_BESIDE_FILTER_TABS).flat()).toHaveLength(31);
+  expect(Object.values(TABLE_TABS_BY_MODEL).flat()).toHaveLength(31);
+});
+
+it("OQ7: every SUPER_ACTIONS_BESIDE_FILTER_TABS entry is a real Super sidebar tab (7)", () => {
+  const ids = inputEntriesForModel("super-model").map(e => e.id);
+  for (const t of SUPER_ACTIONS_BESIDE_FILTER_TABS) expect(ids, t).toContain(t);
+  expect(SUPER_ACTIONS_BESIDE_FILTER_TABS).toHaveLength(7);
 });

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render as rtlRender, screen, fireEvent, act } from "@testing-library/react";
+import { render as rtlRender, screen, fireEvent, act, waitFor } from "@testing-library/react";
 import { UnitProvider } from "@/contexts/UnitContext";
 
 // chen-bands-units, Part D — components rendered inside this tree now read the
@@ -96,11 +96,17 @@ const mockUpdateDistanceBands = { mutate: vi.fn(), mutateAsync: vi.fn(), isPendi
 const mockUpdateInboundDistanceBands = { mutate: vi.fn(), mutateAsync: vi.fn(), isPending: false };
 const mockSolveScenario = { mutate: vi.fn(), mutateAsync: vi.fn(), isPending: false };
 
+// DU-6.2 (D15) — debounce 0 so RTL waits with `waitFor` on real timers; the 1 s value is pinned in autosave.test.ts.
+vi.mock("@/lib/autosave", async importOriginal => ({ ...(await importOriginal<typeof import("@/lib/autosave")>()), AUTOSAVE_DEBOUNCE_MS: 0 }));
 vi.mock("@workspace/api-client-react", () => ({
   useListScenarios: vi.fn(),
   useGetScenario: vi.fn(),
   useGetDataset: vi.fn(),
   useUpdateScenario: vi.fn(() => mockUpdateScenario),
+  // DU-6.2 — the autosave queue writes through the generated plain functions (default: echo the sent body).
+  updateScenario: vi.fn(async (id: number, body: { inputs: unknown }) => ({ id, inputs: body.inputs })),
+  updateDistanceBands: vi.fn(async (id: number, body: { distanceBands: number[] }) => ({ id, inputs: { distanceBands: body.distanceBands } })),
+  updateInboundDistanceBands: vi.fn(async (id: number) => ({ id, inputs: {} })),
   // chen-bands-units, Part G, T14 — field-scoped `distanceBands` PATCH,
   // used by the Save control when only the band lens is dirty.
   useUpdateDistanceBands: vi.fn(() => mockUpdateDistanceBands),
@@ -125,6 +131,10 @@ vi.mock("@workspace/api-client-react", () => ({
 }));
 
 import { Workspace } from "@/pages/Workspace";
+import { updateScenario as patchScenario, updateDistanceBands as patchBands, updateInboundDistanceBands as patchInbound } from "@workspace/api-client-react";
+const mockPatchScenario = vi.mocked(patchScenario);
+const mockPatchBands = vi.mocked(patchBands);
+const mockPatchInbound = vi.mocked(patchInbound);
 import { useGetScenario, useListScenarios, useGetDataset, useListModels, useGetSolveJob } from "@workspace/api-client-react";
 import { useSearch } from "wouter";
 // CH4UX-4 — `ch4Scenario`/`maxCoverageInputs` are shared fixtures (see
@@ -266,7 +276,7 @@ describe("Workspace — #1 live band recolor + history-entry sync (all models)",
   // structurally, with no per-entry sync needed. A bands-only edit now
   // routes through the FIELD-SCOPED PATCH (`useUpdateDistanceBands`), never
   // `useUpdateScenario`.
-  it("a bands-only edit survives step-away/step-back (the lens is independent of history), and Save routes through the field-scoped PATCH", () => {
+  it("a bands-only edit survives step-away/step-back (the lens is independent of history), and it autosaves through the field-scoped PATCH", async () => {
     const { rerender } = render(<Workspace modelId="p-median-us" userEmail="student@example.com" />);
 
     // A second solve lands on the SAME scenario (new `.result` reference) —
@@ -291,18 +301,12 @@ describe("Workspace — #1 live band recolor + history-entry sync (all models)",
     fireEvent.click(screen.getByTestId("sidebar-output-output-map"));
     expect(outputMapTabSpy).toHaveBeenCalledWith(expect.objectContaining({ bands: [100, 200, 300] }));
 
-    // Save routes through the field-scoped PATCH, labelled "Save bands",
-    // never the whole-input PATCH.
-    fireEvent.click(screen.getByTestId("sidebar-input-optimization-parameters"));
-    expect(screen.getByTestId("button-save")).toHaveTextContent("Save bands");
-    fireEvent.click(screen.getByTestId("button-save"));
-
-    expect(mockUpdateDistanceBands.mutate).toHaveBeenCalledTimes(1);
-    expect(mockUpdateDistanceBands.mutate.mock.calls[0][0]).toEqual({
-      scenarioId: scenarioA.id,
-      data: { distanceBands: [100, 200, 300] },
-    });
-    expect(mockUpdateScenario.mutate).not.toHaveBeenCalled();
+    // The edit autosaved through the field-scoped PATCH, exactly once (stepping did not re-send it),
+    // never through the whole-input PATCH.
+    await waitFor(() => expect(mockPatchBands).toHaveBeenCalledTimes(1));
+    expect(mockPatchBands.mock.calls[0][0]).toBe(scenarioA.id);
+    expect(mockPatchBands.mock.calls[0][1]).toEqual({ distanceBands: [100, 200, 300] });
+    expect(mockPatchScenario).not.toHaveBeenCalled();
   });
 });
 
@@ -619,7 +623,7 @@ describe("Workspace — JADE uses the shared chip band editor, no validity gate 
   // chen-bands-units — a band-only edit (nothing ordinary changed) now
   // routes through the FIELD-SCOPED `distanceBands` PATCH (decision 1f),
   // never the whole-input PATCH.
-  it("adding a 5th band and saving succeeds with no error — no validity gating blocks it", () => {
+  it("adding a 5th band autosaves it with no error — no validity gating blocks it", async () => {
     render(<Workspace modelId="two-echelon-jade-us" userEmail="student@example.com" />);
     fireEvent.click(screen.getByTestId("sidebar-input-optimization-parameters"));
 
@@ -628,30 +632,18 @@ describe("Workspace — JADE uses the shared chip band editor, no validity gate 
     fireEvent.click(screen.getByTestId("button-add-band-confirm"));
 
     expect(screen.getByTestId("button-remove-band-3000")).toBeInTheDocument();
-    expect(screen.getByTestId("button-save")).toBeEnabled();
-    expect(screen.getByTestId("button-save")).toHaveTextContent("Save bands");
 
-    fireEvent.click(screen.getByTestId("button-save"));
-    expect(mockUpdateDistanceBands.mutate).toHaveBeenCalledTimes(1);
-    expect(mockUpdateDistanceBands.mutate.mock.calls[0][0]).toEqual({
-      scenarioId: unsolvedScenario.id,
-      data: { distanceBands: [200, 400, 800, 1600, 3000] },
-    });
-    expect(mockUpdateScenario.mutate).not.toHaveBeenCalled();
+    await waitFor(() => expect(mockPatchBands).toHaveBeenCalledTimes(1));
+    expect(mockPatchBands.mock.calls[0][0]).toBe(unsolvedScenario.id);
+    expect(mockPatchBands.mock.calls[0][1]).toEqual({ distanceBands: [200, 400, 800, 1600, 3000] });
+    expect(mockPatchScenario).not.toHaveBeenCalled();
+    await waitFor(() => expect(screen.getByTestId("autosave-status")).toHaveAttribute("data-status", "saved"));
+    expect(screen.getByTestId("button-remove-band-3000")).toBeInTheDocument();
   });
 
-  // The same band-only edit, saved from the INPUT MAP tab instead.
-  //
-  // This model's Save lives in the Input Map's own Layers row
-  // (`saveInLayersRowJade`), and Workspace.tsx suppresses the shared toolbar
-  // Save on that tab so there is never a duplicate — so the Layers-row
-  // control is the ONLY Save on screen there, and it must honour the same
-  // contract the toolbar one does. Before this fix it was wired
-  // `isDirty={isDirty}` / `onSave={handleSaveInputs}` — `ordinaryDirty` only
-  // — so a bands-only edit left the one visible Save greyed out and inert.
-  // The edit was not lost (any other input tab still offered "Save bands"),
-  // but on this tab the affordance was dead with nothing on screen saying so.
-  it("a bands-only edit is saveable from the Input Map's own Layers-row Save", () => {
+  // The same band-only edit, made with the INPUT MAP tab open: it autosaves through the field-scoped route and no
+  // Save control renders there (DU-6.2).
+  it("a band edit made with the Input Map open autosaves through the field-scoped route; no button-save renders", async () => {
     render(<Workspace modelId="two-echelon-jade-us" userEmail="student@example.com" />);
     fireEvent.click(screen.getByTestId("sidebar-input-optimization-parameters"));
 
@@ -661,21 +653,11 @@ describe("Workspace — JADE uses the shared chip band editor, no validity gate 
 
     fireEvent.click(screen.getByTestId("sidebar-input-input-map"));
     expect(screen.getByTestId("input-map-tab")).toBeInTheDocument();
+    expect(screen.queryByTestId("button-save")).not.toBeInTheDocument();
 
-    // Exactly one Save on this tab — the toolbar's is suppressed here, so the
-    // assertions below cannot be passing by reading the wrong control.
-    expect(screen.getAllByTestId("button-save")).toHaveLength(1);
-    expect(screen.getByTestId("text-unsaved-changes")).toBeInTheDocument();
-    expect(screen.getByTestId("button-save")).toBeEnabled();
-    expect(screen.getByTestId("button-save")).toHaveTextContent("Save bands");
-
-    fireEvent.click(screen.getByTestId("button-save"));
-    expect(mockUpdateDistanceBands.mutate).toHaveBeenCalledTimes(1);
-    expect(mockUpdateDistanceBands.mutate.mock.calls[0][0]).toEqual({
-      scenarioId: unsolvedScenario.id,
-      data: { distanceBands: [200, 400, 800, 1600, 3000] },
-    });
-    expect(mockUpdateScenario.mutate).not.toHaveBeenCalled();
+    await waitFor(() => expect(mockPatchBands).toHaveBeenCalledTimes(1));
+    expect(mockPatchBands.mock.calls[0][1]).toEqual({ distanceBands: [200, 400, 800, 1600, 3000] });
+    expect(mockPatchScenario).not.toHaveBeenCalled();
   });
 
   it("removing down to one band disables that last band's × control (Optimization Parameters)", () => {
@@ -925,24 +907,25 @@ describe("Workspace — DU-4.1 inbound distance bands (two-echelon-jade-us)", ()
     expect(screen.getByText(/^Distance bands/)).toBeInTheDocument();
   });
 
-  it("an inbound edit is a lens-only change: Save bands -> the inbound route only, then the lens is not dirty (PR4-2)", () => {
-    const { rerender } = setup(jadeInputs);
+  // A write held in flight until the test releases it (DU-6.2: the queue sends one request at a time).
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  function holdNext(mock: { mockImplementationOnce: (f: any) => unknown }, respond: (...a: any[]) => unknown) {
+    let release: () => void = () => undefined;
+    mock.mockImplementationOnce((...a: unknown[]) => new Promise(resolve => { release = () => resolve(respond(...a)); }));
+    return () => release();
+  }
+
+  it("an inbound edit is a lens-only change: it autosaves through the inbound route only, then nothing is left to save (PR4-2)", async () => {
+    setup(jadeInputs);
     // The inbound editor is seeded with a copy of the customer-facing bands.
     fireEvent.click(screen.getByTestId("inbound-button-remove-band-1600"));
-    expect(screen.getByTestId("button-save")).toHaveTextContent("Save bands");
-    fireEvent.click(screen.getByTestId("button-save"));
 
-    expect(mockUpdateDistanceBands.mutate).not.toHaveBeenCalled();
-    expect(mockUpdateScenario.mutate).not.toHaveBeenCalled();
-    expect(mockUpdateInboundDistanceBands.mutate).toHaveBeenCalledTimes(1);
-    expect(mockUpdateInboundDistanceBands.mutate.mock.calls[0][0]).toEqual({
-      scenarioId: 1, data: { inboundDistanceBands: [200, 400, 800] },
-    });
-    // The server's returned row advances the saved ref -> not dirty.
-    const opts = mockUpdateInboundDistanceBands.mutate.mock.calls[0][1];
-    act(() => opts.onSuccess({ ...mkScenario({ ...jadeInputs, inboundDistanceBands: [200, 400, 800] }) }));
-    rerender();
-    expect(screen.getByTestId("button-save")).toBeDisabled();
+    await waitFor(() => expect(mockPatchInbound).toHaveBeenCalledTimes(1));
+    expect(mockPatchInbound.mock.calls[0][0]).toBe(1);
+    expect(mockPatchInbound.mock.calls[0][1]).toEqual({ inboundDistanceBands: [200, 400, 800] });
+    expect(mockPatchBands).not.toHaveBeenCalled();
+    expect(mockPatchScenario).not.toHaveBeenCalled();
+    await waitFor(() => expect(screen.getByTestId("autosave-status")).toHaveAttribute("data-status", "saved"));
     expect(screen.getByTestId("inbound-bands-reset")).toBeInTheDocument();
   });
 
@@ -956,48 +939,52 @@ describe("Workspace — DU-4.1 inbound distance bands (two-echelon-jade-us)", ()
     expect(jadeFlowsTabSpy).toHaveBeenCalledWith(expect.objectContaining({ bands: [200, 400, 800, 1600], inboundBands: [100, 500] }));
   });
 
-  it("a bands save that resolves after a scenario switch does not dirty the new scenario's lens (DU-4.F1)", () => {
+  it("a bands save that resolves after a scenario switch does not dirty the new scenario's lens (DU-4.F1)", async () => {
     const { rerender } = setup(jadeInputs);
+    const release = holdNext(mockPatchInbound, () => mkScenario({ ...jadeInputs, inboundDistanceBands: [200, 400, 800] }));
     fireEvent.click(screen.getByTestId("inbound-button-remove-band-1600"));
-    fireEvent.click(screen.getByTestId("button-save"));
-    const opts = mockUpdateInboundDistanceBands.mutate.mock.calls[0][1];
+    await waitFor(() => expect(mockPatchInbound).toHaveBeenCalledTimes(1));
     // Switch to scenario 2 (same inputs, no inbound key) before the PATCH lands.
     const scB = { ...mkScenario(jadeInputs), id: 2, name: "JADE B" };
     mockUseGetScenario.mockReturnValue({ data: scB } as unknown as ReturnType<typeof useGetScenario>);
     mockUseListScenarios.mockReturnValue({ data: [scB] } as unknown as ReturnType<typeof useListScenarios>);
     mockUseSearch.mockReturnValue("?scenario=2");
     rerender();
-    act(() => opts.onSuccess({ ...mkScenario({ ...jadeInputs, inboundDistanceBands: [200, 400, 800] }) }));
+    await act(async () => { release(); });
     rerender();
-    expect(screen.getByTestId("button-save")).toBeDisabled();
+    await new Promise(r => setTimeout(r, 30));
+    // Nothing was written for scenario 2, and its lens is still the customer-facing fallback.
+    expect(mockPatchInbound).toHaveBeenCalledTimes(1);
+    expect(mockPatchScenario).not.toHaveBeenCalled();
+    expect(screen.getByTestId("inbound-bands-hint")).toBeInTheDocument();
   });
 
-  it("a whole-input save that resolves after a scenario switch leaves the new scenario's draft untouched and clean (DU-4.R1)", () => {
+  it("a whole-input save that resolves after a scenario switch leaves the new scenario's draft untouched and clean (DU-4.R1)", async () => {
     const { rerender } = setup(jadeInputs);
+    const release = holdNext(mockPatchScenario, () => mkScenario({ ...jadeInputs, gap: 5 }));
     fireEvent.change(screen.getByTestId("input-gap"), { target: { value: "5" } });
-    fireEvent.click(screen.getByTestId("button-save"));
-    const opts = mockUpdateScenario.mutate.mock.calls[0][1];
+    await waitFor(() => expect(mockPatchScenario).toHaveBeenCalledTimes(1));
     const scB = { ...mkScenario(jadeInputs), id: 2, name: "JADE B" };
     mockUseGetScenario.mockReturnValue({ data: scB } as unknown as ReturnType<typeof useGetScenario>);
     mockUseListScenarios.mockReturnValue({ data: [scB] } as unknown as ReturnType<typeof useListScenarios>);
     mockUseSearch.mockReturnValue("?scenario=2");
     rerender();
-    act(() => opts.onSuccess(mkScenario({ ...jadeInputs, gap: 5 })));
+    await act(async () => { release(); });
     rerender();
+    await new Promise(r => setTimeout(r, 30));
     expect((screen.getByTestId("input-gap") as HTMLInputElement).value).toBe("0");
-    expect(screen.getByTestId("button-save")).toBeDisabled();
+    expect(mockPatchScenario).toHaveBeenCalledTimes(1);   // no write for the new scenario
   });
 
-  it("with both lenses dirty the inbound save fires only after the outbound save resolves (DU-4.R1)", () => {
+  it("with both lenses edited the inbound write is sent only after the outbound write resolves (DU-4.R1)", async () => {
     setup(jadeInputs);
+    const release = holdNext(mockPatchBands, () => mkScenario({ ...jadeInputs, distanceBands: [400, 800, 1600] }));
     fireEvent.click(screen.getByTestId("inbound-button-remove-band-1600"));
     fireEvent.click(screen.getByTestId("button-remove-band-200"));
-    fireEvent.click(screen.getByTestId("button-save"));
-    expect(mockUpdateDistanceBands.mutate).toHaveBeenCalledTimes(1);
-    expect(mockUpdateInboundDistanceBands.mutate).not.toHaveBeenCalled();
-    const opts = mockUpdateDistanceBands.mutate.mock.calls[0][1];
-    act(() => opts.onSuccess(mkScenario({ ...jadeInputs, distanceBands: [400, 800, 1600] })));
-    expect(mockUpdateInboundDistanceBands.mutate).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(mockPatchBands).toHaveBeenCalledTimes(1));
+    expect(mockPatchInbound).not.toHaveBeenCalled();
+    await act(async () => { release(); });
+    await waitFor(() => expect(mockPatchInbound).toHaveBeenCalledTimes(1));
   });
 
   it("falling back passes inboundBands undefined to the map", () => {
@@ -1008,57 +995,53 @@ describe("Workspace — DU-4.1 inbound distance bands (two-echelon-jade-us)", ()
     expect(call.inboundBands).toBeUndefined();
   });
 
-  it("reset (Q4): 'Use customer-facing bands' sends null, the key leaves the lens, and the hint returns after the save", () => {
-    const { rerender } = setup({ ...jadeInputs, inboundDistanceBands: [100, 500] });
+  it("reset (Q4): 'Use customer-facing bands' sends null, the key leaves the lens, and the hint returns", async () => {
+    setup({ ...jadeInputs, inboundDistanceBands: [100, 500] });
     expect(screen.queryByTestId("inbound-bands-hint")).toBeNull();
     fireEvent.click(screen.getByTestId("inbound-bands-reset"));
     expect(screen.getByTestId("inbound-bands-hint")).toBeInTheDocument();
-    expect(screen.getByTestId("button-save")).toHaveTextContent("Save bands");
-    fireEvent.click(screen.getByTestId("button-save"));
-    expect(mockUpdateInboundDistanceBands.mutate.mock.calls[0][0]).toEqual({ scenarioId: 1, data: { inboundDistanceBands: null } });
-    const opts = mockUpdateInboundDistanceBands.mutate.mock.calls[0][1];
-    act(() => opts.onSuccess(mkScenario(jadeInputs)));
-    rerender();
-    expect(screen.getByTestId("button-save")).toBeDisabled();
+    await waitFor(() => expect(mockPatchInbound).toHaveBeenCalledTimes(1));
+    expect(mockPatchInbound.mock.calls[0][1]).toEqual({ inboundDistanceBands: null });
+    await waitFor(() => expect(screen.getByTestId("autosave-status")).toHaveAttribute("data-status", "saved"));
     expect(screen.getByTestId("inbound-bands-hint")).toBeInTheDocument();
     expect(screen.getByTestId("inbound-band-1600")).toBeInTheDocument(); // seeded with the customer-facing copy again
   });
 
-  it("whole-input save carries the saved inbound lens from the persisted row and is not left dirty (PR4-2)", () => {
+  it("whole-input autosave carries the saved inbound lens from the persisted row and is not left pending (PR4-2)", async () => {
     setup({ ...jadeInputs, inboundDistanceBands: [100, 500] });
     fireEvent.change(screen.getByTestId("input-gap"), { target: { value: "5" } });
-    fireEvent.click(screen.getByTestId("button-save"));
-    const payload = mockUpdateScenario.mutate.mock.calls[0][0].data.inputs as Record<string, unknown>;
+    await waitFor(() => expect(mockPatchScenario).toHaveBeenCalledTimes(1));
+    const payload = mockPatchScenario.mock.calls[0][1].inputs as Record<string, unknown>;
     expect(payload.inboundDistanceBands).toEqual([100, 500]);
-    const opts = mockUpdateScenario.mutate.mock.calls[0][1];
-    act(() => opts.onSuccess({ ...mkScenario({ ...jadeInputs, gap: 5, inboundDistanceBands: [100, 500] }) }));
-    expect(screen.getByTestId("button-save")).toBeDisabled();
+    await waitFor(() => expect(screen.getByTestId("autosave-status")).toHaveAttribute("data-status", "saved"));
+    await new Promise(r => setTimeout(r, 30));
+    expect(mockPatchScenario).toHaveBeenCalledTimes(1);   // adopting the response enqueued nothing
   });
 
-  it("whole-input save omits the key when the lens was reset", () => {
+  it("whole-input autosave omits the key when the lens was reset", async () => {
     setup({ ...jadeInputs, inboundDistanceBands: [100, 500] });
     fireEvent.click(screen.getByTestId("inbound-bands-reset"));
     fireEvent.change(screen.getByTestId("input-gap"), { target: { value: "5" } });
-    fireEvent.click(screen.getByTestId("button-save"));
-    expect("inboundDistanceBands" in mockUpdateScenario.mutate.mock.calls[0][0].data.inputs).toBe(false);
+    await waitFor(() => expect(mockPatchScenario).toHaveBeenCalledTimes(1));
+    expect("inboundDistanceBands" in (mockPatchScenario.mock.calls[0][1].inputs as object)).toBe(false);
   });
 
-  it("whole-input save never invents the key for an absent lens", () => {
+  it("whole-input autosave never invents the key for an absent lens", async () => {
     setup(jadeInputs);
     fireEvent.change(screen.getByTestId("input-gap"), { target: { value: "5" } });
-    fireEvent.click(screen.getByTestId("button-save"));
-    expect("inboundDistanceBands" in mockUpdateScenario.mutate.mock.calls[0][0].data.inputs).toBe(false);
+    await waitFor(() => expect(mockPatchScenario).toHaveBeenCalledTimes(1));
+    expect("inboundDistanceBands" in (mockPatchScenario.mock.calls[0][1].inputs as object)).toBe(false);
   });
 
-  it("the solve-triggered save adopts the server's inbound lens (not dirty afterwards) and the Solve dialog has a single band editor (Q5)", () => {
+  it("the solve flushes the autosave first, which keeps the saved inbound lens, and the Solve dialog has a single band editor (Q5)", async () => {
     setup({ ...jadeInputs, inboundDistanceBands: [100, 500] });
     fireEvent.change(screen.getByTestId("input-gap"), { target: { value: "5" } });
     fireEvent.click(screen.getByTestId("button-run-optimizer"));
     expect(screen.queryByTestId("solve-dialog-inbound-button-bands-plus")).toBeNull();
     fireEvent.click(screen.getByTestId("solve-dialog-solve"));
-    const [vars, opts] = mockUpdateScenario.mutate.mock.calls[0];
-    expect(vars.data.inputs.inboundDistanceBands).toEqual([100, 500]);
-    act(() => opts.onSuccess({ ...mkScenario({ ...jadeInputs, gap: 5, inboundDistanceBands: [100, 500] }) }));
-    expect(screen.getByTestId("button-save")).toBeDisabled();
+    await waitFor(() => expect(mockSolveScenario.mutate).toHaveBeenCalledTimes(1));
+    expect(mockPatchScenario).toHaveBeenCalledTimes(1);
+    expect((mockPatchScenario.mock.calls[0][1].inputs as Record<string, unknown>).inboundDistanceBands).toEqual([100, 500]);
+    expect(mockPatchScenario.mock.invocationCallOrder[0]).toBeLessThan(mockSolveScenario.mutate.mock.invocationCallOrder[0]);
   });
 });

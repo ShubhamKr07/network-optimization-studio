@@ -19,6 +19,7 @@ import { test, expect, type Page } from "./fixtures";
 import { expectCsvJsonDownload } from "./helpers/download";
 import { skipIfJadeLocked } from "./helpers/modelLock";
 import { readSolvedAt } from "./helpers/solvedAt";
+import { waitForAutosave } from "./helpers/autosave";
 
 // Bounds every action (click/fill/hover/etc — NOT `expect()` assertions,
 // which have their own separate default) to a real, diagnosable failure
@@ -634,7 +635,7 @@ test.describe("Cross-model regression — p-median-us (requirement #1 all-models
       await page.getByTestId("button-bands-plus").click();
       await page.getByTestId("input-new-band").fill("2000");
       await page.getByTestId("button-add-band-confirm").click();
-      await expect(page.getByTestId("text-unsaved-changes")).toBeVisible({ timeout: HEADER_TIMEOUT });
+      await expect(page.getByTestId("autosave-status")).toBeVisible({ timeout: HEADER_TIMEOUT });
 
       // Live recolor on the Output Map — zero navigation-driven data
       // refetch, zero solve calls — just switching tabs re-renders from the
@@ -648,9 +649,7 @@ test.describe("Cross-model regression — p-median-us (requirement #1 all-models
       // Save the bands-only change.
       await page.getByTestId("sidebar-input-optimization-parameters").click();
       await expect(page.getByTestId("optimization-parameters-tab")).toBeVisible({ timeout: HEADER_TIMEOUT });
-      await expect(page.getByTestId("button-save")).toBeEnabled({ timeout: HEADER_TIMEOUT });
-      await page.getByTestId("button-save").click();
-      await expect(page.getByTestId("button-save")).toBeDisabled({ timeout: HEADER_TIMEOUT });
+      await waitForAutosave(page);
 
       // Reload for real, re-verify: no stale banner, bands persisted, still
       // 5 legend swatches, still zero solve calls fired by any of this.

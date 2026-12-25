@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render as rtlRender, screen, fireEvent, act } from "@testing-library/react";
+import { render as rtlRender, screen, fireEvent, act, waitFor } from "@testing-library/react";
 import { UnitProvider } from "@/contexts/UnitContext";
 
 // chen-bands-units, Part D — components rendered inside this tree now read the
@@ -74,11 +74,17 @@ const mockCloneScenario = { mutate: vi.fn(), mutateAsync: vi.fn(), isPending: fa
 const mockDeleteScenario = { mutate: vi.fn(), mutateAsync: vi.fn(), isPending: false };
 const mockLogoutUser = { mutate: vi.fn(), mutateAsync: vi.fn(), isPending: false };
 
+// DU-6.2 (D15) — debounce 0 so RTL waits with `waitFor` on real timers; the 1 s value is pinned in autosave.test.ts.
+vi.mock("@/lib/autosave", async importOriginal => ({ ...(await importOriginal<typeof import("@/lib/autosave")>()), AUTOSAVE_DEBOUNCE_MS: 0 }));
 vi.mock("@workspace/api-client-react", () => ({
   useListScenarios: vi.fn(() => ({ data: [scenario] })),
   useGetScenario: vi.fn(() => ({ data: scenario })),
   useGetDataset: vi.fn(() => ({ data: dataset })),
   useUpdateScenario: vi.fn(() => mockUpdateScenario),
+  // DU-6.2 — the autosave queue writes through the generated plain functions (default: echo the sent body).
+  updateScenario: vi.fn(async (id: number, body: { inputs: unknown }) => ({ id, inputs: body.inputs })),
+  updateDistanceBands: vi.fn(async (id: number, body: { distanceBands: number[] }) => ({ id, inputs: { distanceBands: body.distanceBands } })),
+  updateInboundDistanceBands: vi.fn(async (id: number) => ({ id, inputs: {} })),
   // chen-bands-units, T14 - field-scoped distanceBands PATCH. Minimal mock;
   // only Workspace.test.tsx asserts on its call args (Save-bands routing).
   useUpdateDistanceBands: vi.fn(() => ({ mutate: vi.fn(), isPending: false })),
@@ -117,6 +123,10 @@ vi.mock("@workspace/api-client-react", () => ({
 }));
 
 import { Workspace } from "@/pages/Workspace";
+import { updateScenario as patchScenario, updateDistanceBands as patchBands, updateInboundDistanceBands as patchInbound } from "@workspace/api-client-react";
+const mockPatchScenario = vi.mocked(patchScenario);
+const mockPatchBands = vi.mocked(patchBands);
+const mockPatchInbound = vi.mocked(patchInbound);
 import { useGetScenario, useListScenarios } from "@workspace/api-client-react";
 
 const mockUseGetScenario = vi.mocked(useGetScenario);
@@ -141,128 +151,97 @@ describe("Workspace — Input Map v2 mode dispatch (T8)", () => {
     expect(screen.queryByTestId("input-map-placement-toggle")).not.toBeInTheDocument();
   });
 
-  it("shows the manual-Save toolbar on the Input Map tab for p-median-us", () => {
+  it("shows no Save anywhere on the Input Map tab for p-median-us (DU-6.2): edits autosave", () => {
     renderWorkspace();
     fireEvent.click(screen.getByTestId("sidebar-input-input-map"));
-    expect(screen.getByTestId("button-save")).toBeInTheDocument();
-    expect(screen.getByTestId("button-save")).toBeDisabled();
+    expect(screen.queryByTestId("button-save")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("text-unsaved-changes")).not.toBeInTheDocument();
   });
 
-  // T4/R4 — Save relocated INTO the map's own Layers row for p-median-us;
-  // the shared Workspace-level toolbar above the tab content region must be
-  // suppressed for this specific tab so there is exactly one Save control,
-  // not two.
-  it("R4 — Save lives inside the Input Map's own Layers row, not the shared toolbar above it, for p-median-us", () => {
-    renderWorkspace();
-    fireEvent.click(screen.getByTestId("sidebar-input-input-map"));
-
-    const toolbar = screen.getByTestId("pmedian-map-toolbar");
-    const saveButton = screen.getByTestId("button-save");
-    expect(toolbar).toContainElement(saveButton);
-    // Exactly one Save control on screen — the shared toolbar's own Save row
-    // did not also render alongside it.
-    expect(screen.getAllByTestId("button-save")).toHaveLength(1);
-  });
-
-  // Every OTHER editable tab (Warehouses here) keeps the shared toolbar Save
-  // unchanged — R4's relocation is scoped to the Input Map tab only.
-  it("other editable tabs (Warehouses) keep the shared toolbar Save, unaffected by R4", () => {
+  // Every editable tab (Warehouses here) is Save-less too — the Layers-row relocation (R4) is gone with Save itself.
+  it("other editable tabs (Warehouses) show no Save either", () => {
     renderWorkspace();
     fireEvent.click(screen.getByTestId("sidebar-input-warehouses"));
 
     expect(screen.queryByTestId("pmedian-map-toolbar")).not.toBeInTheDocument();
-    expect(screen.getByTestId("button-save")).toBeInTheDocument();
+    expect(screen.queryByTestId("button-save")).not.toBeInTheDocument();
   });
 });
 
-describe("Workspace — Input Map v2 Save reconciliation + estimate toast (T8)", () => {
-  it("creating a warehouse via the map, then Saving, adopts the RESPONSE inputs (isDirty clears) and toasts the count of newly-estimated distances for that entity", () => {
+// The server's response to the autosave write: T1's normalizer filled in an estimated distance for the new warehouse.
+function mockNormalizerResponse() {
+  mockPatchScenario.mockImplementationOnce(async (_id, body) => {
+    const sent = body.inputs as typeof pmedianInputs;
+    const newId = sent.addedWarehouses[0].id;
+    return {
+      ...scenario,
+      inputs: {
+        ...pmedianInputs,
+        addedWarehouses: sent.addedWarehouses,
+        distanceOverrides: [{ fromId: newId, toId: "C1", distance: 321.5, estimated: true }],
+      },
+    } as never;
+  });
+}
+
+function addWarehouseViaMap() {
+  const mapEl = document.querySelector(".leaflet-container") as HTMLElement;
+  fireEvent.contextMenu(mapEl, { clientX: 30, clientY: 30 });
+  fireEvent.click(screen.getByTestId("map-add-menu-wh"));
+  expect(screen.getByTestId("create-entity-dialog")).toBeInTheDocument();
+  fireEvent.click(screen.getByTestId("create-entity-submit"));
+}
+
+describe("Workspace — Input Map v2 autosave reconciliation + estimate toast (T8)", () => {
+  it("creating a warehouse via the map autosaves it, adopts the RESPONSE inputs (no second write) and toasts the count of newly-estimated distances for that entity", async () => {
+    mockNormalizerResponse();
     renderWorkspace();
     fireEvent.click(screen.getByTestId("sidebar-input-input-map"));
+    addWarehouseViaMap();
 
-    // Right-click empty map -> Add warehouse here -> submit the create dialog.
-    const mapEl = document.querySelector(".leaflet-container") as HTMLElement;
-    fireEvent.contextMenu(mapEl, { clientX: 30, clientY: 30 });
-    fireEvent.click(screen.getByTestId("map-add-menu-wh"));
-    expect(screen.getByTestId("create-entity-dialog")).toBeInTheDocument();
-    fireEvent.click(screen.getByTestId("create-entity-submit"));
-
-    expect(screen.getByTestId("button-save")).toBeEnabled();
-    fireEvent.click(screen.getByTestId("button-save"));
-
-    expect(mockUpdateScenario.mutate).toHaveBeenCalledTimes(1);
-    const [saveArgs, saveOpts] = mockUpdateScenario.mutate.mock.calls[0];
-    const sentAddedWarehouses = (saveArgs.data.inputs as typeof pmedianInputs).addedWarehouses;
+    await waitFor(() => expect(mockPatchScenario).toHaveBeenCalledTimes(1));
+    const [, saveBody] = mockPatchScenario.mock.calls[0];
+    const sentAddedWarehouses = (saveBody.inputs as typeof pmedianInputs).addedWarehouses;
     expect(sentAddedWarehouses).toHaveLength(1);
     const newId = sentAddedWarehouses[0].id;
     const newDisplayCode = sentAddedWarehouses[0].displayCode ?? newId;
     expect(newId).toMatch(/^aw-/);
 
-    // Simulate the server response: T1's normalizer filled in 2 estimated
-    // distances for the new warehouse (to the one known customer + itself
-    // is never a distance, so just one in this fixture's tiny dataset —
-    // kept at 1 to make the toast's singular/plural wording assertion exact).
-    const updatedScenario = {
-      ...scenario,
-      inputs: {
-        ...pmedianInputs,
-        addedWarehouses: sentAddedWarehouses,
-        distanceOverrides: [{ fromId: newId, toId: "C1", distance: 321.5, estimated: true }],
-      },
-    };
-    act(() => {
-      saveOpts.onSuccess(updatedScenario);
-    });
+    // Adopts the response inputs — nothing left to save, so no second write.
+    await waitFor(() => expect(screen.getByTestId("autosave-status")).toHaveAttribute("data-status", "saved"));
+    await new Promise(r => setTimeout(r, 30));
+    expect(mockPatchScenario).toHaveBeenCalledTimes(1);
 
-    // Adopts the response inputs — Save toolbar goes back to "nothing to save".
-    expect(screen.getByTestId("button-save")).toBeDisabled();
-    expect(screen.queryByTestId("text-unsaved-changes")).not.toBeInTheDocument();
-
-    expect(mockToast).toHaveBeenCalledWith(
-      expect.objectContaining({ description: `1 distance estimated for ${newDisplayCode} — review.` }),
+    await waitFor(() =>
+      expect(mockToast).toHaveBeenCalledWith(
+        expect.objectContaining({ description: `1 distance estimated for ${newDisplayCode} — review.` }),
+      ),
     );
   });
 
-  it("Saving with no map create/move in flight does not toast an estimate message", () => {
+  it("opening the map and a UI-only toggle writes nothing and toasts no estimate message", async () => {
     renderWorkspace();
     fireEvent.click(screen.getByTestId("sidebar-input-input-map"));
-    fireEvent.click(screen.getByTestId("toggle-layer-show-inactive")); // a UI-only toggle, not an inputs edit — Save stays disabled
-    expect(screen.getByTestId("button-save")).toBeDisabled();
+    fireEvent.click(screen.getByTestId("toggle-layer-show-inactive")); // a UI-only toggle, not an inputs edit
+    await new Promise(r => setTimeout(r, 30));
+    expect(mockPatchScenario).not.toHaveBeenCalled();
+    expect(screen.queryByTestId("autosave-status")).not.toBeInTheDocument();
     expect(mockToast).not.toHaveBeenCalled();
   });
 
-  // T10 — bridges this file's own "adopts the RESPONSE inputs" assertion
-  // (checked above only via button-save's disabled state + the toast) with
-  // DistancesTab's own already-tested "Estimated chip" rendering
-  // (DistancesTab.test.tsx) — neither file alone proves the two actually
-  // compose: that the exact distanceOverrides row Save's onSuccess adopts is
-  // what DistancesTab (Workspace.tsx's real prop wiring, not a hand-built
-  // fixture) goes on to render with the chip.
-  it("after Save adopts an estimated-distance response, switching to the Distances tab shows the Estimated chip on that row", () => {
+  // T10 — bridges this file's own "adopts the RESPONSE inputs" assertion with DistancesTab's own already-tested
+  // "Estimated chip" rendering: that the exact distanceOverrides row the autosave ack adopts is what DistancesTab
+  // (Workspace.tsx's real prop wiring, not a hand-built fixture) goes on to render with the chip.
+  it("after the autosave adopts an estimated-distance response, switching to the Distances tab shows the Estimated chip on that row", async () => {
+    mockNormalizerResponse();
     renderWorkspace();
     fireEvent.click(screen.getByTestId("sidebar-input-input-map"));
+    addWarehouseViaMap();
 
-    const mapEl = document.querySelector(".leaflet-container") as HTMLElement;
-    fireEvent.contextMenu(mapEl, { clientX: 30, clientY: 30 });
-    fireEvent.click(screen.getByTestId("map-add-menu-wh"));
-    fireEvent.click(screen.getByTestId("create-entity-submit"));
-    fireEvent.click(screen.getByTestId("button-save"));
-
-    const [saveArgs, saveOpts] = mockUpdateScenario.mutate.mock.calls[0];
-    const sentAddedWarehouses = (saveArgs.data.inputs as typeof pmedianInputs).addedWarehouses;
-    const newId = sentAddedWarehouses[0].id;
-
-    const updatedScenario = {
-      ...scenario,
-      inputs: {
-        ...pmedianInputs,
-        addedWarehouses: sentAddedWarehouses,
-        distanceOverrides: [{ fromId: newId, toId: "C1", distance: 321.5, estimated: true }],
-      },
-    };
-    act(() => {
-      saveOpts.onSuccess(updatedScenario);
-    });
+    await waitFor(() => expect(mockPatchScenario).toHaveBeenCalledTimes(1));
+    const [, saveBody] = mockPatchScenario.mock.calls[0];
+    const newId = (saveBody.inputs as typeof pmedianInputs).addedWarehouses[0].id;
+    await waitFor(() => expect(screen.getByTestId("autosave-status")).toHaveAttribute("data-status", "saved"));
 
     fireEvent.click(screen.getByTestId("sidebar-input-distances"));
     expect(screen.getByTestId("distances-tab")).toBeInTheDocument();

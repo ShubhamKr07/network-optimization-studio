@@ -39,6 +39,7 @@
  */
 import { test, expect, type Page } from "./fixtures";
 import { expectCsvJsonDownload } from "./helpers/download";
+import { waitForAutosave } from "./helpers/autosave";
 
 const HEADER_TIMEOUT = 10_000;
 const SOLVE_TIMEOUT = 60_000;
@@ -183,8 +184,7 @@ test.describe("Two-Echelon (Chapter 10)", () => {
       await expect(page.getByTestId("text-bom-ratio")).toHaveText("2.00×");
 
       // Persist the BOM change, then re-solve.
-      await page.getByTestId("button-save").click();
-      await expect(page.getByTestId("button-save")).toBeDisabled({ timeout: HEADER_TIMEOUT });
+      await waitForAutosave(page);
       await solveAndWait(page);
 
       // At BOM 2.0 the mine-adjacent Daggar Hills wins the flip point.

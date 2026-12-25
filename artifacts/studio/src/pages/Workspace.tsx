@@ -7,8 +7,6 @@ import {
   useGetScenario,
   useGetDataset,
   useUpdateScenario,
-  useUpdateDistanceBands,
-  useUpdateInboundDistanceBands,
   useSolveScenario,
   useCreateScenario,
   useCloneScenario,
@@ -25,6 +23,9 @@ import {
   getGetSolveJobQueryKey,
   getGetDatasetQueryKey,
   getPrecheckScenarioQueryKey,
+  updateScenario as patchScenario,
+  updateDistanceBands as patchDistanceBands,
+  updateInboundDistanceBands as patchInboundDistanceBands,
   type Scenario,
   type SolveResult,
   type Plant,
@@ -32,10 +33,10 @@ import {
   type SolveJob,
   getWatBotConversation,
 } from "@workspace/api-client-react";
-import { ArrowLeft, ChevronLeft, ChevronRight, Save } from "lucide-react";
+import { ArrowLeft, ChevronLeft, ChevronRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { DownloadMenu } from "@/components/data-table/DownloadMenu";
-import { ToolbarSaveSlot } from "@/components/data-table/ToolbarSaveSlot";
+import { ToolbarActionSlot } from "@/components/data-table/ToolbarActionSlot";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
@@ -99,7 +100,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { hasCustomTransportCosts, transportCostsFromInputs, TEXTBOOK_TRANSPORT_COSTS, TRANSPORT_COST_KEYS } from "@/lib/transportCosts";
 import { StaleOutputBanner } from "@/components/workspace/StaleOutputBanner";
-import { DirtyNavPrompt } from "@/components/workspace/DirtyNavPrompt";
+import { AutosaveIndicator } from "@/components/workspace/AutosaveIndicator";
 import { ExportProvider, type ExportProviderValue } from "@/contexts/ExportContext";
 import { useDisplayUnit } from "@/contexts/UnitContext";
 import { UnitToggle } from "@/components/UnitToggle";
@@ -128,6 +129,7 @@ import superDefaults from "@/lib/superDefaults.json";
 import { buildEntityIdentityById } from "@/lib/entityIdentity";
 import { toast } from "@/hooks/use-toast";
 import { describeWriteError } from "@/lib/describeWriteError";
+import { createWriteQueue, AUTOSAVE_DEBOUNCE_MS, type WriteQueue, type WriteQueueState, type AutosaveField } from "@/lib/autosave";
 import { rowsThatFit } from "@/lib/deliveryCosts";
 import { MAX_IMPORT_BYTES } from "@workspace/import-schema";
 import {
@@ -1291,20 +1293,10 @@ function warehouseStatusesFromInputs(
 // SM-7 — the Super Model input tabs that edit `localInputs`.
 const SUPER_INPUT_TABS = ["input-map", "products", "plants", "warehouses", "customers", "plantProducts", "demand", "distances", "transportCosts", "optimization-parameters"];
 
-// WQF-C2 (spec Part C2) — input tabs whose Save renders today (`showToolbarSave`) AND whose content is a
-// DataTable: there Save moves into the table toolbar beside Filter. Derived per model/tab in
-// docs/superpowers/plans/2026-11-25-wqf-c-studio-ch5.md ("C2 — model/tab pairs"). A tab not listed keeps
-// the toolbar row; Workspace.TabCoverage.test.tsx fails if a listed tab stops mounting a DataTable.
-export const SAVE_BESIDE_FILTER_TABS: Record<string, readonly string[]> = {
-  "p-median-us": ["customers", "warehouses", "distances"],
-  "p-median-brazil": ["customers", "warehouses", "distances"],
-  "max-coverage-us": ["customers", "warehouses", "distances"],
-  "delivery-teaching-us": ["customers", "warehouses", "deliveryCosts"],
-  "transport-coal": ["mines", "stations", "laneCosts"],
-  "two-echelon-gold-au": ["refineries", "customers", "distances"],
-  "two-echelon-jade-us": ["plants", "capability-matrix", "warehouses", "customers", "distances", "transportCosts"],
-  "super-model": ["products", "plants", "warehouses", "customers", "plantProducts", "demand", "transportCosts"],
-};
+// OQ7 — the Super Model table tabs where Import network / Export render beside the table's Filter
+// (through ToolbarActionSlot); on its other input tabs they sit in the toolbar row.
+// Workspace.TabCoverage.test.tsx fails if a listed tab stops mounting a DataTable.
+export const SUPER_ACTIONS_BESIDE_FILTER_TABS: readonly string[] = ["products", "plants", "warehouses", "customers", "plantProducts", "demand", "transportCosts"];
 
 export function inputEntriesForModel(modelId: StudioModelType): SidebarEntry[] {
   switch (modelId) {
@@ -1533,9 +1525,6 @@ export function Workspace({ modelId, userEmail, writeLimitBytes = MAX_IMPORT_BYT
     query: { queryKey: getGetDatasetQueryKey(datasetParams) },
   });
   const updateScenario = useUpdateScenario();
-  // chen-bands-units, Part G — field-scoped `distanceBands` PATCH.
-  const updateDistanceBandsMutation = useUpdateDistanceBands();
-  const updateInboundDistanceBandsMutation = useUpdateInboundDistanceBands();
 
   // Originally written for chens-cosmetics-cn — a China dataset where every
   // warehouse/customer row had `state: ""`. Gate WarehousesTab/CustomersTab's
@@ -1606,7 +1595,7 @@ export function Workspace({ modelId, userEmail, writeLimitBytes = MAX_IMPORT_BYT
   // errors:[]} server-side (B2.1's own doc note), so this is a no-op query
   // for them beyond the wasted round trip — narrowed to p-median-us here to
   // skip even that. Refetched after Save/import-apply (see
-  // handleSaveInputs/handleImportApplied below) so the chips reflect the
+  // handleAutosaveAck/handleImportApplied below) so the chips reflect the
   // scenario's just-persisted state, not a stale pre-save snapshot — this is
   // the "after save" half of the plan's "after save (or on-demand)" choice;
   // there's no separate manual "Check completeness" button (my call — see
@@ -1650,15 +1639,11 @@ export function Workspace({ modelId, userEmail, writeLimitBytes = MAX_IMPORT_BYT
   // object directly since PATCH replaces the whole `inputs` blob and A1.2's
   // Optimization Parameters tab (not yet built) owns the rest of its fields.
   //
-  // Save is explicit (Studio.tsx's manual Save-button pattern), not
-  // debounced/auto-saved: an earlier version of this file auto-saved on a
-  // 600ms debounce, which review flagged as a real data-loss bug — a
-  // pending edit inside the debounce window was silently dropped if the
-  // student switched scenarios or navigated away before it fired. Manual
-  // Save (this scenario's inputs blob is only ever written on an explicit
-  // click) has no such window: nothing is ever "pending" without the
-  // student knowing. This is now the standing pattern for every future
-  // Workspace input tab (A1.2, B5.1, ...), not just this one.
+  // DU-6 (spec §5.6) — edits autosave: every change to this draft is picked up
+  // by the single diff effect below and written through a per-scenario queue
+  // (lib/autosave.ts). The draft is never discarded: a pending write survives a
+  // scenario switch because the queue (D5) outlives the render, not a timer tied
+  // to this component (the 600 ms debounce data-loss bug).
   const [localInputs, setLocalInputs] = useState<Record<string, unknown> | null>(null);
   const savedInputsRef = useRef<Record<string, unknown> | null>(null);
 
@@ -1669,8 +1654,8 @@ export function Workspace({ modelId, userEmail, writeLimitBytes = MAX_IMPORT_BYT
   // into the whole-input PATCH except as the last-write-wins override
   // `buildWholeInputPayload()` applies. Seeded ONLY on scenario switch
   // (this same effect) — history stepping (`stepResultBack`/`stepResultForward`
-  // below) must NOT touch it, and a bands-only save
-  // (`handleSaveBandsOnly`) updates `savedBandLensRef` directly rather than
+  // below) must NOT touch it, and a bands-only edit
+  // (the autosave diff effect) updates `savedBandLensRef` directly rather than
   // re-running this effect.
   const [activeBandLens, setActiveBandLens] = useState<number[]>([]);
   const savedBandLensRef = useRef<number[]>([]);
@@ -1696,6 +1681,117 @@ export function Workspace({ modelId, userEmail, writeLimitBytes = MAX_IMPORT_BYT
       savedInboundBandLensRef.current = inbound;
     }
   }, [currentScenario?.id]);
+
+  // DU-6.2 (spec §5.6) — autosave. One queue per scenario for this Workspace's
+  // lifetime (D5): a switch leaves the old queue running, so its pending write
+  // still lands on the right id. The saved*Refs above now mean "the value last
+  // handed to the queue or adopted from the server" — the diff effect below
+  // compares against them.
+  const queuesRef = useRef(new Map<number, WriteQueue>());
+  const [autosave, setAutosave] = useState<WriteQueueState>({ status: "idle", error: null, canUndo: false });
+  // Latest-render handlers: queues outlive renders, so they call through this ref, never a stale closure.
+  const autosaveHandlersRef = useRef({
+    ack: (_s: number, _f: AutosaveField, _p: unknown, _u: Scenario, _l: boolean) => {},
+  });
+
+  function queueFor(scenarioId: number): WriteQueue {
+    let q = queuesRef.current.get(scenarioId);
+    if (!q) {
+      q = createWriteQueue({
+        debounceMs: AUTOSAVE_DEBOUNCE_MS,
+        // D3 — the three existing field-scoped routes, through the generated plain functions.
+        write: (field, payload, init) =>
+          field === "inputs"
+            ? patchScenario(scenarioId, { inputs: payload as Record<string, unknown> }, init)
+            : field === "distanceBands"
+              ? patchDistanceBands(scenarioId, { distanceBands: payload as number[] }, init)
+              : patchInboundDistanceBands(scenarioId, { inboundDistanceBands: payload as number[] | null }, init),
+        onAck: (field, payload, updated, isLatest) => autosaveHandlersRef.current.ack(scenarioId, field, payload, updated, isLatest),
+        onUndo: () => undefined, // wired in DU-6.3
+        onChange: state => {
+          if (liveScenarioIdRef.current === scenarioId) setAutosave(state);
+          else if (state.status === "error") {
+            toast({ title: "Couldn't save a change to another scenario", description: describeWriteError(state.error), variant: "destructive" });
+          }
+        },
+      });
+      queuesRef.current.set(scenarioId, q);
+    }
+    return q;
+  }
+
+  function flushAutosave(): Promise<void> {
+    return currentScenario ? queueFor(currentScenario.id).flush() : Promise.resolve();
+  }
+
+  // Nothing pending, in flight or failed for this scenario: callers can proceed in the same tick.
+  function autosaveIsClean(): boolean {
+    const q = currentScenario ? queuesRef.current.get(currentScenario.id) : undefined;
+    return !q || q.status === "idle" || q.status === "saved";
+  }
+
+  // OQ1 — in-app navigation waits for the flush; a failed save keeps the student here.
+  async function afterFlush(action: () => void) {
+    if (autosaveIsClean()) { action(); return; }
+    try {
+      await flushAutosave();
+    } catch (err) {
+      toast({ title: "Your last change isn't saved yet", description: describeWriteError(err), variant: "destructive" });
+      return;
+    }
+    action();
+  }
+
+  // DU-6.2 (D2) — the ONLY enqueue point. Every edit path ends in setLocalInputs /
+  // setActiveBandLens / setActiveInboundBandLens; non-edit replacements (seed,
+  // history step, server adoption, import) also set the saved*Refs, so they
+  // never differ here and never write. Deps are the draft only: on a scenario
+  // switch the draft has not changed yet in that commit, so nothing is enqueued
+  // for the new id until its own seeded draft is compared to its own refs.
+  useEffect(() => {
+    if (!currentScenario || localInputs == null) return;
+    const q = queueFor(currentScenario.id);
+    if (JSON.stringify(localInputs) !== JSON.stringify(savedInputsRef.current)) {
+      savedInputsRef.current = localInputs;
+      q.enqueue({ field: "inputs", payload: buildWholeInputPayload() });
+    }
+    if (JSON.stringify(activeBandLens) !== JSON.stringify(savedBandLensRef.current)) {
+      savedBandLensRef.current = activeBandLens;
+      q.enqueue({ field: "distanceBands", payload: activeBandLens });
+    }
+    if (JSON.stringify(activeInboundBandLens) !== JSON.stringify(savedInboundBandLensRef.current)) {
+      savedInboundBandLensRef.current = activeInboundBandLens;
+      q.enqueue({ field: "inboundDistanceBands", payload: activeInboundBandLens });
+    }
+  }, [localInputs, activeBandLens, activeInboundBandLens]);
+
+  // Scenario switch (incl. URL-driven back/forward) and unmount: show the new
+  // queue's state; best-effort flush of the one being left (D11).
+  useEffect(() => {
+    const id = currentScenario?.id;
+    if (id == null) return;
+    setAutosave(queueFor(id).state);
+    return () => {
+      queuesRef.current.get(id)?.flush().catch(err =>
+        toast({ title: "Couldn't save your last change", description: describeWriteError(err), variant: "destructive" }));
+    };
+  }, [currentScenario?.id]);
+
+  // D7 / OQ1 — closing or reloading the tab.
+  useEffect(() => {
+    const onPageHide = () => { for (const q of queuesRef.current.values()) void q.flush({ keepalive: true }); };
+    const onBeforeUnload = (e: BeforeUnloadEvent) => {
+      for (const q of queuesRef.current.values()) {
+        if (q.status === "saving" || q.status === "error") { e.preventDefault(); return; }
+      }
+    };
+    window.addEventListener("pagehide", onPageHide);
+    window.addEventListener("beforeunload", onBeforeUnload);
+    return () => {
+      window.removeEventListener("pagehide", onPageHide);
+      window.removeEventListener("beforeunload", onBeforeUnload);
+    };
+  }, []);
 
   // Task 6 (C5.1) — result-history stepper. Session-local, non-persisted
   // history of this scenario's solve results AND the exact inputs that
@@ -1831,23 +1927,14 @@ export function Workspace({ modelId, userEmail, writeLimitBytes = MAX_IMPORT_BYT
     savedInputsRef.current = entry.inputs;
   }
 
-  // chen-bands-units, Part A (decision 1i), Task 14 Step 5 — dirty-nav
-  // prompt. Guards the STEP FUNCTIONS themselves (not merely the stepper
-  // buttons), so a programmatic call can never discard an unsaved ordinary
-  // edit either. `lensDirty` alone never triggers this prompt — the band
-  // lens intentionally spans history (decision 1b) and is persisted by its
-  // own field-scoped route, never blocking navigation.
-  const [dirtyNavPrompt, setDirtyNavPrompt] = useState<{ open: boolean; direction: "back" | "forward" | null }>({
-    open: false,
-    direction: null,
-  });
-
+  // DU-6.2 — stepping replaces the draft, so pending writes land first; a failed
+  // save keeps the student on this entry (OQ1). The undo history is cleared:
+  // its "before" values belong to the draft being replaced (OQ4).
   function attemptStep(direction: "back" | "forward") {
-    if (isDirty) {
-      setDirtyNavPrompt({ open: true, direction });
-      return;
-    }
-    performStep(direction);
+    void afterFlush(() => {
+      if (currentScenario) queueFor(currentScenario.id).reset();
+      performStep(direction);
+    });
   }
 
   function stepResultBack() {
@@ -1856,34 +1943,6 @@ export function Workspace({ modelId, userEmail, writeLimitBytes = MAX_IMPORT_BYT
 
   function stepResultForward() {
     attemptStep("forward");
-  }
-
-  // Discard: revert the ordinary draft to the last-saved snapshot, then
-  // proceed with the navigation that was intercepted.
-  function handleDirtyNavDiscard() {
-    setLocalInputs(savedInputsRef.current);
-    const direction = dirtyNavPrompt.direction;
-    setDirtyNavPrompt({ open: false, direction: null });
-    if (direction) performStep(direction);
-  }
-
-  // Cancel: leaves both the index and the draft completely untouched.
-  function handleDirtyNavCancel() {
-    setDirtyNavPrompt({ open: false, direction: null });
-  }
-
-  // Save: only proceeds with navigation once the save has actually
-  // RESOLVED — a rejected save must leave both the history index and the
-  // draft exactly as they were (plan-review #7), never costing the user
-  // both the edit and their place. `saveWholeInputsAsync` (below,
-  // shared with the plain Save button) rejects on failure, which
-  // propagates out of this function uncaught — DirtyNavPrompt itself
-  // catches it to render the inline error and keep the dialog open.
-  async function handleDirtyNavSave() {
-    await saveWholeInputsAsync();
-    const direction = dirtyNavPrompt.direction;
-    setDirtyNavPrompt({ open: false, direction: null });
-    if (direction) performStep(direction);
   }
 
   const canGoBackResult = resultHistoryState.index > 0;
@@ -1996,28 +2055,15 @@ export function Workspace({ modelId, userEmail, writeLimitBytes = MAX_IMPORT_BYT
     return items.slice(0, index).reverse().find(e => objectiveOf(e.result) === objectiveOf(shown))?.result ?? null;
   }, [resultHistoryState]);
 
-  const isDirty =
-    localInputs != null &&
-    savedInputsRef.current != null &&
-    JSON.stringify(localInputs) !== JSON.stringify(savedInputsRef.current);
-
-  // chen-bands-units, Part A — "ordinaryDirty" is exactly the pre-existing
-  // `isDirty` above (unaffected by band edits, since those now write
-  // `activeBandLens`, never `localInputs`, per decision 1f). `lensDirty` is
-  // the lens's OWN independent dirty flag (decision 1f — `isBandsOnlyChange`
-  // could not carry this, since history nav replaces both `localInputs` AND
-  // `savedInputsRef`). `isBrowsingHistoryNow` mirrors `canGoForwardResult`
+  // chen-bands-units, Part A — `isBrowsingHistoryNow` mirrors `canGoForwardResult`
   // exactly ("the stepper is parked on a non-latest entry").
-  const ordinaryDirty = isDirty;
-  const outboundLensDirty = JSON.stringify(activeBandLens) !== JSON.stringify(savedBandLensRef.current);
-  const inboundLensDirty = JSON.stringify(activeInboundBandLens) !== JSON.stringify(savedInboundBandLensRef.current);
-  const lensDirty = outboundLensDirty || inboundLensDirty;
   const isBrowsingHistoryNow = canGoForwardResult;
 
   // Part A (decision 1h) — "ordinary input editing is disabled" while
   // browsing history, enforced at this single choke point (every generic
   // OptimizationParametersTab/DistancesTab/etc `onChange` routes through
-  // here) PLUS a defense-in-depth guard on `handleSaveInputs` itself below,
+  // here) PLUS a defense-in-depth guard on the autosave diff effect (which only fires on a
+  // draft change),
   // so the whole-input PATCH is genuinely unreachable regardless of
   // whether every individual editor's own disabled-attribute wiring is
   // perfect. See Task 14's own report for the exact scope of this guard.
@@ -2182,10 +2228,8 @@ export function Workspace({ modelId, userEmail, writeLimitBytes = MAX_IMPORT_BYT
   // chen-bands-units, Part A/G, Task 14 Step 3 (ninth-review #2) — EVERY
   // whole-input writer builds its payload through this ONE function
   // immediately before validation/PATCH, so the active band lens always
-  // wins over whatever stale `distanceBands` sits in `localInputs`. Used by
-  // `saveWholeInputsAsync` below AND by `handleSolve`'s save-before-solve
-  // branch — a second whole-input writer that would otherwise persist a
-  // stale `localInputs.distanceBands` over the active lens.
+  // wins over whatever stale `distanceBands` sits in `localInputs`. Used by the
+  // autosave diff effect and `wholeInputsBody` (the Base multiplier's size guard).
   function buildWholeInputPayload(): Record<string, unknown> {
     // Super Model has no distance bands (spec §6), and roadDistances is server-written (§8): never send either.
     if (modelId === "super-model") { const { roadDistances: _server, ...rest } = localInputs ?? {}; return rest; }
@@ -2205,120 +2249,55 @@ export function Workspace({ modelId, userEmail, writeLimitBytes = MAX_IMPORT_BYT
     localInputs != null &&
     resolveMaxCoverageRun(coverageFloorDemandFromInputs(localInputs), objectiveFromInputs(localInputs)) === null;
 
+  // DU-6.2 (D10) — a failed autosave blocks Solve (and the Base multiplier) with the writer's own sentence.
+  const autosaveBusy = autosave.status === "saving" || autosave.status === "error";
+  const autosaveBlockedReason = autosave.status === "error" ? `Your last change isn't saved: ${describeWriteError(autosave.error)}` : null;
   // QFX-3 (decision L2) — super server precheck errors also block Solve, but
-  // only on a CLEAN draft (precheck describes the SAVED row). Loading/failed
+  // only once nothing is pending (precheck describes the SAVED row). Loading/failed
   // precheck (no data) never blocks; the server stays the enqueue authority.
   const superReadinessBlockedReason =
-    modelId === "super-model" && !ordinaryDirty && precheck && precheck.errors.length > 0
+    modelId === "super-model" && !autosaveBusy && precheck && precheck.errors.length > 0
       ? `Fix the readiness issues before solving: ${precheck.errors[0].message}`
       : null;
-  // The ONE blocked reason both Solve buttons read; objective hint has priority.
-  const solveBlockedReason = objectiveRequired ? OBJECTIVE_REQUIRED_HINT : superReadinessBlockedReason;
+  // The ONE blocked reason both Solve buttons read; an unsaved failure has priority (spec §5.6).
+  const solveBlockedReason = autosaveBlockedReason ?? (objectiveRequired ? OBJECTIVE_REQUIRED_HINT : superReadinessBlockedReason);
 
-  // chen-bands-units, Task 14 Step 3/5 — the shared whole-input save,
-  // Promise-wrapped so BOTH the plain Save control (`handleSaveInputs`,
-  // fire-and-forget) and the dirty-nav prompt's Save action (awaited — a
-  // rejection must propagate so the prompt can render the inline error and
-  // leave the history index/draft untouched, per plan-review #7) drive the
-  // exact same save. Part A (decision 1h) — refuses while browsing history
-  // (defense-in-depth alongside `updateInputsField`'s own guard above), so
-  // the whole-input PATCH is genuinely unreachable there regardless of
-  // which caller invoked it.
-  // WQF-C5 — the PATCH body a whole-input save sends (the generated client JSON.stringifies exactly this
-  // `data`), built in ONE place so the Base multiplier's size guard measures what the save will send.
-  // A caller may add keys on top of the draft (the Base multiplier passes laneCostOverrides).
+  // WQF-C5 / DU-6.2 — the PATCH body an autosave whole-input write sends (the generated client
+  // JSON.stringifies exactly this `data`), built in ONE place so the Base multiplier's size guard
+  // measures what the autosave will send. A caller may add keys on top of the draft.
   function wholeInputsBody(patch: Record<string, unknown> = {}): { inputs: Record<string, unknown> } {
     return { inputs: { ...buildWholeInputPayload(), ...patch } };
   }
 
-  function saveWholeInputsAsync(patch: Record<string, unknown> = {}): Promise<Scenario> {
-    return new Promise((resolve, reject) => {
-      if (!currentScenario || !localInputs || isBrowsingHistoryNow) {
-        reject(new Error("Nothing to save."));
-        return;
-      }
-      const scenarioId = currentScenario.id;
-      const { inputs } = wholeInputsBody(patch);
-      // T8 — pre-save snapshot, diffed post-save against the response's own
-      // distanceOverrides to compute the "N distances estimated" toast (see
-      // reportEstimatedDistanceWatches's own comment) — captured here, not
-      // read from `savedInputsRef` inside onSuccess, since by the time
-      // onSuccess runs `inputs` is what was actually SENT.
-      const preSaveDistanceOverrides = distanceOverridesFromInputs(inputs);
-      // T6 (Bundle 2) — transport-coal analogue, captured the same way and
-      // for the same reason. A no-op read for every other model
-      // (laneCostOverridesFromInputs on a non-transport `inputs` blob is
-      // always []).
-      const preSaveLaneCostOverrides = laneCostOverridesFromInputs(inputs);
-      updateScenario.mutate(
-        { scenarioId, data: { inputs } },
-        {
-          onSuccess: updated => {
-            // T8 (Input Map v2) — adopt the RESPONSE inputs, not the pre-send
-            // `inputs`: T1's backend normalizer can add estimated
-            // distanceOverrides rows for any newly-created/moved entity, and
-            // trusting the pre-send value here would mean those rows don't
-            // show up until an unrelated refetch happens to land, AND would
-            // immediately re-flag the scenario dirty (savedInputsRef would
-            // disagree with what the server actually persisted the moment a
-            // background refetch of currentScenario lands).
-            // DU-4.R1 — all per-scenario LOCAL writes are skipped when the user
-            // has since switched scenario (the cache write below is id-keyed).
-            // chen-bands-units — a whole-input save always carries the
-            // active lens (buildWholeInputPayload), so the lens's own saved
-            // ref advances too, keeping `lensDirty` correct afterward.
-            if (liveScenarioIdRef.current === scenarioId) {
-              setLocalInputs(updated.inputs);
-              savedInputsRef.current = updated.inputs;
-              savedBandLensRef.current = distanceBandsFromInputs(updated.inputs);
-              savedInboundBandLensRef.current = inboundBandsFromInputs(updated.inputs);
-            }
-            queryClient.setQueryData(getGetScenarioQueryKey(scenarioId), updated);
-            queryClient.invalidateQueries({ queryKey: getListScenariosQueryKey() });
-            queryClient.invalidateQueries({ queryKey: getGetScenarioQueryKey(scenarioId) });
-            // B5.2 — refetch precheck against the just-saved inputs (see the
-            // usePrecheckScenario call site's comment above).
-            queryClient.invalidateQueries({ queryKey: getPrecheckScenarioQueryKey(scenarioId) });
-            // Phase 3.2, Task 4 — resolve any pending Input Map precheck
-            // watches for this scenario now that its inputs are persisted.
-            void reportPendingPrecheckWatches(scenarioId);
-            // T8 — resolve any pending map create/move estimate watches.
-            reportEstimatedDistanceWatches(scenarioId, preSaveDistanceOverrides, distanceOverridesFromInputs(updated.inputs));
-            // T6 (Bundle 2) — transport-coal's own "N lane costs estimated" watch.
-            reportEstimatedLaneCostWatches(scenarioId, preSaveLaneCostOverrides, laneCostOverridesFromInputs(updated.inputs));
-            resolve(updated);
-          },
-          onError: err => {
-            reject(err instanceof Error ? err : new Error("Save failed."));
-          },
-        },
-      );
-    });
+  // DU-6.2 — every acknowledged autosave write. Whole-input responses are adopted
+  // into the draft only when no newer inputs edit was enqueued since the send
+  // (D4, stale-response rejection) and the student is still on that scenario.
+  function handleAutosaveAck(scenarioId: number, field: AutosaveField, payload: unknown, updated: Scenario, isLatest: boolean) {
+    // T8 (Input Map v2) — adopt the RESPONSE inputs, not the pre-send payload: the
+    // backend normalizer can add estimated distanceOverrides rows for new/moved entities.
+    if (field === "inputs" && isLatest && liveScenarioIdRef.current === scenarioId) {
+      setLocalInputs(updated.inputs);
+      savedInputsRef.current = updated.inputs;
+    }
+    queryClient.setQueryData(getGetScenarioQueryKey(scenarioId), updated);
+    queryClient.invalidateQueries({ queryKey: getListScenariosQueryKey() });
+    if (field !== "inputs") return;
+    const sent = payload as Record<string, unknown>;
+    // B5.2 — refetch precheck against the just-saved inputs.
+    queryClient.invalidateQueries({ queryKey: getPrecheckScenarioQueryKey(scenarioId) });
+    // Phase 3.2 Task 4 — resolve any pending Input Map precheck watches for this scenario.
+    void reportPendingPrecheckWatches(scenarioId);
+    // T8 / T6 (Bundle 2) — "N distances / lane costs estimated" watches, diffed sent vs persisted.
+    reportEstimatedDistanceWatches(scenarioId, distanceOverridesFromInputs(sent), distanceOverridesFromInputs(updated.inputs));
+    reportEstimatedLaneCostWatches(scenarioId, laneCostOverridesFromInputs(sent), laneCostOverridesFromInputs(updated.inputs));
   }
+  autosaveHandlersRef.current.ack = handleAutosaveAck;
 
-  // The plain Save control — fires the whole-input save and toasts on
-  // rejection, matching every other mutation site in this file.
-  // DirtyNavPrompt's own Save action (`handleDirtyNavSave` above) is the one
-  // legitimate consumer that leaves a rejection unswallowed here: it awaits
-  // `saveWholeInputsAsync()` uncaught so the error propagates to the dialog,
-  // which surfaces it inline instead of via toast.
-  function handleSaveInputs() {
-    if (!currentScenario || !localInputs || isBrowsingHistoryNow || !ordinaryDirty) return;
-    saveWholeInputsAsync().catch(err => {
-      toast({
-        title: "Couldn't save your changes",
-        description: describeWriteError(err),
-        variant: "destructive",
-      });
-    });
-  }
-
-  // WQF-C5 — Delivery Costs' Base multiplier: the new laneCostOverrides go out as ONE whole-input write and
-  // the response becomes the draft (saveWholeInputsAsync's onSuccess). Blocked while anything else is unsaved
-  // (applyBlockedReason below), so the write changes laneCostOverrides and nothing else.
-  // Size guard (spec C5), BEFORE any state change: measure the exact body the save would send against the
-  // server's limit; over it, write nothing, leave every row as it is, and say how many rows fit.
+  // WQF-C5 / DU-6.2 (D20) — Delivery Costs' Base multiplier is an ordinary draft edit: the
+  // diff effect autosaves it like any other. Size guard BEFORE any state change: measure the
+  // exact whole-input body the autosave write will send against the server's limit.
   function handleApplyDeliveryCosts(next: LaneCostOverride[], appliedKeys: ReadonlySet<string>) {
+    if (isBrowsingHistoryNow) return;
     const fit = rowsThatFit(o => wholeInputsBody({ laneCostOverrides: o }), next, appliedKeys, writeLimitBytes);
     if (fit !== null) {
       toast({
@@ -2328,103 +2307,7 @@ export function Workspace({ modelId, userEmail, writeLimitBytes = MAX_IMPORT_BYT
       });
       return;
     }
-    saveWholeInputsAsync({ laneCostOverrides: next }).catch(err => {
-      toast({
-        title: "Couldn't apply the multiplier",
-        description: describeWriteError(err),
-        variant: "destructive",
-      });
-    });
-  }
-
-  // chen-bands-units, Part G, Task 14 — the field-scoped `distanceBands`
-  // PATCH (decision 1f). Fired by the Save control precisely when
-  // `lensDirty` is true and `ordinaryDirty` is not (the history action
-  // matrix, Part A) — on EITHER the latest entry or while browsing history,
-  // since the lens is a display-only reporting concern that spans both.
-  function handleSaveBandsOnly() {
-    if (!currentScenario) return;
-    const scenarioId = currentScenario.id;
-    const settle = (updated: Scenario) => {
-      queryClient.setQueryData(getGetScenarioQueryKey(scenarioId), updated);
-      queryClient.invalidateQueries({ queryKey: getListScenariosQueryKey() });
-      queryClient.invalidateQueries({ queryKey: getGetScenarioQueryKey(scenarioId) });
-    };
-    // DU-4.R1 — when both lenses are dirty the inbound save runs from the
-    // outbound save's onSuccess, so the last setQueryData reflects both writes.
-    const saveInbound = () => {
-      // DU-4.1 — the inbound lens saves through its own field-scoped route; an
-      // array writes the key, null removes it (Q4 reset). The ref is written from
-      // the SERVER's row (PR4-2), never the pre-mutation local value.
-      updateInboundDistanceBandsMutation.mutate(
-        { scenarioId, data: { inboundDistanceBands: activeInboundBandLens } },
-        {
-          onSuccess: updated => {
-            if (liveScenarioIdRef.current === scenarioId) savedInboundBandLensRef.current = inboundBandsFromInputs(updated.inputs);
-            settle(updated);
-          },
-          onError: err => {
-            toast({
-              title: "Couldn't save the inbound distance bands",
-              description: describeWriteError(err),
-              variant: "destructive",
-            });
-          },
-        },
-      );
-    };
-    if (outboundLensDirty) {
-      const bands = activeBandLens;
-      updateDistanceBandsMutation.mutate(
-        { scenarioId, data: { distanceBands: bands } },
-        {
-          onSuccess: updated => {
-            if (liveScenarioIdRef.current === scenarioId) savedBandLensRef.current = bands;
-            settle(updated);
-            if (inboundLensDirty) saveInbound();
-          },
-          onError: err => {
-            toast({
-              title: "Couldn't save the distance bands",
-              description: describeWriteError(err),
-              variant: "destructive",
-            });
-          },
-        },
-      );
-    } else if (inboundLensDirty) {
-      saveInbound();
-    }
-  }
-
-  // chen-bands-units, Part A — the history action matrix, implemented
-  // exactly (eighth-review #1). `saveEnabled`/`saveLabel` drive the shared
-  // toolbar Save control's disabled state and label; `handleSaveClick`
-  // routes to whichever writer the matrix specifies for the current state:
-  //   - historical, nothing dirty            -> disabled (unreachable click)
-  //   - historical, lens dirty only          -> "Save bands", field-scoped
-  //   - historical, ordinary "dirty"         -> genuinely unreachable
-  //     (editors disabled in history + the dirty-nav prompt resolves any
-  //     dirty draft before the index ever changes)
-  //   - latest, lens dirty only              -> "Save bands", field-scoped
-  //   - latest, ordinary dirty (± lens)      -> "Save", whole-input PATCH
-  //     with `activeBandLens` merged last (`buildWholeInputPayload`)
-  const saveEnabled = isBrowsingHistoryNow ? lensDirty : ordinaryDirty || lensDirty;
-  // The road route reads the SAVED row, and the resync after it must not discard unsaved edits.
-  const superFetchDisabledReason = saveEnabled ? "Save your changes first" : null;
-  const saveLabel = !ordinaryDirty && lensDirty ? "Save bands" : "Save";
-  const saveIsPending = updateScenario.isPending || updateDistanceBandsMutation.isPending || updateInboundDistanceBandsMutation.isPending;
-
-  function handleSaveClick() {
-    if (isBrowsingHistoryNow) {
-      if (lensDirty) handleSaveBandsOnly();
-      return;
-    }
-    if (ordinaryDirty) {
-      handleSaveInputs();
-    } else if (lensDirty) {
-      handleSaveBandsOnly();
-    }
+    setLocalInputs(prev => (prev ? { ...prev, laneCostOverrides: next } : prev));
   }
 
   // A1.3 — mirrors Studio.tsx's `handleImportApplied`: an import-apply
@@ -2442,6 +2325,8 @@ export function Workspace({ modelId, userEmail, writeLimitBytes = MAX_IMPORT_BYT
     setSuperFitKey(k => k + 1);
   }
   function handleImportApplied(updated: Scenario) {
+    // D11 — the server just replaced the inputs: drop pending/retained writes and undo history.
+    queuesRef.current.get(updated.id)?.reset();
     // DU-4.R1 — skip the local resync if the user has switched scenario.
     if (liveScenarioIdRef.current === updated.id) {
       setLocalInputs(updated.inputs);
@@ -2449,7 +2334,7 @@ export function Workspace({ modelId, userEmail, writeLimitBytes = MAX_IMPORT_BYT
     }
     queryClient.invalidateQueries({ queryKey: getListScenariosQueryKey() });
     queryClient.invalidateQueries({ queryKey: getGetScenarioQueryKey(updated.id) });
-    // B5.2 — same reasoning as handleSaveInputs's precheck invalidation.
+    // B5.2 — same reasoning as handleAutosaveAck's precheck invalidation.
     queryClient.invalidateQueries({ queryKey: getPrecheckScenarioQueryKey(updated.id) });
   }
 
@@ -2457,146 +2342,6 @@ export function Workspace({ modelId, userEmail, writeLimitBytes = MAX_IMPORT_BYT
   // multi-view state to reconcile: the sidebar is the only navigator and
   // openTab() below simply replaces what is on screen.
   const [activeView, setActiveView] = useState<WorkspaceView | null>(null);
-
-  // A1.1/A5.1-A5.3 — the Save toolbar (below) shows for any input tab that's
-  // actually wired to `localInputs` today.
-  const isEditableInputTab =
-    activeView?.kind === "input" &&
-    (activeView.entity === "optimization-parameters" ||
-      // SM-7 — every Super Model input tab writes into localInputs.
-      (modelId === "super-model" && SUPER_INPUT_TABS.includes(activeView.entity)) ||
-      // T8 (Input Map v2) — the map tab's own edits (add/move/copy/delete,
-      // in-place override edits) write into localInputs exactly like every
-      // other editable tab, so it needs the same manual-Save toolbar.
-      // T5 (Bundle 2) — p-median-brazil joins p-median-us here: it shares
-      // the exact same PMedianMapInputs shape (T1's manifest parity) and got
-      // its own GET /dataset endpoint (T3), so it gets the real editor too.
-      // C4.13 — max-coverage-us joins them: it's single-echelon
-      // warehouse→customer like p-median (warehouseOverrides/customerOverrides/
-      // addedWarehouses/addedCustomers/distanceOverrides share p-median-us's
-      // exact field names/shape; only capacity is dropped, already suppressed
-      // by capacityMode="none"), so it reuses the same "pmedian" mode editor
-      // (renderTabContent's fallback branch) and needs the same Save gate.
-      // ch5-edit-6b — delivery-teaching-us joins too: §14 made warehouse
-      // status and customer demand/exclusion editable via the map. It renders
-      // through this same "pmedian" arm with the exact same PMedianMapInputs
-      // shape (pmedianMapInputsSlice/handlePMedianMapInputsChange). SCU-1.5
-      // (spec B1.2) — its Save is the inline Layers-row one (`saveInLayersRow`
-      // below lists it); `fixedGeography` governs geometry only.
-      (activeView.entity === "input-map" && (modelId === "p-median-us" || modelId === "p-median-brazil" || modelId === "max-coverage-us" || modelId === "delivery-teaching-us")) ||
-      // T6 (Bundle 2) — transport-coal's own full-v2 editor
-      // (mode="transport", InputMapTab.tsx) — a SEPARATE condition, not
-      // folded into the pmedian check above: TransportLpInputs isn't
-      // PMedianMapInputs-shaped (see TransportMapInputs's own comment).
-      (activeView.entity === "input-map" && modelId === "transport-coal") ||
-      // T7 (Bundle 2) — two-echelon-gold-au's own full-v2 editor
-      // (mode="twoEchelon", InputMapTab.tsx) — a THIRD, separate condition
-      // for the same reason: TwoEchelonMapInputs isn't PMedianMapInputs-
-      // shaped either (refineryOverrides not warehouseOverrides, no
-      // capacityMode/capacity concept at all — see TwoEchelonMapInputs's
-      // own comment).
-      (activeView.entity === "input-map" && modelId === "two-echelon-gold-au") ||
-      // jade-T15.5 (Chapter 9 JADE) — its own full-v2 editor
-      // (mode="jade", InputMapTab.tsx) — a FOURTH separate condition:
-      // JadeMapInputs isn't PMedianMapInputs-shaped either (a third
-      // interactive entity kind, plantProductCapability, explicit-leg
-      // distanceOverrides — see JadeMapInputs's own comment).
-      (activeView.entity === "input-map" && modelId === "two-echelon-jade-us") ||
-      // T5 (Bundle 2, Step 2b) — p-median-brazil joins p-median-us: same
-      // WarehousesTab/CustomersTab components, same entity shapes (T1's
-      // manifest parity), same T3 GET /dataset entry.
-      // jade-T15.5 — two-echelon-jade-us's Warehouses tab reuses the same
-      // WarehousesTab component (its warehouseOverrideSchema matches
-      // {id,status} exactly, no capacity field — capacityMode="none"
-      // already suppresses that column).
-      // C4.13 — max-coverage-us joins: its warehouseOverride shape is
-      // {id,status} exactly (no capacity — capacityMode="none" suppresses that
-      // column, same as JADE), so it reuses the same WarehousesTab.
-      // ch5-edit-5 — delivery-teaching-us joins too (§14): its
-      // warehouseOverrideSchema is {id,status} exactly (no capacity —
-      // capacityModes:[], same as JADE/max-coverage-us), so it reuses the
-      // same WarehousesTab. Without this row the shared toolbar Save never
-      // appears and the dirty state is never tracked for this tab.
-      (activeView.entity === "warehouses" && (modelId === "p-median-us" || modelId === "p-median-brazil" || modelId === "two-echelon-jade-us" || modelId === "max-coverage-us" || modelId === "delivery-teaching-us")) ||
-      // jade-T15.5 — two-echelon-jade-us's Customers tab reuses
-      // CustomersTab too, in its per-product mode (products/productOverrides
-      // wired at the render-content branch below).
-      // C4.13 — max-coverage-us joins: same CustomerOverride {id,status,
-      // demand} shape p-median-us uses (integer demand), same CustomersTab.
-      // ch5-edit-5 — delivery-teaching-us joins too (§14): same
-      // CustomerOverride {id,status,demand} shape (demandEditable is now
-      // true), so it reuses the same CustomersTab. Without this row the
-      // shared toolbar Save never appears and the dirty state is never
-      // tracked for this tab.
-      (activeView.entity === "customers" && (modelId === "p-median-us" || modelId === "p-median-brazil" || modelId === "two-echelon-gold-au" || modelId === "two-echelon-jade-us" || modelId === "max-coverage-us" || modelId === "delivery-teaching-us")) ||
-      (activeView.entity === "refineries" && modelId === "two-echelon-gold-au") ||
-      (activeView.entity === "mines" && modelId === "transport-coal") ||
-      (activeView.entity === "stations" && modelId === "transport-coal") ||
-      // jade-T15.5 — Plants/Capability Matrix, two-echelon-jade-us only
-      // (gated on the real capability, not modelId — a future sibling
-      // multi-echelon model with the same plant/product concept inherits
-      // this for free).
-      (activeView.entity === "plants" && activeModelManifest?.capabilities?.supportsPlantProductCapability) ||
-      (activeView.entity === "capability-matrix" && activeModelManifest?.capabilities?.supportsPlantProductCapability) ||
-      // B5.1/B6.2/T5/jade-T15.5 — Distances grid. p-median-us AND
-      // p-median-brazil (same {fromId,toId,distance} shape, T9's backend
-      // gate) render DistancesTab; two-echelon-gold-au shares the same
-      // sidebar entity id ("distances") but renders LegDistancesTab instead
-      // (a structurally different three-id-space/two-leg component); JADE
-      // shares the id too but renders JadeDistancesTab (explicit `leg`
-      // field, composite-key identity) — see renderTabContent's own branch
-      // below for all three.
-      // C4.13 — max-coverage-us joins the p-median DistancesTab branch: its
-      // distanceOverrides share p-median-us's exact {fromId,toId,distance}
-      // shape, and its manifest declares supportsReferenceDistances (raw-mile
-      // base matrix, C4.4), so it renders DistancesTab (see the render branch
-      // below, extended in the same task).
-      (activeView.entity === "distances" && (modelId === "p-median-us" || modelId === "p-median-brazil" || modelId === "two-echelon-gold-au" || modelId === "two-echelon-jade-us" || modelId === "max-coverage-us")) ||
-      // ch9-tc — the Transportation Costs tab writes into `localInputs` via
-      // `updateInputsField` exactly like every other editable tab, so it
-      // needs the same manual-Save toolbar. Without this entry the fields
-      // edit the draft with no way to persist it.
-      activeView.entity === "transportCosts" ||
-      // Task 30 (B6.1 stage 4) — Lane costs grid, transport-coal only.
-      (activeView.entity === "laneCosts" && modelId === "transport-coal") ||
-      // Task 11 (Chapter 5) — Delivery Costs grid, delivery-teaching-us only
-      // (its ONLY editable dataset surface, spec decision 11). Without this
-      // row the shared toolbar Save never appears and the dirty state is
-      // never tracked for this tab (flagged by a previous review).
-      (activeView.entity === "deliveryCosts" && modelId === "delivery-teaching-us"));
-
-  // R4 / SCU-1.5 (spec B1.2) — every "pmedian"-arm Input Map renders its OWN
-  // inline Save in the Layers row (InputMapTab.tsx's `onSave`), so the shared
-  // toolbar Save is suppressed on that view for all four models that render
-  // the arm: p-median-us, p-median-brazil, max-coverage-us (inverts COSM-2)
-  // and delivery-teaching-us (its map status/demand edits are real; geometry
-  // stays fixed via `fixedGeography`). Other editable tabs keep the toolbar.
-  const saveInLayersRow =
-    activeView?.kind === "input" && activeView.entity === "input-map" &&
-    (modelId === "p-median-us" || modelId === "p-median-brazil" || modelId === "max-coverage-us" || modelId === "delivery-teaching-us");
-  // T6 (Bundle 2) — transport-coal's own Save-in-Layers gate, a SEPARATE
-  // condition from the pmedian one above (same reasoning as
-  // isEditableInputTab's own third branch) — its Layers row is a
-  // structurally different component (InputMapTab.tsx's TransportInputMap),
-  // just reusing the same relocated-Save UX/testids.
-  const saveInLayersRowTransport = activeView?.kind === "input" && activeView.entity === "input-map" && modelId === "transport-coal";
-  // T7 (Bundle 2) — two-echelon-gold-au's own Save-in-Layers gate, same
-  // reasoning as saveInLayersRowTransport above (InputMapTab.tsx's
-  // TwoEchelonInputMap is its own structurally-different Layers row).
-  const saveInLayersRowTwoEchelon = activeView?.kind === "input" && activeView.entity === "input-map" && modelId === "two-echelon-gold-au";
-  // jade-T15.5 — two-echelon-jade-us's own Save-in-Layers gate, same
-  // reasoning as saveInLayersRowTransport/saveInLayersRowTwoEchelon above
-  // (InputMapTab.tsx's JadeInputMap is its own structurally-different
-  // Layers row).
-  const saveInLayersRowJade = activeView?.kind === "input" && activeView.entity === "input-map" && modelId === "two-echelon-jade-us";
-  // COSM-2 — this expression VERBATIM used to be the shared toolbar row's
-  // render condition. The row can now also render for Chapter 4's step toggle
-  // alone (on views with nothing to save), so "should this row exist" and
-  // "should it contain a Save" are no longer the same question and the Save
-  // half needs its own name. Extracted, not changed: every model's Save is as
-  // visible as it was before.
-  const showToolbarSave =
-    isEditableInputTab && !saveInLayersRow && !saveInLayersRowTransport && !saveInLayersRowTwoEchelon && !saveInLayersRowJade;
 
   // WFX-SEED — the modelId the user last navigated in; the one-shot seed below
   // yields to it. A model id (not a boolean) so a choice made in chapter A
@@ -2799,7 +2544,7 @@ export function Workspace({ modelId, userEmail, writeLimitBytes = MAX_IMPORT_BYT
   }
 
   // Post-Save precheck toast (Input Map, Task 4). Called from
-  // handleSaveInputs's onSuccess, after that handler's own existing
+  // handleAutosaveAck's onSuccess, after that handler's own existing
   // getPrecheckScenarioQueryKey invalidation — awaits a FRESH fetch of the
   // precheck result rather than trusting whatever's still in the query
   // cache from before the save, since a same-tick read of a stale closure
@@ -2845,7 +2590,7 @@ export function Workspace({ modelId, userEmail, writeLimitBytes = MAX_IMPORT_BYT
   // is a separate mechanism from reportPendingPrecheckWatches above).
   // Synchronous (unlike reportPendingPrecheckWatches — no fresh fetch
   // needed): both the pre- and post-save distanceOverrides arrays are
-  // already in hand from handleSaveInputs's onSuccess.
+  // already in hand from handleAutosaveAck's onSuccess.
   function reportEstimatedDistanceWatches(
     scenarioId: number,
     preSaveOverrides: DistanceOverride[],
@@ -2923,7 +2668,7 @@ export function Workspace({ modelId, userEmail, writeLimitBytes = MAX_IMPORT_BYT
   }
 
   function handleSelectScenario(id: number) {
-    navigate(`?scenario=${id}`);
+    void afterFlush(() => navigate(`?scenario=${id}`));
   }
 
   // A4.1 — sidebar scenario operations: create, rename, clone, delete,
@@ -2947,20 +2692,17 @@ export function Workspace({ modelId, userEmail, writeLimitBytes = MAX_IMPORT_BYT
   const [superRoadOpen, setSuperRoadOpen] = useState(false);
   const [superFitKey, setSuperFitKey] = useState(0);
   const superIsEmpty = modelId === "super-model" && superTablesEmpty(localInputs);
-  // WQF-C2 — Save renders beside Filter instead of in the toolbar row. Never when no table is mounted:
-  // no scenario (first-run CTA), no draft yet, or an empty super network (SuperReadinessPanel replaces the table).
-  const saveBesideFilter =
-    showToolbarSave &&
-    currentScenario != null &&
-    localInputs != null &&
-    !superIsEmpty &&
-    activeView != null &&
-    (SAVE_BESIDE_FILTER_TABS[modelId] ?? []).includes(activeView.entity);
+  // OQ7 — Super's Import network / Export: beside Filter on its table tabs (never when no table is mounted:
+  // no draft yet, or an empty network where SuperReadinessPanel replaces the table), in the toolbar row on the rest.
+  const superActionsTab = modelId === "super-model" && currentScenario != null && activeView?.kind === "input" && SUPER_INPUT_TABS.includes(activeView.entity);
+  const superActionsBesideFilter =
+    superActionsTab && localInputs != null && !superIsEmpty && SUPER_ACTIONS_BESIDE_FILTER_TABS.includes(activeView.entity);
   // Replace overwrites the PERSISTED scenario, so the overwrite confirmation is decided from the saved inputs, never unsaved local edits.
   const superSavedIsEmpty = superTablesEmpty(currentScenario?.inputs as Record<string, unknown> | undefined);
   async function handleSuperExport(format: SuperFileFormat) {
     if (!currentScenario) return;
     try {
+      await flushAutosave();
       await downloadSuperFile(`super-model-network-${currentScenario.id}`, format, await exportScenarioNetwork(currentScenario.id, { format: "json" }));
     } catch (err) {
       toast({ title: "Export failed", description: describeWriteError(err, "Could not export the network."), variant: "destructive" });
@@ -2977,51 +2719,57 @@ export function Workspace({ modelId, userEmail, writeLimitBytes = MAX_IMPORT_BYT
 
   function handleCreateConfirm() {
     const name = newScenarioName.trim() || `Scenario ${(scenarios?.length ?? 0) + 1}`;
-    createScenario.mutate(
-      { data: { name, modelId, inputs: defaultInputsForModel(modelId) } },
-      {
-        onSuccess: created => {
-          setShowCreateDialog(false);
-          queryClient.setQueryData<Scenario[]>(getListScenariosQueryKey({ modelId }), prev =>
-            prev ? [...prev, created] : [created],
-          );
-          navigate(`?scenario=${created.id}`);
-          queryClient.invalidateQueries({ queryKey: getListScenariosQueryKey() });
+    void afterFlush(() => {
+      createScenario.mutate(
+        { data: { name, modelId, inputs: defaultInputsForModel(modelId) } },
+        {
+          onSuccess: created => {
+            setShowCreateDialog(false);
+            queryClient.setQueryData<Scenario[]>(getListScenariosQueryKey({ modelId }), prev =>
+              prev ? [...prev, created] : [created],
+            );
+            navigate(`?scenario=${created.id}`);
+            queryClient.invalidateQueries({ queryKey: getListScenariosQueryKey() });
+          },
+          onError: err => {
+            toast({
+              title: "Couldn't create the scenario",
+              description: describeWriteError(err),
+              variant: "destructive",
+            });
+          },
         },
-        onError: err => {
-          toast({
-            title: "Couldn't create the scenario",
-            description: describeWriteError(err),
-            variant: "destructive",
-          });
-        },
-      },
-    );
+      );
+    });
   }
 
   function handleCloneScenario(id: number) {
-    cloneScenario.mutate(
-      { scenarioId: id },
-      {
-        onSuccess: cloned => {
-          queryClient.setQueryData<Scenario[]>(getListScenariosQueryKey({ modelId }), prev =>
-            prev ? [...prev, cloned] : [cloned],
-          );
-          navigate(`?scenario=${cloned.id}`);
-          queryClient.invalidateQueries({ queryKey: getListScenariosQueryKey() });
+    void afterFlush(() => {
+      cloneScenario.mutate(
+        { scenarioId: id },
+        {
+          onSuccess: cloned => {
+            queryClient.setQueryData<Scenario[]>(getListScenariosQueryKey({ modelId }), prev =>
+              prev ? [...prev, cloned] : [cloned],
+            );
+            navigate(`?scenario=${cloned.id}`);
+            queryClient.invalidateQueries({ queryKey: getListScenariosQueryKey() });
+          },
+          onError: err => {
+            toast({
+              title: "Couldn't duplicate the scenario",
+              description: describeWriteError(err),
+              variant: "destructive",
+            });
+          },
         },
-        onError: err => {
-          toast({
-            title: "Couldn't duplicate the scenario",
-            description: describeWriteError(err),
-            variant: "destructive",
-          });
-        },
-      },
-    );
+      );
+    });
   }
 
   function handleDeleteScenario(id: number) {
+    // D11 — flushing into a row about to be deleted is pointless, and a failed edit must not block deletion.
+    queuesRef.current.get(id)?.reset();
     deleteScenario.mutate(
       { scenarioId: id },
       {
@@ -3062,9 +2810,9 @@ export function Workspace({ modelId, userEmail, writeLimitBytes = MAX_IMPORT_BYT
   // button is scoped to `localInputs`, which has no meaning for a scenario
   // that isn't currently open). Rename fires its own immediate,
   // isolated `{name}`-only PATCH via useUpdateScenario — independent of
-  // A1.1/A1.2's manual-Save-toolbar flow, and it deliberately never touches
+  // the autosave queue, and it deliberately never touches
   // `localInputs`/`savedInputsRef` (even when renaming the ACTIVE scenario)
-  // so an in-progress unsaved input edit is never disturbed by a rename.
+  // so an in-progress edit is never disturbed by a rename.
   function handleRenameScenario(id: number, name: string) {
     updateScenario.mutate(
       { scenarioId: id, data: { name } },
@@ -3222,13 +2970,10 @@ export function Workspace({ modelId, userEmail, writeLimitBytes = MAX_IMPORT_BYT
   // CRITICAL — save-before-solve (CLAUDE.md's documented Round-2 bug):
   // POST /scenarios/:id/solve carries no body — it solves whatever is
   // ALREADY PERSISTED on the scenario row ("DB row is the source of truth").
-  // Studio.tsx's handleSolve used to fire directly against that stale saved
-  // value, silently discarding any dirty (unsaved) localConfig edit — e.g.
-  // dragging a slider in this dialog or the Optimization Parameters tab,
-  // then clicking Solve, solved the OLD value with zero indication anything
-  // was wrong. Fix (now the standing pattern): if localInputs is dirty, save
-  // it first and wait for that save to succeed, THEN enqueue the solve.
-  // Never let this dialog become a second place where that bug can recur.
+  // Since DU-6 the autosave queue owns persistence, so `flushAutosave()` below
+  // replaces the old "if dirty, save first" branch: the solve is only enqueued
+  // once every pending or in-flight write has landed. Never let this become a
+  // second place where that bug can recur.
   function handleSolve() {
     // chen-bands-units, Part A (eighth-review #3) — `Run Optimizer` is
     // disabled at an older history index (the button itself, below), but
@@ -3274,58 +3019,23 @@ export function Workspace({ modelId, userEmail, writeLimitBytes = MAX_IMPORT_BYT
 
     const runSolve = () => enqueueSolve(scenarioId);
 
-    if (ordinaryDirty && localInputs) {
-      setSolvePhase("saving");
-      // chen-bands-units, Part A (ninth-review #2) — this is the SECOND
-      // whole-input writer `buildWholeInputPayload()` exists for: without
-      // it, this branch would persist `localInputs`' stale `distanceBands`
-      // over the active lens. A lens-only-dirty Run does NOT reach this
-      // branch at all (ordinaryDirty is false) — it enqueues the solve
-      // directly, with no whole-input PATCH, deliberately leaving the lens
-      // dirty (bands never reach the solver, so nothing needs saving first).
-      const inputs = buildWholeInputPayload();
-      updateScenario.mutate(
-        { scenarioId, data: { inputs } },
-        {
-          // CH4O-P1 — adopt the RESPONSE inputs, exactly as
-          // `saveWholeInputsAsync` does (:2089), NEVER the pre-send `inputs`.
-          // The response is the persisted row, which can differ from the
-          // request (CH4OS: a positive floor with no objective is stored
-          // as "min_distance" server-side), and `isDirty` is a
-          // JSON.stringify comparison — so adopting the request would leave
-          // the draft permanently "Unsaved changes".
-          // DU-4.R1 — local writes guarded against a scenario switch; the
-          // solve still enqueues for the captured id (the overlay is already
-          // up, skipping would strand it).
-          onSuccess: updated => {
-            if (liveScenarioIdRef.current === scenarioId) {
-              setLocalInputs(updated.inputs);
-              savedInputsRef.current = updated.inputs;
-              savedBandLensRef.current = distanceBandsFromInputs(updated.inputs);
-              savedInboundBandLensRef.current = inboundBandsFromInputs(updated.inputs);
-            }
-            queryClient.invalidateQueries({ queryKey: getListScenariosQueryKey() });
-            queryClient.invalidateQueries({ queryKey: getGetScenarioQueryKey(scenarioId) });
-            runSolve();
-          },
-          // A save failing (e.g. a rejected input) used to fail completely
-          // silently in Studio.tsx before that was fixed — Solve just quietly
-          // did nothing. Surface it the same way here.
-          onError: err => {
-            const message = describeWriteError(err, "The scenario was not solved — fix the invalid input and try again.");
-            setSolvePhase("failed");
-            setSolveError(message);
-            toast({
-              title: "Couldn't save your changes",
-              description: message,
-              variant: "destructive",
-            });
-          },
-        },
-      );
-    } else {
+    // DU-6.2 (D10) — POST /solve solves the persisted row, so every pending
+    // autosave write (debounce window or in flight) lands first.
+    if (autosaveIsClean()) {
       runSolve();
+      return;
     }
+    setSolvePhase("saving");
+    flushAutosave().then(runSolve, err => {
+      const message = describeWriteError(err, "The scenario was not solved — fix the invalid input and try again.");
+      setSolvePhase("failed");
+      setSolveError(message);
+      toast({
+        title: "Couldn't save your changes",
+        description: message,
+        variant: "destructive",
+      });
+    });
   }
 
   // CH4UX-6 review (Finding 1) — `isError` is NOT optional bookkeeping here.
@@ -3460,7 +3170,7 @@ export function Workspace({ modelId, userEmail, writeLimitBytes = MAX_IMPORT_BYT
     // scenario, so persisting an unsaved lens edit here is harmless.
     const { inboundDistanceBands: _entryInbound, ...entryRest } = entry.inputs as Record<string, unknown>;
     const inputs = { ...entryRest, distanceBands: activeBandLens, ...(activeInboundBandLens ? { inboundDistanceBands: activeInboundBandLens } : {}) };
-    createScenario.mutate(
+    void afterFlush(() => createScenario.mutate(
       { data: { name, modelId, inputs } },
       {
         onSuccess: created => {
@@ -3486,7 +3196,7 @@ export function Workspace({ modelId, userEmail, writeLimitBytes = MAX_IMPORT_BYT
           });
         },
       },
-    );
+    ));
   }
 
   // WF-5 — the manifest's own `inputsSchema.required[]` is the authority for
@@ -3632,19 +3342,6 @@ export function Workspace({ modelId, userEmail, writeLimitBytes = MAX_IMPORT_BYT
             customers={pmedianMapCustomers(dataset, localInputs)}
             inputs={twoEchelonMapInputsSlice(localInputs)}
             onInputsChange={handleTwoEchelonMapInputsChange}
-            // R4 — Save moves into this tab's own Layers row for
-            // two-echelon-gold-au too; saveInLayersRowTwoEchelon (below)
-            // suppresses the shared toolbar Save exactly when this prop is
-            // wired, so there is never a duplicate.
-            // bands-save — the Layers-row Save is the ONLY Save on this tab
-            // (the shared toolbar one is suppressed exactly when these props
-            // are wired), so it must carry the SAME contract: `saveEnabled`
-            // and `handleSaveClick` cover the lens-only case too, which
-            // `isDirty`/`handleSaveInputs` (ordinaryDirty alone) did not.
-            isDirty={saveEnabled}
-            onSave={handleSaveClick}
-            saving={saveIsPending}
-            saveLabel={saveLabel}
           />
         );
       }
@@ -3658,19 +3355,6 @@ export function Workspace({ modelId, userEmail, writeLimitBytes = MAX_IMPORT_BYT
             stations={transportMapStations(dataset, localInputs)}
             inputs={transportMapInputsSlice(localInputs)}
             onInputsChange={handleTransportMapInputsChange}
-            // R4 — Save moves into this tab's own Layers row for
-            // transport-coal too; saveInLayersRowTransport (below)
-            // suppresses the shared toolbar Save exactly when this prop is
-            // wired, so there is never a duplicate.
-            // bands-save — the Layers-row Save is the ONLY Save on this tab
-            // (the shared toolbar one is suppressed exactly when these props
-            // are wired), so it must carry the SAME contract: `saveEnabled`
-            // and `handleSaveClick` cover the lens-only case too, which
-            // `isDirty`/`handleSaveInputs` (ordinaryDirty alone) did not.
-            isDirty={saveEnabled}
-            onSave={handleSaveClick}
-            saving={saveIsPending}
-            saveLabel={saveLabel}
           />
         );
       }
@@ -3686,19 +3370,6 @@ export function Workspace({ modelId, userEmail, writeLimitBytes = MAX_IMPORT_BYT
             customers={jadeMapCustomers(dataset, localInputs)}
             inputs={jadeMapInputsSlice(localInputs)}
             onInputsChange={handleJadeMapInputsChange}
-            // R4 — Save moves into this tab's own Layers row for
-            // two-echelon-jade-us too; saveInLayersRowJade (below)
-            // suppresses the shared toolbar Save exactly when this prop is
-            // wired, so there is never a duplicate.
-            // bands-save — the Layers-row Save is the ONLY Save on this tab
-            // (the shared toolbar one is suppressed exactly when these props
-            // are wired), so it must carry the SAME contract: `saveEnabled`
-            // and `handleSaveClick` cover the lens-only case too, which
-            // `isDirty`/`handleSaveInputs` (ordinaryDirty alone) did not.
-            isDirty={saveEnabled}
-            onSave={handleSaveClick}
-            saving={saveIsPending}
-            saveLabel={saveLabel}
           />
         );
       }
@@ -3719,8 +3390,8 @@ export function Workspace({ modelId, userEmail, writeLimitBytes = MAX_IMPORT_BYT
           // every other "pmedian"-mode model uses — a status/demand edit
           // writes into `warehouseOverrides`/`customerOverrides` exactly
           // like the Warehouses/Customers tabs' own edits do (same
-          // `localInputs` slice), and is picked up by isDirty/the shared
-          // toolbar Save the same way. Previously this model got a
+          // `localInputs` slice), and is picked up by the autosave diff effect
+          // the same way. Previously this model got a
           // module-level no-op (`PMEDIAN_MAP_READONLY_NOOP`, deleted here)
           // instead of the real handler; §14.5 retires it rather than
           // re-scoping it, per that constant's own former comment — keeping
@@ -3728,19 +3399,6 @@ export function Workspace({ modelId, userEmail, writeLimitBytes = MAX_IMPORT_BYT
           // copy-paste and inherit the same silent-discard bug.
           onInputsChange={handlePMedianMapInputsChange}
           fixedGeography={modelId === "delivery-teaching-us"}
-          // R4 — Save moves into this tab's own Layers row for p-median-us/
-          // p-median-brazil; saveInLayersRow (below) suppresses the toolbar
-          // Save exactly when this prop is wired, so there is never a
-          // duplicate.
-          // bands-save — the Layers-row Save is the ONLY Save on this tab
-          // (the shared toolbar one is suppressed exactly when these props
-          // are wired), so it must carry the SAME contract: `saveEnabled`
-          // and `handleSaveClick` cover the lens-only case too, which
-          // `isDirty`/`handleSaveInputs` (ordinaryDirty alone) did not.
-          isDirty={saveEnabled}
-          onSave={handleSaveClick}
-          saving={saveIsPending}
-          saveLabel={saveLabel}
           // T5 (Bundle 2, Step 1b) — p-median-brazil's manifest declares
           // demandEditable:false (textbook-fixed region demand); every other
           // model on this branch (only p-median-us today) defaults true.
@@ -4082,8 +3740,7 @@ export function Workspace({ modelId, userEmail, writeLimitBytes = MAX_IMPORT_BYT
         return (
           <SuperDistancesTab
             distanceMethod={localInputs.distanceMethod === "circuity" || localInputs.distanceMethod === "road" ? localInputs.distanceMethod : "haversine"}
-            onFetchRoad={() => setSuperRoadOpen(true)}
-            fetchDisabledReason={superFetchDisabledReason}
+            onFetchRoad={() => void afterFlush(() => setSuperRoadOpen(true))}
             circuityFactor={typeof localInputs.circuityFactor === "number" ? localInputs.circuityFactor : 1.17}
             overrides={rowsOf("distanceOverrides")}
             onChange={patch => {
@@ -4128,7 +3785,7 @@ export function Workspace({ modelId, userEmail, writeLimitBytes = MAX_IMPORT_BYT
     // savedInputsRef.current (not localInputs) purely to drive the
     // changed-row highlight — reading a ref during render is safe here
     // because it's only ever mutated inside handlers that themselves trigger
-    // a re-render (handleSaveInputs/handleImportApplied/the scenario-switch
+    // a re-render (handleAutosaveAck/handleImportApplied/the scenario-switch
     // effect), so this value is never stale at paint time.
     // C4.13 — max-coverage-us joins the p-median DistancesTab: same
     // {fromId,toId,distance} override shape, and supportsReferenceDistances
@@ -4310,7 +3967,7 @@ export function Workspace({ modelId, userEmail, writeLimitBytes = MAX_IMPORT_BYT
           readOnly={isBrowsingHistoryNow}
           locationById={chenLocationMapFromInputs(dataset, localInputs)}
           onApplyCosts={handleApplyDeliveryCosts}
-          applyBlockedReason={saveIsPending ? "Saving…" : saveEnabled ? "Save your changes first" : null}
+          applyBlockedReason={autosaveBlockedReason}
         />
       );
     }
@@ -4414,7 +4071,7 @@ export function Workspace({ modelId, userEmail, writeLimitBytes = MAX_IMPORT_BYT
           // displayedResult/displayedInputs — only the band color/label
           // lens is live. A distanceBands-only save is classified
           // non-geometric server-side (scenarios.ts, A4) and the displayed
-          // history entry is resynced in place on save (handleSaveInputs
+          // history entry is resynced in place on save (handleAutosaveAck
           // above), so persisting this edit never staleifies the scenario
           // or reverts on step-away/step-back either.
           bands={activeBandLens}
@@ -4691,45 +4348,26 @@ export function Workspace({ modelId, userEmail, writeLimitBytes = MAX_IMPORT_BYT
     // history would silently emit the scenario's CURRENT saved inputs
     // rather than what's on screen.
     inputDisabledReason: isBrowsingHistoryNow ? "Input exports reflect the current scenario" : undefined,
+    // OQ3 — an input export reads the saved row, so pending autosave writes land first.
+    beforeDownload: flushAutosave,
   };
 
-  // WQF-C2 — the Save cluster (unchanged content, moved verbatim from the toolbar row): rendered either in
-  // the toolbar row or, on SAVE_BESIDE_FILTER_TABS, inside the tab's DataTable via ToolbarSaveSlot.
-  const saveCluster = (
-    <div className="flex items-center gap-2" data-testid="workspace-save-cluster">
-      {(ordinaryDirty || lensDirty) && (
-        <span className="text-xs text-muted-foreground" data-testid="text-unsaved-changes">
-          Unsaved changes
-        </span>
+  // OQ7 — Super's whole-network Import / Export (what is left of the old Save cluster): rendered either in the
+  // toolbar row or, on SUPER_ACTIONS_BESIDE_FILTER_TABS, inside the tab's DataTable via ToolbarActionSlot. Import is
+  // hidden while browsing history (it writes); Export stays (user decision C2) and exports the latest SAVED network.
+  const superActions = modelId === "super-model" && currentScenario && (
+    <div className="flex items-center gap-2" data-testid="super-toolbar-actions">
+      {!isBrowsingHistoryNow && (
+        <Button size="sm" variant="outline" onClick={() => setSuperImportOpen(true)} data-testid="super-toolbar-import">
+          Import network
+        </Button>
       )}
-      <Button
-        size="sm"
-        variant="outline"
-        onClick={handleSaveClick}
-        disabled={!saveEnabled || saveIsPending}
-        data-testid="button-save"
-        className={saveEnabled ? "border-primary text-[var(--text-primary)] hover:bg-primary/10" : ""}
-      >
-        <Save className="w-3.5 h-3.5 mr-1" />
-        {saveIsPending ? "Saving…" : saveLabel}
-      </Button>
-      {/* QFX-1 — super's whole-network Import / Export sit right of Save. Import is hidden while browsing
-          history (it writes); Export stays (user decision C2) and exports the latest SAVED network. */}
-      {modelId === "super-model" && currentScenario && (
-        <>
-          {!isBrowsingHistoryNow && (
-            <Button size="sm" variant="outline" onClick={() => setSuperImportOpen(true)} data-testid="super-toolbar-import">
-              Import network
-            </Button>
-          )}
-          <DownloadMenu
-            label="Export"
-            testId="super-toolbar-export"
-            itemTestIds={{ csv: "super-toolbar-export-csv", json: "super-toolbar-export-json", xlsx: "super-toolbar-export-xlsx" }}
-            onDownload={format => void handleSuperExport(format)}
-          />
-        </>
-      )}
+      <DownloadMenu
+        label="Export"
+        testId="super-toolbar-export"
+        itemTestIds={{ csv: "super-toolbar-export-csv", json: "super-toolbar-export-json", xlsx: "super-toolbar-export-xlsx" }}
+        onDownload={format => void handleSuperExport(format)}
+      />
     </div>
   );
 
@@ -4754,7 +4392,7 @@ export function Workspace({ modelId, userEmail, writeLimitBytes = MAX_IMPORT_BYT
         <div className="grid grid-cols-1 md:grid-cols-[minmax(0,1fr)_auto] items-center gap-2 md:gap-4 px-4 py-1.5 min-h-14">
           {/* Left — back + chapter/summary */}
           <div className="flex items-center gap-2 min-w-0">
-            <button onClick={() => navigate("/")} data-testid="button-page-back" title="Back to models"
+            <button onClick={() => void afterFlush(() => navigate("/"))} data-testid="button-page-back" title="Back to models"
               className="w-8 h-8 rounded flex items-center justify-center flex-shrink-0 text-[color:var(--ink-300)] hover:text-[color:var(--surface-band-fg)] hover:bg-white/10 transition-colors">
               <ArrowLeft className="w-4 h-4" />
             </button>
@@ -4798,6 +4436,9 @@ export function Workspace({ modelId, userEmail, writeLimitBytes = MAX_IMPORT_BYT
             )}
             {/* chen-bands-units, Task 14 Step 7a — the model-page mount of
                 UnitToggle (AppShell owns the Landing-header mount, T10). */}
+            <AutosaveIndicator state={autosave} onRetry={() => {
+              flushAutosave().catch(err => toast({ title: "Still couldn't save", description: describeWriteError(err), variant: "destructive" }));
+            }} />
             <UnitToggle />
             <ThemeToggle />
             <Button type="button" size="sm" variant={watbotOpen ? "secondary" : "outline"} aria-pressed={watbotOpen}
@@ -4817,8 +4458,8 @@ export function Workspace({ modelId, userEmail, writeLimitBytes = MAX_IMPORT_BYT
                 a keyboard user could still reach mid-run. */}
             <Button
               size="sm"
-              disabled={!currentScenario || isBrowsingHistoryNow || solvePhase !== "idle" || objectiveRequired}
-              title={objectiveRequired ? OBJECTIVE_REQUIRED_HINT : undefined}
+              disabled={!currentScenario || isBrowsingHistoryNow || solvePhase !== "idle" || objectiveRequired || autosave.status === "error"}
+              title={autosaveBlockedReason ?? (objectiveRequired ? OBJECTIVE_REQUIRED_HINT : undefined)}
               onClick={openSolveDialog}
               data-testid="button-run-optimizer"
             >
@@ -4859,12 +4500,10 @@ export function Workspace({ modelId, userEmail, writeLimitBytes = MAX_IMPORT_BYT
         />
 
         <div className="flex-1 min-w-0 flex flex-col overflow-hidden">
-          {showToolbarSave && !saveBesideFilter && (
-            // A1.1 (fix) — explicit Save (isDirty-gated, useUpdateScenario on click). R4 — suppressed on the
-            // Input Map tabs that render Save inline in their Layers row (saveInLayersRow*). WQF-C2 — also
-            // suppressed on SAVE_BESIDE_FILTER_TABS, where the same cluster renders beside the table's Filter.
+          {superActionsTab && !superActionsBesideFilter && (
+            // OQ7 — Super's Import / Export on the input tabs that have no table Filter to sit beside.
             <div className="flex flex-wrap items-center gap-2 px-4 py-2 border-b flex-shrink-0 bg-muted/10" data-testid="workspace-toolbar-row">
-              <div className="ml-auto">{saveCluster}</div>
+              <div className="ml-auto">{superActions}</div>
             </div>
           )}
           <div className="flex-1 min-h-0 flex overflow-hidden">
@@ -4874,7 +4513,7 @@ export function Workspace({ modelId, userEmail, writeLimitBytes = MAX_IMPORT_BYT
                 consume it; nothing does yet, so this is inert (a provider
                 with no consumers cannot regress anything). */}
             <ExportProvider value={exportValue}>
-              <ToolbarSaveSlot.Provider value={saveBesideFilter ? saveCluster : null}>
+              <ToolbarActionSlot.Provider value={superActionsBesideFilter ? superActions : null}>
               <div className="flex min-w-0 flex-1 flex-col overflow-y-auto p-4 text-sm" data-testid="tab-content-region">
                 {!currentScenario ? (
                   // First-run empty state: with no scenario, the input tabs'
@@ -4895,7 +4534,7 @@ export function Workspace({ modelId, userEmail, writeLimitBytes = MAX_IMPORT_BYT
                   modelId === "super-model" && activeView.kind === "input" && ((superIsEmpty && activeView.entity !== "input-map") || activeView.entity === "optimization-parameters") ? (
                     <>
                       <SuperReadinessPanel precheck={precheck} isEmpty={superIsEmpty} onImport={() => setSuperImportOpen(true)}
-                        onFetchRoad={!isBrowsingHistoryNow && !superFetchDisabledReason && (currentScenario?.inputs as Record<string, unknown> | undefined)?.distanceMethod === "road" ? () => setSuperRoadOpen(true) : undefined} />
+                        onFetchRoad={!isBrowsingHistoryNow && (currentScenario?.inputs as Record<string, unknown> | undefined)?.distanceMethod === "road" ? () => void afterFlush(() => setSuperRoadOpen(true)) : undefined} />
                       {!superIsEmpty && renderTabContent()}
                     </>
                   ) : (
@@ -4905,7 +4544,7 @@ export function Workspace({ modelId, userEmail, writeLimitBytes = MAX_IMPORT_BYT
                   <span className="text-muted-foreground">Pick an item from the sidebar to view it.</span>
                 )}
               </div>
-              </ToolbarSaveSlot.Provider>
+              </ToolbarActionSlot.Provider>
             </ExportProvider>
           </div>
         </div>
@@ -4914,7 +4553,12 @@ export function Workspace({ modelId, userEmail, writeLimitBytes = MAX_IMPORT_BYT
             tutor={activeModelManifest?.tutor} view={activeView}
             scenario={currentScenario ? { name: currentScenario.name, inputs: currentScenario.inputs } : null}
             busy={watbot.busy} hasMessages={watbot.items.length > 0}
-            onAsk={(q, o) => { setWatBotHistoryOpen(false); setHistoryError(null); pickGen.current++; void watbot.ask(q, o.includeContext ? { tab: o.tab, scenarioId: currentScenario?.id ?? null } : null); }}
+            onAsk={(q, o) => {
+              setWatBotHistoryOpen(false); setHistoryError(null); pickGen.current++;
+              // D18 — the answer's context is built server-side from the PERSISTED inputs, so pending writes land first.
+              const ctx = o.includeContext ? { tab: o.tab, scenarioId: currentScenario?.id ?? null } : null;
+              if (ctx) void afterFlush(() => void watbot.ask(q, ctx)); else void watbot.ask(q, null);
+            }}
             onOpenHistory={() => setWatBotHistoryOpen((h) => !h)} onClose={closeWatBot}>
             {watbotHistoryOpen ? (
               <WatBotHistory modelId={modelId} onNew={() => { pickGen.current++; watbot.startNew(); setHistoryError(null); setWatBotHistoryOpen(false); }}
@@ -5012,18 +4656,6 @@ export function Workspace({ modelId, userEmail, writeLimitBytes = MAX_IMPORT_BYT
         errorMessage={solveError}
         onAdjust={reopenSolveDialog}
         onClose={resetSolveState}
-      />
-
-      {/* chen-bands-units, Part A (decision 1i), Task 14 Step 5 — rendered
-          UNCONDITIONALLY (see this file's own documented Dialog-in-an-
-          unreachable-branch gotcha, CLAUDE.md): Workspace.tsx has a single
-          return with no early-return branches, so this is always reachable
-          regardless of which branch would otherwise trigger it. */}
-      <DirtyNavPrompt
-        open={dirtyNavPrompt.open}
-        onSave={handleDirtyNavSave}
-        onDiscard={handleDirtyNavDiscard}
-        onCancel={handleDirtyNavCancel}
       />
 
       {/* SM-7 (D3) — cascade-delete confirmation. Workspace has one

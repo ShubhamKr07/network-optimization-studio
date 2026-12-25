@@ -121,9 +121,6 @@ function renderTwoEchelon(over: {
   refineries?: MapWarehouse[];
   customers?: MapCustomer[];
   inputs?: TwoEchelonMapInputs;
-  isDirty?: boolean;
-  onSave?: () => void;
-  saving?: boolean;
 } = {}) {
   const onInputsChange = vi.fn();
   const view = render(
@@ -134,9 +131,6 @@ function renderTwoEchelon(over: {
       customers={over.customers ?? [baseCustomer()]}
       inputs={over.inputs ?? makeInputs()}
       onInputsChange={onInputsChange}
-      isDirty={over.isDirty}
-      onSave={over.onSave}
-      saving={over.saving}
     />,
   );
   return { ...view, onInputsChange };
@@ -427,22 +421,12 @@ describe("InputMapTab — twoEchelon mode: edit", () => {
   });
 });
 
-describe("InputMapTab — twoEchelon mode: R4 Save-in-Layers", () => {
-  it("renders no Save control when onSave isn't wired", () => {
+// DU-6.2 — the Layers-row Save is gone: edits autosave from Workspace's diff effect.
+describe("InputMapTab — twoEchelon mode: no Save in the Layers row", () => {
+  it("renders no Save control and no 'Unsaved changes' text", () => {
     renderTwoEchelon();
     expect(screen.queryByTestId("button-save")).not.toBeInTheDocument();
-  });
-
-  it("shows 'Unsaved changes' and an enabled Save while dirty, inside the two-echelon toolbar, and calls onSave on click", () => {
-    const onSave = vi.fn();
-    renderTwoEchelon({ onSave, isDirty: true });
-    const toolbar = screen.getByTestId("two-echelon-map-toolbar");
-    const saveButton = screen.getByTestId("button-save");
-    expect(toolbar).toContainElement(saveButton);
-    expect(screen.getByTestId("text-unsaved-changes")).toBeInTheDocument();
-    expect(saveButton).toBeEnabled();
-    fireEvent.click(saveButton);
-    expect(onSave).toHaveBeenCalledTimes(1);
+    expect(screen.queryByTestId("text-unsaved-changes")).not.toBeInTheDocument();
   });
 });
 

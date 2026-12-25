@@ -34,6 +34,7 @@
 import { test, expect, type Page, type Locator } from "./fixtures";
 import { skipIfJadeLocked } from "./helpers/modelLock";
 import { readSolvedAt } from "./helpers/solvedAt";
+import { waitForAutosave } from "./helpers/autosave";
 
 // Same rationale as jade-ch9-workspace-bundle.spec.ts: a plain `.click()`
 // with no explicit action timeout defaults to the whole TEST timeout, so an
@@ -505,18 +506,8 @@ test.describe("Workspace fixups — p-median-us (inline add-on-map -> Save flow)
       await expect(page.getByTestId("button-import-warehouses")).toBeVisible();
       await expect(page.getByTestId("button-add-warehouse-row")).toBeVisible();
 
-      // ── Save persists it. ───────────────────────────────────────────────
-      // `button-save`'s `disabled` also covers the mutation's `isPending`
-      // window (true the instant it's clicked, before any response arrives)
-      // — so waiting on `disabled` alone can't distinguish "still saving"
-      // from "successfully saved". `text-unsaved-changes` renders purely off
-      // `isDirty`, which only flips false in the mutation's `onSuccess`
-      // (after the real response lands) — a more precise "save actually
-      // completed" signal.
-      await expect(page.getByTestId("button-save")).toBeEnabled({ timeout: HEADER_TIMEOUT });
-      await page.getByTestId("button-save").click();
-      await expect(page.getByTestId("text-unsaved-changes")).toHaveCount(0, { timeout: HEADER_TIMEOUT });
-      await expect(page.getByTestId("button-save")).toBeDisabled({ timeout: HEADER_TIMEOUT });
+      // ── Autosave persists it (DU-6.2: there is no Save button). ─────────
+      await waitForAutosave(page);
 
       // Reload for real FIRST — the row surviving a fresh mount (the app's
       // own TanStack Query fetch, not a raw one-shot request racing the

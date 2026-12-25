@@ -23,6 +23,7 @@ import { expectCsvJsonDownload } from "./helpers/download";
 import { skipIfJadeLocked } from "./helpers/modelLock";
 import { readSolvedAt } from "./helpers/solvedAt";
 import { chooseMenuItem, closePopover, fillTableFilter } from "./helpers/inputTable";
+import { waitForAutosave } from "./helpers/autosave";
 
 // Both JADE siblings (jade-transport-costs.spec.ts, jade-ch9-workspace-
 // bundle.spec.ts) already set this — without it, an action with no explicit
@@ -261,9 +262,7 @@ test.describe("Chapter 9 — JADE Multi-Product Two-Echelon", () => {
       await capabilityCell.click({ timeout: HEADER_TIMEOUT });
       await expect(capabilityCell).toBeChecked();
 
-      await expect(page.getByTestId("button-save")).toBeEnabled({ timeout: HEADER_TIMEOUT });
-      await page.getByTestId("button-save").click({ timeout: HEADER_TIMEOUT });
-      await expect(page.getByTestId("button-save")).toBeDisabled({ timeout: HEADER_TIMEOUT });
+      await waitForAutosave(page);
 
       await solveAndWait(page, id);
       const toggledObjective = await readObjective(page);
@@ -308,10 +307,7 @@ test.describe("Chapter 9 — JADE Multi-Product Two-Echelon", () => {
       await fillTableFilter(page, "to", "zz-no-such-id");
       await closePopover(page);
       await expect(page.locator('[data-testid^="row-jadedistance-"]')).toHaveCount(0);
-      const toolbarSave = page.getByTestId("button-save");
-      await expect(toolbarSave).toBeEnabled({ timeout: HEADER_TIMEOUT });
-      await toolbarSave.click({ timeout: HEADER_TIMEOUT });
-      await expect(toolbarSave).toBeDisabled({ timeout: HEADER_TIMEOUT });
+      await waitForAutosave(page);
       const escapedWhCode = newWhDisplayCode.trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
       const estimateToast = page.getByRole("region").locator("li").filter({
         hasText: new RegExp(`distances? estimated for ${escapedWhCode}`),

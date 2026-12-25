@@ -98,7 +98,7 @@ describe("SuperTableTab", () => {
   });
   it("Distances tab: the override table's Add opens 'Add distance override'", () => {
     const n = net({ plants: [{ id: "p1", lat: 0, lng: 0 }], warehouses: [{ id: "w1", lat: 0, lng: 0 }] });
-    render(<SuperDistancesTab network={n} onFetchRoad={() => {}} fetchDisabledReason={null} overrides={[]} plantIds={["p1"]} warehouseIds={["w1"]} customerIds={[]}
+    render(<SuperDistancesTab network={n} onFetchRoad={() => {}} overrides={[]} plantIds={["p1"]} warehouseIds={["w1"]} customerIds={[]}
       readOnly={false} distanceMethod="haversine" circuityFactor={1.17} onChange={vi.fn()} />);
     expect(screen.getByTestId("super-distanceOverrides-add")).toHaveTextContent("Add distance override");
     fireEvent.click(screen.getByTestId("super-distanceOverrides-add"));

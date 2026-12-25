@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render as rtlRender, screen, fireEvent, act } from "@testing-library/react";
+import { render as rtlRender, screen, fireEvent, act, waitFor } from "@testing-library/react";
 import { UnitProvider } from "@/contexts/UnitContext";
 
 // chen-bands-units, Part D — components rendered inside this tree now read the
@@ -86,11 +86,17 @@ const mockUseGetScenario = vi.fn(() => ({ data: scenario }));
 const mockUseListScenarios = vi.fn(() => ({ data: [scenario] }));
 const mockUseGetDataset = vi.fn(() => ({ data: dataset }));
 
+// DU-6.2 (D15) — debounce 0 so RTL waits with `waitFor` on real timers; the 1 s value is pinned in autosave.test.ts.
+vi.mock("@/lib/autosave", async importOriginal => ({ ...(await importOriginal<typeof import("@/lib/autosave")>()), AUTOSAVE_DEBOUNCE_MS: 0 }));
 vi.mock("@workspace/api-client-react", () => ({
   useListScenarios: () => mockUseListScenarios(),
   useGetScenario: () => mockUseGetScenario(),
   useGetDataset: () => mockUseGetDataset(),
   useUpdateScenario: vi.fn(() => mockUpdateScenario),
+  // DU-6.2 — the autosave queue writes through the generated plain functions (default: echo the sent body).
+  updateScenario: vi.fn(async (id: number, body: { inputs: unknown }) => ({ id, inputs: body.inputs })),
+  updateDistanceBands: vi.fn(async (id: number, body: { distanceBands: number[] }) => ({ id, inputs: { distanceBands: body.distanceBands } })),
+  updateInboundDistanceBands: vi.fn(async (id: number) => ({ id, inputs: {} })),
   // chen-bands-units, T14 - field-scoped distanceBands PATCH. Minimal mock;
   // only Workspace.test.tsx asserts on its call args (Save-bands routing).
   useUpdateDistanceBands: vi.fn(() => ({ mutate: vi.fn(), isPending: false })),
@@ -135,6 +141,10 @@ vi.mock("@workspace/api-client-react", () => ({
 }));
 
 import { Workspace } from "@/pages/Workspace";
+import { updateScenario as patchScenario, updateDistanceBands as patchBands, updateInboundDistanceBands as patchInbound } from "@workspace/api-client-react";
+const mockPatchScenario = vi.mocked(patchScenario);
+const mockPatchBands = vi.mocked(patchBands);
+const mockPatchInbound = vi.mocked(patchInbound);
 
 function renderWorkspace() {
   return render(<Workspace modelId="two-echelon-jade-us" userEmail="student@example.com" />);
@@ -252,8 +262,23 @@ describe("Workspace — two-echelon-jade-us effective-row projection (Gate 6.5)"
   });
 });
 
-describe("Workspace — two-echelon-jade-us Save reconciliation (Gate 6.5)", () => {
-  it("adopts the server response's inputs after Save, so a newly-added plant's backend-estimated distance persists and the scenario is not re-flagged dirty", async () => {
+describe("Workspace — two-echelon-jade-us autosave reconciliation (Gate 6.5)", () => {
+  it("adopts the server response's inputs after the autosave, so a newly-added plant's backend-estimated distance persists and the draft is not re-saved", async () => {
+    // Simulate the backend's normalizeAddedEntityDistances (T12) augmenting the persisted `inputs`
+    // with an estimated plant->warehouse distance for the newly-created plant — the shape a REAL
+    // server response carries.
+    let plantId = "";
+    mockPatchScenario.mockImplementationOnce(async (_id, body) => {
+      const sent = body.inputs as Record<string, unknown> & { addedPlants: { id: string }[] };
+      plantId = sent.addedPlants[0].id;
+      return {
+        ...scenario,
+        inputs: {
+          ...sent,
+          distanceOverrides: [{ leg: "plant_to_warehouse", fromId: plantId, toId: "wh-11", distance: 542.17, estimated: true }],
+        },
+      } as never;
+    });
     renderWorkspace();
     // jade-INT (workspace-fixups-2, item 1 revert) — the add-row form is
     // back inline on the base Plants tab.
@@ -265,43 +290,14 @@ describe("Workspace — two-echelon-jade-us Save reconciliation (Gate 6.5)", () 
     fireEvent.change(screen.getByTestId("create-entity-lng"), { target: { value: "-96.8" } });
     fireEvent.click(screen.getByTestId("create-entity-submit"));
 
-    // Dirty (unsaved) before Save.
-    expect(screen.getByTestId("button-save")).toBeEnabled();
-
-    fireEvent.click(screen.getByTestId("button-save"));
-    expect(mockUpdateScenario.mutate).toHaveBeenCalledTimes(1);
-    const [saveArgs, saveOpts] = mockUpdateScenario.mutate.mock.calls[0];
-    const sentInputs = saveArgs.data.inputs as Record<string, unknown> & { addedPlants: { id: string }[] };
-    expect(sentInputs.addedPlants).toHaveLength(1);
-    const plantId = sentInputs.addedPlants[0].id;
+    await waitFor(() => expect(mockPatchScenario).toHaveBeenCalledTimes(1));
     expect(plantId).toMatch(/^ap-/);
+    await waitFor(() => expect(screen.getByTestId("autosave-status")).toHaveAttribute("data-status", "saved"));
 
-    // Simulate the backend's normalizeAddedEntityDistances (T12) augmenting
-    // the persisted `inputs` with an estimated plant->warehouse distance for
-    // the newly-created plant — the shape a REAL server response carries.
-    const serverResponse = {
-      ...scenario,
-      inputs: {
-        ...sentInputs,
-        distanceOverrides: [
-          { leg: "plant_to_warehouse", fromId: plantId, toId: "wh-11", distance: 542.17, estimated: true },
-        ],
-      },
-    };
-    await act(async () => {
-      saveOpts.onSuccess(serverResponse);
-      // Flush the fire-and-forget `reportPendingPrecheckWatches` promise
-      // chain (invalidateQueries -> fetchQuery, both mocked) so its
-      // microtasks resolve inside this act() block rather than leaking
-      // into the next test.
-      await Promise.resolve();
-      await Promise.resolve();
-    });
-
-    // Save reconciliation: localInputs/savedInputsRef now both equal the
-    // server's response — the scenario must NOT still read as dirty.
-    expect(screen.getByTestId("button-save")).toBeDisabled();
-    expect(screen.queryByTestId("text-unsaved-changes")).not.toBeInTheDocument();
+    // Reconciliation: localInputs/savedInputsRef now both equal the server's response — adopting it
+    // must NOT enqueue a second write.
+    await new Promise(r => setTimeout(r, 30));
+    expect(mockPatchScenario).toHaveBeenCalledTimes(1);
 
     // And the estimated row must actually be visible on the Distances tab —
     // proving the augmented distanceOverrides was adopted into the live
@@ -316,14 +312,15 @@ describe("Workspace — two-echelon-jade-us Save reconciliation (Gate 6.5)", () 
 // history-browsing disabled wiring. Reuses this file's own renderWorkspace
 // helper/scenario fixture/mock setup rather than introducing a second one.
 describe("ch9-tc — Transportation Costs tab registration", () => {
-  it("shows the Save affordance after a rate edit (isEditableInputTab)", async () => {
+  it("autosaves a rate edit (no Save control)", async () => {
     renderWorkspace();
     fireEvent.click(await screen.findByTestId("sidebar-input-transportCosts"));
     const field = await screen.findByTestId("input-transport-ic-rate");
     fireEvent.change(field, { target: { value: "0.09" } });
     fireEvent.blur(field);
-    expect(await screen.findByTestId("text-unsaved-changes")).toBeInTheDocument();
-    expect(screen.getByTestId("button-save")).toBeEnabled();
+    await waitFor(() => expect(mockPatchScenario).toHaveBeenCalledTimes(1));
+    expect(screen.queryByTestId("button-save")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("text-unsaved-changes")).not.toBeInTheDocument();
   });
 
   it("Reset removes the key from the draft rather than writing the textbook literals", async () => {

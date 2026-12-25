@@ -14,7 +14,9 @@ import { resolve, join, relative, sep } from "node:path";
 // handleSaveInputs, ImportDialog.tsx and lib/exportEntity.ts through. Adding
 // a page here is cheaper than rediscovering the gap.
 const SRCS: { path: string; minSites: number }[] = [
-  { path: resolve(__dirname, "../pages/Workspace.tsx"), minSites: 9 },
+  // DU-6.2 — the four save mutate sites became autosave writes (lib/autosave.ts); 6 remain
+  // (create, clone, delete, rename, enqueue-solve, save-as).
+  { path: resolve(__dirname, "../pages/Workspace.tsx"), minSites: 6 },
   { path: resolve(__dirname, "../pages/auth/ForgotPassword.tsx"), minSites: 1 },
   { path: resolve(__dirname, "../pages/auth/ResetPassword.tsx"), minSites: 1 },
 ];

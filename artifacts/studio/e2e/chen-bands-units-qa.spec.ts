@@ -32,7 +32,7 @@
  * render" placeholder discipline, the free band editor (add/remove/
  * overflow/live-recolor-without-re-solve), unit-aware distance-edit commit
  * correctness (no drift across repeated toggles, incomplete drafts never
- * commit), the result-history read-only/dirty-nav-prompt contract
+ * commit), the result-history read-only / autosave-flush-on-step contract (DU-6.2 replaced the dirty-nav prompt)
  * (including a genuinely rejected Save), and the export-control gating
  * (unit= on the wire, input-exports disabled while browsing history).
  *
@@ -43,6 +43,7 @@
 import { test, expect, type Page } from "./fixtures";
 import { readSolvedAt } from "./helpers/solvedAt";
 import { closePopover, fillTableFilter, grouped, readGroupedNumber } from "./helpers/inputTable";
+import { waitForAutosave } from "./helpers/autosave";
 
 const HEADER_TIMEOUT = 10_000;
 const SOLVE_TIMEOUT = 120_000;
@@ -143,11 +144,9 @@ async function solveViaUi(page: Page, id: string): Promise<ScenarioResult> {
   return fresh!;
 }
 
+// DU-6.2 — no Save button: wait for the edit just made to autosave.
 async function saveViaHeader(page: Page): Promise<void> {
-  const save = page.getByTestId("button-save").first();
-  await expect(save).toBeEnabled({ timeout: HEADER_TIMEOUT });
-  await save.click();
-  await expect(save).toBeDisabled({ timeout: HEADER_TIMEOUT });
+  await waitForAutosave(page);
 }
 
 test.describe("chen-bands-units QA — unit toggle + no-wrong-unit-render", () => {
@@ -525,7 +524,7 @@ test.describe("chen-bands-units QA — distance-edit commit correctness", () => 
   });
 });
 
-test.describe("chen-bands-units QA — history read-only + dirty-nav prompt", () => {
+test.describe("chen-bands-units QA — history read-only + autosave flush on step", () => {
   // ch4-2s-9 — moved from max-coverage-us to p-median-us, back when Task 8
   // (ch4-2s-8) hid the entire result-history stepper for max-coverage-us
   // under the (then-current) two-step workflow. CH4O-12 (ch4-model-upgrade)
@@ -534,7 +533,7 @@ test.describe("chen-bands-units QA — history read-only + dirty-nav prompt", ()
   // toggle; Task 2's fix commit `2b391b9` restored the result-history
   // stepper for max-coverage-us, same as every other model). This test is
   // NOT being moved back, though: it stays on p-median-us because the
-  // mechanics under test (dirty-nav-prompt, ordinary-editor no-op while
+  // mechanics under test (autosave flush on step, ordinary-editor no-op while
   // historical, the band lens staying editable while historical) are
   // generic Workspace.tsx behavior that p-median-us already exercises
   // identically, and the SCN v0.3 plan's own Task 12 brief is explicit that
@@ -544,7 +543,7 @@ test.describe("chen-bands-units QA — history read-only + dirty-nav prompt", ()
   // runId while browsing history" assertions relocated from the test below,
   // which lost its own history-browsing half for the same (now-historical)
   // reason.
-  test("ordinary editors no-op while browsing history, band lens stays editable, dirty-nav prompt: cancel/discard/reject-save/succeed, export gating while historical", async ({ page }) => {
+  test("ordinary editors no-op while browsing history, band lens stays editable, stepping flushes the autosave (and a failed save keeps you on the entry), export gating while historical", async ({ page }) => {
     test.setTimeout(300_000);
     await registerAndGoHome(page);
     const id = await createScenario(page, "p-median-us", "/chapter-3", pMedianInputs());
@@ -559,6 +558,7 @@ test.describe("chen-bands-units QA — history read-only + dirty-nav prompt", ()
       // SCU-2.P4.11 (B2.9) — demand is displayed grouped; read it as a number.
       const original = (await readGroupedNumber(demandInput)) || 0;
       await demandInput.fill(String(original + 1000));
+      await demandInput.blur(); // the draft input commits on blur (e2e/CLAUDE.md)
       await saveViaHeader(page);
       await solveViaUi(page, id);
 
@@ -575,22 +575,10 @@ test.describe("chen-bands-units QA — history read-only + dirty-nav prompt", ()
       const dirtyCustomerId = demand2TestId.replace("input-customer-demand-", "");
       const beforeDirtyValue = String(await readGroupedNumber(demandInput2));
       await demandInput2.fill(String(Number(beforeDirtyValue) + 500));
+      await demandInput2.blur(); // commit the draft (e2e/CLAUDE.md); autosave takes it from here
 
-      // ── Step back -> dirty-nav prompt intercepts navigation ─────────────
-      await page.getByTestId("button-result-back").click();
-      await expect(page.getByTestId("dirty-nav-prompt")).toBeVisible({ timeout: HEADER_TIMEOUT });
-      // Index/draft untouched while the prompt is merely open.
-      await expect(page.getByTestId("text-result-history-position")).toHaveText("Run 2 of 2");
-
-      // ── Cancel: leaves index AND draft completely untouched ─────────────
-      await page.getByTestId("dirty-nav-cancel").click();
-      await expect(page.getByTestId("dirty-nav-prompt")).toHaveCount(0);
-      await expect(page.getByTestId("text-result-history-position")).toHaveText("Run 2 of 2");
-      await expect(page.locator('[data-testid^="input-customer-demand-"]').first()).toHaveValue(grouped(Number(beforeDirtyValue) + 500));
-
-      // ── Reject Save: intercept the whole-input PATCH to fail ────────────
-      await page.getByTestId("button-result-back").click();
-      await expect(page.getByTestId("dirty-nav-prompt")).toBeVisible({ timeout: HEADER_TIMEOUT });
+      // ── Failed save: stepping stays on the entry and the indicator carries the sentence ─────────────
+      // Hold every whole-input PATCH as a 500 so the pending edit cannot land.
       await page.route(`**/api/scenarios/${id}`, async route => {
         if (route.request().method() === "PATCH") {
           await route.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ error: "Simulated failure" }) });
@@ -598,16 +586,13 @@ test.describe("chen-bands-units QA — history read-only + dirty-nav prompt", ()
           await route.continue();
         }
       });
-      await page.getByTestId("dirty-nav-save").click();
-      await expect(page.getByTestId("save-error")).toBeVisible({ timeout: HEADER_TIMEOUT });
-      // A rejected Save leaves BOTH the index and the draft exactly as they were.
-      await expect(page.getByTestId("dirty-nav-prompt")).toBeVisible();
+      await expect(page.getByTestId("autosave-status")).toHaveAttribute("data-status", "error", { timeout: 15_000 });
+      await page.getByTestId("button-result-back").click();
+      // A rejected write leaves BOTH the index and the draft exactly as they were (OQ1).
       await expect(page.getByTestId("text-result-history-position")).toHaveText("Run 2 of 2");
-      await page.unroute(`**/api/scenarios/${id}`);
-      // Confirm server-side truly unaffected by the rejected attempt: the
-      // dirty customer's PERSISTED demand override must NOT reflect the
-      // +500 edit that failed to save (either absent, or still whatever it
-      // was before this dirty edit — never the rejected value).
+      await expect(page.locator('[data-testid^="input-customer-demand-"]').first()).toHaveValue(grouped(Number(beforeDirtyValue) + 500));
+      // Confirm server-side truly unaffected by the rejected attempt: the dirty customer's PERSISTED demand override
+      // must NOT reflect the +500 edit that failed to save (either absent, or still what it was before).
       const serverBodyAfterReject = await (await page.request.get(`/api/scenarios/${id}`)).json();
       const persistedOverride = (serverBodyAfterReject.inputs.customerOverrides as Array<{ id: string; demand?: number }>).find(
         o => o.id === dirtyCustomerId,
@@ -615,9 +600,15 @@ test.describe("chen-bands-units QA — history read-only + dirty-nav prompt", ()
       const rejectedValue = Number(beforeDirtyValue) + 500;
       expect(persistedOverride?.demand).not.toBe(rejectedValue);
 
-      // ── Real Save now succeeds -> navigation proceeds ───────────────────
-      await page.getByTestId("dirty-nav-save").click();
-      await expect(page.getByTestId("dirty-nav-prompt")).toHaveCount(0, { timeout: HEADER_TIMEOUT });
+      // ── Retry succeeds -> the edit is persisted, and stepping proceeds ───────────────────────────────
+      await page.unroute(`**/api/scenarios/${id}`);
+      await page.getByTestId("button-autosave-retry").click();
+      await expect(page.getByTestId("autosave-status")).toHaveAttribute("data-status", "saved", { timeout: HEADER_TIMEOUT });
+      const serverBodyAfterRetry = await (await page.request.get(`/api/scenarios/${id}`)).json();
+      expect(
+        (serverBodyAfterRetry.inputs.customerOverrides as Array<{ id: string; demand?: number }>).find(o => o.id === dirtyCustomerId)?.demand,
+      ).toBe(rejectedValue);
+      await page.getByTestId("button-result-back").click();
       await expect(page.getByTestId("text-result-history-position")).toHaveText("Run 1 of 2", { timeout: HEADER_TIMEOUT });
 
       // ── Now at an OLDER (historical) entry: ordinary editors no-op ──────
@@ -647,12 +638,8 @@ test.describe("chen-bands-units QA — history read-only + dirty-nav prompt", ()
       await page.getByTestId("button-add-band-confirm").click();
       await expect(page.getByTestId("band-3000")).toBeVisible({ timeout: HEADER_TIMEOUT });
 
-      // Save label switches to "Save bands" (field-scoped write) while historical.
-      const saveBtn = page.getByTestId("button-save").first();
-      await expect(saveBtn).toHaveText("Save bands", { timeout: HEADER_TIMEOUT });
-      await expect(saveBtn).toBeEnabled();
-      await saveBtn.click();
-      await expect(saveBtn).toBeDisabled({ timeout: HEADER_TIMEOUT });
+      // The lens edit autosaves through its field-scoped route while historical (no Save, no "Save bands").
+      await waitForAutosave(page);
 
       // ── Relocated from the "unit= applies on the wire" test below (it lost
       // this half for the same reason this whole test moved models): input
@@ -697,37 +684,25 @@ test.describe("chen-bands-units QA — history read-only + dirty-nav prompt", ()
       // block below re-opens Customers itself and expects to be there.
       await page.getByTestId("sidebar-input-optimization-parameters").click();
 
-      // ── Discard: step forward while dirty (re-dirty at latest, then discard) ──
+      // ── Step forward, edit at the latest entry, step back: the edit is FLUSHED (saved), not discarded ──
       await page.getByTestId("button-result-forward").click();
       await expect(page.getByTestId("text-result-history-position")).toHaveText("Run 2 of 2", { timeout: HEADER_TIMEOUT });
-      // Reopen Customers (active tab is Optimization Parameters from the
-      // step above's explicit navigation back to it).
+      // Reopen Customers (active tab is Optimization Parameters from the step above's explicit navigation back to it).
       await page.getByTestId("sidebar-input-customers").click();
       const latestDemand2 = page.locator('[data-testid^="input-customer-demand-"]').first();
       const latestDemandTestId = (await latestDemand2.getAttribute("data-testid"))!;
       const latestDemandCustomerId = latestDemandTestId.replace("input-customer-demand-", "");
       const savedLatestValue = String(await readGroupedNumber(latestDemand2));
       await latestDemand2.fill(String(Number(savedLatestValue) + 42));
+      await latestDemand2.blur();
       await page.getByTestId("button-result-back").click();
-      await expect(page.getByTestId("dirty-nav-prompt")).toBeVisible({ timeout: HEADER_TIMEOUT });
-      await page.getByTestId("dirty-nav-discard").click();
-      await expect(page.getByTestId("dirty-nav-prompt")).toHaveCount(0, { timeout: HEADER_TIMEOUT });
       await expect(page.getByTestId("text-result-history-position")).toHaveText("Run 1 of 2", { timeout: HEADER_TIMEOUT });
-      // Data-safety proof: the discarded "+42" edit was never sent to the
-      // server (Discard only ever reverts `localInputs`/`savedInputsRef`
-      // client-side and then navigates — it never PATCHes).
-      const serverBodyAfterDiscard = await (await page.request.get(`/api/scenarios/${id}`)).json();
-      const persistedAfterDiscard = (serverBodyAfterDiscard.inputs.customerOverrides as Array<{ id: string; demand?: number }>).find(
+      // Data-safety proof (the inverse of the old Discard): the +42 edit WAS written before the step.
+      const serverBodyAfterStep = await (await page.request.get(`/api/scenarios/${id}`)).json();
+      const persistedAfterStep = (serverBodyAfterStep.inputs.customerOverrides as Array<{ id: string; demand?: number }>).find(
         o => o.id === latestDemandCustomerId,
       );
-      expect(persistedAfterDiscard?.demand).not.toBe(Number(savedLatestValue) + 42);
-      // NOTE (same real finding as above, not asserted as a defect here):
-      // `CustomerTable`'s own local `drafts[id]` state is never reset by
-      // Discard reverting `localInputs` out from under it (no effect ties
-      // the draft to the overrides prop's identity) — stepping forward again
-      // and re-reading this exact input would still visually show the
-      // discarded "+42" value even though the server was never touched by
-      // it. Not asserted here; see the final report.
+      expect(persistedAfterStep?.demand).toBe(Number(savedLatestValue) + 42);
     } finally {
       await page.request.delete(`/api/scenarios/${id}`);
     }

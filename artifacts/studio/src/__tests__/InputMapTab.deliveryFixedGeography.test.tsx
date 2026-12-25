@@ -93,7 +93,6 @@ function renderDeliveryMap(overrides: {
   warehouses?: MapWarehouse[];
   customers?: MapCustomer[];
   inputs?: Partial<PMedianMapInputs>;
-  onSave?: ReturnType<typeof vi.fn>;
 } = {}) {
   const onInputsChange = overrides.onInputsChange ?? vi.fn();
   const result = render(
@@ -105,7 +104,6 @@ function renderDeliveryMap(overrides: {
       inputs={basePMedianInputs(overrides.inputs)}
       countryBounds={{ sw: [24, -125], ne: [50, -66] }}
       onInputsChange={onInputsChange}
-      {...(overrides.onSave ? { onSave: overrides.onSave, isDirty: true } : {})}
     />,
   );
   return { onInputsChange, ...result };
@@ -137,21 +135,8 @@ describe("InputMapTab pmedian — fixedGeography (delivery-teaching-us, §14.5)"
     expect(screen.queryByTestId(testid)).toBeNull();
   });
 
-  // SCU-1.5 (spec B1.2) — `fixedGeography` means GEOMETRY only now. Saving
-  // status/demand edits is not a geometry change, so the inline Layers-row
-  // Save renders whenever a caller wires `onSave` — and stays absent when no
-  // `onSave` is wired (the gate is `onSave`, not `fixedGeography`).
-  it("renders the inline button-save in the Layers row when onSave is supplied, even with fixed geography", () => {
-    const onSave = vi.fn();
-    renderDeliveryMap({ onSave });
-    const layersRow = screen.getByTestId("pmedian-map-toolbar");
-    const save = within(layersRow).getByTestId("button-save");
-    expect(save).toBeEnabled();
-    fireEvent.click(save);
-    expect(onSave).toHaveBeenCalledTimes(1);
-  });
-
-  it("renders no Layers-row Save when no onSave is wired", () => {
+  // DU-6.2 — no Layers-row Save at all: status/demand edits autosave from Workspace.
+  it("renders no Layers-row Save, even with fixed geography", () => {
     renderDeliveryMap();
     expect(screen.queryByTestId("button-save")).toBeNull();
   });

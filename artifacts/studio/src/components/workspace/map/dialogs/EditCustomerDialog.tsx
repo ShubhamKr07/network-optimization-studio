@@ -170,7 +170,7 @@ export function EditCustomerDialog({
             onClick={() => onSubmit(showExclusion ? { demand, status } : { demand })}
             data-testid="edit-customer-save"
           >
-            Save
+            Apply
           </Button>
         </DialogFooter>
       </DialogContent>

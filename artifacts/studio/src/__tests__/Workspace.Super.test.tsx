@@ -55,11 +55,17 @@ const mockUseGetScenario = vi.fn(() => ({ data: scenario }));
 const mockUseListScenarios = vi.fn(() => ({ data: [scenario] }));
 const mockUseGetDataset = vi.fn(() => ({ data: dataset }));
 
+// DU-6.2 (D15) — debounce 0 so RTL waits with `waitFor` on real timers; the 1 s value is pinned in autosave.test.ts.
+vi.mock("@/lib/autosave", async importOriginal => ({ ...(await importOriginal<typeof import("@/lib/autosave")>()), AUTOSAVE_DEBOUNCE_MS: 0 }));
 vi.mock("@workspace/api-client-react", () => ({
   useListScenarios: () => mockUseListScenarios(),
   useGetScenario: () => mockUseGetScenario(),
   useGetDataset: () => mockUseGetDataset(),
   useUpdateScenario: vi.fn(() => mockUpdateScenario),
+  // DU-6.2 — the autosave queue writes through the generated plain functions (default: echo the sent body).
+  updateScenario: vi.fn(async (id: number, body: { inputs: unknown }) => ({ id, inputs: body.inputs })),
+  updateDistanceBands: vi.fn(async (id: number, body: { distanceBands: number[] }) => ({ id, inputs: { distanceBands: body.distanceBands } })),
+  updateInboundDistanceBands: vi.fn(async (id: number) => ({ id, inputs: {} })),
   // chen-bands-units, T14 - field-scoped distanceBands PATCH. Minimal mock;
   // only Workspace.test.tsx asserts on its call args (Save-bands routing).
   useUpdateDistanceBands: vi.fn(() => ({ mutate: vi.fn(), isPending: false })),
@@ -112,7 +118,11 @@ vi.mock("@/components/workspace/tabs/OutputMapTab", async importOriginal => {
   return { ...real, OutputMapTab: (p: React.ComponentProps<typeof real.OutputMapTab>) => { mapProps.current = p as never; return <real.OutputMapTab {...p} />; } };
 });
 
-import { Workspace } from "@/pages/Workspace";
+import { Workspace, SUPER_ACTIONS_BESIDE_FILTER_TABS } from "@/pages/Workspace";
+import { updateScenario as patchScenario, updateDistanceBands as patchBands, updateInboundDistanceBands as patchInbound } from "@workspace/api-client-react";
+const mockPatchScenario = vi.mocked(patchScenario);
+const mockPatchBands = vi.mocked(patchBands);
+const mockPatchInbound = vi.mocked(patchInbound);
 import { usePrecheckScenario, useSolveScenario } from "@workspace/api-client-react";
 
 function renderWorkspace() {
@@ -170,7 +180,7 @@ describe("Workspace — super-model input tabs (SM-7)", () => {
     expect(screen.getByTestId("super-demand-customer-1-product-2")).toBeInTheDocument();
   });
 
-  it("SM2-2: deleting a customer on the map uses the cascade confirmation with its row count, and Save shows", () => {
+  it("SM2-2: deleting a customer on the map uses the cascade confirmation with its row count, and the edit autosaves", async () => {
     const { container } = renderWorkspace();
     const refs = sample.demand.filter((r: { customerId: string }) => r.customerId === "customer-1").length
       + sample.distanceOverrides.filter((r: { toId: string }) => r.toId === "customer-1").length;
@@ -179,48 +189,57 @@ describe("Workspace — super-model input tabs (SM-7)", () => {
     fireEvent.click(screen.getByTestId("map-action-delete"));   // one click: the D3 dialog is the only confirmation
     expect(screen.getByTestId("super-delete-count")).toHaveTextContent(`This also deletes ${refs} referencing row(s).`);
     fireEvent.click(screen.getByTestId("super-delete-confirm-button"));
-    expect(screen.getByTestId("button-save")).not.toBeDisabled();
+    await waitFor(() => expect(mockPatchScenario).toHaveBeenCalledTimes(1));
+    expect(screen.queryByTestId("button-save")).not.toBeInTheDocument();
   });
 
-  it("Optimization Parameters has no band editor, and Save sends no distanceBands", async () => {
+  it("Optimization Parameters has no band editor, and the autosave sends no distanceBands", async () => {
     renderWorkspace();
     fireEvent.click(screen.getByTestId("sidebar-input-optimization-parameters"));
     expect(screen.queryByTestId("distance-bands-editor")).not.toBeInTheDocument();
     expect(document.querySelector('[data-testid*="band"]')).toBeNull();
-    // make the draft dirty, then Save
+    // make the draft dirty: it autosaves
     fireEvent.click(screen.getByTestId("sidebar-input-products"));
     fireEvent.change(screen.getByTestId("super-products-product-1-name"), { target: { value: "Renamed" } });
-    await act(async () => { fireEvent.click(screen.getByTestId("button-save")); });
-    expect(mockUpdateScenario.mutate).toHaveBeenCalled();
-    const [args] = mockUpdateScenario.mutate.mock.calls[0];
-    expect(args.data.inputs).not.toHaveProperty("distanceBands");
-    expect(args.data.inputs.products[0].name).toBe("Renamed");
+    await waitFor(() => expect(mockPatchScenario).toHaveBeenCalled());
+    const [, body] = mockPatchScenario.mock.calls[0];
+    expect(body.inputs).not.toHaveProperty("distanceBands");
+    expect((body.inputs as { products: { name: string }[] }).products[0].name).toBe("Renamed");
   });
 
-  it("SM2-10: Save never sends roadDistances (server-written; at the caps it would exceed the body limit)", async () => {
+  it("SM2-10: the autosave never sends roadDistances (server-written; at the caps it would exceed the body limit)", async () => {
     const withRoad = { ...scenario, inputs: { ...sample, distanceMethod: "road", roadDistances: { fetchedAt: "2026-10-23T00:00:00.000Z", profile: "driving-hgv", coords: {}, pairs: [] } } };
     mockUseGetScenario.mockReturnValue({ data: withRoad } as unknown as ReturnType<typeof mockUseGetScenario>);
     mockUseListScenarios.mockReturnValue({ data: [withRoad] } as unknown as ReturnType<typeof mockUseListScenarios>);
     renderWorkspace();
     fireEvent.click(screen.getByTestId("sidebar-input-products"));
     fireEvent.change(screen.getByTestId("super-products-product-1-name"), { target: { value: "Renamed" } });
-    await act(async () => { fireEvent.click(screen.getByTestId("button-save")); });
-    const [args] = mockUpdateScenario.mutate.mock.calls[0];
-    expect(args.data.inputs).not.toHaveProperty("roadDistances");
-    expect(args.data.inputs.distanceMethod).toBe("road");
+    await waitFor(() => expect(mockPatchScenario).toHaveBeenCalled());
+    const [, body] = mockPatchScenario.mock.calls[0];
+    expect(body.inputs).not.toHaveProperty("roadDistances");
+    expect((body.inputs as { distanceMethod: string }).distanceMethod).toBe("road");
   });
 
-  it("SM2-10: method road shows the fetch action; it is disabled while unsaved", () => {
+  it("SM2-10: method road shows the fetch action; with an edit pending it opens only once the autosave has landed (DU-6.2)", async () => {
     const road = { ...scenario, inputs: { ...sample, distanceMethod: "road" } };
     mockUseGetScenario.mockReturnValue({ data: road } as unknown as ReturnType<typeof mockUseGetScenario>);
     mockUseListScenarios.mockReturnValue({ data: [road] } as unknown as ReturnType<typeof mockUseListScenarios>);
+    let landWrite: () => void = () => undefined;
+    mockPatchScenario.mockImplementationOnce(
+      (_id, body) => new Promise(resolve => { landWrite = () => resolve({ ...road, inputs: body.inputs } as never); }),
+    );
     renderWorkspace();
     fireEvent.click(screen.getByTestId("sidebar-input-distances"));
     expect(screen.getByTestId("super-road-fetch")).not.toBeDisabled();
     fireEvent.click(screen.getByTestId("sidebar-input-products"));
     fireEvent.change(screen.getByTestId("super-products-product-1-name"), { target: { value: "X" } });
     fireEvent.click(screen.getByTestId("sidebar-input-distances"));
-    expect(screen.getByTestId("super-road-fetch")).toBeDisabled();
+    await waitFor(() => expect(mockPatchScenario).toHaveBeenCalledTimes(1));
+    fireEvent.click(screen.getByTestId("super-road-fetch"));
+    await new Promise(r => setTimeout(r, 20));
+    expect(screen.queryByTestId("super-road-privacy")).not.toBeInTheDocument();   // waiting on the write
+    await act(async () => { landWrite(); });
+    expect(await screen.findByTestId("super-road-privacy")).toBeInTheDocument();
   });
 
   it("SM2-10: the fetch action is unavailable while browsing an older result (history view)", () => {
@@ -283,21 +302,22 @@ describe("Workspace — super-model input tabs (SM-7)", () => {
     expect(statuses.every(s => s.status !== "active")).toBe(true);
   });
 
-  it("QFX-1 / WQF-C2: Save, Import network and Export ▾ stay one cluster on every super input tab — beside Filter on table tabs, in the toolbar row elsewhere", () => {
+  it("QFX-1 / OQ7: Import network and Export ▾ stay one cluster (no Save) on every super input tab — beside Filter on table tabs, in the toolbar row elsewhere", () => {
     renderWorkspace();
     for (const id of ["super-header-import", "super-header-export", "super-header-export-csv", "super-header-export-xlsx"]) {
       expect(screen.queryByTestId(id)).toBeNull();
     }
-    const TABLE_TABS = ["products", "plants", "warehouses", "customers", "plantProducts", "demand", "transportCosts"];
+    const TABLE_TABS = [...SUPER_ACTIONS_BESIDE_FILTER_TABS];
     for (const tab of ["input-map", "products", "plants", "warehouses", "customers", "plantProducts", "demand", "distances", "transportCosts", "optimization-parameters"]) {
       fireEvent.click(screen.getByTestId(`sidebar-input-${tab}`));
-      const cluster = screen.getByTestId("workspace-save-cluster");
-      const trio = [...cluster.querySelectorAll("[data-testid]")]
+      const cluster = screen.getByTestId("super-toolbar-actions");
+      const pair = [...cluster.querySelectorAll("[data-testid]")]
         .map(e => e.getAttribute("data-testid"))
         .filter(id => id === "button-save" || id === "super-toolbar-import" || id === "super-toolbar-export");
-      expect(trio, tab).toEqual(["button-save", "super-toolbar-import", "super-toolbar-export"]);
+      expect(pair, tab).toEqual(["super-toolbar-import", "super-toolbar-export"]);
+      expect(screen.queryByTestId("button-save"), `${tab} has no Save`).toBeNull();
       const inTable = TABLE_TABS.includes(tab);
-      expect(cluster.closest('[data-testid="data-table-save-slot"]') !== null, `${tab} in table`).toBe(inTable);
+      expect(cluster.closest('[data-testid="data-table-action-slot"]') !== null, `${tab} in table`).toBe(inTable);
       expect(screen.queryByTestId("workspace-toolbar-row") !== null, `${tab} toolbar row`).toBe(!inTable);
     }
     expect(screen.getByTestId("super-toolbar-export")).toHaveTextContent("Export");
@@ -423,26 +443,26 @@ describe("Workspace — super-model input tabs (SM-7)", () => {
     fireEvent.click(screen.getByTestId("super-import-confirm"));
     expect(screen.getByTestId("super-import-confirm-overwrite")).toBeInTheDocument();
   });
-  it("QFX-6: Add plant appends a row to the draft, and it is in the Save payload", async () => {
+  it("QFX-6: Add plant appends a row to the draft, and it is in the autosave payload", async () => {
     renderWorkspace();
     fireEvent.click(screen.getByTestId("sidebar-input-plants"));
-    expect(screen.getByTestId("button-save")).toBeDisabled();
+    expect(screen.queryByTestId("button-save")).not.toBeInTheDocument();
     fireEvent.click(screen.getByTestId("super-plants-add"));
     expect(screen.getByTestId("super-add-id")).toHaveValue("PL-1");
     fireEvent.change(screen.getByTestId("super-add-lat"), { target: { value: "40.5" } });
     fireEvent.change(screen.getByTestId("super-add-lng"), { target: { value: "-90.25" } });
     fireEvent.click(screen.getByTestId("super-add-confirm"));
     expect(screen.getByTestId("super-row-plants-PL-1")).toBeInTheDocument();
-    expect(mockUpdateScenario.mutate).not.toHaveBeenCalled();
-    await act(async () => { fireEvent.click(screen.getByTestId("button-save")); });
-    const [args] = mockUpdateScenario.mutate.mock.calls[0];
-    expect(args.data.inputs.plants).toHaveLength(sample.plants.length + 1);
-    expect(args.data.inputs.plants.at(-1)).toEqual({ id: "PL-1", lat: 40.5, lng: -90.25 });
+    await waitFor(() => expect(mockPatchScenario).toHaveBeenCalledTimes(1));
+    const [, body] = mockPatchScenario.mock.calls[0];
+    const plants = (body.inputs as { plants: unknown[] }).plants;
+    expect(plants).toHaveLength(sample.plants.length + 1);
+    expect(plants.at(-1)).toEqual({ id: "PL-1", lat: 40.5, lng: -90.25 });
   });
 });
 
 describe("Workspace — super per-table upload writes only the draft (QFX-2b, L1)", () => {
-  it("Merge adds the row to the draft: no PATCH and no network import until Save; Save sends it", async () => {
+  it("Merge adds the row to the draft: no network import, and the autosave PATCH sends it", async () => {
     const { useImportScenarioNetwork } = await import("@workspace/api-client-react");
     const importMutate = vi.fn();
     vi.mocked(useImportScenarioNetwork).mockReturnValue({ mutate: importMutate, reset: vi.fn(), isPending: false, isError: false } as never);
@@ -453,12 +473,10 @@ describe("Workspace — super per-table upload writes only the draft (QFX-2b, L1
     fireEvent.change(screen.getByTestId("super-upload-file-products"), { target: { files: [new File(["id,name\nproduct-9,Nine\n"], "p.csv", { type: "text/csv" })] } });
     fireEvent.click(await screen.findByTestId("super-upload-merge"));
     expect(screen.getByTestId("super-row-products-product-9")).toBeInTheDocument();
-    expect(screen.getByTestId("text-unsaved-changes")).toBeInTheDocument();
-    expect(mockUpdateScenario.mutate).not.toHaveBeenCalled();
     expect(importMutate).not.toHaveBeenCalled();
-    await act(async () => { fireEvent.click(screen.getByTestId("button-save")); });
-    const [args] = mockUpdateScenario.mutate.mock.calls[0];
-    expect(args.data.inputs.products.map((p: { id: string }) => p.id)).toEqual([...sample.products.map((p: { id: string }) => p.id), "product-9"]);
+    await waitFor(() => expect(mockPatchScenario).toHaveBeenCalledTimes(1));
+    const [, body] = mockPatchScenario.mock.calls[0];
+    expect((body.inputs as { products: { id: string }[] }).products.map((p: { id: string }) => p.id)).toEqual([...sample.products.map((p: { id: string }) => p.id), "product-9"]);
   });
 });
 
@@ -511,17 +529,26 @@ describe("Workspace — super-model Solve readiness (QFX-3, L2)", () => {
     expect(screen.getByTestId("solve-dialog-blocked-hint")).toHaveTextContent(`${BLOCK} No plants`);
   });
 
-  it("dirty draft: precheck errors do NOT block; Solve saves first (handleSolve)", () => {
+  it("pending write: precheck errors do NOT block; Solve flushes the autosave first (handleSolve)", async () => {
     withErrors();
+    // The write stays in flight until released, so the precheck (which describes the SAVED row) is not yet current.
+    let landWrite: () => void = () => undefined;
+    mockPatchScenario.mockImplementationOnce(
+      (_id, body) => new Promise(resolve => { landWrite = () => resolve({ ...scenario, inputs: body.inputs } as never); }),
+    );
     renderWorkspace();
     fireEvent.click(screen.getByTestId("sidebar-input-products"));
     fireEvent.change(screen.getByTestId("super-products-product-1-name"), { target: { value: "Renamed" } });
     fireEvent.click(screen.getByTestId("sidebar-input-optimization-parameters"));
+    await waitFor(() => expect(mockPatchScenario).toHaveBeenCalledTimes(1));
     expect(screen.queryByTestId("tab-solve-blocked-hint")).not.toBeInTheDocument();
     expect(screen.getByTestId("button-tab-solve")).toBeEnabled();
     fireEvent.click(screen.getByTestId("button-tab-solve"));
-    expect(mockUpdateScenario.mutate).toHaveBeenCalledTimes(1);
-    expect(mockUpdateScenario.mutate.mock.calls[0][0].data.inputs.products[0].name).toBe("Renamed");
+    expect(mockSolve.mutate).not.toHaveBeenCalled();
+    await act(async () => { landWrite(); });
+    await waitFor(() => expect(mockSolve.mutate).toHaveBeenCalledTimes(1));
+    expect((mockPatchScenario.mock.calls[0][1].inputs as { products: { name: string }[] }).products[0].name).toBe("Renamed");
+    expect(mockPatchScenario.mock.invocationCallOrder[0]).toBeLessThan(mockSolve.mutate.mock.invocationCallOrder[0]);
   });
 
   it("precheck still loading (no data): does not block", () => {

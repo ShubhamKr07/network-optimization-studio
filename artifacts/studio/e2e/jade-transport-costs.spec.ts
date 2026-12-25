@@ -22,6 +22,7 @@
 import { test, expect, type Page } from "./fixtures";
 import { skipIfJadeLocked } from "./helpers/modelLock";
 import { readSolvedAt } from "./helpers/solvedAt";
+import { waitForAutosave } from "./helpers/autosave";
 
 test.use({ actionTimeout: 15_000 });
 test.use({ viewport: { width: 1400, height: 1400 } });
@@ -121,7 +122,7 @@ test.describe("Chapter 9 — editable transportation costs", () => {
     await page.getByTestId("sidebar-input-transportCosts").click({ timeout: HEADER_TIMEOUT });
     await page.getByTestId("input-transport-ic-rate").fill("0.14");
     await page.getByTestId("input-transport-ob-rate").click({ timeout: HEADER_TIMEOUT });
-    await expect(page.getByTestId("text-unsaved-changes")).toBeVisible({ timeout: HEADER_TIMEOUT });
+    await expect(page.getByTestId("autosave-status")).toBeVisible({ timeout: HEADER_TIMEOUT });
 
     // The Distances tab's $/ton column re-derives LIVE from the uncommitted
     // draft rate (JadeDistancesTab receives `transportCosts` from
@@ -136,7 +137,7 @@ test.describe("Chapter 9 — editable transportation costs", () => {
     await page.getByTestId("sidebar-input-transportCosts").click({ timeout: HEADER_TIMEOUT });
     await expect(page.getByTestId("transport-costs-tab")).toBeVisible({ timeout: HEADER_TIMEOUT });
 
-    await page.getByTestId("button-save").click({ timeout: HEADER_TIMEOUT });
+    await waitForAutosave(page);
     // Workspace.tsx has no chip-stale (that's Studio.tsx-only, never mounted
     // here). SidebarTree disables every Outputs *sidebar* entry the instant
     // the scenario goes stale (hasSolvedRun is wired to hasFreshSolvedRun =

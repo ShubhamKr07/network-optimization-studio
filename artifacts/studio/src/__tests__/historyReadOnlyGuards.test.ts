@@ -49,6 +49,8 @@ const GUARDED_MUTATORS = [
   "handleTransportMapInputsChange",
   "handleTwoEchelonMapInputsChange",
   "handleJadeMapInputsChange",
+  // DU-6.2 (D20) — the Base multiplier is an ordinary draft edit now (autosave writes it).
+  "handleApplyDeliveryCosts",
 ] as const;
 
 describe("Workspace — history read-only guards (Task 14 Step 4)", () => {
@@ -112,6 +114,12 @@ describe("Workspace — history read-only guards (Task 14 Step 4)", () => {
     //
     // SM2-2 — was 18. The Super Input Map's `onInputsChange` (+1), guarded
     // inline by `isBrowsingHistoryNow` at the call site.
-    ).toBe(19);
+    //
+    // DU-6.2 (2026-12-25) — was 19, now 18: the dirty-nav discard (-1), `saveWholeInputsAsync`'s
+    // success adoption (-1) and `handleSolve`'s save-before-solve adoption (-1) are gone; the
+    // autosave ack adoption (+1, a server-response non-edit, like CH4O-P1) and the Base
+    // multiplier's Apply (+1, a USER edit, so `handleApplyDeliveryCosts` joins GUARDED_MUTATORS)
+    // are new.
+    ).toBe(18);
   });
 });

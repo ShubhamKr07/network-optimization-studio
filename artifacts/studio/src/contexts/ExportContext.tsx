@@ -1,6 +1,8 @@
 import { createContext, useContext, useMemo, type ReactNode } from "react";
 import { downloadEntityExport, type ExportEntity } from "@/lib/exportEntity";
 import type { DownloadFormat } from "@/components/data-table/DownloadMenu";
+import { toast } from "@/hooks/use-toast";
+import { describeWriteError } from "@/lib/describeWriteError";
 
 // SCN chen-bands-units, Task 11b
 // (docs/superpowers/plans/2026-09-20-chen-bands-units.md:1438).
@@ -66,6 +68,8 @@ export interface ExportProviderValue {
   resultDisabledReason?: string;
   /** Set for ANY historical entry (spec 1k). */
   inputDisabledReason?: string;
+  /** DU-6.2 — awaited before an INPUT export, so pending autosave writes land first. */
+  beforeDownload?: () => Promise<void>;
 }
 
 /** What `useExport()` RETURNS — provider state plus the behavior the provider adds. */
@@ -90,7 +94,7 @@ export function useExport(): ExportApi {
   const ctx = useContext(ExportContext);
   if (!ctx) throw new Error("useExport must be used within an ExportProvider");
 
-  const { scenarioId, unit, runId, resultDisabledReason, inputDisabledReason } = ctx;
+  const { scenarioId, unit, runId, resultDisabledReason, inputDisabledReason, beforeDownload } = ctx;
 
   return useMemo<ExportApi>(() => {
     // Sole family classifier — do not duplicate this branch anywhere else.
@@ -108,6 +112,15 @@ export function useExport(): ExportApi {
       if (scenarioId == null) return;
       if (unit == null) return;
       if (disabledReasonFor(entity) != null) return;
+      if (beforeDownload && (INPUT_ENTITIES as readonly string[]).includes(entity)) {
+        try {
+          await beforeDownload();
+        } catch (err) {
+          // A failed autosave: the file would miss the student's last change, so don't export (OQ1).
+          toast({ title: "Your last change isn't saved yet", description: describeWriteError(err), variant: "destructive" });
+          return;
+        }
+      }
 
       // `unit` is always appended, for every entity including non-distance
       // ones — the server validates unit= for any entity and simply
@@ -128,5 +141,5 @@ export function useExport(): ExportApi {
       disabledReasonFor,
       download,
     };
-  }, [scenarioId, unit, runId, resultDisabledReason, inputDisabledReason]);
+  }, [scenarioId, unit, runId, resultDisabledReason, inputDisabledReason, beforeDownload]);
 }

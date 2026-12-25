@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render as rtlRender, screen, fireEvent } from "@testing-library/react";
+import { render as rtlRender, screen, fireEvent, waitFor } from "@testing-library/react";
 import { UnitProvider } from "@/contexts/UnitContext";
 
 // chen-bands-units, Part D — components rendered inside this tree now read the
@@ -61,11 +61,17 @@ const dataset = {
 const mockUpdateScenario = { mutate: vi.fn(), mutateAsync: vi.fn(), isPending: false };
 const mockCreateScenario = { mutate: vi.fn(), mutateAsync: vi.fn(), isPending: false };
 
+// DU-6.2 (D15) — debounce 0 so RTL waits with `waitFor` on real timers; the 1 s value is pinned in autosave.test.ts.
+vi.mock("@/lib/autosave", async importOriginal => ({ ...(await importOriginal<typeof import("@/lib/autosave")>()), AUTOSAVE_DEBOUNCE_MS: 0 }));
 vi.mock("@workspace/api-client-react", () => ({
   useListScenarios: vi.fn(() => ({ data: [scenario] })),
   useGetScenario: vi.fn(() => ({ data: scenario })),
   useGetDataset: vi.fn(() => ({ data: dataset })),
   useUpdateScenario: vi.fn(() => mockUpdateScenario),
+  // DU-6.2 — the autosave queue writes through the generated plain functions (default: echo the sent body).
+  updateScenario: vi.fn(async (id: number, body: { inputs: unknown }) => ({ id, inputs: body.inputs })),
+  updateDistanceBands: vi.fn(async (id: number, body: { distanceBands: number[] }) => ({ id, inputs: { distanceBands: body.distanceBands } })),
+  updateInboundDistanceBands: vi.fn(async (id: number) => ({ id, inputs: {} })),
   // chen-bands-units, T14 - field-scoped distanceBands PATCH. Minimal mock;
   // only Workspace.test.tsx asserts on its call args (Save-bands routing).
   useUpdateDistanceBands: vi.fn(() => ({ mutate: vi.fn(), isPending: false })),
@@ -91,6 +97,10 @@ vi.mock("@workspace/api-client-react", () => ({
 }));
 
 import { Workspace } from "@/pages/Workspace";
+import { updateScenario as patchScenario, updateDistanceBands as patchBands, updateInboundDistanceBands as patchInbound } from "@workspace/api-client-react";
+const mockPatchScenario = vi.mocked(patchScenario);
+const mockPatchBands = vi.mocked(patchBands);
+const mockPatchInbound = vi.mocked(patchInbound);
 
 function renderWorkspace() {
   return render(<Workspace modelId="transport-coal" userEmail="student@example.com" />);
@@ -126,18 +136,15 @@ describe("Workspace — transport-coal (A5.1)", () => {
     expect(screen.queryByTestId("tab-content-placeholder")).not.toBeInTheDocument();
   });
 
-  it("editing a mine capacity and saving PATCHes mineCapacities as a dict, not an array", () => {
+  it("editing a mine capacity autosaves mineCapacities as a dict, not an array", async () => {
     renderWorkspace();
     fireEvent.click(screen.getByTestId("sidebar-input-mines"));
     fireEvent.change(screen.getByTestId("input-mine-capacity-M1"), { target: { value: "8000" } });
-    fireEvent.click(screen.getByTestId("button-save"));
 
-    expect(mockUpdateScenario.mutate).toHaveBeenCalledTimes(1);
-    const [args] = mockUpdateScenario.mutate.mock.calls[0];
-    expect(args).toEqual({
-      scenarioId: 1,
-      data: { inputs: expect.objectContaining({ mineCapacities: { M1: 8000 } }) },
-    });
+    await waitFor(() => expect(mockPatchScenario).toHaveBeenCalledTimes(1));
+    const [id, body] = mockPatchScenario.mock.calls[0];
+    expect(id).toBe(1);
+    expect(body).toEqual({ inputs: expect.objectContaining({ mineCapacities: { M1: 8000 } }) });
   });
 
   it("Mines tab's Export/Import toolbar is scoped to entity=mines, Stations to entity=stations", () => {

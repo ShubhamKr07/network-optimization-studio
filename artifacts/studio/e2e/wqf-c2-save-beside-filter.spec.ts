@@ -1,9 +1,13 @@
 /**
- * WQF-C2 — Save sits beside Filter in the table toolbar (spec Part C2). Layout lives in CSS, so this is
- * a real-browser test (jsdom has no Tailwind). Target: E2E_BASE_URL (never without it — e2e/CLAUDE.md).
+ * WQF-C2 / DU-6.2 (OQ7) — where the Workspace's toolbar actions sit. The Save button this spec used to place beside
+ * Filter is gone (Workspace autosaves); what remains of that cluster is the Super Model's Import network + Export,
+ * which stay beside Filter on its table tabs and in the toolbar row elsewhere. No other model renders either.
+ * Layout lives in CSS, so this is a real-browser test (jsdom has no Tailwind). Target: E2E_BASE_URL (never without
+ * it — e2e/CLAUDE.md).
  */
+import fs from "node:fs";
 import { test, expect, type Page, type Locator } from "./fixtures";
-import { SOLVED_MODEL_INPUTS } from "./helpers/solvedModelInputs";
+import { SOLVED_MODEL_INPUTS, SUPER_SAMPLE_PATH } from "./helpers/solvedModelInputs";
 import { CHAPTERS } from "../src/lib/chapters";
 
 const T = 10_000;
@@ -19,7 +23,11 @@ async function register(page: Page): Promise<void> {
 }
 
 async function openTab(page: Page, modelId: string, tab: string): Promise<string> {
-  const create = await page.request.post("/api/scenarios", { data: { name: `E2E WQF-C2 ${modelId}`, modelId, inputs: SOLVED_MODEL_INPUTS[modelId] } });
+  // The Super Model starts empty (an empty network shows the readiness panel, not a table): seed the sample network.
+  const inputs = modelId === "super-model"
+    ? { ...SOLVED_MODEL_INPUTS[modelId], ...JSON.parse(fs.readFileSync(SUPER_SAMPLE_PATH, "utf8")) }
+    : SOLVED_MODEL_INPUTS[modelId];
+  const create = await page.request.post("/api/scenarios", { data: { name: `E2E WQF-C2 ${modelId}`, modelId, inputs } });
   expect(create.status(), await create.text()).toBe(201);
   const id = String((await create.json()).id);
   await page.goto(`${chapterPath(modelId)}?scenario=${id}`);
@@ -28,43 +36,54 @@ async function openTab(page: Page, modelId: string, tab: string): Promise<string
   return id;
 }
 
-test("WQF-C2: on Chapter 5 Customers (313 rows) Save sits in the toolbar's right-hand group (MPR-1 D7), on Filter's line", async ({ page }) => {
+test("OQ7: on the Super Model Customers table, Import network + Export sit in the toolbar's right-hand group above the table", async ({ page }) => {
   await register(page);
-  const id = await openTab(page, "delivery-teaching-us", "customers");
+  const id = await openTab(page, "super-model", "customers");
   try {
-    const toolbar = page.getByTestId("customers-tab-toolbar");
-    const filter = toolbar.getByTestId("button-filter-menu-trigger");
-    const save = toolbar.getByTestId("button-save");
+    const tab = page.getByTestId("super-tab-customers");
+    const filter = tab.getByTestId("button-filter-menu-trigger");
+    const slot = tab.getByTestId("data-table-action-slot");
+    const actions = slot.getByTestId("super-toolbar-actions");
     await expect(filter).toBeVisible({ timeout: 15_000 });
-    await expect(save).toBeVisible({ timeout: T });
+    await expect(actions).toBeVisible({ timeout: T });
+    await expect(actions.getByTestId("super-toolbar-import")).toBeVisible();
+    await expect(actions.getByTestId("super-toolbar-export")).toBeVisible();
+    await expect(page.getByTestId("button-save")).toHaveCount(0);
     await expect(page.getByTestId("workspace-toolbar-row")).toHaveCount(0);
-    const f = await box(filter);
-    const s = await box(save);
-    expect(Math.abs(f.y + f.height / 2 - (s.y + s.height / 2)), "same line").toBeLessThanOrEqual(4);
-    // MPR-1 (D7): Filter is on the left with search and the count; Save is in the right group (after download).
-    expect(s.x, "Save is right of Filter").toBeGreaterThanOrEqual(f.x + f.width);
-    const rightGroup = await save.evaluate(el => el.closest('[data-testid="data-table-save-slot"]')!.parentElement!.className);
-    expect(rightGroup, "Save lives in the right-aligned group").toContain("ml-auto");
+    // Super has the most toolbar controls, so at 1280 px the right-hand group may wrap under Filter's line: assert
+    // what is stable instead of "same line" — the actions sit above the table, at the toolbar's right edge.
+    const a = await box(actions);
+    const head = await box(tab.locator("thead"));
+    expect(a.y + a.height, "the actions sit above the table").toBeLessThanOrEqual(head.y);
+    const rightGroup = await slot.evaluate(el => el.parentElement!.className);
+    expect(rightGroup, "the actions live in the right-aligned group").toContain("ml-auto");
   } finally {
     await page.request.delete(`/api/scenarios/${id}`).catch(() => {});
   }
 });
 
-test("WQF-C2: on JADE Transportation Costs (2 rows, Filter hidden) Save takes Filter's place at the toolbar's right end, above the table", async ({ page }) => {
+test("OQ7: on the Super Model Optimization Parameters (no table), Import network + Export sit in the toolbar row instead", async ({ page }) => {
   await register(page);
-  const id = await openTab(page, "two-echelon-jade-us", "transportCosts");
+  const id = await openTab(page, "super-model", "optimization-parameters");
   try {
-    const tab = page.getByTestId("transport-costs-tab");
-    const save = tab.getByTestId("data-table-save-slot").getByTestId("button-save");
-    await expect(save).toBeVisible({ timeout: 15_000 });
-    await expect(tab.getByTestId("button-filter-menu-trigger")).toHaveCount(0);
+    const row = page.getByTestId("workspace-toolbar-row");
+    await expect(row).toBeVisible({ timeout: 15_000 });
+    await expect(row.getByTestId("super-toolbar-actions")).toBeVisible();
+    await expect(page.getByTestId("data-table-action-slot")).toHaveCount(0);
+    await expect(page.getByTestId("button-save")).toHaveCount(0);
+  } finally {
+    await page.request.delete(`/api/scenarios/${id}`).catch(() => {});
+  }
+});
+
+test("DU-6.2: on Chapter 5 Customers (313 rows) there is no Save, no action slot and no toolbar row", async ({ page }) => {
+  await register(page);
+  const id = await openTab(page, "delivery-teaching-us", "customers");
+  try {
+    await expect(page.getByTestId("customers-tab-toolbar").getByTestId("button-filter-menu-trigger")).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByTestId("button-save")).toHaveCount(0);
+    await expect(page.getByTestId("data-table-action-slot")).toHaveCount(0);
     await expect(page.getByTestId("workspace-toolbar-row")).toHaveCount(0);
-    const s = await box(save);
-    const head = await box(tab.locator("thead"));
-    expect(s.y + s.height, "Save sits above the table").toBeLessThanOrEqual(head.y);
-    // The slot's parent is the toolbar's right-aligned group; its parent is the toolbar row itself.
-    const toolbarRight = await save.evaluate(el => el.closest('[data-testid="data-table-save-slot"]')!.parentElement!.parentElement!.getBoundingClientRect().right);
-    expect(Math.abs(s.x + s.width - toolbarRight), "right end of the toolbar").toBeLessThanOrEqual(2);
   } finally {
     await page.request.delete(`/api/scenarios/${id}`).catch(() => {});
   }

@@ -20,6 +20,7 @@
  */
 import { test, expect, type Page, type Locator } from "./fixtures";
 import { readSolvedAt } from "./helpers/solvedAt";
+import { waitForAutosave } from "./helpers/autosave";
 
 const HEADER_TIMEOUT = 10_000;
 const SOLVE_TIMEOUT = 60_000;
@@ -67,9 +68,7 @@ async function addEntityViaRightClick(page: Page, kind: "wh" | "cs", variant = 0
 }
 
 async function saveAndWait(page: Page): Promise<void> {
-  await expect(page.getByTestId("button-save")).toBeEnabled();
-  await page.getByTestId("button-save").click();
-  await expect(page.getByTestId("button-save")).toBeDisabled({ timeout: HEADER_TIMEOUT });
+  await waitForAutosave(page);
 }
 
 /**

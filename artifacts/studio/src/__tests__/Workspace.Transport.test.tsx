@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render as rtlRender, screen, fireEvent } from "@testing-library/react";
+import { render as rtlRender, screen, fireEvent, waitFor } from "@testing-library/react";
 import { UnitProvider } from "@/contexts/UnitContext";
 
 // chen-bands-units, Part D — components rendered inside this tree now read the
@@ -87,11 +87,17 @@ const mockUseGetScenario = vi.fn(() => ({ data: unsolvedScenario }));
 const mockUseListScenarios = vi.fn(() => ({ data: [unsolvedScenario] }));
 const mockUseGetDataset = vi.fn(() => ({ data: transportDataset }));
 
+// DU-6.2 (D15) — debounce 0 so RTL waits with `waitFor` on real timers; the 1 s value is pinned in autosave.test.ts.
+vi.mock("@/lib/autosave", async importOriginal => ({ ...(await importOriginal<typeof import("@/lib/autosave")>()), AUTOSAVE_DEBOUNCE_MS: 0 }));
 vi.mock("@workspace/api-client-react", () => ({
   useListScenarios: () => mockUseListScenarios(),
   useGetScenario: () => mockUseGetScenario(),
   useGetDataset: () => mockUseGetDataset(),
   useUpdateScenario: vi.fn(() => mockUpdateScenario),
+  // DU-6.2 — the autosave queue writes through the generated plain functions (default: echo the sent body).
+  updateScenario: vi.fn(async (id: number, body: { inputs: unknown }) => ({ id, inputs: body.inputs })),
+  updateDistanceBands: vi.fn(async (id: number, body: { distanceBands: number[] }) => ({ id, inputs: { distanceBands: body.distanceBands } })),
+  updateInboundDistanceBands: vi.fn(async (id: number) => ({ id, inputs: {} })),
   // chen-bands-units, T14 - field-scoped distanceBands PATCH. Minimal mock;
   // only Workspace.test.tsx asserts on its call args (Save-bands routing).
   useUpdateDistanceBands: vi.fn(() => ({ mutate: vi.fn(), isPending: false })),
@@ -125,6 +131,10 @@ vi.mock("@workspace/api-client-react", () => ({
 }));
 
 import { Workspace } from "@/pages/Workspace";
+import { updateScenario as patchScenario, updateDistanceBands as patchBands, updateInboundDistanceBands as patchInbound } from "@workspace/api-client-react";
+const mockPatchScenario = vi.mocked(patchScenario);
+const mockPatchBands = vi.mocked(patchBands);
+const mockPatchInbound = vi.mocked(patchInbound);
 
 function renderWorkspace() {
   return render(<Workspace modelId="transport-coal" userEmail="student@example.com" />);
@@ -158,13 +168,10 @@ describe("Workspace — transport-coal Input Map (T6, Bundle 2)", () => {
     expect(screen.queryByTestId("tab-content-placeholder")).not.toBeInTheDocument();
   });
 
-  it("Save lives inside the Input Map's own Layers row (R4), same relocation as p-median-us/brazil", () => {
+  it("there is no Save anywhere on the Input Map (DU-6.2): edits autosave", () => {
     renderWorkspace();
     fireEvent.click(screen.getByTestId("sidebar-input-input-map"));
-    const toolbar = screen.getByTestId("transport-map-toolbar");
-    const saveButton = screen.getByTestId("button-save");
-    expect(toolbar).toContainElement(saveButton);
-    expect(screen.getAllByTestId("button-save")).toHaveLength(1);
+    expect(screen.queryByTestId("button-save")).not.toBeInTheDocument();
   });
 
   it("R3/R7 N/A — no status legend rows on this model's Input Map", () => {
@@ -175,7 +182,7 @@ describe("Workspace — transport-coal Input Map (T6, Bundle 2)", () => {
     expect(screen.queryByTestId("legend-status-inactive")).not.toBeInTheDocument();
   });
 
-  it("adding a mine via the map registers a new addedMines row on Save, with no status/distanceOverrides fields in the PATCH", () => {
+  it("adding a mine via the map autosaves a new addedMines row, with no status/distanceOverrides fields in the PATCH", async () => {
     renderWorkspace();
     fireEvent.click(screen.getByTestId("sidebar-input-input-map"));
 
@@ -184,12 +191,9 @@ describe("Workspace — transport-coal Input Map (T6, Bundle 2)", () => {
     fireEvent.click(screen.getByTestId("map-add-menu-wh"));
     fireEvent.click(screen.getByTestId("create-entity-submit"));
 
-    expect(screen.getByTestId("button-save")).toBeEnabled();
-    fireEvent.click(screen.getByTestId("button-save"));
-
-    expect(mockUpdateScenario.mutate).toHaveBeenCalledTimes(1);
-    const [saveArgs] = mockUpdateScenario.mutate.mock.calls[0];
-    const sentInputs = saveArgs.data.inputs as typeof transportInputs;
+    await waitFor(() => expect(mockPatchScenario).toHaveBeenCalledTimes(1));
+    const [, saveBody] = mockPatchScenario.mock.calls[0];
+    const sentInputs = saveBody.inputs as typeof transportInputs;
     expect(sentInputs.addedMines).toHaveLength(1);
     expect(sentInputs.addedMines[0].id).toMatch(/^am-/);
     expect(sentInputs.addedMines[0]).not.toHaveProperty("status");
@@ -201,7 +205,7 @@ describe("Workspace — transport-coal Input Map (T6, Bundle 2)", () => {
     expect(sentInputs).not.toHaveProperty("customerOverrides");
   });
 
-  it("adding a station via the map registers a new addedStations row on Save", () => {
+  it("adding a station via the map autosaves a new addedStations row", async () => {
     renderWorkspace();
     fireEvent.click(screen.getByTestId("sidebar-input-input-map"));
 
@@ -210,10 +214,9 @@ describe("Workspace — transport-coal Input Map (T6, Bundle 2)", () => {
     fireEvent.click(screen.getByTestId("map-add-menu-cs"));
     fireEvent.change(screen.getByTestId("create-entity-demand"), { target: { value: "900" } });
     fireEvent.click(screen.getByTestId("create-entity-submit"));
-    fireEvent.click(screen.getByTestId("button-save"));
-
-    const [saveArgs] = mockUpdateScenario.mutate.mock.calls[0];
-    const sentStations = (saveArgs.data.inputs as typeof transportInputs).addedStations;
+    await waitFor(() => expect(mockPatchScenario).toHaveBeenCalledTimes(1));
+    const [, saveBody] = mockPatchScenario.mock.calls[0];
+    const sentStations = (saveBody.inputs as typeof transportInputs).addedStations;
     expect(sentStations).toHaveLength(1);
     expect(sentStations[0].demand).toBe(900);
   });
@@ -279,7 +282,7 @@ describe("Workspace — transport-coal Output Map effective dataset (T6, Bundle 
     fireEvent.contextMenu(mapEl, { clientX: 30, clientY: 30 });
     fireEvent.click(screen.getByTestId("map-add-menu-wh"));
     fireEvent.click(screen.getByTestId("create-entity-submit"));
-    expect(screen.getByTestId("button-save")).toBeEnabled(); // dirty, unsaved
+    // (the draft edit autosaves in the background; the Output Map still reads displayedInputs)
 
     // The Output Map must still reflect only the SOLVED (displayedInputs)
     // geometry — the unsaved added mine must not appear.

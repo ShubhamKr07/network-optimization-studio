@@ -31,6 +31,7 @@ import { test, expect, type Page, type Locator } from "./fixtures";
 import { expectCsvJsonDownload } from "./helpers/download";
 import { skipIfJadeLocked } from "./helpers/modelLock";
 import { readSolvedAt } from "./helpers/solvedAt";
+import { waitForAutosave } from "./helpers/autosave";
 
 // Same rationale as jade-ch9-workspace-bundle.spec.ts/workspace-fixups.spec.ts:
 // a plain `.click()`/`.hover()` with no explicit action timeout defaults to
@@ -273,10 +274,7 @@ test.describe("Workspace fixups 2 — p-median-us", () => {
       await expect(addedRow).toContainText("Testburg");
       await expect(addedRow).toContainText("ZZ");
 
-      await expect(page.getByTestId("button-save")).toBeEnabled({ timeout: HEADER_TIMEOUT });
-      await page.getByTestId("button-save").click();
-      await expect(page.getByTestId("text-unsaved-changes")).toHaveCount(0, { timeout: HEADER_TIMEOUT });
-      await expect(page.getByTestId("button-save")).toBeDisabled({ timeout: HEADER_TIMEOUT });
+      await waitForAutosave(page);
 
       await page.reload();
       await expect(page.getByTestId("workspace-page")).toBeVisible({ timeout: HEADER_TIMEOUT });
@@ -517,9 +515,7 @@ test.describe("Workspace fixups 2 — two-echelon-jade-us", () => {
       await expect(addedPlantRow).toHaveCount(1, { timeout: HEADER_TIMEOUT });
       await expect(addedPlantRow).toContainText("Testburg");
 
-      await expect(page.getByTestId("button-save")).toBeEnabled({ timeout: HEADER_TIMEOUT });
-      await page.getByTestId("button-save").click();
-      await expect(page.getByTestId("text-unsaved-changes")).toHaveCount(0, { timeout: HEADER_TIMEOUT });
+      await waitForAutosave(page);
 
       await page.reload();
       await expect(page.getByTestId("workspace-page")).toBeVisible({ timeout: HEADER_TIMEOUT });
@@ -638,44 +634,10 @@ test.describe("Workspace fixups 2 — two-echelon-jade-us", () => {
       await expect(page.getByTestId("solve-progress-overlay")).toHaveCount(0, { timeout: HEADER_TIMEOUT });
       await expect(page.getByTestId("output-map-tab")).toBeVisible({ timeout: HEADER_TIMEOUT });
 
-      // ch9-unlock follow-up — this used to assert that solving PERSISTED the
-      // 5th band. That encoded pre-chen-bands-units behaviour and has been
-      // false since: `distanceBands` is a reporting LENS, not a model
-      // constraint, and `Workspace.tsx`'s handleSolve documents the rule
-      // explicitly — "a lens-only-dirty Run does NOT reach this branch at all
-      // (ordinaryDirty is false) ... deliberately leaving the lens dirty
-      // (bands never reach the solver, so nothing needs saving first)".
-      //
-      // The spec was skipped for Chapter 9 the whole time the chapter was
-      // locked, so it never got corrected. Asserting the REAL contract, in
-      // both directions, is strictly more coverage than the old single wrong
-      // assertion: solving must NOT persist a lens edit...
-      const persistedAfterFifthBand = await (await page.request.get(`/api/scenarios/${id}`)).json();
-      expect(persistedAfterFifthBand.inputs.distanceBands).toEqual([200, 400, 800, 1600]);
-
-      // ...and the bands-only Save (handleSaveBandsOnly's field-scoped PATCH,
-      // the one path that DOES persist a lens edit) must. The solve left the
-      // Output Map tab active and that side carries no Save, so switch to an
-      // input tab first.
-      //
-      // Deliberately NOT the Input Map. Its Save lives in that tab's own
-      // Layers row (`saveInLayersRowJade`), which is wired `isDirty={isDirty}`
-      // — i.e. `ordinaryDirty` — and `onSave={handleSaveInputs}`, which
-      // early-returns unless `ordinaryDirty`; meanwhile Workspace.tsx:4552
-      // suppresses the SHARED toolbar Save on exactly that tab. So a
-      // bands-only edit has no reachable Save on the Input Map at all: the
-      // in-row button stays disabled and `saveEnabled` (`ordinaryDirty ||
-      // lensDirty`, label "Save bands") never reaches it. That is a real
-      // pre-existing gap, filed separately rather than papered over here —
-      // routing this spec around it keeps it testing the lens contract
-      // instead of silently re-encoding the bug.
-      await page.getByTestId("sidebar-input-optimization-parameters").click({ timeout: HEADER_TIMEOUT });
-      await expect(page.getByTestId("optimization-parameters-tab")).toBeVisible({ timeout: HEADER_TIMEOUT });
-      const toolbarSave = page.getByTestId("button-save");
-      await expect(toolbarSave).toBeEnabled({ timeout: HEADER_TIMEOUT });
-      await toolbarSave.click({ timeout: HEADER_TIMEOUT });
-      await expect(toolbarSave).toBeDisabled({ timeout: HEADER_TIMEOUT });
-
+      // DU-6.2 — `distanceBands` is a reporting LENS, never a solver input, but it is autosaved like every other
+      // edit (through its own field-scoped route): Run Optimizer flushes the pending band write before it enqueues
+      // the solve, and there is no Save control to press. The 5th band is therefore persisted by the time the
+      // solve completes, with no toolbar Save in between.
       await expect
         .poll(async () => (await (await page.request.get(`/api/scenarios/${id}`)).json()).inputs.distanceBands,
           { timeout: HEADER_TIMEOUT })

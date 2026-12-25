@@ -16,6 +16,7 @@
  */
 import { test, expect, type Page, type Locator } from "./fixtures";
 import { closePopover, fillTableFilter } from "./helpers/inputTable";
+import { waitForAutosave } from "./helpers/autosave";
 
 const HEADER_TIMEOUT = 10_000;
 // Real CBC solve, not seeded — this test's whole point is the estimated-
@@ -108,7 +109,7 @@ test.describe("Distances focus jump on DataTable (SCU-2.P4.3, p-median-us)", () 
       await closePopover(page);
       await expect(page.locator('[data-testid^="row-distance-"]')).toHaveCount(0);
 
-      await page.getByTestId("button-save").click({ timeout: HEADER_TIMEOUT });
+      await waitForAutosave(page);
       const escapedCode = displayCode.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
       const toastItem = page.getByRole("region").locator("li").filter({
         hasText: new RegExp(`distances? estimated for ${escapedCode}`),
@@ -174,14 +175,13 @@ test.describe("Input Map v2 — money path (p-median-us)", () => {
       // non-positioned div whose only child, the `<ol>`, is `position:
       // fixed`/out of flow, so the wrapper's own layout box collapses to
       // zero height even while the toast inside it is genuinely on-screen.)
-      await expect(page.getByTestId("button-save")).toBeEnabled();
-      await page.getByTestId("button-save").click();
+      // DU-6.2 — no Save: the edit autosaves, and the toast below fires when that write's response lands.
       const escapedCode = displayCode.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
       const toastItem = page.getByRole("region").locator("li").filter({
         hasText: new RegExp(`distances? estimated for ${escapedCode}`),
       });
       await expect(toastItem).toBeVisible({ timeout: HEADER_TIMEOUT });
-      await expect(page.getByTestId("button-save")).toBeDisabled();
+      await waitForAutosave(page);
 
       // Distances grid: navigate via the toast's own "Distances" action
       // (not the sidebar directly) — this is what sets `focusEntityId` and
@@ -201,9 +201,7 @@ test.describe("Input Map v2 — money path (p-median-us)", () => {
       await distanceInput.fill("250");
       await distanceInput.blur();
       await expect(page.getByTestId(`badge-distance-estimated-${suffix}`)).not.toBeVisible();
-      await expect(page.getByTestId("button-save")).toBeEnabled();
-      await page.getByTestId("button-save").click();
-      await expect(page.getByTestId("button-save")).toBeDisabled({ timeout: HEADER_TIMEOUT });
+      await waitForAutosave(page);
 
       // Run Optimizer -> a real CBC solve completes (Output Map ungates).
       //
@@ -244,8 +242,7 @@ test.describe("Input Map v2 — move + re-estimate (p-median-us)", () => {
 
       // Confirm the id assigned server-side is a stable "aw-" uuid, fetched
       // straight from the persisted state after Save.
-      await page.getByTestId("button-save").click();
-      await expect(page.getByTestId("button-save")).toBeDisabled({ timeout: HEADER_TIMEOUT });
+      await waitForAutosave(page);
       const beforeMove = await page.request.get(`/api/scenarios/${id}`);
       const beforeAdded = (await beforeMove.json()).inputs.addedWarehouses as Array<{ id: string; displayCode: string }>;
       expect(beforeAdded).toHaveLength(1);
@@ -278,9 +275,7 @@ test.describe("Input Map v2 — move + re-estimate (p-median-us)", () => {
 
       // Save -> the id never changed, but displayCode/location did, and its
       // distances dropped (T1's normalizer re-estimates them on next Save).
-      await expect(page.getByTestId("button-save")).toBeEnabled();
-      await page.getByTestId("button-save").click();
-      await expect(page.getByTestId("button-save")).toBeDisabled({ timeout: HEADER_TIMEOUT });
+      await waitForAutosave(page);
 
       const afterMove = await page.request.get(`/api/scenarios/${id}`);
       const afterJson = await afterMove.json();
@@ -364,8 +359,7 @@ test.describe("Input Map v2 — Leaflet-only interaction risks (real browser, no
       await expect(page.getByTestId("map-add-menu")).toBeVisible();
       await page.getByTestId("map-add-menu-wh").click();
       await page.getByTestId("create-entity-submit").click();
-      await page.getByTestId("button-save").click();
-      await expect(page.getByTestId("button-save")).toBeDisabled({ timeout: HEADER_TIMEOUT });
+      await waitForAutosave(page);
 
       const addedMarker = warehouseMarkers(page).last();
       await addedMarker.click({ button: "right" });
@@ -374,7 +368,7 @@ test.describe("Input Map v2 — Leaflet-only interaction risks (real browser, no
       await page.keyboard.press("Escape");
       await expect(page.getByTestId("armed-status-bar")).not.toBeVisible();
       await expect(page.getByTestId("move-confirm-dialog")).not.toBeVisible();
-      await expect(page.getByTestId("button-save")).toBeDisabled(); // nothing changed
+      await expect(page.getByTestId("autosave-status")).toHaveAttribute("data-status", "saved"); // nothing changed since the add landed
 
       // 6) DU-3.2 — pan keeps the details card attached to its marker (MapAnchorBridge
       // re-anchors on move); a map-background click then dismisses it. Left-click the

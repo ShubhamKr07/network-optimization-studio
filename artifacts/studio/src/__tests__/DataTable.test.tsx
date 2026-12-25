@@ -4,7 +4,7 @@ import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { DataTable as BaseDataTable } from "@/components/data-table/DataTable";
 import { StatusToggle } from "@/components/data-table/entityCells";
-import { ToolbarSaveSlot } from "@/components/data-table/ToolbarSaveSlot";
+import { ToolbarActionSlot } from "@/components/data-table/ToolbarActionSlot";
 import type { ColumnDef, DataTableFocus, DataTableProps } from "@/components/data-table/types";
 
 interface Row {
@@ -820,26 +820,26 @@ describe("DataTable — DU-2.6 affordances", () => {
   });
 });
 
-describe("DataTable — Workspace Save slot (WQF-C2)", () => {
-  const slot = <button type="button" data-testid="slot-save">Save</button>;
+describe("DataTable — Workspace action slot (WQF-C2, renamed DU-6.2 / OQ7)", () => {
+  const slot = <button type="button" data-testid="slot-save">Export</button>;
   const withSlot = (rows: Row[]) =>
     render(
-      <ToolbarSaveSlot.Provider value={slot}>
+      <ToolbarActionSlot.Provider value={slot}>
         <DataTable<Row> rows={rows} rowKey={r => r.id} columns={columns} />
-      </ToolbarSaveSlot.Provider>,
+      </ToolbarActionSlot.Provider>,
     );
 
   it("renders the slot in the toolbar's right group, after download and before add (D7)", () => {
     render(
-      <ToolbarSaveSlot.Provider value={slot}>
+      <ToolbarActionSlot.Provider value={slot}>
         <DataTable<Row> rows={makeRows(11)} rowKey={r => r.id} columns={columns}
           toolbar={{ download: <span data-testid="dl">download</span>, add: <span data-testid="add">add</span> }} />
-      </ToolbarSaveSlot.Provider>,
+      </ToolbarActionSlot.Provider>,
     );
-    const slotWrap = screen.getByTestId("data-table-save-slot");
+    const slotWrap = screen.getByTestId("data-table-action-slot");
     expect(screen.getByTestId("dl").nextElementSibling).toBe(slotWrap);
     expect(slotWrap.nextElementSibling).toBe(screen.getByTestId("add"));
-    expect(within(screen.getByTestId("data-table-save-slot")).getByTestId("slot-save")).toBeInTheDocument();
+    expect(within(screen.getByTestId("data-table-action-slot")).getByTestId("slot-save")).toBeInTheDocument();
   });
 
   it("still renders the slot, and the toolbar, when Filter is hidden at 10 rows or fewer", () => {
@@ -850,7 +850,7 @@ describe("DataTable — Workspace Save slot (WQF-C2)", () => {
 
   it("renders no slot without a provider", () => {
     renderTable({ rows: makeRows(11) });
-    expect(screen.queryByTestId("data-table-save-slot")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("data-table-action-slot")).not.toBeInTheDocument();
   });
 });
 

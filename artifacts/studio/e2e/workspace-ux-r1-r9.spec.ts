@@ -81,11 +81,11 @@ test.describe("Workspace UX bundle (R1-R9)", () => {
     });
     await gotoScenario(page, "/chapter-3", id);
 
-    // ── R4 — Save lives in the Input Map's own "Layers:" row ──────────────
+    // ── R4 (DU-6.2) — the Input Map's "Layers:" row carries no Save: edits autosave ──────
     await page.getByTestId("sidebar-input-input-map").click();
     await expect(page.getByTestId("input-map-tab")).toBeVisible({ timeout: HEADER_TIMEOUT });
-    const layersRowSave = page.locator('[data-testid="pmedian-map-toolbar"] [data-testid="button-save"]');
-    await expect(layersRowSave).toBeVisible();
+    await expect(page.getByTestId("pmedian-map-toolbar")).toBeVisible();
+    await expect(page.getByTestId("button-save")).toHaveCount(0);
 
     // ── R2/R1/R3 groundwork — reveal inactive (ATL, dashed) too ────────────
     await page.getByTestId("toggle-layer-show-inactive").click();

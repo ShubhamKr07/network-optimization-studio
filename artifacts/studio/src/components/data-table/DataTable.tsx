@@ -16,7 +16,7 @@ import { PAGE_SIZE, pageResetKey, usePagedRows } from "./usePagedRows";
 import { ColumnsMenu, readShown } from "./ColumnsMenu";
 import { formatQuantity } from "./formatCell";
 import { TablePager } from "./TablePager";
-import { ToolbarSaveSlot } from "./ToolbarSaveSlot";
+import { ToolbarActionSlot } from "./ToolbarActionSlot";
 import { NUMERIC_KINDS, type CellValue, type ColumnDef, type ColumnKind, type DataTableProps, type DataTableSection } from "./types";
 
 function DataTableSkeleton({ cols, testId }: { cols: number; testId: string }) {
@@ -96,7 +96,7 @@ export function DataTable<T>({
   search,
   searchNoun,
 }: DataTableProps<T>) {
-  const saveSlot = useContext(ToolbarSaveSlot);
+  const actionSlot = useContext(ToolbarActionSlot);
   // Pipeline (B2.2 + QFX-4, fixed order): effective rows (adapter) → filter → sort → clamp page → slice 100.
   const descriptors = useMemo(() => deriveFilterDescriptors(columns, rows), [columns, rows]);
   const tableFilters = useTableFilters(rows, descriptors);
@@ -338,7 +338,7 @@ export function DataTable<T>({
   }
 
   const hasToolbar = Boolean(
-    toolbar?.upload || toolbar?.download || toolbar?.add || toolbar?.extra || showFilter || showSearch || saveSlot != null ||
+    toolbar?.upload || toolbar?.download || toolbar?.add || toolbar?.extra || showFilter || showSearch || actionSlot != null ||
       renderToolbarAction != null || countNoun || testIds.count || testIds.toolbar,
   );
   const narrowed = filteredRows.length !== rows.length;
@@ -373,7 +373,7 @@ export function DataTable<T>({
             {toolbar?.extra}
             {toolbar?.upload}
             {toolbar?.download}
-            {saveSlot != null && <div className="contents" data-testid="data-table-save-slot">{saveSlot}</div>}
+            {actionSlot != null && <div className="contents" data-testid="data-table-action-slot">{actionSlot}</div>}
             {toolbar?.add}
           </div>
         </div>

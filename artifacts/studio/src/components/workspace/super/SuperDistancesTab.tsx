@@ -10,8 +10,6 @@ import type { SuperInputsLike } from "@/lib/superNetwork";
 export interface SuperDistancesTabProps {
   distanceMethod: "haversine" | "circuity" | "road";
   onFetchRoad(): void;
-  /** Non-null disables the fetch button and is its title. */
-  fetchDisabledReason: string | null;
   circuityFactor: number;
   overrides: Row[];
   /** A partial patch of `distanceMethod` / `circuityFactor` / `distanceOverrides`. */
@@ -156,7 +154,7 @@ export function SuperDistancesTab(p: SuperDistancesTabProps) {
         )}
         {p.distanceMethod === "road" && (
           <Button size="sm" variant="outline" data-testid="super-road-fetch" onClick={p.onFetchRoad}
-            disabled={p.readOnly || p.fetchDisabledReason !== null} title={p.fetchDisabledReason ?? undefined}>
+            disabled={p.readOnly}>
             Fetch road distances
           </Button>
         )}

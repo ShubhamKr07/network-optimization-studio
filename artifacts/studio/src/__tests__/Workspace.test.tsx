@@ -90,11 +90,17 @@ const mockDeleteScenario = { mutate: vi.fn(), mutateAsync: vi.fn(), isPending: f
 const mockUpdateDistanceBands = { mutate: vi.fn(), isPending: false };
 const mockUpdateInboundDistanceBands = { mutate: vi.fn(), isPending: false };
 
+// DU-6.2 (D15) — debounce 0 so RTL waits with `waitFor` on real timers; the 1 s value is pinned in autosave.test.ts.
+vi.mock("@/lib/autosave", async importOriginal => ({ ...(await importOriginal<typeof import("@/lib/autosave")>()), AUTOSAVE_DEBOUNCE_MS: 0 }));
 vi.mock("@workspace/api-client-react", () => ({
   useListScenarios: vi.fn(() => ({ data: [scenario, scenario2] })),
   useGetScenario: vi.fn(() => ({ data: scenario })),
   useGetDataset: vi.fn(() => ({ data: dataset })),
   useUpdateScenario: vi.fn(() => mockUpdateScenario),
+  // DU-6.2 — the autosave queue writes through the generated plain functions (default: echo the sent body).
+  updateScenario: vi.fn(async (id: number, body: { inputs: unknown }) => ({ id, inputs: body.inputs })),
+  updateDistanceBands: vi.fn(async (id: number, body: { distanceBands: number[] }) => ({ id, inputs: { distanceBands: body.distanceBands } })),
+  updateInboundDistanceBands: vi.fn(async (id: number) => ({ id, inputs: {} })),
   // chen-bands-units, T14 - field-scoped distanceBands PATCH.
   useUpdateDistanceBands: vi.fn(() => mockUpdateDistanceBands),
   useUpdateInboundDistanceBands: vi.fn(() => mockUpdateInboundDistanceBands),
@@ -240,6 +246,10 @@ vi.mock("@workspace/api-client-react", () => ({
 }));
 
 import { Workspace, defaultInputsForModel } from "@/pages/Workspace";
+import { updateScenario as patchScenario, updateDistanceBands as patchBands, updateInboundDistanceBands as patchInbound } from "@workspace/api-client-react";
+const mockPatchScenario = vi.mocked(patchScenario);
+const mockPatchBands = vi.mocked(patchBands);
+const mockPatchInbound = vi.mocked(patchInbound);
 import { useGetSolveJob, useCreateWatBotConversation, useGetWatBotStatus, getWatBotConversation, useListScenarios, usePrecheckScenario, useGetReferenceCosts, useGetScenario, useListModels, getGetScenarioQueryKey, getListScenariosQueryKey } from "@workspace/api-client-react";
 import { useSearch } from "wouter";
 
@@ -250,24 +260,16 @@ const mockUsePrecheckScenario = vi.mocked(usePrecheckScenario);
 const mockUseGetScenario = vi.mocked(useGetScenario);
 const mockUseSearch = vi.mocked(useSearch);
 
-function renderWorkspace() {
-  return render(<Workspace modelId="p-median-us" userEmail="student@example.com" />);
+// DU-6.2 — the arguments of the Nth autosave whole-input write, shaped like the old `useUpdateScenario.mutate`
+// variables ({ scenarioId, data: { inputs } }) so existing payload assertions read unchanged.
+async function autosavedArgs(n = 0) {
+  await waitFor(() => expect(mockPatchScenario.mock.calls.length).toBeGreaterThan(n));
+  const [scenarioId, data] = mockPatchScenario.mock.calls[n];
+  return { scenarioId, data };
 }
 
-// CH4O-P1 — the faithful shape of a successful whole-input PATCH: the route
-// responds with the PERSISTED ROW, so `onSuccess` receives a Scenario whose
-// `inputs` is what the server stored. Both whole-input writers in Workspace
-// (`saveWholeInputsAsync` and `handleSolve`'s save-before-solve branch) now
-// adopt that response rather than the body they sent, so a mock that calls
-// `opts.onSuccess()` with NO argument is no longer a usable stand-in. Use this
-// wherever the test only needs the save to resolve; pass an explicit
-// implementation when the test is specifically about the server returning
-// something DIFFERENT from what was sent (see the max-coverage objective test).
-function updateScenarioResolvesWithPersistedRow() {
-  mockUpdateScenario.mutate.mockImplementation(
-    (vars: { data: { inputs: Record<string, unknown> } }, opts: { onSuccess: (updated: unknown) => void }) =>
-      opts.onSuccess({ ...scenario, inputs: { ...vars.data.inputs } }),
-  );
+function renderWorkspace() {
+  return render(<Workspace modelId="p-median-us" userEmail="student@example.com" />);
 }
 
 beforeEach(() => {
@@ -292,6 +294,10 @@ beforeEach(() => {
   mockCloneScenario.isPending = false;
   mockDeleteScenario.isPending = false;
   mockUpdateDistanceBands.isPending = false;
+  // DU-6.2 — the autosave queue's writers: echo the sent body as the persisted row (the server's response).
+  mockPatchScenario.mockReset().mockImplementation(async (id, body) => ({ ...scenario, id, inputs: { ...(body.inputs as object) } }) as never);
+  mockPatchBands.mockReset().mockImplementation(async (id, body) => ({ ...scenario, id, inputs: { ...scenario.inputs, distanceBands: body.distanceBands } }) as never);
+  mockPatchInbound.mockReset().mockImplementation(async (id) => ({ ...scenario, id }) as never);
   mockQueryClient.invalidateQueries.mockReset();
   mockQueryClient.setQueryData.mockReset();
   mockQueryClient.removeQueries.mockReset();
@@ -435,42 +441,31 @@ describe("Workspace — Warehouses tab", () => {
     expect(screen.getAllByText("Force open").length).toBeGreaterThan(0);
   });
 
-  it("Save is disabled when nothing changed, and no mutation fires just from opening the tab", () => {
+  it("opening the tab writes nothing and shows no Save and no autosave indicator", async () => {
     renderWorkspace();
     fireEvent.click(screen.getByTestId("sidebar-input-warehouses"));
-    expect(screen.getByTestId("button-save")).toBeDisabled();
-    expect(mockUpdateScenario.mutate).not.toHaveBeenCalled();
+    await new Promise(r => setTimeout(r, 20));
+    expect(screen.queryByTestId("button-save")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("autosave-status")).not.toBeInTheDocument();
+    expect(mockPatchScenario).not.toHaveBeenCalled();
   });
 
-  it("an edit does NOT save on its own — only an explicit Save click persists it via useUpdateScenario", () => {
+  it("an edit saves itself through the whole-input PATCH (DU-6.2): there is no Save button", async () => {
     renderWorkspace();
     fireEvent.click(screen.getByTestId("sidebar-input-warehouses"));
     fireEvent.click(screen.getByTestId("button-wh-CHI-forced_open"));
 
-    // Edited but not yet saved: Save is now enabled, but nothing was sent.
-    expect(screen.getByTestId("button-save")).toBeEnabled();
-    expect(mockUpdateScenario.mutate).not.toHaveBeenCalled();
-
-    fireEvent.click(screen.getByTestId("button-save"));
-
-    expect(mockUpdateScenario.mutate).toHaveBeenCalledTimes(1);
-    const [args] = mockUpdateScenario.mutate.mock.calls[0];
-    expect(args).toEqual({
-      scenarioId: 1,
-      data: {
-        inputs: expect.objectContaining({
-          warehouseOverrides: [{ id: "CHI", status: "forced_open", capacity: undefined }],
-        }),
-      },
+    await waitFor(() => expect(mockPatchScenario).toHaveBeenCalledTimes(1));
+    const [id, body] = mockPatchScenario.mock.calls[0];
+    expect(id).toBe(1);
+    expect(body).toEqual({
+      inputs: expect.objectContaining({
+        warehouseOverrides: [{ id: "CHI", status: "forced_open", capacity: undefined }],
+      }),
     });
-  });
-
-  it("shows an 'Unsaved changes' indicator only while dirty", () => {
-    renderWorkspace();
-    fireEvent.click(screen.getByTestId("sidebar-input-warehouses"));
-    expect(screen.queryByTestId("text-unsaved-changes")).not.toBeInTheDocument();
-    fireEvent.click(screen.getByTestId("button-wh-CHI-forced_open"));
-    expect(screen.getByTestId("text-unsaved-changes")).toBeInTheDocument();
+    expect(screen.queryByTestId("button-save")).not.toBeInTheDocument();
+    await waitFor(() => expect(screen.getByTestId("autosave-status")).toHaveAttribute("data-status", "saved"));
+    expect(screen.getByTestId("autosave-status")).toHaveTextContent("Saved");
   });
 });
 
@@ -483,31 +478,19 @@ describe("Workspace — Customers tab", () => {
     expect(screen.queryByTestId("tab-content-placeholder")).not.toBeInTheDocument();
   });
 
-  it("an edit does NOT save on its own — only an explicit Save click persists it via useUpdateScenario", () => {
+  it("an edit saves itself through the whole-input PATCH (DU-6.2)", async () => {
     renderWorkspace();
     fireEvent.click(screen.getByTestId("sidebar-input-customers"));
     fireEvent.change(screen.getByTestId("input-customer-demand-C1"), { target: { value: "250" } });
 
-    expect(mockUpdateScenario.mutate).not.toHaveBeenCalled();
-
-    fireEvent.click(screen.getByTestId("button-save"));
-
-    expect(mockUpdateScenario.mutate).toHaveBeenCalledTimes(1);
-    const [args] = mockUpdateScenario.mutate.mock.calls[0];
-    expect(args).toEqual({
-      scenarioId: 1,
-      data: {
-        inputs: expect.objectContaining({
-          customerOverrides: [{ id: "C1", status: "active", demand: 250 }],
-        }),
-      },
+    await waitFor(() => expect(mockPatchScenario).toHaveBeenCalledTimes(1));
+    const [id, body] = mockPatchScenario.mock.calls[0];
+    expect(id).toBe(1);
+    expect(body).toEqual({
+      inputs: expect.objectContaining({
+        customerOverrides: [{ id: "C1", status: "active", demand: 250 }],
+      }),
     });
-  });
-
-  it("Save is disabled when nothing changed", () => {
-    renderWorkspace();
-    fireEvent.click(screen.getByTestId("sidebar-input-customers"));
-    expect(screen.getByTestId("button-save")).toBeDisabled();
   });
 });
 
@@ -738,14 +721,13 @@ describe("Workspace — Distances tab (B5.1)", () => {
     expect(screen.getByTestId("distances-tab-empty")).toBeInTheDocument();
   });
 
-  it("shows a Save toolbar for the Distances tab (isEditableInputTab now includes it)", () => {
+  it("the Distances tab has no Save (DU-6.2): its edits autosave", () => {
     renderWorkspace();
     fireEvent.click(screen.getByTestId("sidebar-input-distances"));
-    expect(screen.getByTestId("button-save")).toBeInTheDocument();
-    expect(screen.getByTestId("button-save")).toBeDisabled();
+    expect(screen.queryByTestId("button-save")).not.toBeInTheDocument();
   });
 
-  it("adding a row and saving PATCHes the new entry into inputs.distanceOverrides", () => {
+  it("adding a row and saving PATCHes the new entry into inputs.distanceOverrides", async () => {
     renderWorkspace();
     fireEvent.click(screen.getByTestId("sidebar-input-distances"));
     fireEvent.click(screen.getByTestId("button-add-distance-row"));
@@ -754,11 +736,8 @@ describe("Workspace — Distances tab (B5.1)", () => {
     fireEvent.change(screen.getByTestId("input-new-distance-value"), { target: { value: "250" } });
     fireEvent.click(screen.getByTestId("button-add-distance-confirm"));
 
-    expect(screen.getByTestId("text-unsaved-changes")).toBeInTheDocument();
-    fireEvent.click(screen.getByTestId("button-save"));
-
-    expect(mockUpdateScenario.mutate).toHaveBeenCalledTimes(1);
-    const [args] = mockUpdateScenario.mutate.mock.calls[0];
+    await waitFor(() => expect(mockPatchScenario).toHaveBeenCalledTimes(1));
+    const args = await autosavedArgs();
     expect(args).toEqual({
       scenarioId: 1,
       data: {
@@ -813,7 +792,7 @@ describe("Workspace — Distances tab (B5.1)", () => {
 // distanceOverrides purge on delete, and that the precheck query result
 // actually reaches the tab.
 describe("Workspace — add/delete added warehouses & customers (B5.2)", () => {
-  it("adding a warehouse and saving PATCHes the new entry into inputs.addedWarehouses", () => {
+  it("adding a warehouse and saving PATCHes the new entry into inputs.addedWarehouses", async () => {
     renderWorkspace();
     // jade-INT (workspace-fixups-2, item 1 revert) — the add-row form is
     // back inline on the base Warehouses tab (Added Entities is gone).
@@ -828,11 +807,8 @@ describe("Workspace — add/delete added warehouses & customers (B5.2)", () => {
     fireEvent.change(screen.getByTestId("create-entity-lng"), { target: { value: "-104.99" } });
     fireEvent.click(screen.getByTestId("create-entity-submit"));
 
-    expect(screen.getByTestId("text-unsaved-changes")).toBeInTheDocument();
-    fireEvent.click(screen.getByTestId("button-save"));
-
-    expect(mockUpdateScenario.mutate).toHaveBeenCalledTimes(1);
-    const [args] = mockUpdateScenario.mutate.mock.calls[0];
+    await waitFor(() => expect(mockPatchScenario).toHaveBeenCalledTimes(1));
+    const args = await autosavedArgs();
     expect(args).toEqual({
       scenarioId: 1,
       data: {
@@ -855,7 +831,7 @@ describe("Workspace — add/delete added warehouses & customers (B5.2)", () => {
     });
   });
 
-  it("deleting an added warehouse removes it from addedWarehouses AND purges any distanceOverrides referencing it, in the SAME save", () => {
+  it("deleting an added warehouse removes it from addedWarehouses AND purges any distanceOverrides referencing it, in the SAME save", async () => {
     mockUseGetScenario.mockReturnValue({
       data: {
         ...scenario,
@@ -876,10 +852,9 @@ describe("Workspace — add/delete added warehouses & customers (B5.2)", () => {
 
     expect(screen.getByTestId("row-added-warehouse-NEWWH")).toBeInTheDocument();
     fireEvent.click(screen.getByTestId("button-delete-added-warehouse-NEWWH"));
-    fireEvent.click(screen.getByTestId("button-save"));
 
-    expect(mockUpdateScenario.mutate).toHaveBeenCalledTimes(1);
-    const [args] = mockUpdateScenario.mutate.mock.calls[0];
+    await waitFor(() => expect(mockPatchScenario).toHaveBeenCalledTimes(1));
+    const args = await autosavedArgs();
     expect(args).toEqual({
       scenarioId: 1,
       data: {
@@ -900,7 +875,7 @@ describe("Workspace — add/delete added warehouses & customers (B5.2)", () => {
     expect(screen.getByTestId("button-wh-CHI-forced_open")).toBeInTheDocument();
   });
 
-  it("adding a customer and saving PATCHes the new entry into inputs.addedCustomers", () => {
+  it("adding a customer and saving PATCHes the new entry into inputs.addedCustomers", async () => {
     renderWorkspace();
     // jade-INT (workspace-fixups-2, item 1 revert) — the add-row form is
     // back inline on the base Customers tab.
@@ -913,10 +888,8 @@ describe("Workspace — add/delete added warehouses & customers (B5.2)", () => {
     fireEvent.change(screen.getByTestId("create-entity-demand"), { target: { value: "500" } });
     fireEvent.click(screen.getByTestId("create-entity-submit"));
 
-    fireEvent.click(screen.getByTestId("button-save"));
-
-    expect(mockUpdateScenario.mutate).toHaveBeenCalledTimes(1);
-    const [args] = mockUpdateScenario.mutate.mock.calls[0];
+    await waitFor(() => expect(mockPatchScenario).toHaveBeenCalledTimes(1));
+    const args = await autosavedArgs();
     expect(args.scenarioId).toBe(1);
     // Input Map v2 / option A: no manual ID input — id is a minted ac-<uuid>.
     // displayCode stays undefined here (fireEvent.change fires no City/State
@@ -928,7 +901,7 @@ describe("Workspace — add/delete added warehouses & customers (B5.2)", () => {
     expect(addedC[0].id as string).toMatch(/^ac-/);
   });
 
-  it("deleting an added customer removes it from addedCustomers AND purges any distanceOverrides referencing it", () => {
+  it("deleting an added customer removes it from addedCustomers AND purges any distanceOverrides referencing it", async () => {
     mockUseGetScenario.mockReturnValue({
       data: {
         ...scenario,
@@ -948,10 +921,9 @@ describe("Workspace — add/delete added warehouses & customers (B5.2)", () => {
     fireEvent.click(screen.getByTestId("sidebar-input-customers"));
 
     fireEvent.click(screen.getByTestId("button-delete-added-customer-NEWC"));
-    fireEvent.click(screen.getByTestId("button-save"));
 
-    expect(mockUpdateScenario.mutate).toHaveBeenCalledTimes(1);
-    const [args] = mockUpdateScenario.mutate.mock.calls[0];
+    await waitFor(() => expect(mockPatchScenario).toHaveBeenCalledTimes(1));
+    const args = await autosavedArgs();
     expect(args).toEqual({
       scenarioId: 1,
       data: {
@@ -1041,7 +1013,7 @@ describe("Workspace — transport-coal Mines/Stations/Lane costs tabs (Task 30)"
     expect(screen.getByTestId("mines-tab")).toBeInTheDocument();
   });
 
-  it("adding a mine and saving PATCHes the new entry into inputs.addedMines", () => {
+  it("adding a mine and saving PATCHes the new entry into inputs.addedMines", async () => {
     renderTransportWorkspace();
     // jade-INT (workspace-fixups-2, item 1 revert) — the add-row form is
     // back inline on the base Mines tab.
@@ -1058,11 +1030,8 @@ describe("Workspace — transport-coal Mines/Stations/Lane costs tabs (Task 30)"
     fireEvent.change(screen.getByTestId("create-entity-lng"), { target: { value: "-82.19" } });
     fireEvent.click(screen.getByTestId("create-entity-submit"));
 
-    expect(screen.getByTestId("text-unsaved-changes")).toBeInTheDocument();
-    fireEvent.click(screen.getByTestId("button-save"));
-
-    expect(mockUpdateScenario.mutate).toHaveBeenCalledTimes(1);
-    const [args] = mockUpdateScenario.mutate.mock.calls[0];
+    await waitFor(() => expect(mockPatchScenario).toHaveBeenCalledTimes(1));
+    const args = await autosavedArgs();
     expect(args).toEqual({
       scenarioId: 8,
       data: {
@@ -1082,7 +1051,7 @@ describe("Workspace — transport-coal Mines/Stations/Lane costs tabs (Task 30)"
     });
   });
 
-  it("deleting an added mine removes it from addedMines AND purges any laneCostOverrides referencing it, in the SAME save", () => {
+  it("deleting an added mine removes it from addedMines AND purges any laneCostOverrides referencing it, in the SAME save", async () => {
     mockUseGetScenario.mockReturnValue({
       data: {
         ...transportScenario,
@@ -1103,10 +1072,9 @@ describe("Workspace — transport-coal Mines/Stations/Lane costs tabs (Task 30)"
 
     expect(screen.getByTestId("row-added-mine-MNEW")).toBeInTheDocument();
     fireEvent.click(screen.getByTestId("button-delete-added-mine-MNEW"));
-    fireEvent.click(screen.getByTestId("button-save"));
 
-    expect(mockUpdateScenario.mutate).toHaveBeenCalledTimes(1);
-    const [args] = mockUpdateScenario.mutate.mock.calls[0];
+    await waitFor(() => expect(mockPatchScenario).toHaveBeenCalledTimes(1));
+    const args = await autosavedArgs();
     expect(args).toEqual({
       scenarioId: 8,
       data: {
@@ -1120,7 +1088,7 @@ describe("Workspace — transport-coal Mines/Stations/Lane costs tabs (Task 30)"
     });
   });
 
-  it("adding a station and saving PATCHes the new entry into inputs.addedStations", () => {
+  it("adding a station and saving PATCHes the new entry into inputs.addedStations", async () => {
     renderTransportWorkspace();
     // jade-INT (workspace-fixups-2, item 1 revert) — the add-row form is
     // back inline on the base Stations tab.
@@ -1134,10 +1102,8 @@ describe("Workspace — transport-coal Mines/Stations/Lane costs tabs (Task 30)"
     fireEvent.change(screen.getByTestId("create-entity-demand"), { target: { value: "900000" } });
     fireEvent.click(screen.getByTestId("create-entity-submit"));
 
-    fireEvent.click(screen.getByTestId("button-save"));
-
-    expect(mockUpdateScenario.mutate).toHaveBeenCalledTimes(1);
-    const [args] = mockUpdateScenario.mutate.mock.calls[0];
+    await waitFor(() => expect(mockPatchScenario).toHaveBeenCalledTimes(1));
+    const args = await autosavedArgs();
     expect(args).toEqual({
       scenarioId: 8,
       data: {
@@ -1157,7 +1123,7 @@ describe("Workspace — transport-coal Mines/Stations/Lane costs tabs (Task 30)"
     });
   });
 
-  it("deleting an added station removes it from addedStations AND purges any laneCostOverrides referencing it", () => {
+  it("deleting an added station removes it from addedStations AND purges any laneCostOverrides referencing it", async () => {
     mockUseGetScenario.mockReturnValue({
       data: {
         ...transportScenario,
@@ -1177,10 +1143,9 @@ describe("Workspace — transport-coal Mines/Stations/Lane costs tabs (Task 30)"
     fireEvent.click(screen.getByTestId("sidebar-input-stations"));
 
     fireEvent.click(screen.getByTestId("button-delete-added-station-SNEW"));
-    fireEvent.click(screen.getByTestId("button-save"));
 
-    expect(mockUpdateScenario.mutate).toHaveBeenCalledTimes(1);
-    const [args] = mockUpdateScenario.mutate.mock.calls[0];
+    await waitFor(() => expect(mockPatchScenario).toHaveBeenCalledTimes(1));
+    const args = await autosavedArgs();
     expect(args).toEqual({
       scenarioId: 8,
       data: {
@@ -1220,14 +1185,13 @@ describe("Workspace — transport-coal Mines/Stations/Lane costs tabs (Task 30)"
     expect(screen.getByTestId("lanecosts-tab-empty")).toBeInTheDocument();
   });
 
-  it("shows a Save toolbar for the Lane costs tab (isEditableInputTab includes it)", () => {
+  it("the Lane costs tab has no Save (DU-6.2): its edits autosave", () => {
     renderTransportWorkspace();
     fireEvent.click(screen.getByTestId("sidebar-input-laneCosts"));
-    expect(screen.getByTestId("button-save")).toBeInTheDocument();
-    expect(screen.getByTestId("button-save")).toBeDisabled();
+    expect(screen.queryByTestId("button-save")).not.toBeInTheDocument();
   });
 
-  it("adding a lane cost row and saving PATCHes the new entry into inputs.laneCostOverrides", () => {
+  it("adding a lane cost row and saving PATCHes the new entry into inputs.laneCostOverrides", async () => {
     renderTransportWorkspace();
     fireEvent.click(screen.getByTestId("sidebar-input-laneCosts"));
     fireEvent.click(screen.getByTestId("button-add-lanecost-row"));
@@ -1236,11 +1200,8 @@ describe("Workspace — transport-coal Mines/Stations/Lane costs tabs (Task 30)"
     fireEvent.change(screen.getByTestId("input-new-lanecost-value"), { target: { value: "250" } });
     fireEvent.click(screen.getByTestId("button-add-lanecost-confirm"));
 
-    expect(screen.getByTestId("text-unsaved-changes")).toBeInTheDocument();
-    fireEvent.click(screen.getByTestId("button-save"));
-
-    expect(mockUpdateScenario.mutate).toHaveBeenCalledTimes(1);
-    const [args] = mockUpdateScenario.mutate.mock.calls[0];
+    await waitFor(() => expect(mockPatchScenario).toHaveBeenCalledTimes(1));
+    const args = await autosavedArgs();
     expect(args).toEqual({
       scenarioId: 8,
       data: {
@@ -1314,21 +1275,16 @@ describe("Workspace — delivery-teaching-us Delivery Costs tab (Task 11)", () =
     expect(screen.getByTestId("delivery-costs-tab")).toBeInTheDocument();
   });
 
-  it("shows a Save toolbar for the Delivery Costs tab (isEditableInputTab includes it)", () => {
+  it("DU-6.2 / OQ7: no Save anywhere on the Delivery Costs tab or Optimization Parameters, and no toolbar row renders for a non-Super model", () => {
     renderDeliveryWorkspace();
     fireEvent.click(screen.getByTestId("sidebar-input-deliveryCosts"));
-    expect(screen.getByTestId("button-save")).toBeInTheDocument();
-    expect(screen.getByTestId("button-save")).toBeDisabled();
-  });
-
-  it("WQF-C2: Delivery Costs' Save sits in the table toolbar and no toolbar row renders; Optimization Parameters keeps the row", () => {
-    renderDeliveryWorkspace();
-    fireEvent.click(screen.getByTestId("sidebar-input-deliveryCosts"));
-    expect(within(screen.getByTestId("delivery-costs-tab-toolbar")).getByTestId("button-save")).toBeInTheDocument();
+    expect(screen.queryByTestId("button-save")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("data-table-action-slot")).not.toBeInTheDocument();
     expect(screen.queryByTestId("workspace-toolbar-row")).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByTestId("sidebar-input-optimization-parameters"));
-    expect(within(screen.getByTestId("workspace-toolbar-row")).getByTestId("button-save")).toBeInTheDocument();
+    expect(screen.queryByTestId("button-save")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("workspace-toolbar-row")).not.toBeInTheDocument();
   });
 
   describe("with reference costs loaded", () => {
@@ -1351,44 +1307,47 @@ describe("Workspace — delivery-teaching-us Delivery Costs tab (Task 11)", () =
       expect(cells[1]).toHaveTextContent(/^New York, NYC1$/);
     });
 
-    it("WQF-C5: Apply writes Base × m for every filtered row in ONE whole-input save", () => {
+    it("WQF-C5: Apply writes Base × m for every filtered row in ONE whole-input save", async () => {
       renderDeliveryWorkspace();
       fireEvent.click(screen.getByTestId("sidebar-input-deliveryCosts"));
       fireEvent.change(screen.getByTestId("input-deliverycost-multiplier"), { target: { value: "1.5" } });
       fireEvent.click(screen.getByTestId("button-deliverycost-apply-multiplier"));
-      expect(mockUpdateScenario.mutate).toHaveBeenCalledTimes(1);
-      const [args] = mockUpdateScenario.mutate.mock.calls[0];
+      await waitFor(() => expect(mockPatchScenario).toHaveBeenCalledTimes(1));
+      const args = await autosavedArgs();
       expect(args).toEqual({
         scenarioId: 9,
         data: { inputs: expect.objectContaining({ laneCostOverrides: [{ fromId: "CHI", toId: "C1", cost: 15.01 }] }) },
       });
     });
 
-    it("WQF-C5: Apply is blocked while the draft has unsaved changes", () => {
+    it("WQF-C5 / OQ8: Apply is blocked only while autosave is in error, and its title is the autosave sentence", async () => {
+      const sentence = "laneCostOverrides row 1 cost must be a number.";
+      mockPatchScenario.mockRejectedValueOnce(Object.assign(new Error("HTTP 422 Unprocessable Content: {}"), { status: 422, data: { error: sentence } }));
       renderDeliveryWorkspace();
       fireEvent.click(screen.getByTestId("sidebar-input-deliveryCosts"));
+      fireEvent.change(screen.getByTestId("input-deliverycost-multiplier"), { target: { value: "2" } });
+      // A pending (not failed) write does not block Apply.
+      expect(screen.getByTestId("button-deliverycost-apply-multiplier")).toBeEnabled();
       fireEvent.change(screen.getByTestId("input-deliverycost-CHI-C1"), { target: { value: "4" } });
       fireEvent.blur(screen.getByTestId("input-deliverycost-CHI-C1"));
-      fireEvent.change(screen.getByTestId("input-deliverycost-multiplier"), { target: { value: "2" } });
+      await waitFor(() => expect(screen.getByTestId("autosave-status")).toHaveAttribute("data-status", "error"));
       expect(screen.getByTestId("button-deliverycost-apply-multiplier")).toBeDisabled();
-      expect(screen.getByTestId("button-deliverycost-apply-multiplier")).toHaveAttribute("title", "Save your changes first");
+      expect(screen.getByTestId("button-deliverycost-apply-multiplier")).toHaveAttribute("title", `Your last change isn't saved: ${sentence}`);
     });
 
-    it("WQF-C5: a rejected Apply shows the server's sentence via describeWriteError", async () => {
+    it("WQF-C5: a rejected Apply write shows the server's sentence via describeWriteError in autosave-status", async () => {
       const sentence = "laneCostOverrides row 1 cost must be a number.";
-      mockUpdateScenario.mutate.mockImplementationOnce((_vars: unknown, opts: { onError: (e: unknown) => void }) =>
-        opts.onError(Object.assign(new Error("HTTP 422 Unprocessable Content: {}"), { status: 422, data: { error: sentence } })),
-      );
+      mockPatchScenario.mockRejectedValueOnce(Object.assign(new Error("HTTP 422 Unprocessable Content: {}"), { status: 422, data: { error: sentence } }));
       renderDeliveryWorkspace();
       fireEvent.click(screen.getByTestId("sidebar-input-deliveryCosts"));
       fireEvent.change(screen.getByTestId("input-deliverycost-multiplier"), { target: { value: "2" } });
       fireEvent.click(screen.getByTestId("button-deliverycost-apply-multiplier"));
-      await waitFor(() =>
-        expect(mockToast).toHaveBeenCalledWith(expect.objectContaining({ title: "Couldn't apply the multiplier", description: sentence, variant: "destructive" })),
-      );
+      await waitFor(() => expect(screen.getByTestId("autosave-status")).toHaveAttribute("data-status", "error"));
+      expect(screen.getByTestId("autosave-status")).toHaveTextContent(sentence);
+      expect(screen.getByTestId("autosave-status")).not.toHaveTextContent("HTTP 422");
     });
 
-    it("WQF-C5: an Apply whose body would exceed the write limit writes nothing and says how many rows fit", () => {
+    it("WQF-C5: an Apply whose body would exceed the write limit writes nothing and says how many rows fit", async () => {
       // Five equal-length pairs: each applied override {"fromId":"CHI","toId":"Cn","cost":2x} is 38 bytes.
       vi.mocked(useGetReferenceCosts).mockReturnValue({
         data: { pairs: [1, 2, 3, 4, 5].map(i => ({ fromId: "CHI", fromCode: "CHI", toId: `C${i}`, toCode: `C${i}`, cost: 9 + i })), distanceUnit: "mi" },
@@ -1404,19 +1363,20 @@ describe("Workspace — delivery-teaching-us Delivery Costs tab (Task 11)", () =
       // 1) Default limit (MAX_IMPORT_BYTES): the write goes out. Capture the exact body the save sent.
       const first = renderDeliveryWorkspace();
       applyTimesTwo();
-      expect(mockUpdateScenario.mutate).toHaveBeenCalledTimes(1);
-      const sent = mockUpdateScenario.mutate.mock.calls[0][0].data as { inputs: Record<string, unknown> };
+      await waitFor(() => expect(mockPatchScenario).toHaveBeenCalledTimes(1));
+      const sent = mockPatchScenario.mock.calls[0][1] as { inputs: Record<string, unknown> };
       expect(sent.inputs.laneCostOverrides).toHaveLength(5); // non-vacuity: the applied rows are in the body
       const bytesWithout = new TextEncoder().encode(JSON.stringify({ inputs: { ...sent.inputs, laneCostOverrides: [] } })).length;
       first.unmount();
-      mockUpdateScenario.mutate.mockClear();
+      mockPatchScenario.mockClear();
       mockToast.mockClear();
 
       // 2) Injected limit 100 bytes above the body without overrides. The 5 applied overrides add
       // 5 × 38 + 4 commas = 194 bytes = 38.8 per row, so the body is over the limit and floor(100 / 38.8) = 2 fit.
       render(<Workspace modelId="delivery-teaching-us" userEmail="student@example.com" writeLimitBytes={bytesWithout + 100} />);
       applyTimesTwo();
-      expect(mockUpdateScenario.mutate).not.toHaveBeenCalled();
+      await new Promise(r => setTimeout(r, 30));
+      expect(mockPatchScenario).not.toHaveBeenCalled();
       expect(mockToast).toHaveBeenCalledWith(expect.objectContaining({
         title: "Too many rows to apply at once",
         description: "Filter to 2 rows or fewer, then apply again.",
@@ -1427,7 +1387,7 @@ describe("Workspace — delivery-teaching-us Delivery Costs tab (Task 11)", () =
     });
   });
 
-  it("adding a delivery cost override and saving PATCHes the new entry into inputs.laneCostOverrides", () => {
+  it("adding a delivery cost override and saving PATCHes the new entry into inputs.laneCostOverrides", async () => {
     renderDeliveryWorkspace();
     fireEvent.click(screen.getByTestId("sidebar-input-deliveryCosts"));
     fireEvent.click(screen.getByTestId("button-add-deliverycost-row"));
@@ -1436,11 +1396,8 @@ describe("Workspace — delivery-teaching-us Delivery Costs tab (Task 11)", () =
     fireEvent.change(screen.getByTestId("input-new-deliverycost-value"), { target: { value: "250" } });
     fireEvent.click(screen.getByTestId("button-add-deliverycost-confirm"));
 
-    expect(screen.getByTestId("text-unsaved-changes")).toBeInTheDocument();
-    fireEvent.click(screen.getByTestId("button-save"));
-
-    expect(mockUpdateScenario.mutate).toHaveBeenCalledTimes(1);
-    const [args] = mockUpdateScenario.mutate.mock.calls[0];
+    await waitFor(() => expect(mockPatchScenario).toHaveBeenCalledTimes(1));
+    const args = await autosavedArgs();
     expect(args).toEqual({
       scenarioId: 9,
       data: {
@@ -1532,33 +1489,27 @@ describe("Workspace — delivery-teaching-us Input Map fixedGeography (Task 6/6b
     mockUseGetScenario.mockReturnValue({ data: deliveryScenario } as unknown as ReturnType<typeof useGetScenario>);
   });
 
-  // ch5-edit-6b — the round trip this whole fix exists for: the shared
-  // toolbar Save is DISABLED before any edit, becomes ENABLED the instant a
-  // status edit is made on the map — no tab switch required — and Saving
-  // PATCHes the real warehouseOverrides payload via useUpdateScenario.
-  it("a warehouse status edit on the Input Map enables the inline Layers-row Save without switching tabs, and Save PATCHes warehouseOverrides", () => {
+  // ch5-edit-6b — the round trip this whole fix exists for: a status edit made on the map autosaves the real
+  // warehouseOverrides payload without any tab switch (DU-6.2: the edit dialog's button reads "Apply").
+  it("a warehouse status edit on the Input Map autosaves the real warehouseOverrides payload without switching tabs", async () => {
     renderDeliveryWorkspace();
     fireEvent.click(screen.getByTestId("sidebar-input-input-map"));
 
-    expect(screen.getByTestId("button-save")).toBeDisabled();
-    expect(mockUpdateScenario.mutate).not.toHaveBeenCalled();
+    expect(mockPatchScenario).not.toHaveBeenCalled();
 
     // `dataset` fixture (top of file) has exactly one warehouse, id "CHI".
     const marker = document.querySelector(".leaflet-marker-icon")!;
     fireEvent.contextMenu(marker);
     fireEvent.click(screen.getByTestId("map-action-edit"));
     fireEvent.click(screen.getByTestId("edit-warehouse-status-inactive"));
+    expect(screen.getByTestId("edit-warehouse-save")).toHaveTextContent("Apply");
     fireEvent.click(screen.getByTestId("edit-warehouse-save"));
 
     // Still on the Input Map tab — no sidebar click in between.
     expect(screen.getByTestId("sidebar-input-input-map")).toBeInTheDocument();
-    expect(screen.getByTestId("button-save")).toBeEnabled();
-    expect(mockUpdateScenario.mutate).not.toHaveBeenCalled();
 
-    fireEvent.click(screen.getByTestId("button-save"));
-
-    expect(mockUpdateScenario.mutate).toHaveBeenCalledTimes(1);
-    const [args] = mockUpdateScenario.mutate.mock.calls[0];
+    await waitFor(() => expect(mockPatchScenario).toHaveBeenCalledTimes(1));
+    const args = await autosavedArgs();
     expect(args).toEqual({
       scenarioId: 22,
       data: {
@@ -1571,18 +1522,13 @@ describe("Workspace — delivery-teaching-us Input Map fixedGeography (Task 6/6b
     });
   });
 
-  // SCU-1.5 (spec B1.2) — delivery-teaching-us's Save now sits INLINE in the
-  // Layers row (status/demand edits are real; `fixedGeography` governs
-  // geometry only), and the separate shared toolbar row is suppressed on
-  // this view. Scoped to `pmedian-map-toolbar`, so this asserts WHERE the
-  // single Save lives, not merely that one exists.
-  it("the Input Map's Save renders inline in the Layers row and the shared toolbar row is suppressed", () => {
+  // DU-6.2 — no Save anywhere on this view, in the Layers row or the toolbar row.
+  it("the Input Map renders no Save and no shared toolbar row", () => {
     renderDeliveryWorkspace();
     fireEvent.click(screen.getByTestId("sidebar-input-input-map"));
 
-    const layersRow = screen.getByTestId("pmedian-map-toolbar");
-    expect(screen.getAllByTestId("button-save")).toHaveLength(1);
-    expect(within(layersRow).getByTestId("button-save")).toBeInTheDocument();
+    expect(screen.getByTestId("pmedian-map-toolbar")).toBeInTheDocument();
+    expect(screen.queryByTestId("button-save")).not.toBeInTheDocument();
     expect(screen.queryByTestId("workspace-toolbar-row")).not.toBeInTheDocument();
   });
 });
@@ -1597,25 +1543,22 @@ describe("Workspace — Optimization Parameters tab", () => {
     expect(screen.getByTestId("input-time-limit")).toHaveValue(120);
   });
 
-  it("Save is disabled when nothing changed, and no mutation fires just from opening the tab", () => {
+  it("opening the tab writes nothing and shows no Save", async () => {
     renderWorkspace();
     fireEvent.click(screen.getByTestId("sidebar-input-optimization-parameters"));
-    expect(screen.getByTestId("button-save")).toBeDisabled();
-    expect(mockUpdateScenario.mutate).not.toHaveBeenCalled();
+    await new Promise(r => setTimeout(r, 20));
+    expect(screen.queryByTestId("button-save")).not.toBeInTheDocument();
+    expect(mockPatchScenario).not.toHaveBeenCalled();
+    expect(mockPatchBands).not.toHaveBeenCalled();
   });
 
-  it("an edit does NOT save on its own — only an explicit Save click persists it via useUpdateScenario (the same shared mechanism as Warehouses/Customers)", () => {
+  it("an edit autosaves through the whole-input PATCH, the same shared mechanism as Warehouses/Customers", async () => {
     renderWorkspace();
     fireEvent.click(screen.getByTestId("sidebar-input-optimization-parameters"));
     fireEvent.click(screen.getByTestId("button-p-quick-5"));
 
-    expect(screen.getByTestId("button-save")).toBeEnabled();
-    expect(mockUpdateScenario.mutate).not.toHaveBeenCalled();
-
-    fireEvent.click(screen.getByTestId("button-save"));
-
-    expect(mockUpdateScenario.mutate).toHaveBeenCalledTimes(1);
-    const [args] = mockUpdateScenario.mutate.mock.calls[0];
+    await waitFor(() => expect(mockPatchScenario).toHaveBeenCalledTimes(1));
+    const args = await autosavedArgs();
     expect(args).toEqual({
       scenarioId: 1,
       data: {
@@ -1624,35 +1567,39 @@ describe("Workspace — Optimization Parameters tab", () => {
     });
   });
 
-  it("edits to gap/timeLimitSec/distanceBands all funnel through the same localInputs draft and are saved together", () => {
+  it("gap/timeLimitSec edits coalesce into ONE whole-input write, and the band edit goes through the field-scoped route after it (D8)", async () => {
     renderWorkspace();
     fireEvent.click(screen.getByTestId("sidebar-input-optimization-parameters"));
     fireEvent.change(screen.getByTestId("input-gap"), { target: { value: "0.05" } });
     fireEvent.change(screen.getByTestId("input-time-limit"), { target: { value: "300" } });
     fireEvent.click(screen.getByTestId("button-remove-band-400"));
 
-    fireEvent.click(screen.getByTestId("button-save"));
-
-    expect(mockUpdateScenario.mutate).toHaveBeenCalledTimes(1);
-    const [args] = mockUpdateScenario.mutate.mock.calls[0];
+    await waitFor(() => expect(mockPatchBands).toHaveBeenCalledTimes(1));
+    expect(mockPatchScenario).toHaveBeenCalledTimes(1);
+    const args = await autosavedArgs();
     expect(args).toEqual({
       scenarioId: 1,
-      data: {
-        inputs: expect.objectContaining({
-          gap: 0.05,
-          timeLimitSec: 300,
-          distanceBands: [200, 800, 1600],
-        }),
-      },
+      data: { inputs: expect.objectContaining({ gap: 0.05, timeLimitSec: 300 }) },
     });
+    expect(mockPatchBands.mock.calls[0].slice(0, 2)).toEqual([1, { distanceBands: [200, 800, 1600] }]);
+    // inputs are sent before the band lens, so the lens can only move forward
+    expect(mockPatchScenario.mock.invocationCallOrder[0]).toBeLessThan(mockPatchBands.mock.invocationCallOrder[0]);
   });
 
-  it("shows an 'Unsaved changes' indicator only while dirty", () => {
+  it("shows no indicator until the first edit, then Saving… and Saved (OQ5)", async () => {
+    let landWrite: () => void = () => undefined;
+    mockPatchScenario.mockImplementationOnce(
+      (_id, body) => new Promise(resolve => { landWrite = () => resolve({ ...scenario, inputs: body.inputs } as never); }),
+    );
     renderWorkspace();
     fireEvent.click(screen.getByTestId("sidebar-input-optimization-parameters"));
+    expect(screen.queryByTestId("autosave-status")).not.toBeInTheDocument();
     expect(screen.queryByTestId("text-unsaved-changes")).not.toBeInTheDocument();
     fireEvent.click(screen.getByTestId("button-p-quick-5"));
-    expect(screen.getByTestId("text-unsaved-changes")).toBeInTheDocument();
+    expect(screen.getByTestId("autosave-status")).toHaveTextContent("Saving…");
+    await waitFor(() => expect(mockPatchScenario).toHaveBeenCalledTimes(1));
+    await act(async () => { landWrite(); });
+    await waitFor(() => expect(screen.getByTestId("autosave-status")).toHaveTextContent("Saved"));
   });
 
   // WF-5 — the regression the rejected design (gating the notice on
@@ -1690,54 +1637,39 @@ describe("Workspace — Optimization Parameters tab", () => {
     expect(screen.queryByTestId("missing-required-inputs")).not.toBeInTheDocument();
   });
 
-  // WF-3 gap fix — the plain toolbar Save (`handleSaveInputs`, the
-  // ORDINARY-dirty path, as opposed to the lens-only "Save bands" path the
-  // test above the Solve-dialog block already covers) used to swallow a
-  // rejected `saveWholeInputsAsync()` with no toast at all. Reaches it via
-  // the same `button-p-quick-5` ordinary edit the save-success test above
-  // uses, then rejects the save the same way the Solve-dialog's own
-  // save-before-solve test does.
-  it("a rejected toolbar Save (ordinary-dirty path) shows a destructive toast, not silence", async () => {
-    // ApiError-shaped, like the sibling "Save bands" test below — a bare
-    // Error fixture can't discriminate describeWriteError(err) from
-    // err.message (both fall back to the same string), so it can't prove
-    // which one handleSaveInputs actually calls.
+  // WF-3 gap fix, now through the autosave queue — a rejected write is never silent: the header indicator shows the
+  // describeWriteError sentence (never the raw "HTTP 422" body), the edit stays on screen, and Run Optimizer is blocked.
+  it("a rejected autosave shows the server's sentence, never the raw body, and keeps the edit", async () => {
+    // ApiError-shaped: a bare Error fixture can't discriminate describeWriteError(err) from err.message.
     const apiErr = Object.assign(new Error("HTTP 422 Unprocessable Entity: inputs fails model-specific validation"), {
       status: 422,
       data: { error: "inputs fails model-specific validation" },
     });
-    mockUpdateScenario.mutate.mockImplementation((_vars: unknown, opts: { onError: (err: unknown) => void }) => {
-      opts.onError(apiErr);
-    });
+    mockPatchScenario.mockRejectedValueOnce(apiErr);
     renderWorkspace();
     fireEvent.click(screen.getByTestId("sidebar-input-optimization-parameters"));
     fireEvent.click(screen.getByTestId("button-p-quick-5"));
 
-    fireEvent.click(screen.getByTestId("button-save"));
+    await waitFor(() => expect(screen.getByTestId("autosave-status")).toHaveAttribute("data-status", "error"));
+    expect(screen.getByTestId("autosave-status")).toHaveTextContent("inputs fails model-specific validation");
+    expect(screen.getByTestId("autosave-status")).not.toHaveTextContent("HTTP 422");
+    expect(screen.getByTestId("text-p-value")).toHaveTextContent("5");
+    expect(screen.getByTestId("button-run-optimizer")).toBeDisabled();
+    expect(screen.getByTestId("button-run-optimizer")).toHaveAttribute("title", expect.stringContaining("inputs fails model-specific validation"));
 
-    expect(mockUpdateScenario.mutate).toHaveBeenCalledTimes(1);
-    // `saveWholeInputsAsync` wraps the mutate call in a Promise and
-    // `handleSaveInputs` consumes it via `.catch(...)` — the toast fires in
-    // a microtask after `onError`'s synchronous `reject`, not synchronously
-    // with the click, hence `waitFor` (mirrors the dirty-nav-prompt tests'
-    // own `await screen.findByTestId("save-error")` for the same reason).
-    await waitFor(() => expect(mockToast).toHaveBeenCalledWith(expect.objectContaining({
-      title: "Couldn't save your changes",
-      description: "inputs fails model-specific validation",
-      variant: "destructive",
-    })));
-    expect(mockToast).not.toHaveBeenCalledWith(expect.objectContaining({
-      description: expect.stringMatching(/HTTP 422/),
-    }));
+    // Retry re-sends the same payload and clears the block.
+    const firstBody = mockPatchScenario.mock.calls[0][1];
+    fireEvent.click(screen.getByTestId("button-autosave-retry"));
+    await waitFor(() => expect(screen.getByTestId("autosave-status")).toHaveAttribute("data-status", "saved"));
+    expect(mockPatchScenario.mock.calls[1][1]).toEqual(firstBody);
+    expect(screen.getByTestId("button-run-optimizer")).toBeEnabled();
   });
 });
 
-// chen-bands-units, Part A (decision 1i), Task 14 Step 1/5 — the dirty-nav
-// prompt intercepting stepResultBack/Forward while an ORDINARY input edit is
-// unsaved. Builds the same 2-entry history Task 6's own tests already
-// establish (resultA/p=3, resultB/p=5), then makes a THIRD, unsaved
-// ordinary edit on top of the latest entry before stepping back.
-describe("Workspace — dirty-nav prompt (chen-bands-units, decision 1i)", () => {
+// DU-6.2 (OQ1) — replaces chen-bands-units' dirty-nav prompt: stepping through result history replaces the draft, so
+// the pending autosave write lands first, and a failed save keeps the student on the entry. Builds the same 2-entry
+// history Task 6's own tests establish (resultA/p=3, resultB/p=5), then edits on top of the latest entry.
+describe("Workspace — history stepping flushes the autosave (DU-6.2, replaces the dirty-nav prompt)", () => {
   const resultA = {
     status: "optimal" as const, objective: 111, runTimeSec: 0.1, quality: "Proven optimal",
     edges: [], metrics: {}, details: {}, solverUsed: "CBC", infeasibilityReason: null,
@@ -1747,7 +1679,6 @@ describe("Workspace — dirty-nav prompt (chen-bands-units, decision 1i)", () =>
   const scenarioWithB = { ...scenario, inputs: { ...pmedianInputs, p: 5 }, result: resultB, stale: false };
 
   async function buildTwoEntryHistoryAtLatest() {
-    updateScenarioResolvesWithPersistedRow();
     mockSolveScenario.mutate.mockImplementation((_vars: unknown, opts: { onSuccess: (r: { jobId: number }) => void }) =>
       opts.onSuccess({ jobId: 7 }),
     );
@@ -1772,94 +1703,170 @@ describe("Workspace — dirty-nav prompt (chen-bands-units, decision 1i)", () =>
     mockUseGetScenario.mockReturnValue({ data: scenarioWithB } as unknown as ReturnType<typeof useGetScenario>);
     view.rerender(<Workspace modelId="p-median-us" userEmail="student@example.com" />);
     expect(await screen.findByTestId("text-result-history-position")).toHaveTextContent("Run 2 of 2");
+    await waitFor(() => expect(screen.getByTestId("autosave-status")).toHaveAttribute("data-status", "saved"));
 
-    // Reset the mutate mock's implementation so the dirty-nav prompt's own
-    // Save action (below) starts from a clean slate, not still wired to
-    // auto-succeed from the setup solves above.
-    mockUpdateScenario.mutate.mockReset();
+    // The setup solves must not leak into the assertions below.
+    mockPatchScenario.mockClear();
+    mockPatchBands.mockClear();
+    mockToast.mockClear();
   }
 
-  it("intercepts Back with an unsaved ordinary edit on the latest entry — a REJECTED Save leaves everything exactly as it was", async () => {
+  it("stepping back with a pending edit waits for the write, then steps", async () => {
     await buildTwoEntryHistoryAtLatest();
+    let landWrite: () => void = () => undefined;
+    mockPatchScenario.mockImplementationOnce(
+      (_id, body) => new Promise(resolve => { landWrite = () => resolve({ ...scenarioWithB, inputs: body.inputs } as never); }),
+    );
 
-    // Unsaved ordinary edit on top of the latest (2/2, p=5) entry.
     fireEvent.click(screen.getByTestId("sidebar-input-optimization-parameters"));
     fireEvent.click(screen.getByTestId("button-p-quick-7"));
     expect(screen.getByTestId("text-p-value")).toHaveTextContent("7");
 
+    await waitFor(() => expect(mockPatchScenario).toHaveBeenCalledTimes(1));
     fireEvent.click(screen.getByTestId("button-result-back"));
-    expect(screen.getByTestId("dirty-nav-prompt")).toBeInTheDocument();
-    // Index has NOT changed yet — the prompt intercepted, it didn't navigate.
+    await new Promise(r => setTimeout(r, 20));
+    // The write has not landed: the index has NOT changed yet.
     expect(screen.getByTestId("text-result-history-position")).toHaveTextContent("Run 2 of 2");
-
-    mockUpdateScenario.mutate.mockImplementation((_vars: unknown, opts: { onError: (e: unknown) => void }) =>
-      opts.onError(new Error("HTTP 422: invalid input")),
-    );
-    fireEvent.click(screen.getByTestId("dirty-nav-save"));
-
-    await screen.findByTestId("save-error");
-    // Index unchanged, draft unchanged, dialog still open.
-    expect(screen.getByTestId("text-result-history-position")).toHaveTextContent("Run 2 of 2");
-    expect(screen.getByTestId("dirty-nav-prompt")).toBeInTheDocument();
+    await act(async () => { landWrite(); });
+    await waitFor(() => expect(screen.getByTestId("text-result-history-position")).toHaveTextContent("Run 1 of 2"));
+    expect((mockPatchScenario.mock.calls[0][1].inputs as { p: number }).p).toBe(7);
     fireEvent.click(screen.getByTestId("sidebar-input-optimization-parameters"));
-    expect(screen.getByTestId("text-p-value")).toHaveTextContent("7");
-  });
-
-  it("a SUCCESSFUL Save from the prompt proceeds with navigation", async () => {
-    await buildTwoEntryHistoryAtLatest();
-    fireEvent.click(screen.getByTestId("sidebar-input-optimization-parameters"));
-    fireEvent.click(screen.getByTestId("button-p-quick-7"));
-
-    fireEvent.click(screen.getByTestId("button-result-back"));
-    expect(screen.getByTestId("dirty-nav-prompt")).toBeInTheDocument();
-
-    mockUpdateScenario.mutate.mockImplementation((_vars: unknown, opts: { onSuccess: (u: unknown) => void }) =>
-      opts.onSuccess({ ...scenarioWithB, inputs: { ...scenarioWithB.inputs, p: 7 } }),
-    );
-    fireEvent.click(screen.getByTestId("dirty-nav-save"));
-
-    await waitFor(() => expect(screen.queryByTestId("dirty-nav-prompt")).not.toBeInTheDocument());
-    expect(screen.getByTestId("text-result-history-position")).toHaveTextContent("Run 1 of 2");
-  });
-
-  it("Discard reverts the draft to the last-saved snapshot and proceeds with navigation", async () => {
-    await buildTwoEntryHistoryAtLatest();
-    fireEvent.click(screen.getByTestId("sidebar-input-optimization-parameters"));
-    fireEvent.click(screen.getByTestId("button-p-quick-7"));
-
-    fireEvent.click(screen.getByTestId("button-result-back"));
-    fireEvent.click(screen.getByTestId("dirty-nav-discard"));
-
-    expect(screen.queryByTestId("dirty-nav-prompt")).not.toBeInTheDocument();
-    expect(mockUpdateScenario.mutate).not.toHaveBeenCalled();
-    expect(screen.getByTestId("text-result-history-position")).toHaveTextContent("Run 1 of 2");
-    fireEvent.click(screen.getByTestId("sidebar-input-optimization-parameters"));
-    // Stepped to the entry that produced resultA (p=3), not the discarded p=7.
+    // Stepped to the entry that produced resultA (p=3); the stepping itself wrote nothing more.
     expect(screen.getByTestId("text-p-value")).toHaveTextContent("3");
+    expect(mockPatchScenario).toHaveBeenCalledTimes(1);
   });
 
-  it("Cancel leaves the index and the draft completely untouched", async () => {
+  it("stepping back while the save fails keeps the student on the entry and shows the sentence", async () => {
     await buildTwoEntryHistoryAtLatest();
+    // Persistent: the retry that stepping triggers fails too (a 422 can never save by retrying).
+    mockPatchScenario.mockRejectedValue(
+      Object.assign(new Error("HTTP 422: invalid input"), { status: 422, data: { error: "P must be between 1 and 33." } }),
+    );
+
     fireEvent.click(screen.getByTestId("sidebar-input-optimization-parameters"));
     fireEvent.click(screen.getByTestId("button-p-quick-7"));
+    await waitFor(() => expect(screen.getByTestId("autosave-status")).toHaveAttribute("data-status", "error"));
 
     fireEvent.click(screen.getByTestId("button-result-back"));
-    fireEvent.click(screen.getByTestId("dirty-nav-cancel"));
-
-    expect(screen.queryByTestId("dirty-nav-prompt")).not.toBeInTheDocument();
-    expect(mockUpdateScenario.mutate).not.toHaveBeenCalled();
+    await waitFor(() =>
+      expect(mockToast).toHaveBeenCalledWith(expect.objectContaining({
+        title: "Your last change isn't saved yet",
+        description: "P must be between 1 and 33.",
+        variant: "destructive",
+      })),
+    );
+    // Index unchanged, draft unchanged.
     expect(screen.getByTestId("text-result-history-position")).toHaveTextContent("Run 2 of 2");
     expect(screen.getByTestId("text-p-value")).toHaveTextContent("7");
   });
 
-  it("an unsaved band-lens-only edit never prompts — navigation proceeds immediately", async () => {
+  it("a band-lens-only edit lands through the field-scoped route and does not stop stepping", async () => {
     await buildTwoEntryHistoryAtLatest();
     fireEvent.click(screen.getByTestId("sidebar-input-optimization-parameters"));
     fireEvent.click(screen.getByTestId("button-remove-band-400"));
 
     fireEvent.click(screen.getByTestId("button-result-back"));
-    expect(screen.queryByTestId("dirty-nav-prompt")).not.toBeInTheDocument();
-    expect(screen.getByTestId("text-result-history-position")).toHaveTextContent("Run 1 of 2");
+    await waitFor(() => expect(screen.getByTestId("text-result-history-position")).toHaveTextContent("Run 1 of 2"));
+    expect(mockPatchBands).toHaveBeenCalledTimes(1);
+    expect(mockPatchScenario).not.toHaveBeenCalled();
+  });
+});
+
+// DU-6.2 (spec §5.6) — the flush callers: every action that reads the saved row, or leaves the scenario, first lets
+// the pending write land. Real autosave behaviour end to end; the 1 s debounce is pinned in autosave.test.ts.
+describe("Workspace — autosave flush callers (DU-6.2)", () => {
+  // A write held in flight until released.
+  function holdWrite() {
+    let land: () => void = () => undefined;
+    mockPatchScenario.mockImplementationOnce(
+      (_id, body) => new Promise(resolve => { land = () => resolve({ ...scenario, inputs: body.inputs } as never); }),
+    );
+    return () => land();
+  }
+  const editP = () => {
+    fireEvent.click(screen.getByTestId("sidebar-input-optimization-parameters"));
+    fireEvent.click(screen.getByTestId("button-p-quick-5"));
+  };
+
+  it("switching scenario mid-edit writes the edit to the OLD scenario before navigating", async () => {
+    const land = holdWrite();
+    renderWorkspace();
+    editP();
+    await waitFor(() => expect(mockPatchScenario).toHaveBeenCalledTimes(1));
+    fireEvent.click(screen.getByTestId("sidebar-scenario-2"));
+    await new Promise(r => setTimeout(r, 20));
+    expect(mockNavigate).not.toHaveBeenCalled();           // waiting on the write
+    await act(async () => { land(); });
+    await waitFor(() => expect(mockNavigate).toHaveBeenCalledWith("?scenario=2"));
+    expect(mockPatchScenario.mock.calls[0][0]).toBe(1);
+    expect(mockPatchScenario.mock.invocationCallOrder[0]).toBeLessThan(mockNavigate.mock.invocationCallOrder.at(-1)!);
+  });
+
+  it("with a failed save the student stays on the scenario and sees the sentence (OQ1)", async () => {
+    mockPatchScenario.mockRejectedValue(Object.assign(new Error("HTTP 422"), { status: 422, data: { error: "P must be between 1 and 33." } }));
+    renderWorkspace();
+    editP();
+    await waitFor(() => expect(screen.getByTestId("autosave-status")).toHaveAttribute("data-status", "error"));
+    fireEvent.click(screen.getByTestId("sidebar-scenario-2"));
+    await waitFor(() => expect(mockToast).toHaveBeenCalledWith(expect.objectContaining({
+      title: "Your last change isn't saved yet", description: "P must be between 1 and 33.", variant: "destructive",
+    })));
+    expect(mockNavigate).not.toHaveBeenCalled();
+    expect(screen.getByTestId("text-p-value")).toHaveTextContent("5");
+  });
+
+  it("the back-to-chapters button waits for the write", async () => {
+    const land = holdWrite();
+    renderWorkspace();
+    editP();
+    await waitFor(() => expect(mockPatchScenario).toHaveBeenCalledTimes(1));
+    fireEvent.click(screen.getByTestId("button-page-back"));
+    await new Promise(r => setTimeout(r, 20));
+    expect(mockNavigate).not.toHaveBeenCalledWith("/");
+    await act(async () => { land(); });
+    await waitFor(() => expect(mockNavigate).toHaveBeenCalledWith("/"));
+  });
+
+  it("pagehide sends the pending edit with keepalive", async () => {
+    renderWorkspace();
+    editP();
+    // Synchronously after the edit the debounce timer has not fired yet, so the edit is still pending.
+    window.dispatchEvent(new Event("pagehide"));
+    expect(mockPatchScenario).toHaveBeenCalledWith(1, expect.anything(), { keepalive: true });
+    await waitFor(() => expect(screen.getByTestId("autosave-status")).toHaveAttribute("data-status", "saved"));
+  });
+
+  it("a response that lands after a newer edit is not adopted over it (D4), and the newer edit is what gets saved", async () => {
+    const land = holdWrite();
+    renderWorkspace();
+    editP();                                                    // p = 5, written and held in flight
+    await waitFor(() => expect(mockPatchScenario).toHaveBeenCalledTimes(1));
+    fireEvent.click(screen.getByTestId("button-p-quick-7"));    // newer edit while it is in flight
+    await act(async () => { land(); });                         // the p = 5 response arrives late
+    await waitFor(() => expect(mockPatchScenario).toHaveBeenCalledTimes(2));
+    expect(screen.getByTestId("text-p-value")).toHaveTextContent("7");
+    expect((mockPatchScenario.mock.calls[1][1].inputs as { p: number }).p).toBe(7);
+  });
+
+  it("a WatBot question asked with scenario context waits for the write; without context it does not", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(new Response(new ReadableStream({ start(c) { c.enqueue(new TextEncoder().encode('event: done\ndata: {"messageId":1}\n\n')); c.close(); } }), { status: 200 }));
+    global.fetch = fetchMock;
+    vi.mocked(useCreateWatBotConversation).mockReturnValue({ mutateAsync: vi.fn().mockResolvedValue({ id: 7 }) } as never);
+    const land = holdWrite();
+    try {
+      renderWorkspace();
+      editP();
+      await waitFor(() => expect(mockPatchScenario).toHaveBeenCalledTimes(1));
+      fireEvent.click(screen.getByTestId("button-watbot"));
+      fireEvent.change(screen.getByRole("textbox", { name: "Ask WatBot" }), { target: { value: "Why?" } });
+      fireEvent.click(screen.getByRole("button", { name: "Send question" }));
+      await new Promise(r => setTimeout(r, 30));
+      expect(fetchMock).not.toHaveBeenCalled();                 // the answer's context is built from the SAVED row
+      await act(async () => { land(); });
+      await waitFor(() => expect(fetchMock).toHaveBeenCalled());
+    } finally {
+      vi.mocked(useCreateWatBotConversation).mockReturnValue({ mutateAsync: vi.fn() } as never);
+    }
   });
 });
 
@@ -1936,83 +1943,49 @@ describe("Workspace — Solve dialog", () => {
     }
   });
 
-  // chen-bands-units — superseded: bands are now the dedicated LENS
-  // (decision 1f), not part of `localInputs`, and are never a solver input
-  // (the standing project invariant — "Distance bands are a reporting lens,
-  // not model constraints"). A lens-only-dirty edit therefore does NOT
-  // trigger save-before-solve; Solve is enqueued directly, and the lens
-  // stays dirty afterward (nothing to persist before a solve that never
-  // reads it) — spec Part A, "a lens-only-dirty Run enqueues the solve
-  // directly, with no whole-input PATCH".
-  it("clicking Solve after editing ONLY bands in the Solve dialog solves directly, with no whole-input save first", () => {
+  // chen-bands-units — bands are the dedicated LENS (decision 1f), never a solver input. DU-6.2: a band edit is an
+  // ordinary autosave through the field-scoped route, so Solve flushes it first and sends NO whole-input write.
+  it("clicking Solve after editing ONLY bands in the Solve dialog flushes the band write, with no whole-input save", async () => {
     renderWorkspace();
 
     fireEvent.click(screen.getByTestId("button-run-optimizer"));
     fireEvent.click(screen.getByTestId("solve-dialog-button-remove-band-1600"));
     fireEvent.click(screen.getByTestId("solve-dialog-solve"));
 
-    expect(mockUpdateScenario.mutate).not.toHaveBeenCalled();
-    expect(mockSolveScenario.mutate).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(mockSolveScenario.mutate).toHaveBeenCalledTimes(1));
     expect(mockSolveScenario.mutate.mock.calls[0][0]).toEqual({ scenarioId: 1 });
+    expect(mockPatchBands).toHaveBeenCalledTimes(1);
+    expect(mockPatchBands.mock.calls[0].slice(0, 2)).toEqual([1, { distanceBands: [200, 400, 800] }]);
+    expect(mockPatchScenario).not.toHaveBeenCalled();
+    expect(mockPatchBands.mock.invocationCallOrder[0]).toBeLessThan(mockSolveScenario.mutate.mock.invocationCallOrder[0]);
   });
 
-  it("editing ONLY bands leaves the lens dirty after a direct solve — Save still offers 'Save bands'", () => {
-    renderWorkspace();
-
-    fireEvent.click(screen.getByTestId("button-run-optimizer"));
-    fireEvent.click(screen.getByTestId("solve-dialog-button-remove-band-1600"));
-    fireEvent.click(screen.getByTestId("solve-dialog-solve"));
-
-    fireEvent.click(screen.getByTestId("sidebar-input-optimization-parameters"));
-    expect(screen.getByTestId("button-save")).toBeEnabled();
-    expect(screen.getByTestId("button-save")).toHaveTextContent("Save bands");
-    expect(mockUpdateScenario.mutate).not.toHaveBeenCalled();
-  });
-
-  // WF-3 — drives the REAL onError the toolbar Save button's handler
-  // registers, not just the request body (the three pre-existing strip
-  // tests in this file only ever asserted the body and never invoked a
-  // callback, which is exactly how six silent `.mutate(` sites survived
-  // 2293 tests). Routed through the lens-only-dirty path (same setup as the
-  // test above) so clicking "button-save" reaches `handleSaveBandsOnly`
-  // (one of the six sites this task adds an `onError` to) rather than the
-  // ordinary-dirty path, whose `saveWholeInputsAsync` deliberately keeps
-  // rejecting silently for its own callers (DirtyNavPrompt surfaces that
-  // one — see the "dirty-nav prompt" describe block instead).
-  it("a 422 on the toolbar's 'Save bands' click shows the server's sentence, never the raw body, in a toast", () => {
+  // WF-3 — a failed band write is never silent: the indicator carries the writer's own sentence, never the raw body.
+  it("a 422 on a band autosave shows the server's sentence, never the raw body, in the indicator", async () => {
     const apiErr = Object.assign(new Error("HTTP 422 Unprocessable Content: Coverage floor is required."), {
       status: 422,
       data: { error: "Coverage floor is required." },
     });
-    mockUpdateDistanceBands.mutate.mockImplementation(
-      (_vars: unknown, opts: { onError?: (err: unknown) => void }) => opts?.onError?.(apiErr),
-    );
+    mockPatchBands.mockRejectedValue(apiErr);
 
     renderWorkspace();
     fireEvent.click(screen.getByTestId("button-run-optimizer"));
     fireEvent.click(screen.getByTestId("solve-dialog-button-remove-band-1600"));
     fireEvent.click(screen.getByTestId("solve-dialog-cancel"));
-    fireEvent.click(screen.getByTestId("sidebar-input-optimization-parameters"));
-    expect(screen.getByTestId("button-save")).toHaveTextContent("Save bands");
 
-    fireEvent.click(screen.getByTestId("button-save"));
-
-    expect(mockUpdateDistanceBands.mutate).toHaveBeenCalledTimes(1);
-    expect(mockToast).toHaveBeenCalledWith(expect.objectContaining({
-      title: "Couldn't save the distance bands",
-      description: "Coverage floor is required.",
-      variant: "destructive",
-    }));
+    await waitFor(() => expect(screen.getByTestId("autosave-status")).toHaveAttribute("data-status", "error"));
+    expect(screen.getByTestId("autosave-status")).toHaveTextContent("Coverage floor is required.");
+    expect(screen.getByTestId("autosave-status")).not.toHaveTextContent("HTTP 422");
+    expect(mockPatchScenario).not.toHaveBeenCalled();
   });
 
   // The one test that must exist per the task brief: this repo already shipped
   // and fixed this exact bug once in Studio.tsx (CLAUDE.md's "Round 2" —
   // handleSolve firing against stale persisted inputs because POST /solve has
   // no body and reads whatever's already saved). SolveDialog's Solve button
-  // must save a dirty localInputs draft first, and only enqueue the solve once
-  // that save succeeds.
-  it("clicking Solve with unsaved edits SAVES FIRST, then solves only after the save succeeds", () => {
-    updateScenarioResolvesWithPersistedRow();
+  // must let every pending autosave write land first, and only enqueue the solve once
+  // that write succeeds.
+  it("clicking Solve with unsaved edits FLUSHES THE AUTOSAVE FIRST, then solves only after the write succeeds", async () => {
     renderWorkspace();
 
     fireEvent.click(screen.getByTestId("sidebar-input-optimization-parameters"));
@@ -2021,23 +1994,21 @@ describe("Workspace — Solve dialog", () => {
     fireEvent.click(screen.getByTestId("button-run-optimizer"));
     fireEvent.click(screen.getByTestId("solve-dialog-solve"));
 
-    expect(mockUpdateScenario.mutate).toHaveBeenCalledTimes(1);
-    const [saveArgs] = mockUpdateScenario.mutate.mock.calls[0];
-    expect(saveArgs).toEqual({
-      scenarioId: 1,
-      data: { inputs: expect.objectContaining({ p: 5 }) },
-    });
-    expect(mockSolveScenario.mutate).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(mockSolveScenario.mutate).toHaveBeenCalledTimes(1));
+    expect(mockPatchScenario).toHaveBeenCalledTimes(1);
+    const [id, body] = mockPatchScenario.mock.calls[0];
+    expect(id).toBe(1);
+    expect(body).toEqual({ inputs: expect.objectContaining({ p: 5 }) });
     expect(mockSolveScenario.mutate.mock.calls[0][0]).toEqual({ scenarioId: 1 });
+    expect(mockPatchScenario.mock.invocationCallOrder[0]).toBeLessThan(mockSolveScenario.mutate.mock.invocationCallOrder[0]);
   });
 
-  it("clicking Solve with a dirty draft does NOT enqueue the solve before the save resolves", () => {
-    // Save mutate is called but its onSuccess is never invoked in this test —
-    // simulates the save still being in flight. `mockReset` guards against a
-    // leftover `mockImplementation` from an earlier test in this file (`vi
-    // .clearAllMocks()` in the top-level beforeEach clears calls, not a
-    // previously-set implementation).
-    mockUpdateScenario.mutate.mockReset();
+  it("clicking Solve with a pending write does NOT enqueue the solve before the write resolves", async () => {
+    // The write stays in flight until released.
+    let landWrite: () => void = () => undefined;
+    mockPatchScenario.mockImplementationOnce(
+      (_id, body) => new Promise(resolve => { landWrite = () => resolve({ ...scenario, inputs: body.inputs } as never); }),
+    );
     renderWorkspace();
     fireEvent.click(screen.getByTestId("sidebar-input-optimization-parameters"));
     fireEvent.click(screen.getByTestId("button-p-quick-5"));
@@ -2045,8 +2016,11 @@ describe("Workspace — Solve dialog", () => {
     fireEvent.click(screen.getByTestId("button-run-optimizer"));
     fireEvent.click(screen.getByTestId("solve-dialog-solve"));
 
-    expect(mockUpdateScenario.mutate).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(mockPatchScenario).toHaveBeenCalledTimes(1));
     expect(mockSolveScenario.mutate).not.toHaveBeenCalled();
+    expect(screen.getByTestId("solve-progress-phase")).toHaveTextContent(/Saving/);
+    await act(async () => { landWrite(); });
+    await waitFor(() => expect(mockSolveScenario.mutate).toHaveBeenCalledTimes(1));
   });
 
   it("clicking Solve with no unsaved changes solves immediately, without saving first", () => {
@@ -2054,7 +2028,7 @@ describe("Workspace — Solve dialog", () => {
     fireEvent.click(screen.getByTestId("button-run-optimizer"));
     fireEvent.click(screen.getByTestId("solve-dialog-solve"));
 
-    expect(mockUpdateScenario.mutate).not.toHaveBeenCalled();
+    expect(mockPatchScenario).not.toHaveBeenCalled();
     expect(mockSolveScenario.mutate).toHaveBeenCalledTimes(1);
     expect(mockSolveScenario.mutate.mock.calls[0][0]).toEqual({ scenarioId: 1 });
   });
@@ -2073,21 +2047,26 @@ describe("Workspace — Solve dialog", () => {
     expect(screen.getByTestId("solve-progress-phase")).toHaveTextContent("Solving…");
   });
 
-  it("shows a destructive toast and an inline error, and does not proceed to solve, when the pre-solve save is rejected", () => {
-    mockUpdateScenario.mutate.mockImplementation((_vars: unknown, opts: { onError: (err: unknown) => void }) => {
-      opts.onError(new Error("HTTP 422 Unprocessable Entity: inputs fails model-specific validation"));
-    });
+  it("shows a destructive toast and an inline error, and does not proceed to solve, when the pre-solve flush is rejected", async () => {
+    // A failed autosave first shows in the indicator and blocks Run; here Run is clicked from the dialog while the
+    // write is still pending, so the rejection surfaces on the overlay's error card.
+    let failWrite: () => void = () => undefined;
+    mockPatchScenario.mockImplementationOnce(
+      () => new Promise((_resolve, reject) => { failWrite = () => reject(new Error("HTTP 422 Unprocessable Entity: inputs fails model-specific validation")); }),
+    );
     renderWorkspace();
     fireEvent.click(screen.getByTestId("sidebar-input-optimization-parameters"));
     fireEvent.click(screen.getByTestId("button-p-quick-5"));
 
     fireEvent.click(screen.getByTestId("button-run-optimizer"));
     fireEvent.click(screen.getByTestId("solve-dialog-solve"));
+    await waitFor(() => expect(mockPatchScenario).toHaveBeenCalledTimes(1));
+    await act(async () => { failWrite(); });
 
-    expect(mockToast).toHaveBeenCalledWith(expect.objectContaining({
+    await waitFor(() => expect(mockToast).toHaveBeenCalledWith(expect.objectContaining({
       title: "Couldn't save your changes",
       variant: "destructive",
-    }));
+    })));
     expect(mockSolveScenario.mutate).not.toHaveBeenCalled();
     // CH4UX-6 — the inline dialog error became the overlay's error card, and
     // "the Solve button is re-enabled" became "the overlay offers a way
@@ -2261,7 +2240,6 @@ describe("Workspace — result history stepper (Task 6)", () => {
 
     // Save (used by the second, dirty-draft solve) and solve both resolve
     // synchronously via their mocked onSuccess callbacks.
-    updateScenarioResolvesWithPersistedRow();
     mockSolveScenario.mutate.mockImplementation((_vars: unknown, opts: { onSuccess: (r: { jobId: number }) => void }) =>
       opts.onSuccess({ jobId: 7 }),
     );
@@ -2328,7 +2306,6 @@ describe("Workspace — result history stepper (Task 6)", () => {
     const scenarioWithA = { ...scenario, inputs: { ...pmedianInputs, p: 3 }, result: resultA, stale: false };
     const scenarioWithB = { ...scenario, inputs: { ...pmedianInputs, p: 5 }, result: resultB, stale: false };
 
-    updateScenarioResolvesWithPersistedRow();
     mockSolveScenario.mutate.mockImplementation((_vars: unknown, opts: { onSuccess: (r: { jobId: number }) => void }) =>
       opts.onSuccess({ jobId: 7 }),
     );
@@ -2386,7 +2363,6 @@ describe("Workspace — save as scenario from a history entry (Task 7)", () => {
     const scenarioWithA = { ...scenario, inputs: { ...pmedianInputs, p: 3 }, result: resultA, stale: false };
     const scenarioWithB = { ...scenario, inputs: { ...pmedianInputs, p: 5 }, result: resultB, stale: false };
 
-    updateScenarioResolvesWithPersistedRow();
     mockSolveScenario.mutate.mockImplementation((_vars: unknown, opts: { onSuccess: (r: { jobId: number }) => void }) =>
       opts.onSuccess({ jobId: 7 }),
     );
@@ -2624,12 +2600,11 @@ describe("Workspace — delete scenario", () => {
 // input-editing Save flow (A1.1/A1.2) — a sibling row's rename has no
 // "active scenario Save" context to defer to.
 describe("Workspace — rename scenario", () => {
-  it("renaming a SIBLING (non-active) scenario fires its own immediate name-only PATCH, independent of the active scenario's unsaved tab-editing state", () => {
+  it("renaming a SIBLING (non-active) scenario fires its own immediate name-only PATCH, independent of the active scenario's autosaved tab-editing state", () => {
     renderWorkspace();
     // Dirty the ACTIVE scenario's (id=1) unsaved input state first.
     fireEvent.click(screen.getByTestId("sidebar-input-optimization-parameters"));
     fireEvent.click(screen.getByTestId("button-p-quick-5"));
-    expect(screen.getByTestId("text-unsaved-changes")).toBeInTheDocument();
 
     // Rename scenario 2 — a sibling, not the active one.
     fireEvent.click(screen.getByTestId("button-rename-scenario-2"));
@@ -2645,7 +2620,6 @@ describe("Workspace — rename scenario", () => {
 
     // The active scenario's dirty editing state (a wholly separate concern)
     // is untouched by the sibling's rename.
-    expect(screen.getByTestId("text-unsaved-changes")).toBeInTheDocument();
     expect(screen.getByTestId("text-p-value")).toHaveTextContent("5");
   });
 
@@ -2800,7 +2774,6 @@ describe("Workspace — header grid layout (Bundle 6 T2)", () => {
     };
     const scenarioWithA = { ...scenario, inputs: { ...pmedianInputs, p: 3 }, result: resultA, stale: false };
     const scenarioWithB = { ...scenario, inputs: { ...pmedianInputs, p: 5 }, result: { ...resultA, objective: 2 }, stale: false };
-    updateScenarioResolvesWithPersistedRow();
     mockSolveScenario.mutate.mockImplementation((_vars: unknown, opts: { onSuccess: (r: { jobId: number }) => void }) =>
       opts.onSuccess({ jobId: 7 }),
     );
@@ -3137,7 +3110,7 @@ describe("Workspace — Chen inputs UI (max-coverage-us, C4.12)", () => {
   }
 
   // CH4OS — `objective` is a student input again, so the save body carries it as-is.
-  it("shows the avg-service-cap AND the editable coverage floor, and sends the student's objective in the save payload (CH4OS)", () => {
+  it("shows the avg-service-cap AND the editable coverage floor, and sends the student's objective in the save payload (CH4OS)", async () => {
     renderChen();
     openParamsTab();
 
@@ -3153,9 +3126,8 @@ describe("Workspace — Chen inputs UI (max-coverage-us, C4.12)", () => {
     const avgCap = screen.getByTestId("input-avg-service-cap");
     fireEvent.change(avgCap, { target: { value: "1200" } });
     fireEvent.blur(avgCap);
-    fireEvent.click(screen.getByTestId("button-save"));
-    expect(mockUpdateScenario.mutate).toHaveBeenCalledTimes(1);
-    const [args] = mockUpdateScenario.mutate.mock.calls[0];
+    await waitFor(() => expect(mockPatchScenario).toHaveBeenCalledTimes(1));
+    const args = await autosavedArgs();
     expect(args.scenarioId).toBe(1);
     expect(args.data.inputs).toMatchObject({ avgServiceDistCapMi: 1200, coverageFloorDemand: 0 });
     expect(args.data.inputs).toHaveProperty("objective", "coverage");
@@ -3176,21 +3148,20 @@ describe("Workspace — Chen inputs UI (max-coverage-us, C4.12)", () => {
   // real commit contract once `canonicalUnit` is threaded in: this field is
   // a raw-string draft now, committed on blur (Part D write path), not on
   // every keystroke.
-  it("editing a service-distance threshold retargets a band equal to the old high, via the lens (not a localInputs derivation)", () => {
+  it("editing a service-distance threshold retargets a band equal to the old high, via the lens (not a localInputs derivation)", async () => {
     renderChen();
     openParamsTab();
 
     const input = screen.getByTestId("input-high-service-dist");
     fireEvent.change(input, { target: { value: "700" } });
     fireEvent.blur(input);
-
-    fireEvent.click(screen.getByTestId("button-save"));
-    expect(mockUpdateScenario.mutate).toHaveBeenCalledTimes(1);
-    const [args] = mockUpdateScenario.mutate.mock.calls[0];
+    await waitFor(() => expect(mockPatchScenario).toHaveBeenCalledTimes(1));
+    const args = await autosavedArgs();
     // The changed threshold and the retargeted lens both land in the SAME
     // whole-input save (buildWholeInputPayload's last-write-wins merge).
-    expect(args.data.inputs.highServiceDistMi).toBe(700);
-    expect(args.data.inputs.distanceBands).toEqual([700, 5000]);
+    const sent = args.data.inputs as Record<string, unknown>;
+    expect(sent.highServiceDistMi).toBe(700);
+    expect(sent.distanceBands).toEqual([700, 5000]);
   });
 
   // CH4UX-4 — supersedes CH4-17/R5's "read-only summary" behavior: the
@@ -3350,19 +3321,12 @@ describe("Workspace — Chen inputs UI (max-coverage-us, C4.12)", () => {
   // `objective`, the response WITH it, which is exactly the asymmetry that
   // produced the bug — and asserts the user-visible dirty state, not the ref.
   it("solving a dirty Chapter 4 draft leaves it CLEAN afterwards — the response row is adopted, not the stripped request body (CH4O-P1)", async () => {
-    mockUpdateScenario.mutate.mockImplementation(
-      (
-        vars: { data: { inputs: Record<string, unknown> } },
-        opts: { onSuccess: (updated: unknown) => void },
-      ) =>
-        // The server derives and persists `objective` FROM the coverage
-        // floor, so the row it responds with carries a key the body could not
-        // legally contain. Faithfully asymmetric on purpose.
-        opts.onSuccess({
-          ...maxCoverageScenario,
-          inputs: { ...vars.data.inputs, objective: "coverage" },
-        }),
-    );
+    // The server derives and persists `objective` FROM the coverage floor, so the row it responds with carries a
+    // key the body could not legally contain. Faithfully asymmetric on purpose.
+    mockPatchScenario.mockImplementation(async (_id, body) => ({
+      ...maxCoverageScenario,
+      inputs: { ...(body.inputs as Record<string, unknown>), objective: "coverage" },
+    }) as never);
     mockSolveScenario.mutate.mockImplementation((_vars: unknown, opts: { onSuccess: (r: { jobId: number }) => void }) =>
       opts.onSuccess({ jobId: 12 }),
     );
@@ -3372,28 +3336,21 @@ describe("Workspace — Chen inputs UI (max-coverage-us, C4.12)", () => {
     const avgCap = screen.getByTestId("input-avg-service-cap");
     fireEvent.change(avgCap, { target: { value: "1200" } });
     fireEvent.blur(avgCap);
-    // Precondition — the draft really is dirty before the solve, so the
-    // post-solve assertion below is about the fix and not about an edit that
-    // never landed.
-    expect(screen.getByTestId("text-unsaved-changes")).toBeInTheDocument();
 
     fireEvent.click(screen.getByTestId("button-run-optimizer"));
     fireEvent.click(screen.getByTestId("solve-dialog-solve"));
 
-    // The save-before-solve branch ran (objective sent as-is), and the solve was
-    // enqueued only after it resolved (the pre-existing contract).
-    expect(mockUpdateScenario.mutate).toHaveBeenCalledTimes(1);
-    const [solveSaveArgs] = mockUpdateScenario.mutate.mock.calls[0];
-    expect(solveSaveArgs.data.inputs).toMatchObject({ avgServiceDistCapMi: 1200 });
-    expect(solveSaveArgs.data.inputs).toHaveProperty("objective", "coverage");
-    expect(mockSolveScenario.mutate).toHaveBeenCalledTimes(1);
+    // The flush ran (objective sent as-is), and the solve was enqueued only after it resolved.
+    await waitFor(() => expect(mockSolveScenario.mutate).toHaveBeenCalledTimes(1));
+    expect(mockPatchScenario).toHaveBeenCalledTimes(1);
+    const solveSaveBody = mockPatchScenario.mock.calls[0][1];
+    expect(solveSaveBody.inputs).toMatchObject({ avgServiceDistCapMi: 1200 });
 
-    // The fix itself: nothing is unsaved, so the toolbar must not say so and
-    // Save must be disabled.
-    await waitFor(() => {
-      expect(screen.queryByTestId("text-unsaved-changes")).not.toBeInTheDocument();
-    });
-    expect(screen.getByTestId("button-save")).toBeDisabled();
+    // The fix itself: adopting the response row (with `objective`) leaves nothing to write, so no second PATCH
+    // follows and the indicator settles on Saved, not on a draft that disagrees with the server forever.
+    await waitFor(() => expect(screen.getByTestId("autosave-status")).toHaveAttribute("data-status", "saved"));
+    await new Promise(r => setTimeout(r, 30));
+    expect(mockPatchScenario).toHaveBeenCalledTimes(1);
   });
   // ── CH4OS (spec §6.1) — Solve is gated on the LOCAL draft ─────────────────
   const OBJECTIVE_HINT = "Choose an objective — Max coverage or Min distance — before solving.";
@@ -3562,48 +3519,47 @@ describe("Workspace — Chen Input-Map parity + all gates (C4.13)", () => {
   // SCU-1.5 (spec B1.2) — inverts COSM-2: Chen's Save is back INLINE in the
   // Layers row (`showInlineSave` is deleted; `saveInLayersRow` lists
   // max-coverage-us), so the shared toolbar row does not render on this view.
-  it("input-map gate: renders the pmedian-mode Input Map with its Save inline in the Layers row, and no shared toolbar row, for a Chen scenario", () => {
+  it("input-map gate: renders the pmedian-mode Input Map with no Save and no shared toolbar row, for a Chen scenario", () => {
     renderChen();
 
     // Input Map is one-shot seeded active on mount (didSeedTabRef).
     expect(screen.getByTestId("input-map-tab")).toBeInTheDocument();
-    const layersRow = screen.getByTestId("pmedian-map-toolbar");
+    expect(screen.getByTestId("pmedian-map-toolbar")).toBeInTheDocument();
 
-    expect(screen.getAllByTestId("button-save")).toHaveLength(1);
-    expect(within(layersRow).getByTestId("button-save")).toBeInTheDocument();
+    expect(screen.queryByTestId("button-save")).not.toBeInTheDocument();
     expect(screen.queryByTestId("workspace-toolbar-row")).not.toBeInTheDocument();
   });
 
   // GATE: isEditableInputTab (warehouses branch) + the Warehouses render branch.
-  it("warehouses gate: renders the real WarehousesTab + Save toolbar for a Chen scenario", () => {
+  it("warehouses gate: renders the real WarehousesTab, with no Save, for a Chen scenario", () => {
     renderChen();
     fireEvent.click(screen.getByTestId("sidebar-input-warehouses"));
     expect(screen.getByText("CHI")).toBeInTheDocument();
     expect(screen.getByText("Chicago, IL")).toBeInTheDocument();
     expect(screen.queryByTestId("tab-content-placeholder")).not.toBeInTheDocument();
-    expect(screen.getByTestId("button-save")).toBeInTheDocument();
+    expect(screen.queryByTestId("button-save")).not.toBeInTheDocument();
   });
 
   // GATE: isEditableInputTab (customers branch) + the Customers render branch.
-  it("customers gate: renders the real CustomersTab + Save toolbar for a Chen scenario", () => {
+  it("customers gate: renders the real CustomersTab, with no Save, for a Chen scenario", () => {
     renderChen();
     fireEvent.click(screen.getByTestId("sidebar-input-customers"));
     expect(screen.getByText("C1")).toBeInTheDocument();
     expect(screen.getByText("New York, NY")).toBeInTheDocument();
     expect(screen.queryByTestId("tab-content-placeholder")).not.toBeInTheDocument();
-    expect(screen.getByTestId("button-save")).toBeInTheDocument();
+    expect(screen.queryByTestId("button-save")).not.toBeInTheDocument();
   });
 
   // GATE: isEditableInputTab (distances branch) + the DistancesTab render
   // branch. Chen's manifest declares supportsReferenceDistances (raw-mile base
   // matrix, C4.4), so the reference section renders (proves referenceCapable is
   // wired, not just that the tab shows).
-  it("distances gate: renders DistancesTab with the base-reference section (supportsReferenceDistances) + Save toolbar for a Chen scenario", () => {
+  it("distances gate: renders DistancesTab with the base-reference section (supportsReferenceDistances), with no Save, for a Chen scenario", () => {
     renderChen();
     fireEvent.click(screen.getByTestId("sidebar-input-distances"));
     expect(screen.queryByTestId("tab-content-placeholder")).not.toBeInTheDocument();
     expect(screen.getByTestId("distances-reference-section")).toBeInTheDocument();
-    expect(screen.getByTestId("button-save")).toBeInTheDocument();
+    expect(screen.queryByTestId("button-save")).not.toBeInTheDocument();
   });
 
   // Step 1b — the move→purge→Save→server-refill loop, end-to-end through
@@ -3613,11 +3569,16 @@ describe("Workspace — Chen Input-Map parity + all gates (C4.13)", () => {
   // and shown as an Estimated chip on the Distances tab. `km` unit is implicit
   // in the row (Chen's manifest distanceUnit) — this is the input-side
   // distanceOverrides grid, not a unit-labelled output export.
-  it("move-then-Save refill: moving an added warehouse purges its distance row, and the Save response's fresh estimated row is adopted + shown on Distances", () => {
+  it("move-then-autosave refill: moving an added warehouse purges its distance row, and the response's fresh estimated row is adopted + shown on Distances", async () => {
     renderChen({
       addedWarehouses: [{ id: "aw-cn-1", displayCode: "WH-CN-01", city: "Shenzhen", state: "", lat: 22.54, lng: 114.06, capacity: null, status: "active" }],
       distanceOverrides: [{ fromId: "aw-cn-1", toId: "C1", distance: 500, estimated: true }],
     });
+    // Server response: C4.7's estimator refilled the purged pair with a fresh estimate for the moved warehouse.
+    mockPatchScenario.mockImplementationOnce(async (_id, body) => ({
+      ...maxCoverageScenario,
+      inputs: { ...(body.inputs as Record<string, unknown>), distanceOverrides: [{ fromId: "aw-cn-1", toId: "C1", distance: 333.3, estimated: true }] },
+    }) as never);
 
     // Input Map is seeded active. Marker order = [...warehouses, ...customers]
     // = [CHI(0), aw-cn-1(1), C1(2)]; right-click the added warehouse.
@@ -3628,24 +3589,11 @@ describe("Workspace — Chen Input-Map parity + all gates (C4.13)", () => {
     fireEvent.click(mapEl, { clientX: 15, clientY: 15 });
     fireEvent.click(screen.getByTestId("move-confirm-confirm"));
 
-    // Save — the sent inputs have the moved warehouse's own distance row purged.
-    fireEvent.click(screen.getByTestId("button-save"));
-    expect(mockUpdateScenario.mutate).toHaveBeenCalledTimes(1);
-    const [saveArgs, saveOpts] = mockUpdateScenario.mutate.mock.calls[0];
-    expect((saveArgs.data.inputs as typeof maxCoverageCoverageInputs).distanceOverrides).toEqual([]);
-
-    // Server response: C4.7's estimator refilled the purged pair with a fresh
-    // km estimate for the moved warehouse. onSuccess adopts the RESPONSE inputs.
-    const updated = {
-      ...maxCoverageScenario,
-      inputs: {
-        ...(saveArgs.data.inputs as Record<string, unknown>),
-        distanceOverrides: [{ fromId: "aw-cn-1", toId: "C1", distance: 333.3, estimated: true }],
-      },
-    };
-    act(() => {
-      saveOpts.onSuccess(updated);
-    });
+    // The autosaved inputs have the moved warehouse's own distance row purged.
+    await waitFor(() => expect(mockPatchScenario).toHaveBeenCalledTimes(1));
+    const [, saveBody] = mockPatchScenario.mock.calls[0];
+    expect((saveBody.inputs as typeof maxCoverageCoverageInputs).distanceOverrides).toEqual([]);
+    await waitFor(() => expect(screen.getByTestId("autosave-status")).toHaveAttribute("data-status", "saved"));
 
     fireEvent.click(screen.getByTestId("sidebar-input-distances"));
     expect(screen.getByTestId("badge-distance-estimated-aw-cn-1-C1")).toBeInTheDocument();
@@ -3786,7 +3734,7 @@ describe("CH4OS — the student's objective is sent as-is", () => {
     result: null, stale: false, createdAt: "2026-01-01T00:00:00Z", updatedAt: "2026-01-01T00:00:00Z",
   };
 
-  it("a PATCH carries the chosen min_distance objective and the floor", () => {
+  it("a PATCH carries the chosen min_distance objective and the floor", async () => {
     mockUseGetScenario.mockReturnValue({ data: seededScenario } as unknown as ReturnType<typeof useGetScenario>);
     mockUseListScenarios.mockReturnValue({ data: [seededScenario] } as unknown as ReturnType<typeof useListScenarios>);
     render(<Workspace modelId="max-coverage-us" userEmail="student@example.com" />);
@@ -3794,9 +3742,8 @@ describe("CH4OS — the student's objective is sent as-is", () => {
     const avgCap = screen.getByTestId("input-avg-service-cap");
     fireEvent.change(avgCap, { target: { value: "1200" } });
     fireEvent.blur(avgCap);
-    fireEvent.click(screen.getByTestId("button-save"));
-    expect(mockUpdateScenario.mutate).toHaveBeenCalledTimes(1);
-    const [args] = mockUpdateScenario.mutate.mock.calls[0];
+    await waitFor(() => expect(mockPatchScenario).toHaveBeenCalledTimes(1));
+    const args = await autosavedArgs();
     expect(args.data.inputs).toMatchObject({ objective: "min_distance", coverageFloorDemand: 0, avgServiceDistCapMi: 1200 });
   });
 });
@@ -3894,18 +3841,19 @@ describe("CH4UX-6 — the solve overlay owns the running and failed phases", () 
     },
   );
 
-  it("surfaces a save rejection on the same overlay error card", () => {
-    mockUpdateScenario.mutate.mockImplementation(
-      (_vars: unknown, opts: { onError?: (err: unknown) => void }) =>
-        opts?.onError?.(new Error("P must be at least 1.")),
+  it("surfaces a save rejection on the same overlay error card", async () => {
+    let failWrite: () => void = () => undefined;
+    mockPatchScenario.mockImplementationOnce(
+      () => new Promise((_resolve, reject) => { failWrite = () => reject(Object.assign(new Error("HTTP 422"), { status: 422, data: { error: "P must be at least 1." } })); }),
     );
     renderWorkspace();
-    // Make the draft ordinarily dirty so handleSolve takes its
-    // save-before-solve branch (this file's existing dirty-edit moves).
+    // Make the draft dirty so handleSolve flushes the autosave first (this file's existing dirty-edit moves).
     fireEvent.click(screen.getByTestId("sidebar-input-optimization-parameters"));
     fireEvent.click(screen.getByTestId("button-p-quick-5"));
     openAndSolve();
-    expect(screen.getByTestId("solve-progress-error")).toHaveTextContent("P must be at least 1.");
+    await waitFor(() => expect(mockPatchScenario).toHaveBeenCalledTimes(1));
+    await act(async () => { failWrite(); });
+    expect(await screen.findByTestId("solve-progress-error")).toHaveTextContent("P must be at least 1.");
     expect(mockSolveScenario.mutate).not.toHaveBeenCalled();
   });
 
@@ -4178,15 +4126,14 @@ describe("Workspace — Optimization Parameters Solve button (QFX-3)", () => {
     expect(mockSolveScenario.mutate.mock.calls[0][0]).toEqual({ scenarioId: 1 });
   });
 
-  it("a dirty draft is saved first (handleSolve's save-before-solve), then solved", () => {
-    updateScenarioResolvesWithPersistedRow();
+  it("a dirty draft is flushed first (handleSolve's flushAutosave), then solved", async () => {
     renderWorkspace();
     fireEvent.click(screen.getByTestId("sidebar-input-optimization-parameters"));
     fireEvent.click(screen.getByTestId("button-p-quick-5"));
     fireEvent.click(screen.getByTestId("button-tab-solve"));
-    expect(mockUpdateScenario.mutate).toHaveBeenCalledTimes(1);
-    expect(mockUpdateScenario.mutate.mock.calls[0][0].data.inputs).toMatchObject({ p: 5 });
-    expect(mockSolveScenario.mutate).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(mockSolveScenario.mutate).toHaveBeenCalledTimes(1));
+    expect(mockPatchScenario).toHaveBeenCalledTimes(1);
+    expect(mockPatchScenario.mock.calls[0][1].inputs).toMatchObject({ p: 5 });
     expect(screen.queryByTestId("solve-dialog")).not.toBeInTheDocument();
   });
 

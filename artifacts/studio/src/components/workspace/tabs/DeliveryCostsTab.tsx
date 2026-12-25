@@ -61,7 +61,7 @@ interface DeliveryCostsTabProps {
   /** WQF-C5 — persists Base × multiplier for the filtered rows as ONE scenario write. `appliedKeys` (pairKey of
    * every row the multiplier set) lets Workspace's size guard say how many rows fit. Omitted = no control. */
   onApplyCosts?: (next: LaneCostOverride[], appliedKeys: ReadonlySet<string>) => void;
-  /** WQF-C5 — non-null disables Apply and is its title (unsaved edits, a save in flight). */
+  /** WQF-C5 — non-null disables Apply and is its title (the autosave error sentence). */
   applyBlockedReason?: string | null;
 }
 

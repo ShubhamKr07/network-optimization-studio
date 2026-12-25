@@ -1,5 +1,5 @@
 // QFX-2b (spec decision L1) — apply one parsed per-table file to the DRAFT only: Replace the table or Merge (upsert by
-// the server's key). Nothing is persisted here; the toolbar Save writes it through the normal whole-input PATCH.
+// the server's key). Nothing is persisted here; autosave writes it through the normal whole-input PATCH.
 import { useRef, useState } from "react";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
@@ -51,7 +51,7 @@ export function SuperTableUploadDialog({ table, format, rows, onApply, onClose }
       <DialogContent className="sm:max-w-lg" data-testid="super-upload-dialog">
         <DialogHeader>
           <DialogTitle>Upload {file} ({format.toUpperCase()})</DialogTitle>
-          <DialogDescription>Changes apply to the unsaved draft. Press Save to keep them.</DialogDescription>
+          <DialogDescription>Changes apply to the scenario and save automatically.</DialogDescription>
         </DialogHeader>
         <div className="space-y-3 py-2 text-sm">
           <input type="file" accept={FILE_ACCEPT[format]} aria-label={`${file} file`} data-testid={`super-upload-file-${table}`}

@@ -25,6 +25,7 @@ import { fileURLToPath } from "node:url";
 import { unzipSync } from "fflate";
 import { test, expect, type Page } from "./fixtures";
 import { readSolvedAt } from "./helpers/solvedAt";
+import { waitForAutosave } from "./helpers/autosave";
 
 test.use({ actionTimeout: 15_000 });
 
@@ -148,7 +149,7 @@ test.describe("Super Model", () => {
       await expect(page.getByTestId("super-download-sample-xlsx")).toBeVisible();
 
       await importSampleViaUi(page);
-      // QFX-1: Import network + Export ▾ moved from the header to the toolbar Save row.
+      // QFX-1: Import network + Export ▾ moved from the header to the toolbar row (DU-6.2: the Save beside them is gone).
       await expect(page.getByTestId("super-header-export")).toHaveCount(0);
       await expect(page.getByTestId("super-toolbar-import")).toHaveText("Import network");
       await expect(page.getByTestId("super-toolbar-export")).toHaveText("Export");
@@ -230,7 +231,7 @@ test.describe("Super Model", () => {
       await page.getByTestId("super-delete-confirm-button").click({ timeout: HEADER_TIMEOUT });
       await expect(page.getByTestId("super-row-products-product-1")).toHaveCount(0, { timeout: HEADER_TIMEOUT });
 
-      await page.getByTestId("button-save").click({ timeout: HEADER_TIMEOUT });
+      await waitForAutosave(page);
       await expect
         .poll(async () => (await (await page.request.get(`/api/scenarios/${id}`)).json()).inputs.products.length, { timeout: HEADER_TIMEOUT })
         .toBe(3);
@@ -271,7 +272,7 @@ test.describe("Super Model", () => {
       await expect(page.getByTestId("super-entity-id")).toHaveValue(sample.plants[plIdx].id, { timeout: HEADER_TIMEOUT });
       await page.getByTestId("super-entity-city").fill("Edited on map");
       await page.getByTestId("super-entity-submit").click({ timeout: HEADER_TIMEOUT });
-      await page.getByTestId("button-save").click({ timeout: HEADER_TIMEOUT });
+      await waitForAutosave(page);
       await expect
         .poll(async () => (await serverInputs(page, id)).plants[plIdx].city, { timeout: HEADER_TIMEOUT })
         .toBe("Edited on map");
@@ -302,7 +303,7 @@ test.describe("Super Model", () => {
 
       const csIdx = await rightClickPin(page, ".cs-marker");
       await page.getByTestId("map-action-copy").click({ timeout: HEADER_TIMEOUT });
-      await page.getByTestId("button-save").click({ timeout: HEADER_TIMEOUT });
+      await waitForAutosave(page);
       await expect
         .poll(async () => (await serverInputs(page, id)).customers.length, { timeout: HEADER_TIMEOUT })
         .toBe(sample.customers.length + 1);
@@ -351,9 +352,8 @@ test.describe("Super Model", () => {
       await importSampleViaUi(page);
       await page.getByTestId("sidebar-input-distances").click({ timeout: HEADER_TIMEOUT });
       await page.getByTestId("super-distance-method-road").click({ timeout: HEADER_TIMEOUT });
-      // Fetch is disabled until the method is saved ("Save your changes first").
-      await expect(page.getByTestId("super-road-fetch")).toBeDisabled();
-      await page.getByTestId("button-save").click({ timeout: HEADER_TIMEOUT });
+      // DU-6.2 — the fetch is no longer disabled while unsaved: it waits for the autosave flush, then opens.
+      await waitForAutosave(page);
       await expect
         .poll(async () => (await serverInputs(page, id)).distanceMethod, { timeout: HEADER_TIMEOUT })
         .toBe("road");

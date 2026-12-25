@@ -55,7 +55,7 @@ export function SuperEntityDialog(p: SuperEntityDialogProps) {
         {error && <p className="text-xs text-destructive" data-testid="super-entity-error">{error}</p>}
         <DialogFooter>
           <Button variant="outline" size="sm" onClick={p.onCancel} data-testid="super-entity-cancel">Cancel</Button>
-          <Button size="sm" onClick={submit} data-testid="super-entity-submit">{p.mode === "create" ? "Add" : "Save"}</Button>
+          <Button size="sm" onClick={submit} data-testid="super-entity-submit">{p.mode === "create" ? "Add" : "Apply"}</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>
