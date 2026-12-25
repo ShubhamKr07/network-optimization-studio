@@ -6,7 +6,7 @@ import { csvText } from "@/lib/clientCsv";
 export interface CompareCsvRow {
   /** `null` = omit this row from the CSV (e.g. a band row whose unit label is unresolved). */
   csvLabel: string | null;
-  cells: Array<{ raw: number | string | null }>;
+  cells: Array<{ raw: number | string | boolean | null }>;
 }
 
 export function buildCompareCsv(rows: CompareCsvRow[], scenarios: Array<{ name: string }>): string {
@@ -25,7 +25,7 @@ export function buildCompareCsv(rows: CompareCsvRow[], scenarios: Array<{ name: 
 export interface CompareJsonDocument {
   entity: "costSummaryCompare";
   unit?: string;
-  rows: Array<{ metric: string; values: Array<{ scenarioId: number; scenario: string; value: number | string | null }> }>;
+  rows: Array<{ metric: string; values: Array<{ scenarioId: number; scenario: string; value: number | string | boolean | null }> }>;
 }
 
 export function buildCompareJson(

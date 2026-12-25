@@ -1,4 +1,5 @@
-import { Fragment } from "react";
+import { Fragment, useState } from "react";
+import { ChevronDown, ChevronUp } from "lucide-react";
 import type { SolveResult } from "@workspace/api-client-react";
 import { warehouseStatusPresentation, type WhStatus } from "./statusPresentation";
 import { demandTone, makeQuintileRadius, QUINTILE_RADII } from "./types";
@@ -63,7 +64,7 @@ interface StatusItem {
 
 export interface MapLegendProps {
   /** Bundle 6.1 (T1) — which group set to render. "input" (default):
-   * status (Potential/Fixed-Open/Inactive) + the size-encoding demand ramp.
+   * status (Candidate/Force open/Excluded) + the size-encoding demand ramp.
    * "output": the states `NetworkMap`'s `getStatus` actually renders
    * (Potential/Open/Customer/Mine) + the distance-band route swatches; NO
    * demand ramp (Output has no size-by-demand toggle to show a scale for). */
@@ -83,7 +84,7 @@ export interface MapLegendProps {
   /** R1: kept for backward-compatible call sites; demand swatches are green
    * for every model now (see types.ts's demandTone). */
   modelId?: string;
-  /** T4 (Bundle 2) — capability gate seam (R3): the Potential/Fixed-Open/
+  /** T4 (Bundle 2) — capability gate seam (R3): the Candidate/Force open/
    * Inactive status row only makes sense for a model whose warehouse-role
    * entity actually has a status field (capabilities.supportsFacilityStatus).
    * Defaults to true — today's exact p-median-us behavior, unchanged.
@@ -152,8 +153,6 @@ export interface MapLegendProps {
    * since Plants has its own independent layer toggle. Optional, default
    * `false`. */
   hasPlants?: boolean;
-  /** DU-3.4 (Q5) — Output: fade to 15% while a map tooltip/popup is open. */
-  dimmed?: boolean;
 }
 
 // Static overlay — status swatches + demand reference bubbles (Input) or
@@ -181,9 +180,10 @@ export function MapLegend({
   showPlantLayer = false,
   distanceUnit,
   hasPlants = false,
-  dimmed = false,
 }: MapLegendProps = {}) {
   const unit = useDisplayUnit();
+  // MPR-6 — the legend can be collapsed to its title bar.
+  const [collapsed, setCollapsed] = useState(false);
   const canonicalResolved = distanceUnit != null;
   const resolvedUnitLabel = canonicalResolved ? unit.effectiveUnit(distanceUnit) : null;
   // DU-2.2 — every row is a range from the one units authority; bands are canonical, labels use display-unit boundaries.
@@ -209,7 +209,7 @@ export function MapLegend({
           ? [{ key: "mine", testid: "legend-output-mine", svg: MINE_STAR_SVG, label: "Mine (fixed)" }]
           : []),
         ...(showWarehouseLayer
-          ? [{ key: "potential", testid: "legend-output-potential", svg: POTENTIAL_OUTPUT_SVG, label: "Potential" }]
+          ? [{ key: "potential", testid: "legend-output-potential", svg: POTENTIAL_OUTPUT_SVG, label: "Candidate" }]
           : []),
         ...(showWarehouseLayer
           ? [{ key: "open", testid: "legend-output-open", svg: warehouseTriangleSvg("filled"), label: "Open" }]
@@ -309,13 +309,24 @@ export function MapLegend({
 
   return (
     <div
-      // pointer-events-none: the legend is a purely informational overlay with
-      // no interactive elements — without this its corner rect intercepts map
-      // clicks (swallowing a "+ Add on map" pin drop near the corner). Let
-      // clicks pass through to the Leaflet canvas underneath.
-      className={`absolute bottom-4 ${corner === "br" ? "right-4" : "left-4"} bg-card border border-border rounded-md shadow p-2 z-10 text-xs pointer-events-none w-fit max-w-[260px] flex flex-col gap-2 transition-opacity${dimmed ? " opacity-15" : ""}`}
+      // pointer-events-none: the legend is a purely informational overlay —
+      // without this its corner rect intercepts map clicks (swallowing a
+      // "+ Add on map" pin drop near the corner). Only the collapse button
+      // opts back in. MPR-6 (F30): it never dims under a tooltip.
+      className={`absolute bottom-4 ${corner === "br" ? "right-4" : "left-4"} bg-card border border-border rounded-md shadow p-2 z-10 text-xs pointer-events-none w-fit max-w-[260px] flex flex-col gap-2`}
       data-testid="map-legend"
     >
+      <button
+        type="button"
+        data-testid="map-legend-toggle"
+        aria-expanded={!collapsed}
+        onClick={() => setCollapsed(c => !c)}
+        className="pointer-events-auto flex items-center justify-between gap-2 text-2xs uppercase tracking-wide text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded"
+      >
+        Legend
+        {collapsed ? <ChevronUp className="size-3" aria-hidden="true" /> : <ChevronDown className="size-3" aria-hidden="true" />}
+      </button>
+      {!collapsed && (<>
       {showStatusGroup && (
         <div>
           <div className="text-2xs uppercase tracking-wide text-muted-foreground mb-1">Sites</div>
@@ -363,7 +374,8 @@ export function MapLegend({
           {inboundBands && renderBandSection("Inbound lanes", inboundBands, "inbound-")}
         </>
       )}
-      {hintText && <div className="text-2xs text-muted-foreground pt-0.5 italic">{hintText}</div>}
+      {hintText && <div className="text-[13px] text-muted-foreground pt-0.5">{hintText}</div>}
+      </>)}
     </div>
   );
 }

@@ -49,6 +49,7 @@ Line numbers below were read on `9dd6607e`; they drift, so the plan re-verifies 
 | O10 | **The standards bind all existing and future models** wherever they share a layout or component. | 2026-12-25 |
 | O11 | **Solve cancel (was Q1): "Keep working".** The overlay can be dismissed and the solve finishes in the background; no backend cancel. | 2026-12-25 |
 | O12 | **Phase 6 plan (was Q2):** `2026-11-23-design-upgrade-phase-6.md` is marked superseded by MPR-3 and kept as the detailed reference. | 2026-12-25 |
+| O13 | **Reused results read as reused.** The Compare table's runtime cell reads "7.1 s (reused)" for a result served from the cache (its time is the original solve's). The Compare CSV keeps runtime numeric and carries the flag in its own `reused` true/false entry. | 2026-12-25 |
 
 ## 3. The model page shell (every model)
 

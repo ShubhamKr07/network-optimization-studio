@@ -443,13 +443,16 @@ describe("OutputMapTab — bounds box (OMQ-1)", () => {
     expect(screen.queryByTestId("output-map-bounds")).toBeNull();
   });
 
-  it("the box sits inside the node handed to downloadMapAsPng", async () => {
+  it("MPR-6: the bounds live in the result card's collapsed Solver details, outside the map node handed to downloadMapAsPng", async () => {
     vi.mocked(copyMapToClipboard.downloadMapAsPng).mockResolvedValue(undefined);
     render(ui({ solutionStatus: "optimal" }));
     fireEvent.click(screen.getByTestId("button-download-map-png"));
     await waitFor(() => expect(copyMapToClipboard.downloadMapAsPng).toHaveBeenCalled());
     const node = vi.mocked(copyMapToClipboard.downloadMapAsPng).mock.calls.at(-1)![0] as HTMLElement;
-    expect(node.contains(screen.getByTestId("output-map-bounds"))).toBe(true);
+    expect(node.contains(screen.getByTestId("output-map-bounds"))).toBe(false);
+    const details = screen.getByTestId("solver-details") as HTMLDetailsElement;
+    expect(details.open).toBe(false);
+    expect(details).toContainElement(screen.getByTestId("output-map-bounds"));
   });
 });
 
@@ -961,18 +964,16 @@ describe("OutputMapTab — CH4OS floor-exceeds-max alert", () => {
 // tab renders a result. (Stale never reaches this component: Workspace's
 // StaleOutputBanner gate, Workspace.tsx:3934-3936, is unchanged — D5.)
 describe("OutputMapTab — result narrative (SCU-1.9)", () => {
-  const openInfo = () => {
-    if (!screen.queryByTestId("output-map-narrative")) fireEvent.click(screen.getByTestId("button-output-map-info"));
-    return screen.getByTestId("output-map-narrative");
-  };
+  // MPR-6 — the narrative is the result card's lead sentence, always shown (no popover).
+  const openInfo = () => screen.getByTestId("output-map-narrative-summary");
 
   it("renders no narrative when there is no solved result", () => {
     render(<OutputMapTab dataset={dataset} warehouseStatuses={[]} result={null} bands={[]} modelId="p-median-us" />);
-    expect(screen.queryByTestId("output-map-narrative")).not.toBeInTheDocument();
-    expect(screen.queryByTestId("button-output-map-info")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("output-map-narrative-summary")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("result-card")).not.toBeInTheDocument();
   });
 
-  it("renders the narrative in the info popover for a solved result, over the map's own band lens", () => {
+  it("renders the narrative as the result card's lead sentence for a solved result, over the map's own band lens", () => {
     const { container } = render(
       <OutputMapTab
         dataset={dataset} warehouseStatuses={[]} result={result} bands={[250, 500, 750]} modelId="p-median-us"
@@ -985,7 +986,7 @@ describe("OutputMapTab — result narrative (SCU-1.9)", () => {
     expect(narrative).toHaveTextContent("The largest share of your demand, 50%, is within 250 miles");
     expect(narrative).not.toHaveTextContent("How to read this map");
     const map = container.querySelector(".leaflet-container")!;
-    expect(map.contains(screen.getByTestId("button-output-map-info"))).toBe(false);
+    expect(map.contains(screen.getByTestId("result-card"))).toBe(false); // the card sits above the map, not on it
   });
 
   it("follows the filtered warehouse (DU-3.3), and returns to the summary on deselect", () => {
@@ -1037,23 +1038,16 @@ describe("OutputMapTab — result narrative (SCU-1.9)", () => {
 
   it("renders no narrative for a model with no adapter", () => {
     render(<OutputMapTab dataset={dataset} warehouseStatuses={[]} result={result} bands={[]} />);
-    expect(screen.queryByTestId("output-map-narrative")).not.toBeInTheDocument();
-    expect(screen.queryByTestId("button-output-map-info")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("output-map-narrative-summary")).not.toBeInTheDocument();
   });
 
-  it("the info button opens the summary; Escape closes it and returns focus", async () => {
+  it("MPR-6: the popover and its info button are gone; the sentence is visible without a click", () => {
     render(
       <OutputMapTab dataset={dataset} warehouseStatuses={[]} result={result} bands={[250, 500, 750]} modelId="p-median-us"
         identityById={{ W1: { city: "Boston", state: "MA", displayId: "W1" } }} />,
     );
-    const btn = screen.getByTestId("button-output-map-info");
-    expect(btn).toHaveAccessibleName("About this result");
-    expect(screen.queryByTestId("output-map-narrative-summary")).not.toBeInTheDocument();
-    fireEvent.click(btn);
+    expect(screen.queryByTestId("button-output-map-info")).not.toBeInTheDocument();
     expect(screen.getByTestId("output-map-narrative-summary")).toHaveTextContent("Open Boston, MA.");
-    fireEvent.keyDown(screen.getByTestId("output-map-narrative"), { key: "Escape" });
-    await waitFor(() => expect(screen.queryByTestId("output-map-narrative-summary")).not.toBeInTheDocument());
-    expect(btn).toHaveFocus();
   });
 });
 
@@ -1087,5 +1081,26 @@ describe("OutputMapTab — popup product names (DU-3.F1)", () => {
     const text = container.querySelector(".leaflet-popup-content")!.textContent!;
     expect(text).toContain("Steel via Whiteville, TX");
     expect(text).not.toContain("steel via");
+  });
+});
+
+// MPR-6 — the result card sits above the map and carries the ask chip.
+describe("OutputMapTab — result card (MPR-6)", () => {
+  it("renders the card above the map with the facts line, and the chip asks WatBot", () => {
+    const onAsk = vi.fn();
+    const { container } = render(
+      <OutputMapTab dataset={dataset} warehouseStatuses={[]} result={result} bands={[250, 500, 750]} modelId="p-median-us" onAskWatBot={onAsk} />,
+    );
+    const card = screen.getByTestId("result-card");
+    const map = container.querySelector(".leaflet-container")!;
+    expect(card.compareDocumentPosition(map) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.getByTestId("result-card-objective")).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId("button-ask-result"));
+    expect(onAsk).toHaveBeenCalledWith(expect.stringMatching(/sites/));
+  });
+
+  it("no card before a solve", () => {
+    render(<OutputMapTab dataset={dataset} warehouseStatuses={[]} result={null} bands={[]} modelId="p-median-us" />);
+    expect(screen.queryByTestId("result-card")).not.toBeInTheDocument();
   });
 });

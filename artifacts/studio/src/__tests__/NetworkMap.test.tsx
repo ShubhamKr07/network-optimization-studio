@@ -1351,7 +1351,7 @@ describe("NetworkMap Output legend (Bundle 6.1 T1)", () => {
     const legend = getByTestId("map-legend");
     expect(legend.textContent).toContain("Open");
     expect(legend.textContent).not.toContain("Forced Open");
-    expect(legend.textContent).not.toContain("Fixed-Open");
+    expect(legend.textContent).not.toContain("Force open");
     // W1's rendered marker actually resolves to the "open" fill (getStatus:
     // result present + W1 in openWarehouseIds -> "open"), matching the
     // legend's single "Open" entry — not a distinct forced-open state.
@@ -1397,7 +1397,7 @@ describe("NetworkMap Output legend (Bundle 6.1 T1)", () => {
       /></UnitProvider>,
     );
     const legend = getByTestId("map-legend");
-    expect(legend.textContent).not.toContain("Potential");
+    expect(legend.textContent).not.toContain("Candidate");
     expect(legend.textContent).not.toContain("Open");
     expect(getByText("Customer")).toBeInTheDocument();
     expect(queryByText("Mine (fixed)")).not.toBeInTheDocument();
@@ -1419,7 +1419,7 @@ describe("NetworkMap Output legend (Bundle 6.1 T1)", () => {
       /></UnitProvider>,
     );
     const legend = getByTestId("map-legend");
-    expect(legend.textContent).toContain("Potential");
+    expect(legend.textContent).toContain("Candidate");
     expect(legend.textContent).not.toContain("Customer");
   });
 
@@ -2128,6 +2128,30 @@ describe("NetworkMap FitBounds runs only when the bounds change (ERR-2)", () => 
 
     expect(fitBounds.mock.calls.length).toBe(afterMount);
   });
+
+  it("MPR-6 (F33): fits the drawn markers (not the country box) with 28 px padding once the map has a size", async () => {
+    const L = (await import("leaflet")).default;
+    const size = vi.spyOn(L.Map.prototype, "getSize").mockReturnValue(L.point(800, 600));
+    const fitBounds = vi.spyOn(L.Map.prototype, "fitBounds").mockImplementation(function (this: import("leaflet").Map) { return this; });
+    onTestFinished(() => { size.mockRestore(); fitBounds.mockRestore(); });
+    render(
+      <UnitProvider>
+        <NetworkMap
+          dataset={dataset} warehouseStatuses={[]} result={null} showRoutes={false} bands={[]}
+          multiSelectedWarehouseIds={[]} multiSelectedCustomerIds={[]}
+          onToggleWarehouseMultiSelect={() => {}} onToggleCustomerMultiSelect={() => {}}
+        />
+      </UnitProvider>,
+    );
+    const [bounds, opts] = fitBounds.mock.calls.at(-1)!;
+    expect(opts).toEqual({ padding: [28, 28] });
+    // the target is the marker union itself: every dataset coordinate lies inside it
+    const [[s0, w0], [n0, e0]] = bounds as [[number, number], [number, number]];
+    for (const p of [...dataset.warehouses, ...dataset.customers]) {
+      expect(p.lat).toBeGreaterThanOrEqual(s0); expect(p.lat).toBeLessThanOrEqual(n0);
+      expect(p.lng).toBeGreaterThanOrEqual(w0); expect(p.lng).toBeLessThanOrEqual(e0);
+    }
+  });
 });
 
 // ── DU-3.3 — both-leg focus dimming, unconnected-source dimming, callback ───
@@ -2369,38 +2393,5 @@ describe("NetworkMap popup + legend (DU-3.4)", () => {
     expect(stop).not.toHaveBeenCalled();
     map.fire("zoomend");
     expect(stop).toHaveBeenCalled();
-  });
-
-  it("legend fades to opacity-15 while a popup is open and restores on close", () => {
-    const { container, customerMarkers } = mountJade();
-    const legend = () => container.querySelector('[data-testid="map-legend"]')!;
-    expect(legend().className).not.toContain("opacity-15");
-    fireEvent.click(customerMarkers()[0]);
-    expect(legend().className).toContain("opacity-15");
-    fireEvent.click(customerMarkers()[0]); // toggles selection off -> popup closes
-    expect(legend().className).not.toContain("opacity-15");
-  });
-});
-
-describe("MapOverlayEvents counter", () => {
-  it("stays dimmed until the LAST overlay closes and never goes negative", async () => {
-    const { MapContainer, useMap } = await import("react-leaflet");
-    const { MapOverlayEvents } = await import("@/components/workspace/map/MapOverlayEvents");
-    let map!: import("leaflet").Map;
-    const Grab = () => { map = useMap(); return null; };
-    const seen: boolean[] = [];
-    render(<MapContainer center={[0, 0]} zoom={2}><Grab /><MapOverlayEvents onChange={(o) => seen.push(o)} /></MapContainer>);
-    const last = () => seen[seen.length - 1];
-    map.fire("tooltipclose"); // stray close at 0: floored
-    map.fire("tooltipopen");
-    expect(last()).toBe(true);
-    map.fire("popupopen");
-    map.fire("tooltipclose");
-    expect(last()).toBe(true);
-    map.fire("popupclose");
-    expect(last()).toBe(false);
-    map.fire("popupclose"); // extra close must not push the counter below zero
-    map.fire("tooltipopen");
-    expect(last()).toBe(true);
   });
 });

@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { render } from "@testing-library/react";
+import { render, fireEvent } from "@testing-library/react";
 import { MapLegend } from "@/components/workspace/map/MapLegend";
 import { makeQuintileRadius, QUINTILE_RADII } from "@/components/workspace/map/types";
 import { getBandColor } from "@/lib/bandPalette";
@@ -11,18 +11,22 @@ import { UnitProvider } from "@/contexts/UnitContext";
 const LEGEND_DEMAND_SCALE = 0.55;
 
 describe("MapLegend", () => {
-  it("DU-3.4: dimmed fades the output legend to opacity-15 (and only then)", () => {
-    const { getByTestId, rerender } = render(<UnitProvider><MapLegend variant="output" /></UnitProvider>);
+  it("MPR-6 (F30): the legend never dims; it collapses to its title bar instead", () => {
+    const { getByTestId, queryByText } = render(<UnitProvider><MapLegend variant="output" /></UnitProvider>);
     expect(getByTestId("map-legend").className).not.toContain("opacity-15");
-    rerender(<UnitProvider><MapLegend variant="output" dimmed /></UnitProvider>);
-    expect(getByTestId("map-legend").className).toContain("opacity-15");
+    expect(queryByText("Candidate")).toBeInTheDocument();
+    fireEvent.click(getByTestId("map-legend-toggle"));
+    expect(getByTestId("map-legend-toggle")).toHaveAttribute("aria-expanded", "false");
+    expect(queryByText("Candidate")).not.toBeInTheDocument();
+    fireEvent.click(getByTestId("map-legend-toggle"));
+    expect(queryByText("Candidate")).toBeInTheDocument();
   });
 
   it("renders the three status labels from the shared statusPresentation mapping", () => {
     const { getByText } = render(<UnitProvider><MapLegend /></UnitProvider>);
-    expect(getByText("Potential")).toBeInTheDocument();
-    expect(getByText("Fixed-Open")).toBeInTheDocument();
-    expect(getByText("Inactive")).toBeInTheDocument();
+    expect(getByText("Candidate")).toBeInTheDocument();
+    expect(getByText("Force open")).toBeInTheDocument();
+    expect(getByText("Excluded")).toBeInTheDocument();
   });
 
   it("renders one demand-bucket row per bucket actually occupied by the given customers, sized off the same quintile scale EntityMarkers uses (scaled by LEGEND_DEMAND_SCALE to fit the cell)", () => {
@@ -95,14 +99,14 @@ describe("MapLegend", () => {
   describe("status legend gate (capability seam — R3)", () => {
     it("shows the status legend by default (today's p-median-us behavior, unchanged)", () => {
       const { getByText } = render(<UnitProvider><MapLegend /></UnitProvider>);
-      expect(getByText("Potential")).toBeInTheDocument();
+      expect(getByText("Candidate")).toBeInTheDocument();
     });
 
     it("omits the status legend entirely when showStatusLegend is false (e.g. transport-coal, which has no facility-status concept)", () => {
       const { queryByText, queryByTestId } = render(<UnitProvider><MapLegend showStatusLegend={false} /></UnitProvider>);
-      expect(queryByText("Potential")).not.toBeInTheDocument();
-      expect(queryByText("Fixed-Open")).not.toBeInTheDocument();
-      expect(queryByText("Inactive")).not.toBeInTheDocument();
+      expect(queryByText("Candidate")).not.toBeInTheDocument();
+      expect(queryByText("Force open")).not.toBeInTheDocument();
+      expect(queryByText("Excluded")).not.toBeInTheDocument();
       expect(queryByTestId("legend-status-active")).not.toBeInTheDocument();
     });
   });
@@ -121,7 +125,7 @@ describe("MapLegend", () => {
       expect(getByTestId("legend-plant")).toBeInTheDocument();
       expect(getByText("Plant")).toBeInTheDocument();
       // additive, not a replacement — the warehouse status rows still show.
-      expect(getByText("Potential")).toBeInTheDocument();
+      expect(getByText("Candidate")).toBeInTheDocument();
     });
   });
 
@@ -192,12 +196,12 @@ describe("MapLegend", () => {
       infeasibilityReason: null,
     };
 
-    it("shows Potential/Open/Customer, never a separate Forced Open entry", () => {
+    it("shows Candidate/Open/Customer, never a separate Forced Open entry", () => {
       const { getByText, queryByText } = render(<UnitProvider><MapLegend variant="output" /></UnitProvider>);
-      expect(getByText("Potential")).toBeInTheDocument();
+      expect(getByText("Candidate")).toBeInTheDocument();
       expect(getByText("Open")).toBeInTheDocument();
       expect(getByText("Customer")).toBeInTheDocument();
-      expect(queryByText("Fixed-Open")).not.toBeInTheDocument();
+      expect(queryByText("Force open")).not.toBeInTheDocument();
       expect(queryByText("Forced Open")).not.toBeInTheDocument();
     });
 
@@ -223,7 +227,7 @@ describe("MapLegend", () => {
       const { getByText, queryByText } = render(
         <UnitProvider><MapLegend variant="output" hasMine showWarehouseLayer={false} showCustomerLayer /></UnitProvider>,
       );
-      expect(queryByText("Potential")).not.toBeInTheDocument();
+      expect(queryByText("Candidate")).not.toBeInTheDocument();
       expect(queryByText("Open")).not.toBeInTheDocument();
       expect(queryByText("Mine (fixed)")).not.toBeInTheDocument();
       expect(getByText("Customer")).toBeInTheDocument();
@@ -233,7 +237,7 @@ describe("MapLegend", () => {
       const { getByText, queryByText } = render(
         <UnitProvider><MapLegend variant="output" showWarehouseLayer showCustomerLayer={false} /></UnitProvider>,
       );
-      expect(getByText("Potential")).toBeInTheDocument();
+      expect(getByText("Candidate")).toBeInTheDocument();
       expect(getByText("Open")).toBeInTheDocument();
       expect(queryByText("Customer")).not.toBeInTheDocument();
     });

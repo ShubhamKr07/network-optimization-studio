@@ -1,13 +1,17 @@
 /**
- * OMQ-4 — real-browser QA for the Output Map quick fixes (OMQ-1 bounds box, OMQ-2 lane tooltip
- * pane, OMQ-3 info popover / icon buttons / no open-sites caption), in LIGHT and DARK.
+ * OMQ-4 — real-browser QA for the Output Map quick fixes (OMQ-1 bounds, OMQ-2 lane tooltip
+ * pane, OMQ-3 icon buttons / no open-sites caption), in LIGHT and DARK.
+ *
+ * MPR-6: the bounds, gap, solver and timing now live in the result card's collapsed "Solver
+ * details" (above the map), and the narrative is the card's lead sentence (no info popover), so
+ * `openOutputMap` expands the details and the map-overlay / popover checks were rewritten.
  *
  * Results are SEEDED (helpers/seedSolvedResult.ts + fixtures/solved/*.json, with the bound fields
  * overridden per case): the real solver never runs. Screenshots go to E2E_SHOTS_DIR when set.
  * Target: E2E_BASE_URL (NEVER run without it — see e2e/CLAUDE.md).
  *
  * Every check can fail: the optimal case compares the bounds box against the metric box's own text,
- * the PNG case diffs a capture with the box against one with it hidden (and against a second with-box capture as a noise control), and the tooltip case asserts
+ * the PNG case asserts the bounds sit OUTSIDE the captured map node, and the tooltip case asserts
  * it really found a lane (not a marker) before reading the pane.
  */
 import fs from "node:fs";
@@ -48,6 +52,10 @@ async function openOutputMap(page: Page, modelId: string, result: Record<string,
   await expect(page.getByTestId("workspace-page")).toBeVisible({ timeout: T });
   await page.getByTestId("sidebar-output-output-map").click({ timeout: T });
   await expect(page.getByTestId("output-map-tab")).toBeVisible({ timeout: 15_000 });
+  // MPR-6: "Solver details" is collapsed by default; the bounds/metric checks below read inside it.
+  await expect(page.getByTestId("solver-details")).not.toHaveAttribute("open", "", { timeout: T });
+  await page.getByTestId("solver-details-toggle").click({ timeout: T });
+  await expect(page.getByTestId("solver-details")).toHaveAttribute("open", "", { timeout: T });
   // Control: the page really is in the theme under test (a stored pref beats the OS scheme).
   const dark = await page.evaluate(() => document.documentElement.classList.contains("dark"));
   expect(dark, "html.dark matches the theme under test").toBe(await page.evaluate(() => localStorage.getItem("nos:theme-pref")) === "dark");
@@ -164,62 +172,22 @@ for (const theme of ["light", "dark"] as const) {
       } finally { await cleanup(page, id); }
     });
 
-    test("Download captures the bounds box: it lives inside the captured node, and the PNG differs from one taken without it", async ({ page }) => {
+    test("Download captures the map only: the bounds live in the result card, outside the captured node, and a PNG still downloads", async ({ page }) => {
       let id: string | null = null;
       try {
         id = await openOutputMap(page, "p-median-us", loadFixture("p-median-us"));
         const box = page.getByTestId("output-map-bounds");
         await expect(box).toBeVisible({ timeout: T });
-
-        // Inside the node: the grandparent (past the OMQ-5 overlay wrapper) holds the map, the metric box and the bounds box, and the box lies within it.
-        const node = box.locator("xpath=../..");
+        // Control: the map node (the map's parent) really holds the map, so "outside" below is a real claim.
+        const node = page.locator(`${OUT} .leaflet-container`).locator("xpath=..");
         await expect(node.locator(".leaflet-container")).toHaveCount(1);
-        await expect(node.getByTestId("output-map-metric-overlay")).toHaveCount(1);
-        const [nb, bb] = [await node.boundingBox(), await box.boundingBox()];
-        expect(nb && bb).toBeTruthy();
-        expect(bb!.x).toBeGreaterThanOrEqual(nb!.x - 0.5);
-        expect(bb!.y).toBeGreaterThanOrEqual(nb!.y - 0.5);
-        expect(bb!.x + bb!.width).toBeLessThanOrEqual(nb!.x + nb!.width + 0.5);
-        expect(bb!.y + bb!.height).toBeLessThanOrEqual(nb!.y + nb!.height + 0.5);
-
-        const grab = async (): Promise<Buffer> => {
-          const [dl] = await Promise.all([page.waitForEvent("download", { timeout: 30_000 }), page.getByTestId("button-download-map-png").click({ timeout: T })]);
-          const file = await dl.path();
-          expect(file, "download has a local path").toBeTruthy();
-          const buf = fs.readFileSync(file!);
-          expect(buf.length, "downloaded PNG is non-empty").toBeGreaterThan(1000);
-          expect(buf.subarray(0, 8).toString("hex"), "PNG signature").toBe("89504e470d0a1a0a");
-          return buf;
-        };
-        const withBox = await grab();
-        const withBox2 = await grab(); // control: two captures WITH the box differ only by tile/render noise
-        await page.addStyleTag({ content: '[data-testid="output-map-bounds"]{visibility:hidden !important}' });
-        const without = await grab();
-
-        // Diff two exports inside the box's region (node-relative, scaled to PNG pixels).
-        const region = { x: bb!.x - nb!.x, y: bb!.y - nb!.y, w: bb!.width, h: bb!.height, nodeW: nb!.width };
-        const diffOf = (x: Buffer, y: Buffer) => page.evaluate(async ([a, b, r]) => {
-          const load = async (b64: string) => { const img = new Image(); img.src = `data:image/png;base64,${b64}`; await img.decode(); return img; };
-          const [ia, ib] = [await load(a as string), await load(b as string)];
-          if (ia.naturalWidth !== ib.naturalWidth || ia.naturalHeight !== ib.naturalHeight) return { sameSize: false, share: 0, scale: 0 };
-          const rr = r as { x: number; y: number; w: number; h: number; nodeW: number };
-          const scale = ia.naturalWidth / rr.nodeW;
-          const px = (img: HTMLImageElement) => {
-            const c = document.createElement("canvas"); c.width = img.naturalWidth; c.height = img.naturalHeight;
-            const ctx = c.getContext("2d")!; ctx.drawImage(img, 0, 0);
-            return ctx.getImageData(Math.round(rr.x * scale), Math.round(rr.y * scale), Math.round(rr.w * scale), Math.round(rr.h * scale)).data;
-          };
-          const [da, db] = [px(ia), px(ib)];
-          let differing = 0;
-          for (let i = 0; i < da.length; i += 4) if (Math.abs(da[i] - db[i]) + Math.abs(da[i + 1] - db[i + 1]) + Math.abs(da[i + 2] - db[i + 2]) > 30) differing++;
-          return { sameSize: true, share: differing / (da.length / 4), scale };
-        }, [x.toString("base64"), y.toString("base64"), region] as const);
-        const diff = await diffOf(withBox, without);
-        const noise = await diffOf(withBox, withBox2);
-        expect(diff.sameSize, "with/without exports have the same dimensions").toBe(true);
-        expect(noise.sameSize, "with/with exports have the same dimensions").toBe(true);
-        expect(diff.share, `share of pixels in the box region that differ with/without the box (scale ${diff.scale.toFixed(2)})`).toBeGreaterThan(0.3);
-        expect(noise.share, `with/with noise share ${noise.share.toFixed(4)} must be far below with/without ${diff.share.toFixed(4)}`).toBeLessThan(diff.share / 5);
+        await expect(node.getByTestId("output-map-bounds")).toHaveCount(0);
+        await expect(node.getByTestId("output-map-metric-overlay")).toHaveCount(0);
+        await expect(page.getByTestId("result-card").getByTestId("output-map-bounds")).toHaveCount(1);
+        const [dl] = await Promise.all([page.waitForEvent("download", { timeout: 30_000 }), page.getByTestId("button-download-map-png").click({ timeout: T })]);
+        const buf = fs.readFileSync((await dl.path())!);
+        expect(buf.length, "downloaded PNG is non-empty").toBeGreaterThan(1000);
+        expect(buf.subarray(0, 8).toString("hex"), "PNG signature").toBe("89504e470d0a1a0a");
       } finally { await cleanup(page, id); }
     });
 
@@ -275,40 +243,26 @@ for (const theme of ["light", "dark"] as const) {
       } finally { await cleanup(page, id); }
     });
 
-    test("info button: mouse opens/closes, Enter opens, Escape closes and returns focus; icon buttons have names and work by keyboard; caption gone", async ({ page }) => {
+    test("the lead sentence shows without a click; icon buttons have names and work by keyboard; caption gone", async ({ page }) => {
       let id: string | null = null;
       try {
         id = await openOutputMap(page, "p-median-us", loadFixture("p-median-us"));
-        const info = page.getByTestId("button-output-map-info");
         const summary = page.getByTestId("output-map-narrative-summary");
-        await expect(info).toBeVisible({ timeout: T });
-        await expect(summary).toHaveCount(0);
+        await expect(summary).toBeVisible({ timeout: T });
+        expect((await summary.textContent())!.trim().length).toBeGreaterThan(20);
+        // MPR-6: the info popover and its button are gone.
+        await expect(page.getByTestId("button-output-map-info")).toHaveCount(0);
+        await expect(page.getByRole("button", { name: "About this result" })).toHaveCount(0);
 
         // Accessible names, no visible text, caption absent.
-        await expect(page.getByRole("button", { name: "About this result" })).toHaveCount(1);
         await expect(page.getByRole("button", { name: "Download PNG" })).toHaveCount(1);
         await expect(page.getByRole("button", { name: "Copy to clipboard" })).toHaveCount(1);
-        for (const tid of ["button-output-map-info", "button-download-map-png", "button-copy-map-clipboard"]) {
+        for (const tid of ["button-download-map-png", "button-copy-map-clipboard"]) {
           expect(((await page.getByTestId(tid).innerText()) ?? "").trim(), `${tid} is icon-only`).toBe("");
         }
         await expect(page.getByTestId("output-map-open-sites")).toHaveCount(0);
         await expect(page.getByText(/^Open warehouses:/)).toHaveCount(0);
-
-        // Mouse open, then close by clicking the button again.
-        await info.click({ timeout: T });
-        await expect(summary).toBeVisible({ timeout: T });
-        expect((await summary.textContent())!.trim().length).toBeGreaterThan(20);
-        await shot(page, `info-popover-${theme}.png`);
-        await info.click({ timeout: T });
-        await expect(summary).toHaveCount(0);
-
-        // Keyboard: Enter opens, Escape closes and focus is back on the button.
-        await info.focus();
-        await page.keyboard.press("Enter");
-        await expect(summary).toBeVisible({ timeout: T });
-        await page.keyboard.press("Escape");
-        await expect(summary).toHaveCount(0);
-        await expect(info).toBeFocused();
+        await shot(page, `result-card-${theme}.png`);
 
         // Download by keyboard (focus + Enter) really downloads a PNG.
         await page.getByTestId("button-download-map-png").focus();
@@ -325,52 +279,36 @@ for (const theme of ["light", "dark"] as const) {
       } finally { await cleanup(page, id); }
     });
 
-    test("phone width 390px: toggle row wraps, no horizontal page scroll, icon buttons reachable", async ({ page }) => {
+    test("tablet width 768px: toggle row wraps, no horizontal page scroll, icon buttons reachable (O5: no phone target)", async ({ page }) => {
       let id: string | null = null;
       try {
-        await page.setViewportSize({ width: 390, height: 844 });
+        await page.setViewportSize({ width: 768, height: 1024 });
         id = await openOutputMap(page, "p-median-us", loadFixture("p-median-us"));
         const row = page.getByTestId("output-map-toggles");
         await expect(row).toBeVisible({ timeout: T });
         expect(await row.evaluate(el => getComputedStyle(el).flexWrap)).toBe("wrap");
-        // It really wrapped: the row's items sit on more than one line.
-        const tops = await row.evaluate(el => [...el.children].map(c => Math.round(c.getBoundingClientRect().top)));
-        expect(new Set(tops).size, `row children tops ${tops}`).toBeGreaterThan(1);
         const scroll = await page.evaluate(() => ({ sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth, bsw: document.body.scrollWidth }));
         expect(scroll.sw, "no horizontal page scroll (documentElement)").toBeLessThanOrEqual(scroll.cw);
         expect(scroll.bsw, "no horizontal page scroll (body)").toBeLessThanOrEqual(scroll.cw);
 
-        for (const tid of ["button-output-map-info", "button-download-map-png", "button-copy-map-clipboard"]) {
+        for (const tid of ["button-download-map-png", "button-copy-map-clipboard"]) {
           const b = page.getByTestId(tid);
           await b.scrollIntoViewIfNeeded();
           const r = (await b.boundingBox())!;
           expect(r, `${tid} has a box`).toBeTruthy();
           expect(r.x, `${tid} inside viewport (left)`).toBeGreaterThanOrEqual(0);
-          expect(r.x + r.width, `${tid} inside viewport (right)`).toBeLessThanOrEqual(390);
+          expect(r.x + r.width, `${tid} inside viewport (right)`).toBeLessThanOrEqual(768);
           expect(r.width).toBeGreaterThanOrEqual(32);
           expect(r.height).toBeGreaterThanOrEqual(32);
           // Reachable: the topmost element at its centre is the button itself.
           const hit = await b.evaluate(el => { const q = el.getBoundingClientRect(); const t = document.elementFromPoint(q.x + q.width / 2, q.y + q.height / 2); return t === el || el.contains(t); });
           expect(hit, `${tid} is the topmost element at its centre`).toBe(true);
         }
-        // And the popover opens at phone width without pushing the page sideways.
-        await page.getByTestId("button-output-map-info").click({ timeout: T });
-        await expect(page.getByTestId("output-map-narrative-summary")).toBeVisible({ timeout: T });
-        const pr = (await page.getByTestId("output-map-narrative").boundingBox())!;
-        expect(pr.x, "popover inside viewport (left)").toBeGreaterThanOrEqual(0);
-        expect(pr.x + pr.width, "popover inside viewport (right)").toBeLessThanOrEqual(390);
-        await shot(page, `phone-${theme}.png`);
-        await expectBoxesDisjoint(page);
-        await page.setViewportSize({ width: 1280, height: 900 });
-        await expectBoxesDisjoint(page);
+        // The result card keeps inside the page at tablet width, above the map.
+        const card = (await page.getByTestId("result-card").boundingBox())!;
+        expect(card.x + card.width, "result card inside viewport (right)").toBeLessThanOrEqual(768);
+        await shot(page, `tablet-${theme}.png`);
       } finally { await cleanup(page, id); }
     });
   });
-}
-
-async function expectBoxesDisjoint(page: Page) {
-  const a = (await page.getByTestId("output-map-bounds").boundingBox())!;
-  const b = (await page.getByTestId("output-map-metric-overlay").boundingBox())!;
-  const overlap = a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
-  expect(overlap, `bounds ${JSON.stringify(a)} vs metric ${JSON.stringify(b)} must not intersect`).toBe(false);
 }

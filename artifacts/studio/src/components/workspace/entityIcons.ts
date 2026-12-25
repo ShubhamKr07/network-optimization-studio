@@ -9,6 +9,7 @@ import {
   DoorOpen,
   Factory,
   FolderOpen,
+  GitCompareArrows,
   Grid3x3,
   // Aliased: a bare `Map` import shadows the global Map constructor in a module
   // that is a natural place to later write `new Map()`.
@@ -69,6 +70,7 @@ const ENTITY_ICONS: Record<string, LucideIcon> = {
   "customer-assignments": ArrowRightLeft,
   flows: Waypoints,
   "service-stats": BarChart3,
+  compare: GitCompareArrows,
 };
 
 /**

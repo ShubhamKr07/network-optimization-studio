@@ -1,8 +1,10 @@
 import type { Edge, SolveResult } from "@workspace/api-client-react";
-import { formatMoney } from "@/lib/formatObjective";
+import { convertObjective, objectiveConverts, objectiveDimension, toDisplay } from "@workspace/units";
+import { formatMoney, objectiveModeOfDetails, suffixFor } from "@/lib/formatObjective";
 import { formatDistanceDisplay } from "@/lib/formatDistanceDisplay";
 import { bandDecimals, computeExclusiveBandCoverage, serviceEdgesFor } from "@/lib/bands";
-import { classifyResultOutcome, hasIncumbent } from "@/lib/resultOutcome";
+import { classifyResultOutcome, hasIncumbent, resultQualityText } from "@/lib/resultOutcome";
+import { reusedResultLabel } from "@/lib/solveRunTime";
 import { openSiteIds } from "@/lib/openSites";
 import { warehouseFigures } from "@/lib/warehouseFigures";
 
@@ -276,4 +278,55 @@ export function buildResultNarrative(modelId: string, result: SolveResult, ctx: 
     `${typical("A typical unit ships")}${vs} from the warehouse to the customer, and ${proven ? `${sites} the shortest overall shipping distance of ${anyN}` : `this is ${bestPlan}`}.`,
     bandText,
   );
+}
+
+// MPR-6 (O1, F26) — the ResultCard's facts line. Every figure comes from the
+// same envelope fields the Solution Summary reads; nothing is invented.
+export interface ResultFacts {
+  quality: "Proven optimal" | string;
+  objectiveText: string;
+  serviceText: string | null;
+  timeText: string;
+}
+
+const scaled = (v: number, div: number, digits: number, unit: string) =>
+  `${(v / div).toLocaleString("en-US", { minimumFractionDigits: digits, maximumFractionDigits: digits })} ${unit}`;
+
+/**
+ * `unit` is the DISPLAY unit (every model's canonical distance unit is "mi"). `null` = the
+ * model's unit has not resolved yet: distance-bearing figures read "—", never a guessed unit.
+ */
+export function buildResultFacts(modelId: string, result: SolveResult, unit: "mi" | "km" | null): ResultFacts {
+  // infeasible / no incumbent: the objective is solve.py's sentinel 0, never a figure to show.
+  if (!hasIncumbent(classifyResultOutcome(result))) {
+    return { quality: resultQualityText(result), objectiveText: "", serviceText: null, timeText: reusedResultLabel(result) ?? `Solved in ${result.runTimeSec.toFixed(1)} s` };
+  }
+  const dim = objectiveDimension(modelId, objectiveModeOfDetails(result.details));
+  const obj = unit == null ? result.objective : convertObjective(result.objective, dim, "mi", unit);
+  const suffix = unit == null ? "" : suffixFor(dim, unit);
+  let objectiveText: string;
+  if (unit == null && objectiveConverts(dim)) {
+    objectiveText = "—";
+  } else if (dim === "monetary") {
+    objectiveText = obj >= 1e9 ? `$${scaled(obj, 1e9, 2, "B")}` : obj >= 1e6 ? `$${scaled(obj, 1e6, 1, "M")}` : formatMoney(obj);
+  } else if (dim === "percent") {
+    objectiveText = `${obj.toFixed(2)} %`;
+  } else if (dim === "opaque") {
+    objectiveText = obj.toLocaleString("en-US");
+  } else {
+    objectiveText = obj >= 1e9 ? scaled(obj, 1e9, 2, `B ${suffix}`) : obj >= 1e6 ? scaled(obj, 1e6, 1, `M ${suffix}`) : `${Math.round(obj).toLocaleString("en-US")} ${suffix}`;
+  }
+
+  // The first (smallest) real band's cumulative share, e.g. "43% of demand within 200 mi".
+  const first = [...(result.metrics.bandCoverage ?? [])].filter(b => b.band > 0).sort((a, b) => a.band - b.band)[0];
+  const serviceText = first && unit != null
+    ? `${Math.round(first.percent)}% of demand within ${formatDistanceDisplay(Math.round(toDisplay(first.band, "mi", unit)))} ${unit}`
+    : null;
+
+  return {
+    quality: classifyResultOutcome(result) === "optimal" ? "Proven optimal" : resultQualityText(result),
+    objectiveText,
+    serviceText,
+    timeText: reusedResultLabel(result) ?? `Solved in ${result.runTimeSec.toFixed(1)} s`,
+  };
 }

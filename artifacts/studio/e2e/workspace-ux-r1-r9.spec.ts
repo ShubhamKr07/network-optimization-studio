@@ -238,10 +238,9 @@ test.describe("Workspace UX bundle (R1-R9)", () => {
     await solveViaApi(page, id2);
 
     await gotoScenario(page, "/chapter-3", id);
-    await page.getByTestId("sidebar-output-cost-summary").click();
-    await page.getByTestId("button-toggle-compare").click({ timeout: HEADER_TIMEOUT }); // SCU-1.3 — picker is hidden by default
-    await expect(page.getByTestId("cost-summary-compare-toggles")).toBeVisible({ timeout: HEADER_TIMEOUT });
-    const toggle2 = page.locator(`[data-testid="cost-summary-compare-toggle-${id2}"] input[type="checkbox"]`);
+    await page.getByTestId("sidebar-output-compare").click();
+    await expect(page.getByTestId("compare-picker")).toBeVisible({ timeout: HEADER_TIMEOUT });
+    const toggle2 = page.locator(`[data-testid="compare-toggle-${id2}"] input[type="checkbox"]`);
     await toggle2.check();
 
     await expect(page.getByTestId("cost-summary-compare-table")).toBeVisible();
@@ -261,8 +260,11 @@ test.describe("Workspace UX bundle (R1-R9)", () => {
     // on-screen column order; never a filter on the metric table.
     await expect(page.getByTestId("button-filter-menu-trigger")).toHaveCount(0);
     const cmpRows = await page.locator('[data-testid="cost-summary-compare-table"] tbody tr').count();
-    const { csv: cmpCsv, json: cmpJson } = await expectCsvJsonDownload(page, "button-download-cost-summary", { csvName: "cost-summary-compare.csv", entity: "costSummaryCompare", rows: cmpRows });
+    // O13: the CSV/JSON carry one csv-only row the table does not show: `reused` (true/false per scenario).
+    const { csv: cmpCsv, json: cmpJson } = await expectCsvJsonDownload(page, "button-download-cost-summary", { csvName: "cost-summary-compare.csv", entity: "costSummaryCompare", rows: cmpRows + 1 });
     expect(cmpCsv.text.split("\n")[0].startsWith("metric,")).toBe(true);
+    // (a real solve may be served from the result cache, so the flags are true or false, never absent)
+    expect(cmpCsv.text.split("\n").filter(l => /^reused,(true|false),(true|false)$/.test(l))).toHaveLength(1);
     expect(cmpJson.rows[0].values.map((v: { scenarioId: number }) => v.scenarioId)).toEqual([Number(id), Number(id2)]);
 
     await page.request.delete(`/api/scenarios/${id}`);
@@ -288,10 +290,9 @@ test.describe("Workspace UX bundle (R1-R9)", () => {
 
     try {
       await gotoScenario(page, "/chapter-5/transport", idA);
-      await page.getByTestId("sidebar-output-cost-summary").click();
-      await page.getByTestId("button-toggle-compare").click({ timeout: HEADER_TIMEOUT }); // SCU-1.3 — picker is hidden by default
-      await expect(page.getByTestId("cost-summary-compare-toggles")).toBeVisible({ timeout: HEADER_TIMEOUT });
-      const toggleB = page.locator(`[data-testid="cost-summary-compare-toggle-${idB}"] input[type="checkbox"]`);
+      await page.getByTestId("sidebar-output-compare").click();
+      await expect(page.getByTestId("compare-picker")).toBeVisible({ timeout: HEADER_TIMEOUT });
+      const toggleB = page.locator(`[data-testid="compare-toggle-${idB}"] input[type="checkbox"]`);
       await toggleB.check();
 
       await expect(page.getByTestId("cost-summary-compare-table")).toBeVisible();

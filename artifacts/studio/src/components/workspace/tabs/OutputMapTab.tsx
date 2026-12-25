@@ -15,14 +15,17 @@ import { copyMapToClipboard, downloadMapAsPng, isClipboardImageWriteSupported } 
 import { toast } from "@/hooks/use-toast";
 import { classifyResultOutcome, hasIncumbent, resultQualityText } from "@/lib/resultOutcome";
 import { FloorExceedsMaxAlert } from "@/components/workspace/FloorExceedsMaxAlert";
-import { buildResultNarrative, legLabel } from "@/lib/resultNarrative";
+import { buildResultFacts, buildResultNarrative, legLabel } from "@/lib/resultNarrative";
 import { formatCityState } from "@/lib/formatLocation";
 import type { EntityIdentity } from "@/lib/entityIdentity";
-import { OutputMapNarrative, ICON_BUTTON } from "@/components/workspace/tabs/OutputMapNarrative";
+import { ResultCard, Term } from "@/components/workspace/ResultCard";
 import { chapterForModelId } from "@/lib/chapters";
 import { MINE_ROLE, PLANT_ROLE } from "@/components/workspace/map/types";
 import { reusedResultLabel } from "@/lib/solveRunTime";
 import { solveBounds } from "@/lib/solveBounds";
+
+const ICON_BUTTON =
+  "grid size-8 place-items-center rounded border hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
 
 // jade-B1 (#8 timing overlay, spec §9) — a frozen, per-history-entry solve
 // timing. Optional/no default — when the caller (eventually INT) has no
@@ -130,6 +133,8 @@ interface OutputMapTabProps {
   // (Workspace picks it from its in-memory history; no fetch), for the
   // narrative's "vs your previous run" parenthetical. Absent = no comparison.
   previousResult?: SolveResult | null;
+  /** MPR-6 — the result card's "Ask why these sites" chip. Absent = the chip does nothing. */
+  onAskWatBot?: (question: string) => void;
 }
 
 // A3.1 — Output Map tab: re-homes NetworkMap with independent layer toggles
@@ -146,7 +151,7 @@ interface OutputMapTabProps {
 export function OutputMapTab({
   dataset, warehouseStatuses, result, bands, inboundBands, countryBounds,
   addedWarehouses = [], addedCustomers = [], hideClosedWarehouses = false, modelId,
-  plants = [], timing, displayIdById = {}, identityById = {}, previousResult = null,
+  plants = [], timing, displayIdById = {}, identityById = {}, previousResult = null, onAskWatBot,
 }: OutputMapTabProps) {
   const unit = useDisplayUnit();
   const [showWarehouses, setShowWarehouses] = useState(true);
@@ -297,7 +302,6 @@ export function OutputMapTab({
 
   const copyDownloadButtons = (
     <div className="flex items-center gap-2 ml-auto">
-      {narrative && <OutputMapNarrative narrative={narrative} />}
       <button
         type="button"
         data-testid="button-download-map-png"
@@ -342,8 +346,106 @@ export function OutputMapTab({
     ],
   };
 
+  const solverDetails = (
+    <>
+    {/* OMQ-1 — solver bounds + gap, left (zoom control is off). */}
+    {bounds && (
+      <div
+        data-testid="output-map-bounds"
+        className="leading-tight"
+      >
+        <div><span className="text-muted-foreground"><Term term="bounds">Upper bound</Term>: </span><span className="font-medium font-mono" data-testid="output-map-bound-upper">{bounds.upper == null ? "—" : fmtObjective(bounds.upper)}</span></div>
+        <div><span className="text-muted-foreground"><Term term="bounds">Lower bound</Term>: </span><span className="font-medium font-mono" data-testid="output-map-bound-lower">{bounds.lower == null ? "—" : fmtObjective(bounds.lower)}</span></div>
+        <div><span className="text-muted-foreground"><Term term="gap">Gap</Term>: </span><span className="font-medium font-mono" data-testid="output-map-bound-gap">{bounds.gap == null ? "—" : `${(bounds.gap * 100).toFixed(2)}%`}{bounds.provenOptimal && " (proven optimal)"}</span></div>
+      </div>
+    )}
+    {/* B2.1-T2 (item 2) — objective/weighted-avg-distance card, right; follows
+        the result-history stepper (`result` is `displayedResult`). */}
+    {result && (
+      <div
+        data-testid="output-map-metric-overlay"
+        className="leading-tight"
+      >
+        {showIncumbent ? (
+          <>
+            <div>
+              <span className="text-muted-foreground">Objective: </span>
+              <span className="font-medium font-mono">{fmtObjective(result.objective)}</span>
+            </div>
+            {/* jade-B1 (#3 three weighted-average distances, spec §4) — a
+                two-echelon result (>=2 avgDistanceByLeg entries) shows one
+                labelled line per leg PLUS an overall line; every other
+                (single-leg/no-leg) model keeps the single existing line.
+                Labels derive from the leg string itself via the same
+                legLabel() this file already uses for the leg-toggle
+                checkboxes above — never a hardcoded "Plant"/"Warehouse"
+                allowlist, so this generalizes to any two-echelon model. */}
+            {result.metrics.avgDistanceByLeg && result.metrics.avgDistanceByLeg.length >= 2 ? (
+              <>
+                {result.metrics.avgDistanceByLeg.map(l => (
+                  <div key={l.leg} data-testid={`output-map-leg-avg-${l.leg}`}>
+                    <span className="text-muted-foreground">{legLabel(l.leg)} avg distance: </span>
+                    <span className="font-medium font-mono">{showDistance(l.avgDistance)}</span>
+                  </div>
+                ))}
+                <div data-testid="output-map-overall-avg">
+                  <span className="text-muted-foreground">Overall avg distance: </span>
+                  <span className="font-medium font-mono">
+                    {result.metrics.weightedAvgDistance != null ? showDistance(result.metrics.weightedAvgDistance) : "—"}
+                  </span>
+                </div>
+              </>
+            ) : (
+              <div>
+                <span className="text-muted-foreground">Weighted avg distance: </span>
+                <span className="font-medium font-mono">
+                  {result.metrics.weightedAvgDistance != null ? showDistance(result.metrics.weightedAvgDistance) : "—"}
+                </span>
+              </div>
+            )}
+          </>
+        ) : (
+          // ch5-edit-12 — no incumbent to report (infeasible/no_solution/
+          // unbounded/error). Truthful text, not a 0/— number that reads
+          // as a real result — matches resultQualityText's own wording
+          // (CostSummaryTab's "Quality" row) so the two surfaces agree.
+          <div data-testid="output-map-no-incumbent">
+            <span className="text-muted-foreground">Objective: </span>
+            <span className="font-medium text-warning">{resultQualityText(result!)}</span>
+          </div>
+        )}
+        <div data-testid="output-map-solver"><span className="text-muted-foreground">Solver: </span><span className="font-medium">{result.solverUsed}</span></div>
+        {/* jade-B1 (#8 timing overlay, spec §9) — suppressed entirely
+            (no DOM at all) when the caller has no matching timing for
+            the displayed result, per the spec's explicit "suppress
+            rather than show a mismatched value" resolution. */}
+        {reusedResultLabel(result) ? (
+          // MPR-4c — a cache-served result: the per-run queued/active
+          // timing is meaningless (0.0 s); same label as the other surfaces.
+          <div data-testid="output-map-timing" className="font-medium">{reusedResultLabel(result)}</div>
+        ) : timing && (
+          <div data-testid="output-map-timing">
+            <span className="text-muted-foreground">Solve time: </span>
+            <span className="font-medium font-mono">{timing.totalSec.toFixed(1)}s</span>
+            <span className="text-muted-foreground"> (queued {timing.queuedSec.toFixed(1)}s · active {timing.activeSec.toFixed(1)}s)</span>
+          </div>
+        )}
+      </div>
+    )}
+    </>
+  );
+
   return (
     <div className="h-full flex flex-col gap-3" data-testid="output-map-tab">
+      {result && (
+        <ResultCard
+          narrative={narrative}
+          facts={buildResultFacts(modelId ?? "", result, distanceUnit == null ? null : unit.effectiveUnit(distanceUnit))}
+          details={solverDetails}
+          onAsk={q => onAskWatBot?.(q)}
+          askQuestion="Why did the solver choose these sites?"
+        />
+      )}
       <div className="flex items-center gap-5 flex-wrap flex-shrink-0" data-testid="output-map-toggles">
         <div className="flex items-center gap-1.5">
           <label className="inline-flex h-6 w-6 items-center justify-center">
@@ -442,94 +544,6 @@ export function OutputMapTab({
       <FloorExceedsMaxAlert result={result} formatDistance={showDistance} className="mx-2 mt-2" />
 
       <div className="flex-1 min-h-0 relative" ref={mapRef}>
-        {/* OMQ-5 — one wrapper holds both boxes so they wrap to two rows instead of
-            overlapping at narrow widths. Inside mapRef so the PNG includes them;
-            pointer-events-none so they never block map pan/zoom/click. */}
-        <div className="absolute top-2 inset-x-2 z-[1000] pointer-events-none flex flex-wrap justify-between items-start gap-2">
-        {/* OMQ-1 — solver bounds + gap, left (zoom control is off). */}
-        {bounds && (
-          <div
-            data-testid="output-map-bounds"
-            className="bg-card rounded-md border shadow px-2.5 py-1.5 text-xs leading-tight"
-          >
-            <div><span className="text-muted-foreground">Upper bound: </span><span className="font-medium font-mono" data-testid="output-map-bound-upper">{bounds.upper == null ? "—" : fmtObjective(bounds.upper)}</span></div>
-            <div><span className="text-muted-foreground">Lower bound: </span><span className="font-medium font-mono" data-testid="output-map-bound-lower">{bounds.lower == null ? "—" : fmtObjective(bounds.lower)}</span></div>
-            <div><span className="text-muted-foreground">Gap: </span><span className="font-medium font-mono" data-testid="output-map-bound-gap">{bounds.gap == null ? "—" : `${(bounds.gap * 100).toFixed(2)}%`}{bounds.provenOptimal && " (proven optimal)"}</span></div>
-          </div>
-        )}
-        {/* B2.1-T2 (item 2) — objective/weighted-avg-distance card, right; follows
-            the result-history stepper (`result` is `displayedResult`). */}
-        {result && (
-          <div
-            data-testid="output-map-metric-overlay"
-            className="ml-auto bg-background/80 backdrop-blur rounded-md border shadow px-2.5 py-1.5 text-xs leading-tight"
-          >
-            {showIncumbent ? (
-              <>
-                <div>
-                  <span className="text-muted-foreground">Objective: </span>
-                  <span className="font-medium font-mono">{fmtObjective(result.objective)}</span>
-                </div>
-                {/* jade-B1 (#3 three weighted-average distances, spec §4) — a
-                    two-echelon result (>=2 avgDistanceByLeg entries) shows one
-                    labelled line per leg PLUS an overall line; every other
-                    (single-leg/no-leg) model keeps the single existing line.
-                    Labels derive from the leg string itself via the same
-                    legLabel() this file already uses for the leg-toggle
-                    checkboxes above — never a hardcoded "Plant"/"Warehouse"
-                    allowlist, so this generalizes to any two-echelon model. */}
-                {result.metrics.avgDistanceByLeg && result.metrics.avgDistanceByLeg.length >= 2 ? (
-                  <>
-                    {result.metrics.avgDistanceByLeg.map(l => (
-                      <div key={l.leg} data-testid={`output-map-leg-avg-${l.leg}`}>
-                        <span className="text-muted-foreground">{legLabel(l.leg)} avg distance: </span>
-                        <span className="font-medium font-mono">{showDistance(l.avgDistance)}</span>
-                      </div>
-                    ))}
-                    <div data-testid="output-map-overall-avg">
-                      <span className="text-muted-foreground">Overall avg distance: </span>
-                      <span className="font-medium font-mono">
-                        {result.metrics.weightedAvgDistance != null ? showDistance(result.metrics.weightedAvgDistance) : "—"}
-                      </span>
-                    </div>
-                  </>
-                ) : (
-                  <div>
-                    <span className="text-muted-foreground">Weighted avg distance: </span>
-                    <span className="font-medium font-mono">
-                      {result.metrics.weightedAvgDistance != null ? showDistance(result.metrics.weightedAvgDistance) : "—"}
-                    </span>
-                  </div>
-                )}
-              </>
-            ) : (
-              // ch5-edit-12 — no incumbent to report (infeasible/no_solution/
-              // unbounded/error). Truthful text, not a 0/— number that reads
-              // as a real result — matches resultQualityText's own wording
-              // (CostSummaryTab's "Quality" row) so the two surfaces agree.
-              <div data-testid="output-map-no-incumbent">
-                <span className="text-muted-foreground">Objective: </span>
-                <span className="font-medium text-warning">{resultQualityText(result!)}</span>
-              </div>
-            )}
-            {/* jade-B1 (#8 timing overlay, spec §9) — suppressed entirely
-                (no DOM at all) when the caller has no matching timing for
-                the displayed result, per the spec's explicit "suppress
-                rather than show a mismatched value" resolution. */}
-            {reusedResultLabel(result) ? (
-              // MPR-4c — a cache-served result: the per-run queued/active
-              // timing is meaningless (0.0 s); same label as the other surfaces.
-              <div data-testid="output-map-timing" className="font-medium">{reusedResultLabel(result)}</div>
-            ) : timing && (
-              <div data-testid="output-map-timing">
-                <span className="text-muted-foreground">Solve time: </span>
-                <span className="font-medium font-mono">{timing.totalSec.toFixed(1)}s</span>
-                <span className="text-muted-foreground"> (queued {timing.queuedSec.toFixed(1)}s · active {timing.activeSec.toFixed(1)}s)</span>
-              </div>
-            )}
-          </div>
-        )}
-        </div>
         <NetworkMap
           dataset={effectiveDataset}
           warehouseStatuses={warehouseStatuses}

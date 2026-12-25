@@ -52,7 +52,7 @@ export function scenarioObjectiveMode(
 // adds locale formatting and the suffix string on top. It holds no mapping
 // of its own — the suffix below is keyed on the already-resolved
 // `ObjectiveDimension`, never re-derived from `modelId` directly.
-function suffixFor(dim: ObjectiveDimension, unit: CanonicalUnit): string {
+export function suffixFor(dim: ObjectiveDimension, unit: CanonicalUnit): string {
   switch (dim) {
     case "demand-distance":
       return `demand-${unit}`;

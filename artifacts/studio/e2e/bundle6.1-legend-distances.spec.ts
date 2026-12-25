@@ -125,10 +125,16 @@ test.describe("Bundle 6.1 — Map legend (Input size ramp, Output states, layer-
       // Exactly one legend box for the Input Map.
       await expect(page.getByTestId("map-legend")).toHaveCount(1);
 
-      // Status entries (Potential/Fixed-Open/Inactive) — each triangle swatch
-      // fits its 24px cell (resolution #1) and the label sits alongside it.
+      // Status entries (Candidate / Force open / Excluded — MPR-6: the tables' words) — each
+      // triangle swatch fits its 24px cell (resolution #1) and the label sits alongside it.
       for (const status of ["active", "forced_open", "inactive"]) {
         await assertSwatchContained(page, `legend-status-${status}`);
+      }
+      for (const word of ["Candidate", "Force open", "Excluded"]) {
+        await expect(page.getByTestId("map-legend").getByText(word, { exact: true })).toBeVisible();
+      }
+      for (const old of ["Potential", "Fixed-Open", "Inactive"]) {
+        await expect(page.getByTestId("map-legend").getByText(old, { exact: true })).toHaveCount(0);
       }
 
       // "Size customers by demand" now defaults OFF for every model (human
@@ -187,6 +193,7 @@ test.describe("Bundle 6.1 — Map legend (Input size ramp, Output states, layer-
       await expect(legend.getByText("Open", { exact: true })).toBeVisible();
       await expect(legend).not.toContainText("Forced Open");
       await expect(page.getByTestId("legend-output-potential")).toBeVisible();
+      await expect(legend.getByText("Candidate", { exact: true })).toBeVisible(); // MPR-6: was "Potential"
       await expect(page.getByTestId("legend-output-customer")).toBeVisible();
 
       // Resolution #1 — Output has no demand ramp at all (no "size by

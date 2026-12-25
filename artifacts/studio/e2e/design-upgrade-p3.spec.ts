@@ -780,12 +780,9 @@ async function clickOutputBackground(page: Page): Promise<void> {
   expect(spot, "an empty map point to click").not.toBeNull();
   await clickAt(page, spot!.x, spot!.y);
 }
-// OMQ-3 — the narrative lives in an info popover: open it, read, close (an outside click also closes it, so re-open on each read).
+// MPR-6 — the narrative is the result card's lead sentence (no info popover to open).
 async function narrativeText(page: Page): Promise<string> {
-  await page.getByTestId("button-output-map-info").click({ timeout: T });
-  const text = await page.getByTestId("output-map-narrative-summary").innerText();
-  await page.keyboard.press("Escape");
-  return text;
+  return page.getByTestId("output-map-narrative-summary").innerText({ timeout: T });
 }
 const legendOpacity = (page: Page) => page.locator(`${OUT} [data-testid="map-legend"]`).evaluate(el => parseFloat(getComputedStyle(el).opacity));
 const visibleTooltips = (page: Page) =>
@@ -998,11 +995,11 @@ test.describe("DU-3.5 Output Map filter, popup, legend (desktop)", () => {
       await page.mouse.move(2, 2);
       await expect.poll(() => legendOpacity(page), { timeout: T }).toBe(1);
 
-      // Hover: the customer's tooltip shows (precondition) and the legend fades.
+      // Hover: the customer's tooltip shows (precondition); MPR-6 (F30): the legend no longer fades under it.
       await page.mouse.move(c.x, c.y);
       await expect.poll(async () => (await visibleTooltips(page)).filter(t => t.startsWith("Customer ·")).length, { timeout: T, message: "hover shows the customer tooltip" }).toBe(1);
-      await expect.poll(() => legendOpacity(page), { timeout: T, message: "legend fades while a tooltip is open" }).toBeLessThanOrEqual(0.2);
-      await shot(page.locator(OUT), "06-legend-faded-under-tooltip.png");
+      expect(await legendOpacity(page), "legend stays fully opaque while a tooltip is open").toBe(1);
+      await shot(page.locator(OUT), "06-legend-under-tooltip.png");
 
       // Click: the popup opens and the customer's OWN tooltip is gone.
       await clickAt(page, c.x, c.y);
@@ -1010,7 +1007,7 @@ test.describe("DU-3.5 Output Map filter, popup, legend (desktop)", () => {
       await expect(popup).toBeVisible({ timeout: T });
       await page.waitForTimeout(500);
       expect((await visibleTooltips(page)).filter(t => t.startsWith("Customer ·")), "no tooltip for the popup's own customer").toEqual([]);
-      await expect.poll(() => legendOpacity(page), { timeout: T, message: "legend stays faded while the popup is open" }).toBeLessThanOrEqual(0.2);
+      expect(await legendOpacity(page), "legend stays fully opaque while the popup is open").toBe(1);
 
       // JADE popup: header city, one row per product with its warehouse and each feeding source, from the fixture.
       const text = (await popup.locator(".leaflet-popup-content").innerText()).replace(/\s+/g, " ");
@@ -1033,7 +1030,7 @@ test.describe("DU-3.5 Output Map filter, popup, legend (desktop)", () => {
       await popup.locator(".leaflet-popup-close-button").click({ timeout: T });
       await expect(popup).toHaveCount(0);
       await page.mouse.move(2, 2);
-      await expect.poll(() => legendOpacity(page), { timeout: T, message: "legend returns to full opacity" }).toBe(1);
+      await expect.poll(() => legendOpacity(page), { timeout: T, message: "legend is at full opacity" }).toBe(1);
       await page.mouse.move(c.x, c.y);
       await expect.poll(async () => (await visibleTooltips(page)).filter(t => t.startsWith("Customer ·")).length, { timeout: T, message: "tooltip is back after the popup closes" }).toBe(1);
     } finally {

@@ -228,7 +228,7 @@ describe("Workspace — two-echelon-jade-us effective-row projection (Gate 6.5)"
     const whMarker = container.querySelector(".wh-marker") as HTMLElement;
     expect(whMarker).not.toBeNull();
     fireEvent.click(whMarker);
-    expect(screen.getByTestId("map-details-status")).toHaveTextContent("Inactive");
+    expect(screen.getByTestId("map-details-status")).toHaveTextContent("Excluded");
   });
 
   it("an added plant is unioned onto the base plant, both rendered on the map", () => {

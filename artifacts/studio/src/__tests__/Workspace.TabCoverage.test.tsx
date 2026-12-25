@@ -60,6 +60,7 @@ vi.mock("react-leaflet", async () => {
     useMap: () => ({
       setView: vi.fn(),
       fitBounds: vi.fn(),
+      getSize: () => ({ x: 0, y: 0 }),
       getContainer: () => document.createElement("div"),
       invalidateSize: vi.fn(),
       // DU-3.4 — MapOverlayEvents subscribes to tooltip/popup events.
@@ -176,6 +177,8 @@ const OPEN_WAREHOUSES: TabCoverageEntry = { sidebarId: "open-warehouses", tabTes
 const CUSTOMER_ASSIGNMENTS: TabCoverageEntry = { sidebarId: "customer-assignments", tabTestId: "button-download-assignments" };
 const FLOWS: TabCoverageEntry = { sidebarId: "flows", tabTestId: "button-download-flows" };
 const COST_SUMMARY: TabCoverageEntry = { sidebarId: "cost-summary", tabTestId: "button-download-cost-summary" };
+// MPR-6 — Compare scenarios is its own result view (always lists wherever costSummary does).
+const COMPARE: TabCoverageEntry = { sidebarId: "compare", tabTestId: "compare-tab" };
 const SERVICE_STATS: TabCoverageEntry = { sidebarId: "service-stats", tabTestId: "button-download-service-stats" };
 
 // MPR-3b (DU-6.2, D19) — there is no Save on any input tab: edits autosave. This replaces the WQF-C2 "where does Save
@@ -210,7 +213,7 @@ const TABLE_TABS_BY_MODEL: Record<string, readonly string[]> = {
 // own tables register as `super-<id>` (its Plants/Customers/Warehouses are not the JADE/p-median tabs); Transportation
 // Costs is the one shared tab.
 describe("Workspace tab coverage — table registry", () => {
-  const OUTPUT_TABLE_TABS = ["open-warehouses", "customer-assignments", "flows", "cost-summary", "service-stats"];
+  const OUTPUT_TABLE_TABS = ["open-warehouses", "customer-assignments", "flows", "cost-summary", "service-stats"]; // compare reuses the cost-summary-compare table (not a registered tab of its own)
   it("every table tab id is in TABLE_TABS", () => {
     const registered = new Set(TABLE_TABS.map(t => t.tab));
     for (const [modelId, tabs] of Object.entries(TABLE_TABS_BY_MODEL))
@@ -312,6 +315,7 @@ describe("Workspace tab coverage — p-median-us", () => {
         OPEN_WAREHOUSES,
         CUSTOMER_ASSIGNMENTS,
         COST_SUMMARY,
+        COMPARE,
         SERVICE_STATS,
         // "flows" deliberately NOT included — not in this model's
         // outputGrids capability, so (T9, B2) its sidebar entry doesn't
@@ -411,6 +415,7 @@ describe("Workspace tab coverage — transport-coal", () => {
         OUTPUT_MAP,
         FLOWS,
         COST_SUMMARY,
+        COMPARE,
         SERVICE_STATS,
         // "open-warehouses"/"customer-assignments" deliberately NOT
         // included — transport-coal has no facility-location concept, so
@@ -522,6 +527,7 @@ describe("Workspace tab coverage — two-echelon-gold-au", () => {
         FLOWS,
         CUSTOMER_ASSIGNMENTS,
         COST_SUMMARY,
+        COMPARE,
         SERVICE_STATS,
         // two-echelon-gold-au is the one model whose outputGrids includes
         // all 5 grid entries — its Edge.leg values map 1:1 onto both
@@ -648,6 +654,7 @@ describe("Workspace tab coverage — two-echelon-jade-us", () => {
         { sidebarId: "customer-assignments", tabTestId: "jade-assignments-tab" },
         { sidebarId: "flows", tabTestId: "jade-flows-tab" },
         COST_SUMMARY,
+        COMPARE,
         SERVICE_STATS,
         // two-echelon-jade-us is the SECOND model whose outputGrids
         // includes all 5 grid entries (like two-echelon-gold-au) — its
@@ -751,6 +758,7 @@ describe("Workspace tab coverage — p-median-brazil", () => {
         OPEN_WAREHOUSES,
         CUSTOMER_ASSIGNMENTS,
         COST_SUMMARY,
+        COMPARE,
         SERVICE_STATS,
       ],
       "p-median-brazil",
@@ -854,6 +862,7 @@ describe("Workspace tab coverage — max-coverage-us", () => {
         OPEN_WAREHOUSES,
         CUSTOMER_ASSIGNMENTS,
         COST_SUMMARY,
+        COMPARE,
         SERVICE_STATS,
       ],
       "max-coverage-us",
@@ -964,6 +973,7 @@ describe("Workspace tab coverage — delivery-teaching-us", () => {
         OPEN_WAREHOUSES,
         CUSTOMER_ASSIGNMENTS,
         COST_SUMMARY,
+        COMPARE,
         SERVICE_STATS,
       ],
       "delivery-teaching-us",

@@ -12,7 +12,6 @@ import { getLegColor, isInboundLeg } from "@/lib/legPalette";
 import { servingWarehouseIds } from "@/lib/warehouseFigures";
 import { productRoutesFor } from "@/lib/productRoutes";
 import { escapeHtml } from "@/lib/escapeHtml";
-import { MapOverlayEvents } from "@/components/workspace/map/MapOverlayEvents";
 import { getMapBoundsProps, type CountryBounds } from "@/lib/mapBounds";
 import { MapLegend } from "@/components/workspace/map/MapLegend";
 import { InvalidateOnResize } from "@/components/workspace/map/InvalidateOnResize";
@@ -237,7 +236,10 @@ function FitBounds({ bounds }: { bounds: [[number, number], [number, number]] })
   const map = useMap();
   const [[s, w], [n, e]] = bounds;
   useEffect(() => {
-    map.fitBounds([[s, w], [n, e]]);
+    // MPR-6 (F33) — fit tight to the drawn markers, with a fixed pixel margin.
+    // (a container not yet laid out, or under 2 x 28 px, would make the padded zoom NaN)
+    const { x, y } = map.getSize();
+    map.fitBounds([[s, w], [n, e]], { padding: x > 56 && y > 56 ? [28, 28] : [0, 0] });
   }, [map, s, w, n, e]);
   return null;
 }
@@ -514,7 +516,6 @@ export function NetworkMap({
   // degenerate-guard's LAST-resort fallback tier.
   const [selectedCustomerId, setSelectedCustomerId] = useState<string | null>(null);
   const [selectedWarehouseId, setSelectedWarehouseId] = useState<string | null>(null);
-  const [overlayOpen, setOverlayOpen] = useState(false);
   // A re-solve may close the selected warehouse; its filter would dim every lane.
   useEffect(() => { setSelectedWarehouseId(null); }, [result]);
   useEffect(() => { onWarehouseSelectionChange?.(selectedWarehouseId); }, [selectedWarehouseId, onWarehouseSelectionChange]);
@@ -749,10 +750,10 @@ export function NetworkMap({
         zoomControl={false}
         boxZoom={false}
       >
-        <FitBounds bounds={effectiveBounds} />
+        {/* a zero-area box (every marker on one point) would zoom to the max; use the padded box then */}
+        <FitBounds bounds={rawBounds[0][0] < rawBounds[1][0] || rawBounds[0][1] < rawBounds[1][1] ? rawBounds : effectiveBounds} />
         <InvalidateOnResize />
         <MapClickDeselect onDeselect={handleDeselect} />
-        <MapOverlayEvents onChange={setOverlayOpen} />
 
         {popupInfo && (
           <CustomerPopup
@@ -1007,7 +1008,6 @@ export function NetworkMap({
         distanceUnit={distanceUnit}
         hasPlants={plants.length > 0}
         showPlantLayer={showPlantMarkers}
-        dimmed={overlayOpen}
       />
     </div>
   );

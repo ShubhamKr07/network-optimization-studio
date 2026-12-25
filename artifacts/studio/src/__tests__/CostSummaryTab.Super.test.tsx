@@ -15,6 +15,7 @@ vi.mock("@workspace/api-client-react", () => ({
 }));
 
 import { CostSummaryTab } from "@/components/workspace/tabs/CostSummaryTab";
+import { CompareTab } from "@/components/workspace/tabs/CompareTab";
 
 const result = superResultJson as unknown as SolveResult;
 const m = result.metrics as Record<string, number>;
@@ -26,7 +27,7 @@ const wrap = (ui: React.ReactElement) => render(<UnitProvider><ExportProvider va
 
 describe("CostSummaryTab — super-model", () => {
   it("renders the seven summary lines from the real solve and no generic duplicates", () => {
-    wrap(<CostSummaryTab result={result} scenarioId={1} modelId="super-model" />);
+    wrap(<CostSummaryTab result={result} modelId="super-model" />);
     const t = (id: string) => screen.getByTestId(id);
     expect(t("cost-summary-value-objective")).toHaveTextContent("$254,060,829");
     expect(t("cost-summary-value-total-cost")).toHaveTextContent(cents(m.totalCost));
@@ -43,9 +44,8 @@ describe("CostSummaryTab — super-model", () => {
 
   it("adds the seven rows per column in compare mode", () => {
     const [a, b] = [scenario(1), scenario(2)];
-    wrap(<CostSummaryTab result={a.result} scenarioId={1} modelId="super-model" scenarios={[a, b]} />);
-    fireEvent.click(screen.getByTestId("button-toggle-compare"));
-    fireEvent.click(screen.getByTestId("cost-summary-compare-toggle-2").querySelector("input")!);
+    wrap(<CompareTab scenarioId={1} modelId="super-model" scenarios={[a, b]} />);
+    fireEvent.click(screen.getByTestId("compare-toggle-2").querySelector("input")!);
     for (const id of [1, 2]) {
       expect(screen.getByTestId(`cost-summary-compare-total-cost-${id}`)).toHaveTextContent(cents(m.totalCost));
       expect(screen.getByTestId(`cost-summary-compare-dist-plant-wh-${id}`)).toHaveTextContent("1,229.2");
@@ -53,13 +53,12 @@ describe("CostSummaryTab — super-model", () => {
     expect(screen.queryByTestId("cost-summary-compare-distance-1")).not.toBeInTheDocument();
   });
 
-  it("compare 'Open facilities' shows city names (not raw ids) from the solved inputs", () => {
+  it("compare 'Open sites' shows city names (not raw ids) from the solved inputs", () => {
     const row = (id: string, city: string, state: string) => ({ id, city, state, lat: 0, lng: 0 });
     const inputs = { plants: [], customers: [], warehouses: [row("wh-11", "Phoenix", "AZ"), row("wh-14", "Denver", "CO")] };
     const [a, b] = [{ ...scenario(1), inputs }, { ...scenario(2), inputs }] as Scenario[];
-    wrap(<CostSummaryTab result={a.result} scenarioId={1} modelId="super-model" scenarios={[a, b]} locationById={{}} />);
-    fireEvent.click(screen.getByTestId("button-toggle-compare"));
-    fireEvent.click(screen.getByTestId("cost-summary-compare-toggle-2").querySelector("input")!);
+    wrap(<CompareTab scenarioId={1} modelId="super-model" scenarios={[a, b]} locationById={{}} />);
+    fireEvent.click(screen.getByTestId("compare-toggle-2").querySelector("input")!);
     const cell = screen.getByTestId("cost-summary-compare-open-facility-1-wh-11");
     expect(cell).toHaveTextContent("Phoenix, AZ");
     expect(screen.getByTestId("cost-summary-compare-open-facility-1-wh-14")).toHaveTextContent("Denver, CO");

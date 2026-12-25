@@ -27,6 +27,7 @@ const OUTPUT_IDS = [
   "customer-assignments",
   "flows",
   "service-stats",
+  "compare",
 ];
 
 describe("entityIcons", () => {

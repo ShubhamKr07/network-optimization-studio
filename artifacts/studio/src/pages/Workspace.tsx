@@ -72,6 +72,7 @@ import { OutputMapTab, type SolveTiming } from "@/components/workspace/tabs/Outp
 import { AssignmentsTab } from "@/components/workspace/tabs/AssignmentsTab";
 import { OpenWarehousesTab } from "@/components/workspace/tabs/OpenWarehousesTab";
 import { CostSummaryTab } from "@/components/workspace/tabs/CostSummaryTab";
+import { CompareTab } from "@/components/workspace/tabs/CompareTab";
 import { ServiceStatsTab } from "@/components/workspace/tabs/ServiceStatsTab";
 import { FlowsTab } from "@/components/workspace/tabs/FlowsTab";
 import { JadeAssignmentsTab } from "@/components/workspace/tabs/JadeAssignmentsTab";
@@ -1434,6 +1435,7 @@ const OUTPUT_MAP_ENTRY: SidebarEntry = { id: "output-map", label: "Result map" }
 const OUTPUT_ENTRIES: SidebarEntry[] = [
   OUTPUT_MAP_ENTRY,
   { id: "cost-summary", label: "Solution Summary" },
+  { id: "compare", label: "Compare scenarios" },
   { id: "open-warehouses", label: "Open Warehouses" },
   { id: "customer-assignments", label: "Customer assignments" },
   { id: "flows", label: "Flows" },
@@ -1450,6 +1452,7 @@ const OUTPUT_ENTITY_TO_CAPABILITY: Record<string, string> = {
   "open-warehouses": "openWarehouses",
   "customer-assignments": "assignments",
   "cost-summary": "costSummary",
+  "compare": "costSummary",
   "service-stats": "serviceStats",
   "flows": "flows",
 };
@@ -2961,11 +2964,13 @@ export function Workspace({ modelId, userEmail, writeLimitBytes = MAX_IMPORT_BYT
     if (!watbotOpen && window.matchMedia?.(TABLET_QUERY)?.matches) setSidebarCollapsed(true);
   };
   // F31 — the first-run "Ask WatBot" chip: open the panel and ask the model's first starter question.
-  function askFirstRunStarter() {
-    if (!firstRunStarter) return;
+  function askWatBot(question: string) {
     setWatBotOpen(true);
     setWatBotHistoryOpen(false); setHistoryError(null); pickGen.current++;
-    void watbot.ask(firstRunStarter, null);
+    void watbot.ask(question, null);
+  }
+  function askFirstRunStarter() {
+    if (firstRunStarter) askWatBot(firstRunStarter);
   }
   const [solvePhase, setSolvePhase] = useState<SolvePhase>("idle");
   // MPR-4a (O11) — "Keep working" only hides the overlay; the solve keeps
@@ -4254,6 +4259,7 @@ export function Workspace({ modelId, userEmail, writeLimitBytes = MAX_IMPORT_BYT
           // from the in-memory result history (no fetch).
           identityById={outputIdentityById}
           previousResult={previousSameObjectiveResult}
+          onAskWatBot={askWatBot}
         />
       );
     }
@@ -4267,7 +4273,7 @@ export function Workspace({ modelId, userEmail, writeLimitBytes = MAX_IMPORT_BYT
     // in its own outputGrids list falls through to the generic placeholder.
     if (
       activeView.kind === "output" &&
-      ["open-warehouses", "customer-assignments", "cost-summary", "service-stats", "flows"].includes(activeView.entity)
+      ["open-warehouses", "customer-assignments", "cost-summary", "compare", "service-stats", "flows"].includes(activeView.entity)
     ) {
       if (!hasAnyRun) return <NoResultsNotice onRunOptimizer={runOptimizer} />;
       const outputGrids = activeModelManifest?.capabilities?.outputGrids ?? [];
@@ -4360,26 +4366,30 @@ export function Workspace({ modelId, userEmail, writeLimitBytes = MAX_IMPORT_BYT
             demandUnit={chapterForModelId(modelId)?.demandUnit ?? "units"}
           />
         );
-      // T5 — Solution Summary compare (R6+R8). `scenarios` is the same-model
-      // list already fetched at the top of this component
-      // (`useListScenarios({ modelId })`); each row already carries the full
-      // `result`/`stale` envelope (toApiScenario), so no separate
-      // per-scenario fetch is needed. `isBrowsingHistory` reuses
-      // `canGoForwardResult` verbatim — it's already exactly "the stepper is
-      // parked on a non-latest entry" (see that variable's own comment).
-      if (activeView.entity === "cost-summary") {
-        const costSummary = (
+      if (activeView.entity === "cost-summary")
+        return (
           <CostSummaryTab
             result={result}
+            scenarioName={currentScenario?.name}
+            modelId={modelId}
+            inputs={activeOutputInputs}
+          />
+        );
+      // MPR-6 (F7, F12) — Compare scenarios is its own result view. `scenarios`
+      // is the same-model list already fetched at the top of this component
+      // (each row carries the full `result`/`stale` envelope, so no per-scenario
+      // fetch); `isBrowsingHistory` reuses `canGoForwardResult` verbatim.
+      if (activeView.entity === "compare")
+        return (
+          <CompareTab
             scenarioId={currentScenario!.id}
             modelId={modelId}
             scenarios={scenarios ?? []}
             isBrowsingHistory={canGoForwardResult}
             locationById={jadeOutputLocationById}
+            onAskWatBot={askWatBot}
           />
         );
-        return costSummary;
-      }
       // jade-INT (#4/#5, spec §5b) — JADE gets its own two-inner-tab Flows
       // component (`JadeFlowsTab`), NOT the shared `FlowsTab` — same
       // "no regression to shared tabs" reasoning as Customer Assignments

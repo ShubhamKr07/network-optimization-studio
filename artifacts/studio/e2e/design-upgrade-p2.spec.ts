@@ -772,17 +772,14 @@ test.describe("DU-2.9 — Phase 2 real-browser QA", () => {
         await expect(page.getByTestId(`segment-lane-colour-${ex.laneSegment}`)).toBeVisible();
         await expect(page.getByTestId(`segment-lane-colour-${ex.laneSegment === "leg" ? "none" : "leg"}`)).toHaveCount(0);
         if (modelId === "two-echelon-jade-us") await shot(seg, "lane-colour-control-jade.png");
-        // OMQ-3 — the narrative sits behind the info button: open, read, Escape.
-        const info = page.getByTestId("button-output-map-info");
+        // MPR-6 — the narrative is the result card's lead sentence (the info button is gone).
+        await expect(page.getByTestId("button-output-map-info")).toHaveCount(0);
+        const narrative = page.getByTestId("output-map-narrative-summary");
         let narrativeText = "";
         if (ex.narrative) {
-          await expect(info, "info button present").toHaveCount(1, { timeout: T });
-          await info.click({ timeout: T });
-          const narrative = page.getByTestId("output-map-narrative-summary");
           await expect(narrative, "narrative paragraph present").toHaveCount(1, { timeout: T });
           narrativeText = await narrative.innerText();
-          await page.keyboard.press("Escape");
-        } else await expect(info).toHaveCount(0);
+        } else await expect(narrative).toHaveCount(0);
         if (ex.chips) {
           const tokens = narrativeText.match(/\$[\d.,]+[KMB]/g) ?? [];
           expect(tokens.length, "compact money chips in the narrative").toBeGreaterThan(0);
@@ -830,13 +827,14 @@ test.describe("DU-2.9 — Phase 2 real-browser QA", () => {
         await expect(page.getByTestId("text-help-gap")).toBeVisible({ timeout: T });
         await expect(page.getByTestId("text-help-time-limit")).toBeVisible();
 
-        // ── 7. Compare toggle is outline (needs a same-model sibling) ──
-        await openEntry(page, "sidebar-output-cost-summary");
-        const cmp = page.getByTestId("button-toggle-compare");
-        await expect(cmp).toBeVisible({ timeout: T });
-        const cp = await buttonPaint(page, cmp);
-        expect(cp.isPrimary, `button-toggle-compare bg ${cp.bg}`).toBe(false);
-        expect(cp.border).toBeGreaterThanOrEqual(1);
+        // ── 7. MPR-6: Compare scenarios is its own view; the current scenario is pinned (checked, disabled, "current") ──
+        await openEntry(page, "sidebar-output-compare");
+        await expect(page.getByTestId("compare-tab")).toBeVisible({ timeout: T });
+        await expect(page.getByTestId("compare-picker")).toBeVisible({ timeout: T });
+        await expect(page.locator('[data-testid^="compare-current-"]')).toHaveCount(1);
+        const pinned = page.locator('[data-testid^="compare-toggle-"]').filter({ has: page.locator('[data-testid^="compare-current-"]') }).locator("input");
+        await expect(pinned).toBeChecked();
+        await expect(pinned).toBeDisabled();
 
         // ── 8. Loading skeleton (delayed reference routes) ──
         let delayed = 0;

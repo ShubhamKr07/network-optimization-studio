@@ -39,6 +39,14 @@ test.use({ actionTimeout: 15_000 });
 test.use({ viewport: { width: 1400, height: 1400 } });
 
 const HEADER_TIMEOUT = 10_000;
+
+/** MPR-6: the timing and per-leg averages live in the result card's collapsed "Solver details". */
+async function openSolverDetails(page: Page): Promise<void> {
+  const details = page.getByTestId("solver-details");
+  await expect(details).toBeVisible({ timeout: HEADER_TIMEOUT });
+  if ((await details.getAttribute("open")) === null) await page.getByTestId("solver-details-toggle").click({ timeout: HEADER_TIMEOUT });
+  await expect(details).toHaveAttribute("open", "", { timeout: HEADER_TIMEOUT });
+}
 const SOLVE_TIMEOUT = 90_000;
 
 // ── Shared helpers ──────────────────────────────────────────────────────
@@ -221,6 +229,7 @@ test.describe("JADE Ch.9 Workspace Bundle — QA", () => {
       // the dialog auto-closed, on the Output Map overlay. This is the real
       // assertion for requirement #8 — it always shows both the total AND
       // the queued/active split regardless of solve speed. ────────────────
+      await openSolverDetails(page);
       const timing = page.getByTestId("output-map-timing");
       await expect(timing).toBeVisible({ timeout: HEADER_TIMEOUT });
       // MPR-4c — an identical earlier solve (this cache is global, keyed on
@@ -295,6 +304,7 @@ test.describe("JADE Ch.9 Workspace Bundle — QA", () => {
       }).toPass({ timeout: HEADER_TIMEOUT });
 
       // ── Item #3 — three labelled avg-distance lines ─────────────────────
+      await openSolverDetails(page);
       const pwAvg = page.getByTestId("output-map-leg-avg-plant_to_warehouse");
       const wcAvg = page.getByTestId("output-map-leg-avg-warehouse_to_customer");
       const overallAvg = page.getByTestId("output-map-overall-avg");

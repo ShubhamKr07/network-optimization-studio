@@ -171,6 +171,14 @@ describe("Workspace — MPR-5 state and navigation", () => {
     expect(mockSolveScenario.mutate).toHaveBeenCalledTimes(1);
   });
 
+  it("MPR-6: the Compare view sits under the same stale banner as the other result views", () => {
+    mockScenarios([{ ...baseScenario, result: solvedResult, stale: true }]);
+    renderWorkspace();
+    fireEvent.click(screen.getByTestId("sidebar-output-compare"));
+    expect(screen.getByRole("status")).toHaveTextContent("Your inputs changed after this result.");
+    expect(screen.getByTestId("compare-tab")).toBeInTheDocument();
+  });
+
   it("shows no banner and no stale tag on a fresh result", () => {
     mockScenarios([{ ...baseScenario, result: solvedResult, stale: false }]);
     renderWorkspace();

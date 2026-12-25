@@ -70,7 +70,7 @@ describe("MapDetailsCard", () => {
   it("shows capacity + status label for a warehouse entity", () => {
     render(<MapDetailsCard entity={wh} anchor={A} markerSize={32} containerSize={C} onClose={vi.fn()} actions={[]} onAction={vi.fn()} />);
     expect(screen.getByTestId("map-details-capacity")).toHaveTextContent("12,000 units");
-    expect(screen.getByTestId("map-details-status")).toHaveTextContent("Fixed-Open");
+    expect(screen.getByTestId("map-details-status")).toHaveTextContent("Force open");
     expect(screen.queryByTestId("map-details-demand")).not.toBeInTheDocument();
   });
 

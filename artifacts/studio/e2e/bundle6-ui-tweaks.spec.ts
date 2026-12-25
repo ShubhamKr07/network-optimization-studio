@@ -209,12 +209,11 @@ test.describe("Bundle 6 — Workspace (authenticated)", () => {
       await page.goto(`/chapter-3?scenario=${scenarioBId}`);
       await expect(page.getByTestId("workspace-page")).toBeVisible({ timeout: HEADER_TIMEOUT });
 
-      await page.getByTestId("sidebar-output-cost-summary").click();
-      await page.getByTestId("button-toggle-compare").click({ timeout: HEADER_TIMEOUT }); // SCU-1.3 — picker is hidden by default
-      await expect(page.getByTestId("cost-summary-compare-toggles")).toBeVisible({ timeout: HEADER_TIMEOUT });
+      await page.getByTestId("sidebar-output-compare").click();
+      await expect(page.getByTestId("compare-picker")).toBeVisible({ timeout: HEADER_TIMEOUT });
 
       // B is selected by default (the active scenario); add A to compare.
-      await page.getByTestId(`cost-summary-compare-toggle-${scenarioAId}`).locator("input").check();
+      await page.getByTestId(`compare-toggle-${scenarioAId}`).locator("input").check();
       await expect(page.getByTestId("cost-summary-compare-table")).toBeVisible({ timeout: HEADER_TIMEOUT });
 
       // T3 item 4, step 2 — no Aggregate utilization row/cell anywhere.
