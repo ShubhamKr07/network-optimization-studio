@@ -154,8 +154,8 @@ beforeEach(() => {
   mockUseGetSolveJob.mockReturnValue({ data: undefined } as unknown as ReturnType<typeof useGetSolveJob>);
 });
 
-describe("Workspace — stale-state consumption (A3.2)", () => {
-  it("greys the sidebar Outputs section when the scenario is unsolved (result == null) — no regression on A0.1's behavior", () => {
+describe("Workspace — stale-state consumption (A3.2, reworked by MPR-5 / O3)", () => {
+  it("greys the sidebar Results section when the scenario is unsolved (result == null)", () => {
     mockScenario(unsolvedScenario);
     renderWorkspace();
     const output = screen.getByTestId("sidebar-output-output-map");
@@ -163,15 +163,15 @@ describe("Workspace — stale-state consumption (A3.2)", () => {
     expect(output).toHaveAttribute("aria-disabled", "true");
   });
 
-  it("ALSO greys the sidebar Outputs section when result != null but stale === true (new case)", () => {
+  it("does NOT grey the sidebar Results section when result != null but stale === true (O3: stale results stay viewable)", () => {
     mockScenario(staleSolvedScenario);
     renderWorkspace();
     const output = screen.getByTestId("sidebar-output-output-map");
-    expect(output).toBeDisabled();
-    expect(output).toHaveAttribute("aria-disabled", "true");
+    expect(output).not.toBeDisabled();
+    expect(output).toHaveAttribute("aria-disabled", "false");
   });
 
-  it("does NOT grey the sidebar Outputs section when result != null and stale === false", () => {
+  it("does NOT grey the sidebar Results section when result != null and stale === false", () => {
     mockScenario(freshSolvedScenario);
     renderWorkspace();
     const output = screen.getByTestId("sidebar-output-output-map");
@@ -187,19 +187,13 @@ describe("Workspace — stale-state consumption (A3.2)", () => {
     expect(screen.queryByTestId("stale-output-banner")).not.toBeInTheDocument();
   });
 
-  it("blanks the Output Map tab behind the stale banner (instead of real content) when it's active on a stale-but-solved scenario, and the banner's Run Optimizer CTA starts a solve directly", () => {
+  it("shows the Result map UNDER the stale banner on a stale-but-solved scenario, and the banner's Run optimizer starts a solve directly", () => {
     mockScenario(staleSolvedScenario);
     mockSolveScenario.mutate.mockImplementation((_vars: unknown, opts: { onSuccess: (r: { jobId: number }) => void }) => {
       opts.onSuccess({ jobId: 7 });
     });
-    // The Output Map tab auto-opens+activates on a successful solve
-    // regardless of the resulting scenario's freshness (Workspace.tsx's
-    // jobStatus effect has no freshness gate of its own — the freshness
-    // check lives purely in what renderTabContent() shows for whichever
-    // tab happens to be active). This is the realistic way an already-open
-    // Output Map tab ends up showing a stale scenario's content: solved
-    // once (opens the tab), inputs edited+saved again afterward (stale
-    // flips true), tab stays open showing the now-stale scenario.
+    // A successful solve auto-opens the Result map regardless of freshness; the realistic way the
+    // view ends up showing a stale scenario is solved-once, then an input edit (stale flips true).
     mockUseGetSolveJob.mockImplementation((_scenarioId: number, jobId: number) =>
       (jobId
         ? { data: { id: 7, status: "succeeded", error: null, resultSummary: null } }
@@ -209,10 +203,9 @@ describe("Workspace — stale-state consumption (A3.2)", () => {
     renderWorkspace();
     fireEvent.click(screen.getByTestId("button-run-optimizer"));
 
-    expect(screen.queryByTestId("output-map-tab")).not.toBeInTheDocument();
-    const banner = screen.getByTestId("stale-output-banner");
-    expect(banner).toBeInTheDocument();
-    expect(screen.getByText(/inputs changed since last solve/i)).toBeInTheDocument();
+    expect(screen.getByTestId("output-map-tab")).toBeInTheDocument();
+    expect(screen.getByTestId("stale-output-banner")).toBeInTheDocument();
+    expect(screen.getByText(/your inputs changed after this result/i)).toBeInTheDocument();
 
     expect(mockSolveScenario.mutate).toHaveBeenCalledTimes(1);
     fireEvent.click(screen.getByTestId("button-stale-banner-run-optimizer"));

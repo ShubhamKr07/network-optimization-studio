@@ -19,7 +19,7 @@
  *     "was different before" claim (the inbound set is chosen so at least one inbound lane changes band,
  *     and the spec asserts that count > 0);
  *   - the stale claim has a CONTROL: a real input edit on the same scenario makes the API report
- *     `stale: true` and disables the Outputs group.
+ *     `stale: true` and leaves Results viewable under the stale banner.
  *
  * Target: E2E_BASE_URL (NEVER run without it — see e2e/CLAUDE.md).
  */
@@ -494,7 +494,7 @@ test.describe("DU-4.5 — Phase 4 real-browser QA", () => {
           await expect(page.locator('[data-testid^="legend-inbound-band-"]')).toHaveCount(0);
         });
 
-        await test.step("11. control: a real input edit DOES make the API report stale and greys the Outputs group", async () => {
+        await test.step("11. control: a real input edit DOES make the API report stale and leaves Results viewable under the stale banner (MPR-5, O3)", async () => {
           const cur = await getScenario(page, id);
           const patch = await page.request.patch(`/api/scenarios/${id}`, { data: { inputs: { ...cur.inputs, ...c.staleEdit } } });
           expect(patch.status(), await patch.text()).toBe(200);
@@ -502,8 +502,12 @@ test.describe("DU-4.5 — Phase 4 real-browser QA", () => {
           expect(after.stale, "the stale probe can fire").toBe(true);
           await page.reload();
           await expect(page.getByTestId("workspace-page")).toBeVisible({ timeout: T });
-          // A stale scenario greys the Outputs group (Workspace.tsx hasFreshSolvedRun); a fresh one was clickable all along above.
-          await expect(page.getByTestId("sidebar-output-output-map")).toBeDisabled({ timeout: T });
+          // A stale scenario keeps Results clickable (O3); the banner and the Results tag say the inputs changed.
+          await expect(page.getByTestId("sidebar-output-output-map")).toBeEnabled({ timeout: T });
+          await expect(page.getByTestId("sidebar-results-stale-tag")).toBeVisible({ timeout: T });
+          await page.getByTestId("sidebar-output-output-map").click({ timeout: T });
+          await expect(page.getByTestId("stale-output-banner")).toBeVisible({ timeout: T });
+          await expect(page.getByTestId("output-map-tab")).toBeVisible({ timeout: T });
         });
       } finally {
         await page.request.delete(`/api/scenarios/${id}`);

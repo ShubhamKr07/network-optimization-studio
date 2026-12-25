@@ -136,16 +136,10 @@ test.describe("Chapter 9 — editable transportation costs", () => {
     await expect(page.getByTestId("transport-costs-tab")).toBeVisible({ timeout: HEADER_TIMEOUT });
 
     await waitForAutosave(page);
-    // Workspace.tsx has no chip-stale (that's Studio.tsx-only, never mounted
-    // here). SidebarTree disables every Outputs *sidebar* entry the instant
-    // the scenario goes stale (hasSolvedRun is wired to hasFreshSolvedRun =
-    // result != null && !stale, Workspace.tsx:4574/1531) — that disablement
-    // itself is one reachable, truthful stale signal from here.
-    // COSM-1 — the sidebar disablement is now the ONLY stale signal. The
-    // open-tab strip that used to offer a second, still-clickable route back
-    // to a stale Cost Summary (and its StaleOutputBanner) was removed by this
-    // bundle; stale outputs are deliberately unreachable until a re-solve.
-    await expect(page.getByTestId("sidebar-output-cost-summary")).toBeDisabled({ timeout: HEADER_TIMEOUT });
+    // MPR-5 (O3) — a stale result stays viewable: the stale signal is the "inputs changed" tag on the
+    // Results heading, and the entries stay enabled (the banner shows above the content).
+    await expect(page.getByTestId("sidebar-results-stale-tag")).toBeVisible({ timeout: HEADER_TIMEOUT });
+    await expect(page.getByTestId("sidebar-output-cost-summary")).toBeEnabled({ timeout: HEADER_TIMEOUT });
 
     await solve(page, baseline);
     await page.getByTestId("sidebar-output-cost-summary").click({ timeout: HEADER_TIMEOUT });

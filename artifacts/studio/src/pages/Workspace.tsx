@@ -98,7 +98,9 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { hasCustomTransportCosts, transportCostsFromInputs, TEXTBOOK_TRANSPORT_COSTS, TRANSPORT_COST_KEYS } from "@/lib/transportCosts";
-import { StaleOutputBanner } from "@/components/workspace/StaleOutputBanner";
+import { SuperSampleStart } from "@/components/workspace/super/SuperSampleStart";
+import { StaleOutputBanner, NoResultsNotice, OlderRunBanner } from "@/components/workspace/StaleOutputBanner";
+import { nameMismatchP } from "@/lib/scenarioName";
 import { AutosaveIndicator } from "@/components/workspace/AutosaveIndicator";
 import { ExportProvider, type ExportProviderValue } from "@/contexts/ExportContext";
 import { useDisplayUnit } from "@/contexts/UnitContext";
@@ -1423,7 +1425,9 @@ function missingCountFor(kind: string, errors: PrecheckErrorLike[], id: string):
 // — A2.1 only needs the sidebar entry to exist so a successful solve has
 // something real to navigate to. (COSM-1: "sidebar/tab-bar entry" was the
 // original wording; the tab strip is gone, so the sidebar is the only one.)
-const OUTPUT_MAP_ENTRY: SidebarEntry = { id: "output-map", label: "Output Map" };
+const TABLET_QUERY = "(max-width: 1180px)";
+
+const OUTPUT_MAP_ENTRY: SidebarEntry = { id: "output-map", label: "Result map" };
 
 // T9 (B4) — Solution Summary immediately follows Output Map, matching the
 // wireframe's tab order (was last-but-one).
@@ -1431,9 +1435,9 @@ const OUTPUT_ENTRIES: SidebarEntry[] = [
   OUTPUT_MAP_ENTRY,
   { id: "cost-summary", label: "Solution Summary" },
   { id: "open-warehouses", label: "Open Warehouses" },
-  { id: "customer-assignments", label: "Customer Assignments" },
+  { id: "customer-assignments", label: "Customer assignments" },
   { id: "flows", label: "Flows" },
-  { id: "service-stats", label: "Service Stats" },
+  { id: "service-stats", label: "Service levels" },
 ];
 
 // T9 (B2) — single translation point between the sidebar's kebab-case
@@ -1622,15 +1626,32 @@ export function Workspace({ modelId, userEmail, writeLimitBytes = MAX_IMPORT_BYT
     },
   });
 
-  // A3.2 — `result != null` (A0.1's `hasSolvedRun`) is necessary but not
+  // A3.2 — `result != null` (A0.1's `hasAnyRun`) is necessary but not
   // sufficient: a scenario can have a non-null `result` and still be
   // `stale` (X1.1's `Scenario.stale` — derived server-side, always false
   // when `result` is null). The correct "outputs are fresh and viewable"
   // condition combines both; this drives BOTH the sidebar's Outputs
-  // greying (SidebarTree's `hasSolvedRun` prop) AND, per-tab, whether
+  // greying (SidebarTree's `hasAnyRun` prop since MPR-5) AND, per-tab, whether
   // output-kind tab content renders for real or gets blanked behind
   // StaleOutputBanner (see renderTabContent's output-map branch below).
   const hasFreshSolvedRun = currentScenario?.result != null && !currentScenario?.stale;
+  // O3 / MPR-5 — a stale result stays viewable under a banner, so the sidebar gate and the result
+  // views' blank-out gate are "has ANY run"; `hasFreshSolvedRun` only decides whether the banner shows.
+  const hasAnyRun = currentScenario?.result != null;
+  // F8 — the P the scenario's name claims, when it disagrees with its real P.
+  const scenarioP = activeModelManifest?.capabilities?.supportsP ? (pFromInputs(currentScenario?.inputs as Record<string, unknown> | null) ?? null) : null;
+  const nameClaimsP = currentScenario ? nameMismatchP(currentScenario.name, scenarioP) : null;
+  // F31 — first-run copy: the chapter's own, else generic; the chip asks WatBot the model's first starter question.
+  const firstRun = chapterForModelId(modelId)?.firstRun ?? {
+    headline: "Create a scenario to start",
+    body: "A scenario holds your inputs and the results of each solve for this model.",
+    steps: [
+      ["Create a scenario", "It starts from the model's default dataset."],
+      ["Set its parameters", "Open Optimization parameters and choose your settings."],
+      ["Run the optimizer", "Then read the results."],
+    ] as [string, string][],
+  };
+  const firstRunStarter = activeModelManifest?.tutor?.fixedQuestions[0]?.text ?? null;
 
   // A1.1 — local draft of the active scenario's `inputs` blob, decoupled
   // from the persisted row so an in-progress edit (e.g. a warehouse status
@@ -1952,11 +1973,13 @@ export function Workspace({ modelId, userEmail, writeLimitBytes = MAX_IMPORT_BYT
   // stay pure. chen-bands-units, Part A (decision 1b) — the band LENS
   // (`activeBandLens`/`savedBandLensRef`) is deliberately NOT touched here;
   // it intentionally spans history.
-  function performStep(direction: "back" | "forward") {
+  function performStep(direction: "back" | "forward" | "latest") {
     const nextIndex =
       direction === "back"
         ? Math.max(0, resultHistoryState.index - 1)
-        : Math.min(resultHistoryState.items.length - 1, resultHistoryState.index + 1);
+        : direction === "latest"
+          ? resultHistoryState.items.length - 1
+          : Math.min(resultHistoryState.items.length - 1, resultHistoryState.index + 1);
     const entry = resultHistoryState.items[nextIndex];
     if (!entry) return;
     setResultHistoryState(prev => ({ ...prev, index: nextIndex }));
@@ -1967,7 +1990,7 @@ export function Workspace({ modelId, userEmail, writeLimitBytes = MAX_IMPORT_BYT
   // DU-6.2 — stepping replaces the draft, so pending writes land first; a failed
   // save keeps the student on this entry (OQ1). The undo history is cleared:
   // its "before" values belong to the draft being replaced (OQ4).
-  function attemptStep(direction: "back" | "forward") {
+  function attemptStep(direction: "back" | "forward" | "latest") {
     void afterFlush(() => {
       if (currentScenario) queueFor(currentScenario.id).reset();
       performStep(direction);
@@ -1980,6 +2003,10 @@ export function Workspace({ modelId, userEmail, writeLimitBytes = MAX_IMPORT_BYT
 
   function stepResultForward() {
     attemptStep("forward");
+  }
+
+  function goToLatestRun() {
+    attemptStep("latest");
   }
 
   const canGoBackResult = resultHistoryState.index > 0;
@@ -2380,6 +2407,11 @@ export function Workspace({ modelId, userEmail, writeLimitBytes = MAX_IMPORT_BYT
     handleImportApplied(updated);
     openTab("input", { id: "input-map", label: "Input Map" });
     setSuperFitKey(k => k + 1);
+  }
+  function handleSampleStarted(created: Scenario, imported: Scenario) {
+    queryClient.setQueryData<Scenario[]>(getListScenariosQueryKey({ modelId }), prev => (prev ? [...prev, imported] : [imported]));
+    navigate(`?scenario=${created.id}`);
+    handleSuperImportApplied(imported);
   }
   function handleImportApplied(updated: Scenario) {
     // D11 — the server just replaced the inputs: drop pending/retained writes and undo history.
@@ -2902,7 +2934,18 @@ export function Workspace({ modelId, userEmail, writeLimitBytes = MAX_IMPORT_BYT
   // mount (App.tsx keys each chapter <Route> by path, so a model switch
   // remounts Workspace and resets this). Run Optimizer no longer collapses it
   // (MPR-4a, F19). Not persisted.
-  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  // F35 — at tablet widths the sidebar defaults to the icon rail and expanding it overlays the content.
+  const [isTablet, setIsTablet] = useState(() => window.matchMedia?.(TABLET_QUERY)?.matches ?? false);
+  useEffect(() => {
+    const mq = window.matchMedia?.(TABLET_QUERY);
+    if (!mq?.addEventListener) return;
+    const onChange = () => setIsTablet(mq.matches);
+    mq.addEventListener("change", onChange);
+    return () => mq.removeEventListener("change", onChange);
+  }, []);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(isTablet);
+  // F8 — the name-vs-P notice's Rename action asks the sidebar to start renaming the active scenario.
+  const [renameSignal, setRenameSignal] = useState(0);
   const [watbotOpen, setWatBotOpen] = useState(false);
   const [watbotHistoryOpen, setWatBotHistoryOpen] = useState(false);
   const watbot = useWatBotConversation(modelId);
@@ -2915,8 +2958,15 @@ export function Workspace({ modelId, userEmail, writeLimitBytes = MAX_IMPORT_BYT
   const closeWatBot = () => { setWatBotOpen(false); watbotButtonRef.current?.focus(); };
   const openWatBot = () => {
     setWatBotOpen((o) => !o);
-    if (!watbotOpen && window.matchMedia?.("(max-width: 1279px)")?.matches) setSidebarCollapsed(true);
+    if (!watbotOpen && window.matchMedia?.(TABLET_QUERY)?.matches) setSidebarCollapsed(true);
   };
+  // F31 — the first-run "Ask WatBot" chip: open the panel and ask the model's first starter question.
+  function askFirstRunStarter() {
+    if (!firstRunStarter) return;
+    setWatBotOpen(true);
+    setWatBotHistoryOpen(false); setHistoryError(null); pickGen.current++;
+    void watbot.ask(firstRunStarter, null);
+  }
   const [solvePhase, setSolvePhase] = useState<SolvePhase>("idle");
   // MPR-4a (O11) — "Keep working" only hides the overlay; the solve keeps
   // running (no backend cancel). A failure re-surfaces it. Reset on every run.
@@ -3368,6 +3418,26 @@ export function Workspace({ modelId, userEmail, writeLimitBytes = MAX_IMPORT_BYT
         outboundBandsLabel: bandLaneLabels(modelId).outbound,
       }),
     };
+
+  // O3 / MPR-5 — every result view gets its banners ABOVE the content: "inputs changed" when the
+  // scenario is stale, "viewing run n of m" while the stepper is parked on an earlier run. With neither
+  // banner the content is returned bare, so the common case's layout is untouched.
+  function renderView(): ReactNode {
+    const content = renderTabContent();
+    if (activeView?.kind !== "output" || !hasAnyRun) return content;
+    const showStale = !hasFreshSolvedRun;
+    if (!showStale && !isBrowsingHistoryNow) return content;
+    const lastSolveP = activeModelManifest?.capabilities?.supportsP ? (openSiteIds(currentScenario?.result, modelId)?.length ?? null) : null;
+    return (
+      <div className="flex min-h-0 flex-1 flex-col gap-3">
+        {showStale && <StaleOutputBanner p={lastSolveP} onRunOptimizer={runOptimizer} />}
+        {isBrowsingHistoryNow && (
+          <OlderRunBanner run={resultHistoryState.index + 1} total={resultHistoryState.items.length} onGoLatest={goToLatestRun} />
+        )}
+        <div className="min-h-0 flex-1">{content}</div>
+      </div>
+    );
+  }
 
   function renderTabContent(): ReactNode {
     if (!activeView) return null;
@@ -4050,9 +4120,7 @@ export function Workspace({ modelId, userEmail, writeLimitBytes = MAX_IMPORT_BYT
       // scenario transitioned to stale (e.g. solved once, then an input was
       // edited+saved again without re-solving). Checked before the dataset
       // loading guard so the banner never has to wait on the map's own data.
-      if (!hasFreshSolvedRun) {
-        return <StaleOutputBanner onRunOptimizer={runOptimizer} />;
-      }
+      if (!hasAnyRun) return <NoResultsNotice onRunOptimizer={runOptimizer} />;
       // T5 (Bundle 2) — p-median-brazil migrated off BrazilMap (which needed
       // no `dataset`) onto the shared NetworkMap, same as every other model —
       // it now genuinely needs the dataset query to resolve first too (T3's
@@ -4201,9 +4269,7 @@ export function Workspace({ modelId, userEmail, writeLimitBytes = MAX_IMPORT_BYT
       activeView.kind === "output" &&
       ["open-warehouses", "customer-assignments", "cost-summary", "service-stats", "flows"].includes(activeView.entity)
     ) {
-      if (!hasFreshSolvedRun) {
-        return <StaleOutputBanner onRunOptimizer={runOptimizer} />;
-      }
+      if (!hasAnyRun) return <NoResultsNotice onRunOptimizer={runOptimizer} />;
       const outputGrids = activeModelManifest?.capabilities?.outputGrids ?? [];
       if (!outputGrids.includes(OUTPUT_ENTITY_TO_CAPABILITY[activeView.entity])) {
         return (
@@ -4438,6 +4504,15 @@ export function Workspace({ modelId, userEmail, writeLimitBytes = MAX_IMPORT_BYT
 
   return (
     <div className="h-screen flex flex-col overflow-hidden" data-testid="workspace-page">
+      {/* F24 — first focusable element on the page. */}
+      <a
+        href="#tab-content-region"
+        data-testid="link-skip-to-content"
+        onClick={e => { e.preventDefault(); document.getElementById("tab-content-region")?.focus(); }}
+        className="sr-only focus:not-sr-only focus:absolute focus:left-2 focus:top-2 focus:z-[90] focus:rounded focus:bg-background focus:px-3 focus:py-1.5 focus:text-sm focus:shadow-md"
+      >
+        Skip to content
+      </a>
       {/* Bundle 6 T2 (items 1/2/3) — the old 3-track grid (scenario
           selector / centered chapter summary / email+logout+stepper) is
           gone: the scenario dropdown, user-email span, and logout button
@@ -4552,7 +4627,11 @@ export function Workspace({ modelId, userEmail, writeLimitBytes = MAX_IMPORT_BYT
 
       <div className="flex-1 min-h-0 flex overflow-hidden">
         <SidebarTree
-          scenarios={(scenarios ?? []).map(s => ({ id: s.id, name: s.name }))}
+          scenarios={(scenarios ?? []).map(s => ({
+            id: s.id,
+            name: s.name,
+            p: activeModelManifest?.capabilities?.supportsP ? (pFromInputs(s.inputs as Record<string, unknown> | null) ?? null) : null,
+          }))}
           activeScenarioId={currentScenario?.id ?? null}
           onSelectScenario={handleSelectScenario}
           onCreateScenario={handleCreateScenario}
@@ -4569,7 +4648,10 @@ export function Workspace({ modelId, userEmail, writeLimitBytes = MAX_IMPORT_BYT
               e.id === OUTPUT_MAP_ENTRY.id ||
               (activeModelManifest?.capabilities?.outputGrids ?? []).includes(OUTPUT_ENTITY_TO_CAPABILITY[e.id]),
           )}
-          hasSolvedRun={hasFreshSolvedRun}
+          hasAnyRun={hasAnyRun}
+          stale={hasAnyRun && !hasFreshSolvedRun}
+          overlay={isTablet}
+          renameSignal={renameSignal}
           collapsed={sidebarCollapsed}
           onCollapsedChange={setSidebarCollapsed}
           activeEntityId={activeView?.entity ?? null}
@@ -4581,6 +4663,15 @@ export function Workspace({ modelId, userEmail, writeLimitBytes = MAX_IMPORT_BYT
         />
 
         <div className="flex-1 min-w-0 flex flex-col overflow-hidden">
+          {nameClaimsP != null && currentScenario && (
+            <p role="note" className="flex flex-shrink-0 items-center gap-2 border-b bg-muted/30 px-4 py-1.5 text-xs text-muted-foreground" data-testid="name-mismatch-notice">
+              <span>This scenario&apos;s name says P={nameClaimsP}, but its settings say P {scenarioP}.</span>
+              <button type="button" className="underline hover:text-foreground" data-testid="button-name-mismatch-rename"
+                onClick={() => { setSidebarCollapsed(false); setRenameSignal(n => n + 1); }}>
+                Rename
+              </button>
+            </p>
+          )}
           {superActionsTab && !superActionsBesideFilter && (
             // OQ7 — Super's Import / Export on the input tabs that have no table Filter to sit beside.
             <div className="flex flex-wrap items-center gap-2 px-4 py-2 border-b flex-shrink-0 bg-muted/10" data-testid="workspace-toolbar-row">
@@ -4595,7 +4686,7 @@ export function Workspace({ modelId, userEmail, writeLimitBytes = MAX_IMPORT_BYT
                 with no consumers cannot regress anything). */}
             <ExportProvider value={exportValue}>
               <ToolbarActionSlot.Provider value={superActionsBesideFilter ? superActions : null}>
-              <div className="flex min-w-0 flex-1 flex-col overflow-y-auto p-4 text-sm" data-testid="tab-content-region">
+              <div id="tab-content-region" tabIndex={-1} className="flex min-w-0 flex-1 flex-col overflow-y-auto p-4 text-sm focus:outline-none" data-testid="tab-content-region">
                 {!currentScenario ? (
                   // First-run empty state: with no scenario, the input tabs'
                   // own `!localInputs` branches would otherwise sit on a
@@ -4603,23 +4694,46 @@ export function Workspace({ modelId, userEmail, writeLimitBytes = MAX_IMPORT_BYT
                   // once a scenario exists). Show one clear centered call to
                   // action instead, from any tab, so the user's first move is
                   // obvious.
-                  <div className="h-full flex flex-col items-center justify-center gap-3 text-center" data-testid="create-first-scenario-cta">
-                    <p className="text-muted-foreground max-w-sm">
-                      No scenarios yet — create one to start building and solving this model.
-                    </p>
-                    <Button size="sm" onClick={handleCreateScenario} data-testid="button-create-first-scenario">
-                      Create your first scenario
-                    </Button>
+                  <div className="mx-auto flex h-full max-w-xl flex-col justify-center gap-4 py-6" data-testid="create-first-scenario-cta">
+                    <h2 className="scnd-display text-xl">{firstRun.headline}</h2>
+                    <p className="text-muted-foreground">{firstRun.body}</p>
+                    <ol className="flex flex-col gap-2" data-testid="first-run-steps">
+                      {firstRun.steps.map(([title, detail], i) => (
+                        <li key={title} className="flex gap-3">
+                          <span className="flex size-6 flex-shrink-0 items-center justify-center rounded-full border font-mono text-xs">{i + 1}</span>
+                          <span><span className="font-medium">{title}.</span> <span className="text-muted-foreground">{detail}</span></span>
+                        </li>
+                      ))}
+                    </ol>
+                    <div className="flex flex-wrap items-center gap-2">
+                      {modelId === "super-model" ? (
+                        <>
+                          <SuperSampleStart createInputs={defaultInputsForModel(modelId)} onStarted={handleSampleStarted} />
+                          <Button size="sm" variant="outline" onClick={handleCreateScenario} data-testid="button-create-first-scenario">
+                            Import a file
+                          </Button>
+                        </>
+                      ) : (
+                        <Button size="sm" onClick={handleCreateScenario} data-testid="button-create-first-scenario">
+                          Create your first scenario
+                        </Button>
+                      )}
+                      {firstRunStarter && (
+                        <Button size="sm" variant="outline" onClick={askFirstRunStarter} disabled={watbotStatus ? !watbotStatus.available : false} data-testid="button-first-run-ask-watbot">
+                          Ask WatBot
+                        </Button>
+                      )}
+                    </div>
                   </div>
                 ) : activeView ? (
                   modelId === "super-model" && activeView.kind === "input" && ((superIsEmpty && activeView.entity !== "input-map") || activeView.entity === "optimization-parameters") ? (
                     <>
                       <SuperReadinessPanel precheck={precheck} isEmpty={superIsEmpty} onImport={() => setSuperImportOpen(true)}
                         onFetchRoad={!isBrowsingHistoryNow && (currentScenario?.inputs as Record<string, unknown> | undefined)?.distanceMethod === "road" ? () => void afterFlush(() => setSuperRoadOpen(true)) : undefined} />
-                      {!superIsEmpty && renderTabContent()}
+                      {!superIsEmpty && renderView()}
                     </>
                   ) : (
-                    renderTabContent()
+                    renderView()
                   )
                 ) : (
                   <span className="text-muted-foreground">Pick an item from the sidebar to view it.</span>

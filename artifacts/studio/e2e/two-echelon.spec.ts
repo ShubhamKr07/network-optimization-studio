@@ -157,6 +157,8 @@ test.describe("Two-Echelon (Chapter 10)", () => {
       // the real navigation.
       // MPR-4a (F19) — Run Optimizer no longer collapses the sidebar, so the
       // per-row clone button is in the expanded scenario list.
+      // MPR-5 — a row's actions live in its "⋯" menu.
+      await page.getByTestId(`button-scenario-menu-${originalId}`).click({ timeout: HEADER_TIMEOUT });
       await page.getByTestId(`button-clone-scenario-${originalId}`).click({ timeout: HEADER_TIMEOUT });
       await expect(page).toHaveURL(new RegExp(`[?&]scenario=(?!${originalId}\\b)\\d+`), { timeout: HEADER_TIMEOUT });
       await expect(page.getByTestId("workspace-page")).toBeVisible({ timeout: HEADER_TIMEOUT });

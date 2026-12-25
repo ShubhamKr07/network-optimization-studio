@@ -1,10 +1,13 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import { Plus, Pencil, Copy, Trash2, Menu } from "lucide-react";
+import { Plus, MoreHorizontal, Menu } from "lucide-react";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { iconForEntity, SCENARIOS_ICON } from "@/components/workspace/entityIcons";
 
 export interface SidebarScenarioItem {
   id: number;
   name: string;
+  /** F8 — the scenario's P, shown as a "P n" tag on models that have one. */
+  p?: number | null;
 }
 
 export interface SidebarEntry {
@@ -20,12 +23,16 @@ interface SidebarTreeProps {
   inputs: SidebarEntry[];
   outputs: SidebarEntry[];
   /**
-   * Outputs entries are greyed out/disabled until this is true (A0.1 brief:
-   * "until a solved run exists for the active scenario"). A3.2: the caller
-   * combines `result != null` with `!stale` before passing this down — a
-   * solved-but-stale scenario also greys Outputs, not just an unsolved one.
+   * Results entries are disabled only until the scenario has ANY run (O3 / MPR-5): a stale
+   * result stays viewable, so staleness is no longer part of this gate. `stale` only adds the
+   * "inputs changed" tag on the Results heading.
    */
-  hasSolvedRun: boolean;
+  hasAnyRun: boolean;
+  stale?: boolean;
+  /** Tablet widths: expanding overlays the content instead of pushing it (F35). */
+  overlay?: boolean;
+  /** Bumped by the parent to start renaming the ACTIVE scenario (the name-vs-P notice's Rename action). */
+  renameSignal?: number;
   /**
    * SCU-1.6 (spec B1.5) — CONTROLLED collapsed state, owned by the parent
    * (Workspace): expanded on every model-page mount, collapsed when Run
@@ -118,7 +125,7 @@ function entryClass({
     : "w-full flex items-center text-left px-3 py-1.5 border-l-2";
   if (disabled) return `${base} border-transparent text-muted-foreground/40 cursor-not-allowed`;
   return active
-    ? `${base} bg-[color:var(--surface-selected)] text-[color:var(--text-brand)] font-medium border-[color:var(--focus-ring)]`
+    ? `${base} bg-[color:var(--surface-selected)] text-[color:var(--primary-hover)] font-medium border-[color:var(--focus-ring)]`
     : `${base} border-transparent text-muted-foreground hover:bg-muted/60 hover:text-foreground`;
 }
 
@@ -168,7 +175,10 @@ export function SidebarTree({
   onCreateScenario,
   inputs,
   outputs,
-  hasSolvedRun,
+  hasAnyRun,
+  stale = false,
+  overlay = false,
+  renameSignal,
   collapsed,
   onCollapsedChange,
   activeEntityId = null,
@@ -233,13 +243,35 @@ export function SidebarTree({
     </button>
   );
 
+  // F24 — roving tabindex: exactly one scenario row is a tab stop (the one last focused, else
+  // the active one, else the first). Arrow keys move focus; Enter selects (native button click).
+  const [rovingId, setRovingId] = useState<number | null>(null);
+  useEffect(() => setRovingId(null), [activeScenarioId]);
+  const tabStopId = scenarios.some(s => s.id === rovingId)
+    ? rovingId
+    : scenarios.some(s => s.id === activeScenarioId)
+      ? activeScenarioId
+      : (scenarios[0]?.id ?? null);
+
+  function onListKeyDown(e: React.KeyboardEvent<HTMLUListElement>) {
+    if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
+    const rows = Array.from(e.currentTarget.querySelectorAll<HTMLElement>("[data-scenario-row]"));
+    const at = rows.indexOf(document.activeElement as HTMLElement);
+    if (at < 0) return;
+    e.preventDefault();
+    rows[Math.max(0, Math.min(rows.length - 1, at + (e.key === "ArrowDown" ? 1 : -1)))]?.focus();
+  }
+
   const scenarioList = (
-    <ul>
+    <ul onKeyDown={onListKeyDown}>
       {scenarios.map(s => (
         <ScenarioRow
           key={s.id}
           scenario={s}
           isActive={s.id === activeScenarioId}
+          tabStop={s.id === tabStopId}
+          onFocusRow={() => setRovingId(s.id)}
+          renameSignal={s.id === activeScenarioId ? renameSignal : undefined}
           onSelect={() => onSelectScenario(s.id)}
           onRename={name => onRenameScenario(s.id, name)}
           onClone={() => onCloneScenario(s.id)}
@@ -254,7 +286,10 @@ export function SidebarTree({
     </ul>
   );
 
+  const overlaying = overlay && !collapsed;
   return (
+    // The wrapper holds the rail's 44px in the layout when the expanded panel overlays the content.
+    <div className={`relative z-50 flex flex-shrink-0 ${overlaying ? "w-11" : ""}`}>
     <nav
       id="workspace-sidebar"
       data-testid="sidebar-tree"
@@ -267,8 +302,8 @@ export function SidebarTree({
       // Collapsed has NO scroll container: per CSS, a non-visible overflow axis
       // forces the other to `auto`, so overflow-y-auto would clip a left-full
       // pill horizontally. The expanded panel has no pills, so it keeps it.
-      className={`relative z-50 border-r flex flex-col flex-shrink-0 text-sm bg-background transition-[width] duration-200 motion-reduce:transition-none ${
-        collapsed ? "w-11 overflow-visible" : "w-56 overflow-y-auto"
+      className={`z-50 border-r flex flex-col flex-shrink-0 text-sm bg-background transition-[width] duration-200 motion-reduce:transition-none ${
+        collapsed ? "relative w-11 overflow-visible" : overlaying ? "absolute inset-y-0 left-0 w-56 overflow-y-auto shadow-xl" : "relative w-56 overflow-y-auto"
       }`}
     >
       <div className={`border-b py-1.5 flex items-center ${collapsed ? "justify-center" : "px-3"}`}>
@@ -316,6 +351,24 @@ export function SidebarTree({
               <SCENARIOS_ICON className="w-3.5 h-3.5" />
             </button>
             {createScenarioButton}
+            {scenarios.map(s => (
+              <button
+                key={s.id}
+                type="button"
+                data-testid={`sidebar-rail-scenario-${s.id}`}
+                aria-current={s.id === activeScenarioId}
+                title={s.name}
+                aria-label={s.name}
+                onClick={() => onSelectScenario(s.id)}
+                className={`w-7 rounded py-0.5 text-2xs font-mono font-semibold ${
+                  s.id === activeScenarioId
+                    ? "bg-[color:var(--surface-selected)] text-[color:var(--primary-hover)]"
+                    : "text-muted-foreground hover:bg-muted/60 hover:text-foreground"
+                }`}
+              >
+                {initials(s.name)}
+              </button>
+            ))}
           </div>
           <div
             data-testid="sidebar-scenarios-flyout"
@@ -368,7 +421,16 @@ export function SidebarTree({
         </ul>
       </SidebarSection>
 
-      <SidebarSection title="Outputs" testid="sidebar-section-outputs" collapsed={collapsed}>
+      <SidebarSection
+        title="Results"
+        testid="sidebar-section-outputs"
+        collapsed={collapsed}
+        action={stale && !collapsed ? (
+          <span data-testid="sidebar-results-stale-tag" className="rounded border border-warning/40 bg-warning/10 px-1 normal-case tracking-normal text-warning">
+            inputs changed
+          </span>
+        ) : undefined}
+      >
         <ul>
           {outputs.map(entry => (
             <EntryRow
@@ -377,24 +439,27 @@ export function SidebarTree({
               kind="output"
               collapsed={collapsed}
               active={entry.id === activeEntityId}
-              // CH4O-P1 — `hasSolvedRun` alone. The `keepOutputsClickable`
-              // opt-out (CH4-18) had exactly one caller, max-coverage-us, and
-              // this branch removed the two-step workflow it existed for; it
-              // is gone rather than left as live-looking dead API.
-              disabled={!hasSolvedRun}
+              disabled={!hasAnyRun}
               onOpen={onOpenOutput}
             />
           ))}
         </ul>
       </SidebarSection>
     </nav>
+    </div>
   );
 }
 
+/** F35 — "Scenario 2" -> "S2", "Baseline run" -> "BR". */
+function initials(name: string): string {
+  const words = name.trim().split(/\s+/).filter(Boolean);
+  return (words.length > 1 ? words[0][0] + words[1][0] : (words[0] ?? "?").slice(0, 2)).toUpperCase();
+}
+
 function rowClass(active: boolean): string {
-  return `w-full text-left px-3 py-1.5 truncate border-l-2 ${
+  return `w-full text-left px-3 py-1.5 border-l-2 ${
     active
-      ? "bg-[color:var(--surface-selected)] text-[color:var(--text-brand)] font-medium border-[color:var(--focus-ring)]"
+      ? "bg-[color:var(--surface-selected)] text-[color:var(--primary-hover)] font-medium border-[color:var(--focus-ring)]"
       : "border-transparent text-muted-foreground hover:bg-muted/60 hover:text-foreground"
   }`;
 }
@@ -405,9 +470,14 @@ function rowClass(active: boolean): string {
 // keydown, once from the input's blur as it unmounts) — both events can
 // land in the same synchronous stack, before React's state update for
 // `editing=null` has taken effect.
+// MPR-5 — the row's actions are one "⋯" menu (always visible on the active row, revealed on
+// hover/focus on the others), opened by click, Shift+F10 or the ContextMenu key.
 function ScenarioRow({
   scenario,
   isActive,
+  tabStop,
+  onFocusRow,
+  renameSignal,
   onSelect,
   onRename,
   onClone,
@@ -417,6 +487,11 @@ function ScenarioRow({
 }: {
   scenario: SidebarScenarioItem;
   isActive: boolean;
+  /** Roving tabindex: is this row the list's single tab stop. */
+  tabStop: boolean;
+  onFocusRow: () => void;
+  /** Bumped by the parent to start a rename (active row only). */
+  renameSignal?: number;
   onSelect: () => void;
   onRename: (name: string) => void;
   onClone: () => void;
@@ -434,9 +509,14 @@ function ScenarioRow({
   const [editing, setEditing] = useState(false);
   const [editingValue, setEditingValue] = useState(scenario.name);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
   const committedRef = useRef(false);
 
-  const interacting = editing || confirmingDelete;
+  // An open menu pins the collapsed flyout too: its mouse-out would unmount the row under the menu.
+  // A pending delete-confirm deliberately does NOT pin (MPR-5): it now starts from a portaled menu the
+  // pointer never leaves "through" the flyout, so no mouse-leave would ever release the pin and an
+  // interactive panel would park over the content (the SBR-6 failure). The confirm still needs an explicit click.
+  const interacting = editing || menuOpen;
   useEffect(() => {
     onInteractionStateChange?.(scenario.id, interacting);
     // The cleanup matters: a row that unmounts mid-rename or mid-confirm — a
@@ -453,6 +533,15 @@ function ScenarioRow({
     if (cancelConfirmSignal === undefined) return;
     setConfirmingDelete(false);
   }, [cancelConfirmSignal]);
+
+  // Rename requested from outside (the name-vs-P notice). Skips the initial value.
+  const lastRenameSignal = useRef(renameSignal);
+  useEffect(() => {
+    if (renameSignal === undefined || renameSignal === lastRenameSignal.current) return;
+    lastRenameSignal.current = renameSignal;
+    startRename();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [renameSignal]);
 
   function startRename() {
     committedRef.current = false;
@@ -523,48 +612,56 @@ function ScenarioRow({
 
   return (
     <li>
-      <div className="group flex items-center">
+      <div className={`group flex items-center ${isActive ? "bg-[color:var(--surface-selected)]" : ""}`}>
         <button
           type="button"
           data-testid={`sidebar-scenario-${scenario.id}`}
+          data-scenario-row
           aria-current={isActive}
+          tabIndex={tabStop ? 0 : -1}
+          title={scenario.name}
           onClick={onSelect}
-          className={`${rowClass(isActive)} flex-1 min-w-0`}
+          onFocus={onFocusRow}
+          onKeyDown={e => {
+            if ((e.key === "F10" && e.shiftKey) || e.key === "ContextMenu") {
+              e.preventDefault();
+              setMenuOpen(true);
+            }
+          }}
+          className={`${rowClass(isActive)} flex flex-1 min-w-0 items-center gap-2`}
         >
-          {scenario.name}
+          <span className="truncate">{scenario.name}</span>
+          {scenario.p != null && (
+            <span data-testid={`sidebar-scenario-p-${scenario.id}`} className="ml-auto flex-shrink-0 rounded border px-1 font-mono text-2xs">
+              P {scenario.p}
+            </span>
+          )}
         </button>
-        <div className="flex items-center gap-0.5 pr-1.5 flex-shrink-0 opacity-0 group-hover:opacity-100 focus-within:opacity-100">
-          <button
-            type="button"
-            data-testid={`button-rename-scenario-${scenario.id}`}
-            aria-label={`Rename ${scenario.name}`}
-            title="Rename"
-            onClick={startRename}
-            className="text-muted-foreground hover:text-foreground p-0.5"
-          >
-            <Pencil className="w-3 h-3" />
-          </button>
-          <button
-            type="button"
-            data-testid={`button-clone-scenario-${scenario.id}`}
-            aria-label={`Clone ${scenario.name}`}
-            title="Clone"
-            onClick={onClone}
-            className="text-muted-foreground hover:text-foreground p-0.5"
-          >
-            <Copy className="w-3 h-3" />
-          </button>
-          <button
-            type="button"
-            data-testid={`button-delete-scenario-${scenario.id}`}
-            aria-label={`Delete ${scenario.name}`}
-            title="Delete"
-            onClick={() => setConfirmingDelete(true)}
-            className="text-muted-foreground hover:text-destructive p-0.5"
-          >
-            <Trash2 className="w-3 h-3" />
-          </button>
-        </div>
+        <DropdownMenu open={menuOpen} onOpenChange={setMenuOpen}>
+          <DropdownMenuTrigger asChild>
+            <button
+              type="button"
+              data-testid={`button-scenario-menu-${scenario.id}`}
+              aria-label={`Actions for ${scenario.name}`}
+              className={`mr-1 flex-shrink-0 rounded p-1 text-muted-foreground hover:text-foreground focus-visible:opacity-100 ${
+                isActive || menuOpen ? "" : "opacity-0 group-hover:opacity-100"
+              }`}
+            >
+              <MoreHorizontal className="w-3.5 h-3.5" />
+            </button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" className="z-[80]">
+            <DropdownMenuItem data-testid={`button-rename-scenario-${scenario.id}`} onSelect={startRename}>Rename</DropdownMenuItem>
+            <DropdownMenuItem data-testid={`button-clone-scenario-${scenario.id}`} onSelect={onClone}>Duplicate</DropdownMenuItem>
+            <DropdownMenuItem
+              data-testid={`button-delete-scenario-${scenario.id}`}
+              className="text-destructive focus:text-destructive"
+              onSelect={() => setConfirmingDelete(true)}
+            >
+              Delete
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
       </div>
     </li>
   );

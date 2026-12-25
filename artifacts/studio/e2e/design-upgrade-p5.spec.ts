@@ -1098,7 +1098,8 @@ test.describe("DU-5.4 — Phase 5 real-browser QA (dark mode)", () => {
     const id = await createScenario(page, "p-median-us");
     try {
       await openWorkspace(page, "p-median-us", id);
-      await page.getByTestId(`button-delete-scenario-${id}`).click({ force: true, timeout: T });
+      await page.getByTestId(`button-scenario-menu-${id}`).click({ force: true, timeout: T });
+      await page.getByTestId(`button-delete-scenario-${id}`).click({ timeout: T });
       const row = page.getByTestId(`sidebar-scenario-confirm-delete-${id}`);
       await expect(row).toBeVisible({ timeout: T });
       const m = await row.evaluate((el, cid) => ({

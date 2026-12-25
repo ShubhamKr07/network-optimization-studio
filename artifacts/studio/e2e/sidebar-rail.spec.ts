@@ -174,16 +174,18 @@ test.describe("Sidebar rail — expanded on load, collapses via the toggle only"
 
     // Start a delete, then walk away without answering.
     await page.getByTestId("button-open-scenarios-flyout").hover({ timeout: HEADER_TIMEOUT });
+    await page.getByTestId(`button-scenario-menu-${id}`).click({ timeout: HEADER_TIMEOUT });
     await page.getByTestId(`button-delete-scenario-${id}`).click({ timeout: HEADER_TIMEOUT });
-    await expect(page.getByTestId("sidebar-scenarios-flyout")).toHaveAttribute("data-pinned", "true");
+    // MPR-5 — a pending confirm no longer latches the flyout (its "⋯" menu is portaled, so no mouse-leave
+    // would ever release it).
+    await expect(page.getByTestId(`button-confirm-delete-${id}`)).toBeVisible({ timeout: HEADER_TIMEOUT });
+    await expect(page.getByTestId("sidebar-scenarios-flyout")).toHaveAttribute("data-pinned", "false");
 
     // Move the pointer off the rail entirely.
     await page.mouse.move(900, 400);
 
-    // The flyout must release: otherwise a 224px interactive panel stays parked
-    // over the content column and swallows clicks on the map beneath it.
+    // The flyout must not stay parked over the content column swallowing clicks on the map beneath it.
     await expect(page.getByTestId("sidebar-scenarios-flyout")).toHaveAttribute("data-pinned", "false");
-    await expect(page.getByTestId(`button-confirm-delete-${id}`)).toHaveCount(0);
     await expect
       .poll(async () => opacityOf(page, "sidebar-scenarios-flyout"), { timeout: HEADER_TIMEOUT })
       .toBe("0");

@@ -47,6 +47,8 @@ const ALLOWED_NO_ONERROR: { file: string; call: string; reason: string }[] = [
   { file: "components/ImportDialog.tsx", call: "previewMutation.mutate(", reason: "renders describeImportError(previewMutation.error) when isError" },
   { file: "components/ImportDialog.tsx", call: "applyMutation.mutate(", reason: "renders describeImportError(applyMutation.error) when isError" },
   { file: "components/workspace/super/SuperNetworkImportDialog.tsx", call: "importMutation.mutate(", reason: "renders issues / describeImportError(importMutation.error) when isError" },
+  { file: "components/workspace/super/SuperSampleStart.tsx", call: "create.mutateAsync(", reason: "awaited in try/catch; the catch toasts describeWriteError" },
+  { file: "components/workspace/super/SuperSampleStart.tsx", call: "importNetwork.mutateAsync(", reason: "awaited in try/catch; the catch toasts describeWriteError" },
   { file: "components/workspace/super/SuperRoadDistancesDialog.tsx", call: "fetchRoad.mutate(", reason: "renders describeRoadError(fetchRoad.error) in super-road-error when isError" },
   { file: "pages/auth/SignIn.tsx", call: "mutation.mutate(", reason: "renders alert-login-error / alert-register-error from describeWriteError(mutation.error) when isError" },
   { file: "components/DeleteAccountDialog.tsx", call: "deleteAccount.mutate(", reason: "renders alert-delete-error from describeWriteError(deleteAccount.error) when isError" },

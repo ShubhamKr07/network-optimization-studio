@@ -867,9 +867,8 @@ test.describe("DU-2.9 — Phase 2 real-browser QA", () => {
         await page.unroute(REF_ROUTES[1]);
 
         // ── 9. Stale banner CTA is outline ──
-        // The Output Map entry is disabled while a scenario is stale, so the banner is only reachable by a
-        // fresh -> stale TRANSITION while the Output Map is open: open it fresh, flip the stubbed GET to
-        // stale:true, and make React Query refetch via a visibilitychange (window-focus refetch).
+        // Open the Result map fresh, flip the stubbed GET to stale:true, and make React Query refetch via a
+        // visibilitychange (window-focus refetch); the banner then appears above the still-visible map.
         let staleNow = false;
         await page.route(`**/api/scenarios/${id}`, async route => {
           if (route.request().method() !== "GET") return route.fallback();

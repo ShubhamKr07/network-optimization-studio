@@ -309,6 +309,12 @@ beforeEach(() => {
   mockUseSearch.mockReturnValue("?scenario=1");
 });
 
+// MPR-5 — a sidebar row's Rename / Duplicate / Delete live in its "⋯" menu .
+async function rowAction(action: "rename" | "clone" | "delete", id: number) {
+  await userEvent.click(screen.getByTestId(`button-scenario-menu-${id}`));
+  await userEvent.click(screen.getByTestId(`button-${action}-scenario-${id}`));
+}
+
 describe("Workspace — WatBot panel toggle", () => {
   it("button-watbot opens and closes the docked panel", () => {
     renderWorkspace();
@@ -2196,7 +2202,7 @@ describe("Workspace — Run Optimizer", () => {
     // is that the content region navigated, not what the banner says.
     expect(screen.getByTestId("sidebar-output-output-map")).toHaveAttribute("aria-current", "true");
     expect(screen.queryByTestId("input-map-tab")).not.toBeInTheDocument();
-    expect(screen.getByTestId("stale-output-banner")).toBeInTheDocument();
+    expect(screen.getByTestId("no-results-notice")).toBeInTheDocument();
   });
 
   it("shows a destructive toast and does not open Output Map when the polled job fails", () => {
@@ -2559,14 +2565,14 @@ describe("Workspace — create scenario", () => {
 });
 
 describe("Workspace — clone scenario", () => {
-  it("clicking Clone on a sidebar row clones that scenario", () => {
+  it("clicking Clone on a sidebar row clones that scenario", async () => {
     renderWorkspace();
-    fireEvent.click(screen.getByTestId("button-clone-scenario-2"));
+    await rowAction("clone", 2);
     expect(mockCloneScenario.mutate).toHaveBeenCalledTimes(1);
     expect(mockCloneScenario.mutate.mock.calls[0][0]).toEqual({ scenarioId: 2 });
   });
 
-  it("CRITICAL — writes the cloned scenario into the scenarios-list cache BEFORE navigating, then refreshes in the background", () => {
+  it("CRITICAL — writes the cloned scenario into the scenarios-list cache BEFORE navigating, then refreshes in the background", async () => {
     const callOrder: string[] = [];
     mockQueryClient.setQueryData.mockImplementation(() => callOrder.push("setQueryData"));
     mockNavigate.mockImplementation(() => callOrder.push("navigate"));
@@ -2576,7 +2582,7 @@ describe("Workspace — clone scenario", () => {
     });
 
     renderWorkspace();
-    fireEvent.click(screen.getByTestId("button-clone-scenario-2"));
+    await rowAction("clone", 2);
 
     expect(callOrder).toEqual(["setQueryData", "navigate"]);
     expect(mockNavigate).toHaveBeenCalledWith("?scenario=42");
@@ -2585,16 +2591,16 @@ describe("Workspace — clone scenario", () => {
 });
 
 describe("Workspace — delete scenario", () => {
-  it("delete requires an explicit sidebar confirm before useDeleteScenario fires", () => {
+  it("delete requires an explicit sidebar confirm before useDeleteScenario fires", async () => {
     renderWorkspace();
-    fireEvent.click(screen.getByTestId("button-delete-scenario-2"));
+    await rowAction("delete", 2);
     expect(mockDeleteScenario.mutate).not.toHaveBeenCalled();
     fireEvent.click(screen.getByTestId("button-confirm-delete-2"));
     expect(mockDeleteScenario.mutate).toHaveBeenCalledWith({ scenarioId: 2 }, expect.anything());
   });
 
   // CRITICAL — same cache-write-before-navigate ordering as create/clone.
-  it("CRITICAL — deleting the currently active scenario writes the trimmed list into cache BEFORE navigating to the next remaining scenario", () => {
+  it("CRITICAL — deleting the currently active scenario writes the trimmed list into cache BEFORE navigating to the next remaining scenario", async () => {
     const callOrder: string[] = [];
     mockQueryClient.setQueryData.mockImplementation(() => callOrder.push("setQueryData"));
     mockNavigate.mockImplementation(() => callOrder.push("navigate"));
@@ -2603,7 +2609,7 @@ describe("Workspace — delete scenario", () => {
     });
 
     renderWorkspace(); // active scenario is id=1 (mocked ?scenario=1)
-    fireEvent.click(screen.getByTestId("button-delete-scenario-1"));
+    await rowAction("delete", 1);
     fireEvent.click(screen.getByTestId("button-confirm-delete-1"));
 
     expect(mockDeleteScenario.mutate).toHaveBeenCalledWith({ scenarioId: 1 }, expect.anything());
@@ -2612,12 +2618,12 @@ describe("Workspace — delete scenario", () => {
     expect(mockQueryClient.invalidateQueries).toHaveBeenCalled();
   });
 
-  it("deleting a scenario that is NOT the active one removes it from the sidebar cache but does not navigate", () => {
+  it("deleting a scenario that is NOT the active one removes it from the sidebar cache but does not navigate", async () => {
     mockDeleteScenario.mutate.mockImplementation((_vars: unknown, opts: { onSuccess: () => void }) => {
       opts.onSuccess();
     });
     renderWorkspace();
-    fireEvent.click(screen.getByTestId("button-delete-scenario-2"));
+    await rowAction("delete", 2);
     fireEvent.click(screen.getByTestId("button-confirm-delete-2"));
 
     expect(mockDeleteScenario.mutate).toHaveBeenCalledWith({ scenarioId: 2 }, expect.anything());
@@ -2625,13 +2631,13 @@ describe("Workspace — delete scenario", () => {
     expect(mockQueryClient.setQueryData).toHaveBeenCalled();
   });
 
-  it("deleting the last remaining scenario navigates back to the bare chapter path", () => {
+  it("deleting the last remaining scenario navigates back to the bare chapter path", async () => {
     mockUseListScenarios.mockReturnValue({ data: [scenario] } as unknown as ReturnType<typeof useListScenarios>);
     mockDeleteScenario.mutate.mockImplementation((_vars: unknown, opts: { onSuccess: () => void }) => {
       opts.onSuccess();
     });
     renderWorkspace();
-    fireEvent.click(screen.getByTestId("button-delete-scenario-1"));
+    await rowAction("delete", 1);
     fireEvent.click(screen.getByTestId("button-confirm-delete-1"));
 
     expect(mockNavigate).toHaveBeenCalledWith("/chapter-3");
@@ -2653,14 +2659,14 @@ describe("Workspace — delete scenario", () => {
 // input-editing Save flow (A1.1/A1.2) — a sibling row's rename has no
 // "active scenario Save" context to defer to.
 describe("Workspace — rename scenario", () => {
-  it("renaming a SIBLING (non-active) scenario fires its own immediate name-only PATCH, independent of the active scenario's autosaved tab-editing state", () => {
+  it("renaming a SIBLING (non-active) scenario fires its own immediate name-only PATCH, independent of the active scenario's autosaved tab-editing state", async () => {
     renderWorkspace();
     // Dirty the ACTIVE scenario's (id=1) unsaved input state first.
     fireEvent.click(screen.getByTestId("sidebar-input-optimization-parameters"));
     fireEvent.click(screen.getByTestId("button-p-quick-5"));
 
     // Rename scenario 2 — a sibling, not the active one.
-    fireEvent.click(screen.getByTestId("button-rename-scenario-2"));
+    await rowAction("rename", 2);
     fireEvent.change(screen.getByTestId("input-rename-scenario-2"), { target: { value: "Renamed sibling" } });
     fireEvent.keyDown(screen.getByTestId("input-rename-scenario-2"), { key: "Enter" });
 
@@ -2676,9 +2682,9 @@ describe("Workspace — rename scenario", () => {
     expect(screen.getByTestId("text-p-value")).toHaveTextContent("5");
   });
 
-  it("renaming the active scenario also fires the same immediate name-only PATCH (not bundled with inputs)", () => {
+  it("renaming the active scenario also fires the same immediate name-only PATCH (not bundled with inputs)", async () => {
     renderWorkspace();
-    fireEvent.click(screen.getByTestId("button-rename-scenario-1"));
+    await rowAction("rename", 1);
     fireEvent.change(screen.getByTestId("input-rename-scenario-1"), { target: { value: "Renamed active" } });
     fireEvent.keyDown(screen.getByTestId("input-rename-scenario-1"), { key: "Enter" });
 
@@ -4038,7 +4044,7 @@ describe("CH4UX-6 — the solve overlay owns the running and failed phases", () 
     // renders its own not-yet-solved StaleOutputBanner branch).
     expect(screen.getByTestId("sidebar-output-output-map")).toHaveAttribute("aria-current", "true");
     expect(screen.queryByTestId("input-map-tab")).not.toBeInTheDocument();
-    expect(screen.getByTestId("stale-output-banner")).toBeInTheDocument();
+    expect(screen.getByTestId("no-results-notice")).toBeInTheDocument();
     expect(screen.queryByTestId("solve-progress-overlay")).toBeNull();
   });
 

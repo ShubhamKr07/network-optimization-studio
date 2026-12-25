@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { act, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { SidebarTree } from "@/components/workspace/SidebarTree";
 
@@ -20,7 +20,7 @@ function baseProps() {
       { id: "open-warehouses", label: "Open Warehouses" },
       { id: "flows", label: "Flows" },
     ],
-    hasSolvedRun: false,
+    hasAnyRun: false,
     // SCU-1.6 — controlled. `true` keeps every pre-existing test on the
     // collapsed rail it rendered before (the old no-preference default).
     collapsed: true,
@@ -34,8 +34,14 @@ function baseProps() {
   };
 }
 
+// MPR-5 — a row's Rename / Duplicate / Delete live in its "⋯" menu.
+async function rowAction(action: "rename" | "clone" | "delete", id: number) {
+  await userEvent.click(screen.getByTestId(`button-scenario-menu-${id}`));
+  await userEvent.click(screen.getByTestId(`button-${action}-scenario-${id}`));
+}
+
 describe("SidebarTree", () => {
-  it("renders the Scenarios, Inputs, and Outputs sections", () => {
+  it("renders the Scenarios, Inputs, and Results sections", () => {
     render(<SidebarTree {...baseProps()} />);
     expect(screen.getByTestId("sidebar-section-scenarios")).toBeInTheDocument();
     expect(screen.getByTestId("sidebar-section-inputs")).toBeInTheDocument();
@@ -77,7 +83,7 @@ describe("SidebarTree", () => {
     render(<SidebarTree {...baseProps()} activeEntityId="customers" />);
     const active = screen.getByTestId("sidebar-input-customers");
     expect(active.className).toContain("var(--surface-selected)");
-    expect(active.className).toContain("var(--text-brand)");
+    expect(active.className).toContain("var(--primary-hover)");
     expect(active.className).toContain("var(--focus-ring)");
     const inactive = screen.getByTestId("sidebar-input-warehouses");
     expect(inactive.className).not.toContain("var(--surface-selected)");
@@ -85,7 +91,7 @@ describe("SidebarTree", () => {
 
   it("greys out and disables outputs when there is no solved run", async () => {
     const props = baseProps();
-    render(<SidebarTree {...props} hasSolvedRun={false} />);
+    render(<SidebarTree {...props} hasAnyRun={false} />);
     const output = screen.getByTestId("sidebar-output-open-warehouses");
     expect(output).toBeDisabled();
     expect(output).toHaveAttribute("aria-disabled", "true");
@@ -95,7 +101,7 @@ describe("SidebarTree", () => {
 
   it("enables outputs and opens them on click once a solved run exists", async () => {
     const props = baseProps();
-    render(<SidebarTree {...props} hasSolvedRun={true} />);
+    render(<SidebarTree {...props} hasAnyRun={true} />);
     const output = screen.getByTestId("sidebar-output-flows");
     expect(output).not.toBeDisabled();
     await userEvent.click(output);
@@ -111,7 +117,7 @@ describe("SidebarTree", () => {
   // along with the prop. It was Chapter 4's two-step opt-out (CH4-18), this
   // branch removed the two-step workflow, and `Workspace.tsx` stopped passing
   // it for any model — so the prop was live-looking dead API and the test
-  // covered nothing that shipped. Outputs are now gated on `hasSolvedRun`
+  // covered nothing that shipped. Outputs are now gated on `hasAnyRun`
   // alone, which the two tests above cover in both directions.
 });
 
@@ -120,7 +126,7 @@ describe("SidebarTree — scenario row operations", () => {
   it("clicking Rename turns the row into an editable input pre-filled with the current name", async () => {
     const props = baseProps();
     render(<SidebarTree {...props} />);
-    await userEvent.click(screen.getByTestId("button-rename-scenario-1"));
+    await rowAction("rename", 1);
     const input = screen.getByTestId("input-rename-scenario-1");
     expect(input).toHaveValue("Baseline");
   });
@@ -128,7 +134,7 @@ describe("SidebarTree — scenario row operations", () => {
   it("pressing Enter in the rename input commits via onRenameScenario with the trimmed new name", async () => {
     const props = baseProps();
     render(<SidebarTree {...props} />);
-    await userEvent.click(screen.getByTestId("button-rename-scenario-1"));
+    await rowAction("rename", 1);
     const input = screen.getByTestId("input-rename-scenario-1");
     await userEvent.clear(input);
     await userEvent.type(input, "  Renamed Baseline  {Enter}");
@@ -140,7 +146,7 @@ describe("SidebarTree — scenario row operations", () => {
   it("pressing Escape in the rename input cancels without calling onRenameScenario", async () => {
     const props = baseProps();
     render(<SidebarTree {...props} />);
-    await userEvent.click(screen.getByTestId("button-rename-scenario-1"));
+    await rowAction("rename", 1);
     const input = screen.getByTestId("input-rename-scenario-1");
     await userEvent.type(input, " edit{Escape}");
     expect(props.onRenameScenario).not.toHaveBeenCalled();
@@ -150,7 +156,7 @@ describe("SidebarTree — scenario row operations", () => {
   it("renaming to a blank name does not call onRenameScenario", async () => {
     const props = baseProps();
     render(<SidebarTree {...props} />);
-    await userEvent.click(screen.getByTestId("button-rename-scenario-1"));
+    await rowAction("rename", 1);
     const input = screen.getByTestId("input-rename-scenario-1");
     await userEvent.clear(input);
     await userEvent.type(input, "   {Enter}");
@@ -160,14 +166,14 @@ describe("SidebarTree — scenario row operations", () => {
   it("clicking Clone calls onCloneScenario immediately, with no confirm step", async () => {
     const props = baseProps();
     render(<SidebarTree {...props} />);
-    await userEvent.click(screen.getByTestId("button-clone-scenario-2"));
+    await rowAction("clone", 2);
     expect(props.onCloneScenario).toHaveBeenCalledWith(2);
   });
 
   it("clicking Delete requires an explicit confirm before onDeleteScenario fires", async () => {
     const props = baseProps();
     render(<SidebarTree {...props} />);
-    await userEvent.click(screen.getByTestId("button-delete-scenario-2"));
+    await rowAction("delete", 2);
     expect(props.onDeleteScenario).not.toHaveBeenCalled();
     expect(screen.getByTestId("button-confirm-delete-2")).toBeInTheDocument();
     await userEvent.click(screen.getByTestId("button-confirm-delete-2"));
@@ -177,7 +183,7 @@ describe("SidebarTree — scenario row operations", () => {
   it("cancelling the delete confirm does not call onDeleteScenario", async () => {
     const props = baseProps();
     render(<SidebarTree {...props} />);
-    await userEvent.click(screen.getByTestId("button-delete-scenario-2"));
+    await rowAction("delete", 2);
     await userEvent.click(screen.getByTestId("button-cancel-delete-2"));
     expect(props.onDeleteScenario).not.toHaveBeenCalled();
     expect(screen.queryByTestId("button-confirm-delete-2")).not.toBeInTheDocument();
@@ -267,7 +273,7 @@ describe("SidebarTree — collapsed rail", () => {
   });
 
   it("still disables unsolved outputs in the collapsed rail", () => {
-    render(<SidebarTree {...baseProps()} collapsed={true} hasSolvedRun={false} />);
+    render(<SidebarTree {...baseProps()} collapsed={true} hasAnyRun={false} />);
     const output = screen.getByTestId("sidebar-output-flows");
     expect(output).toBeDisabled();
     expect(output).toHaveAttribute("aria-disabled", "true");
@@ -335,7 +341,7 @@ describe("SidebarTree — collapsed Scenarios flyout", () => {
 
   it("mounts every scenario row exactly once while collapsed", () => {
     const { container } = render(<SidebarTree {...baseProps()} collapsed={true} />);
-    for (const id of ["sidebar-scenario-1", "sidebar-scenario-2", "button-delete-scenario-1"]) {
+    for (const id of ["sidebar-scenario-1", "sidebar-scenario-2", "button-scenario-menu-1"]) {
       expect(container.querySelectorAll(`[data-testid="${id}"]`), id).toHaveLength(1);
     }
   });
@@ -352,7 +358,7 @@ describe("SidebarTree — collapsed Scenarios flyout", () => {
   it("scenario rows are still interactive inside the collapsed flyout", async () => {
     const props = baseProps();
     render(<SidebarTree {...props} collapsed={true} />);
-    await userEvent.click(screen.getByTestId("button-clone-scenario-2"));
+    await rowAction("clone", 2);
     expect(props.onCloneScenario).toHaveBeenCalledWith(2);
   });
 
@@ -362,26 +368,35 @@ describe("SidebarTree — collapsed Scenarios flyout", () => {
     const flyout = screen.getByTestId("sidebar-scenarios-flyout");
 
     expect(flyout).toHaveAttribute("data-pinned", "false");
-    await userEvent.click(screen.getByTestId("button-rename-scenario-1"));
+    await rowAction("rename", 1);
     expect(flyout).toHaveAttribute("data-pinned", "true");
 
     await userEvent.type(screen.getByTestId("input-rename-scenario-1"), "{Enter}");
     expect(screen.getByTestId("sidebar-scenarios-flyout")).toHaveAttribute("data-pinned", "false");
   });
 
-  it("latches the flyout open while a delete is awaiting confirmation, and releases it on cancel (D6)", async () => {
+  it("does not latch the flyout open for a pending delete-confirm, so it can never park over the content (MPR-5)", async () => {
     render(<SidebarTree {...baseProps()} collapsed={true} />);
-    await userEvent.click(screen.getByTestId("button-delete-scenario-2"));
-    expect(screen.getByTestId("sidebar-scenarios-flyout")).toHaveAttribute("data-pinned", "true");
+    await rowAction("delete", 2);
+    expect(screen.getByTestId("button-confirm-delete-2")).toBeInTheDocument();
+    expect(screen.getByTestId("sidebar-scenarios-flyout")).toHaveAttribute("data-pinned", "false");
 
     await userEvent.click(screen.getByTestId("button-cancel-delete-2"));
+    expect(screen.queryByTestId("button-confirm-delete-2")).not.toBeInTheDocument();
+  });
+
+  it("latches the flyout open while a row's menu is open, and releases it when the menu closes", async () => {
+    render(<SidebarTree {...baseProps()} collapsed={true} />);
+    await userEvent.click(screen.getByTestId("button-scenario-menu-2"));
+    expect(screen.getByTestId("sidebar-scenarios-flyout")).toHaveAttribute("data-pinned", "true");
+    await userEvent.keyboard("{Escape}");
     expect(screen.getByTestId("sidebar-scenarios-flyout")).toHaveAttribute("data-pinned", "false");
   });
 
   it("releases the latch when a row unmounts mid-rename (a list refetch dropping it)", async () => {
     const props = baseProps();
     const view = render(<SidebarTree {...props} collapsed={true} />);
-    await userEvent.click(screen.getByTestId("button-rename-scenario-1"));
+    await rowAction("rename", 1);
     expect(screen.getByTestId("sidebar-scenarios-flyout")).toHaveAttribute("data-pinned", "true");
 
     // Scenario 1 disappears from the list while its rename is open.
@@ -389,19 +404,11 @@ describe("SidebarTree — collapsed Scenarios flyout", () => {
     expect(screen.getByTestId("sidebar-scenarios-flyout")).toHaveAttribute("data-pinned", "false");
   });
 
-  it("releases an abandoned delete-confirm when the pointer leaves the flyout (review finding 1)", async () => {
-    // Without this, the flyout stays pinned forever with pointer-events ENABLED
-    // (the pinned branch deliberately drops pointer-events-none), leaving a
-    // 224px interactive panel over the content column swallowing clicks on the
-    // map and grids beneath it. A rename self-heals via the input's onBlur; a
-    // started-then-abandoned delete has no equivalent release.
+  it("cancels a pending delete-confirm when the pointer leaves the flyout (review finding 1)", async () => {
     const props = baseProps();
     render(<SidebarTree {...props} collapsed={true} />);
-    await userEvent.click(screen.getByTestId("button-delete-scenario-2"));
-    expect(screen.getByTestId("sidebar-scenarios-flyout")).toHaveAttribute("data-pinned", "true");
-
+    await rowAction("delete", 2);
     await userEvent.unhover(screen.getByTestId("sidebar-section-scenarios"));
-    expect(screen.getByTestId("sidebar-scenarios-flyout")).toHaveAttribute("data-pinned", "false");
     expect(screen.queryByTestId("button-confirm-delete-2")).not.toBeInTheDocument();
     expect(props.onDeleteScenario).not.toHaveBeenCalled();
   });
@@ -410,7 +417,7 @@ describe("SidebarTree — collapsed Scenarios flyout", () => {
     // Renames are deliberately exempt: blur already commits them, and clearing
     // one on mouse-leave could discard what the user typed.
     render(<SidebarTree {...baseProps()} collapsed={true} />);
-    await userEvent.click(screen.getByTestId("button-rename-scenario-1"));
+    await rowAction("rename", 1);
     await userEvent.unhover(screen.getByTestId("sidebar-section-scenarios"));
     expect(screen.getByTestId("input-rename-scenario-1")).toBeInTheDocument();
   });
@@ -420,5 +427,73 @@ describe("SidebarTree — collapsed Scenarios flyout", () => {
     const scroller = screen.getByTestId("sidebar-scenarios-flyout-scroll");
     expect(scroller.className).toContain("overflow-y-auto");
     expect(scroller.className).toContain("max-h-");
+  });
+});
+
+// MPR-5 — keyboard, tags, results label, rail initials, tablet overlay.
+describe("SidebarTree — MPR-5 state and navigation", () => {
+  const expanded = () => ({ ...baseProps(), collapsed: false });
+
+  it("moves between scenarios with arrow keys (roving tabindex) and opens the menu with Shift+F10 (F24)", async () => {
+    render(<SidebarTree {...expanded()} />);
+    const a = screen.getByTestId("sidebar-scenario-1");
+    const b = screen.getByTestId("sidebar-scenario-2");
+    expect(a).toHaveAttribute("tabindex", "0");
+    expect(b).toHaveAttribute("tabindex", "-1");
+    act(() => a.focus());
+    await userEvent.keyboard("{ArrowDown}");
+    expect(b).toHaveFocus();
+    expect(b).toHaveAttribute("tabindex", "0");
+    expect(a).toHaveAttribute("tabindex", "-1");
+    await userEvent.keyboard("{ArrowUp}");
+    expect(a).toHaveFocus();
+    await userEvent.keyboard("{Shift>}{F10}{/Shift}");
+    expect(screen.getByRole("menuitem", { name: "Rename" })).toBeInTheDocument();
+  });
+
+  it("Enter on a focused row selects it", async () => {
+    const props = expanded();
+    render(<SidebarTree {...props} />);
+    act(() => screen.getByTestId("sidebar-scenario-2").focus());
+    await userEvent.keyboard("{Enter}");
+    expect(props.onSelectScenario).toHaveBeenCalledWith(2);
+  });
+
+  it("shows a P tag and the full name as title on each scenario row (F8)", () => {
+    const props = expanded();
+    props.scenarios = [{ id: 1, name: "Baseline", p: 3 } as never, { id: 2, name: "Best 3-4 DCs" } as never];
+    render(<SidebarTree {...props} />);
+    expect(screen.getByTestId("sidebar-scenario-p-1")).toHaveTextContent("P 3");
+    expect(screen.queryByTestId("sidebar-scenario-p-2")).not.toBeInTheDocument();
+    expect(screen.getByTestId("sidebar-scenario-2")).toHaveAttribute("title", "Best 3-4 DCs");
+  });
+
+  it("the active row's menu is always visible; an inactive row's is revealed on hover/focus", () => {
+    render(<SidebarTree {...expanded()} />);
+    expect(screen.getByTestId("button-scenario-menu-1").className).not.toContain("opacity-0");
+    expect(screen.getByTestId("button-scenario-menu-2").className).toContain("opacity-0");
+  });
+
+  it("tags the Results heading when the result is stale, and keeps entries enabled", () => {
+    render(<SidebarTree {...expanded()} hasAnyRun stale />);
+    expect(screen.getByTestId("sidebar-results-stale-tag")).toHaveTextContent("inputs changed");
+    expect(screen.getByTestId("sidebar-output-flows")).not.toBeDisabled();
+    expect(screen.getByTestId("sidebar-section-outputs")).toHaveTextContent("Results");
+  });
+
+  it("shows each scenario's initials on the rail, titled with its name (F35)", async () => {
+    const props = baseProps();
+    render(<SidebarTree {...props} />);
+    const rail = screen.getByTestId("sidebar-rail-scenario-2");
+    expect(rail).toHaveTextContent("B3");
+    expect(rail).toHaveAttribute("title", "Best 3-4 DCs");
+    await userEvent.click(rail);
+    expect(props.onSelectScenario).toHaveBeenCalledWith(2);
+  });
+
+  it("overlays the content when expanded in overlay (tablet) mode, holding the rail's width", () => {
+    render(<SidebarTree {...expanded()} overlay />);
+    expect(screen.getByTestId("sidebar-tree").className).toContain("absolute");
+    expect(screen.getByTestId("sidebar-tree").parentElement!.className).toContain("w-11");
   });
 });

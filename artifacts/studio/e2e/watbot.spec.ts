@@ -224,12 +224,15 @@ test("WatBot: history lists past conversations for the chapter and loads one", a
   await expect(panel.getByRole("button", { name: "Report this answer" })).toBeVisible({ timeout: T });
 });
 
-test("WatBot: narrow viewport collapses the model tree when the panel opens", async ({ page }) => {
+test("WatBot: at tablet width the model tree defaults to the rail, expands as an overlay, and collapses when the panel opens", async ({ page }) => {
   test.setTimeout(90_000);
-  await page.setViewportSize({ width: 1200, height: 900 });
+  // MPR-5 (F35): the tablet breakpoint is 1180 px; the tree starts collapsed there and expanding overlays the content.
+  await page.setViewportSize({ width: 1100, height: 900 });
   await registerFreshAccount(page, "narrow");
   await stubWatBot(page);
   await page.goto("/chapter-3");
+  await expect(page.getByTestId("sidebar-tree")).toHaveAttribute("data-collapsed", "true", { timeout: T });
+  await page.getByTestId("button-toggle-sidebar").click({ timeout: T });
   await expect(page.getByTestId("sidebar-tree")).toHaveAttribute("data-collapsed", "false", { timeout: T });
   await page.getByTestId("button-watbot").click({ timeout: T });
   await expect(page.getByTestId("sidebar-tree")).toHaveAttribute("data-collapsed", "true", { timeout: T });

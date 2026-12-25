@@ -82,7 +82,7 @@ test.describe("Empty-first-run Workspace state", () => {
 
     // 5. Every sidebar Inputs entry opens without crashing AND — with no
     // scenario — shows the same CTA rather than a stuck "Loading…"
-    // placeholder; Outputs stay disabled (hasSolvedRun is false).
+    // placeholder; Results stay disabled (the scenario has no run).
     for (const entity of ["warehouses", "customers", "optimization-parameters", "input-map", "distances"]) {
       await page.getByTestId(`sidebar-input-${entity}`).click();
       await expect(page.getByTestId("create-first-scenario-cta")).toBeVisible();
@@ -148,10 +148,12 @@ test.describe("Empty-first-run Workspace state", () => {
 
     // Grab its id from the sidebar delete button, then delete it via the
     // real sidebar confirm flow (SidebarTree's inline confirm row).
-    const deleteBtn = page.locator('[data-testid^="button-delete-scenario-"]').first();
-    const testId = await deleteBtn.getAttribute("data-testid");
-    const id = testId!.replace("button-delete-scenario-", "");
-    await deleteBtn.click({ timeout: HEADER_TIMEOUT });
+    // MPR-5 — the row's actions live in its "⋯" menu (always visible on the active row).
+    const menuBtn = page.locator('[data-testid^="button-scenario-menu-"]').first();
+    const testId = await menuBtn.getAttribute("data-testid");
+    const id = testId!.replace("button-scenario-menu-", "");
+    await menuBtn.click({ timeout: HEADER_TIMEOUT });
+    await page.getByTestId(`button-delete-scenario-${id}`).click({ timeout: HEADER_TIMEOUT });
     await page.getByTestId(`button-confirm-delete-${id}`).click({ timeout: HEADER_TIMEOUT });
 
     // Server truly returns [] and the CTA comes back synchronously — no
