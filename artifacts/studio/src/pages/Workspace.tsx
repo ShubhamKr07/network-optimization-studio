@@ -2342,7 +2342,8 @@ export function Workspace({ modelId, userEmail, writeLimitBytes = MAX_IMPORT_BYT
     // B5.2 — refetch precheck against the just-saved inputs.
     queryClient.invalidateQueries({ queryKey: getPrecheckScenarioQueryKey(scenarioId) });
     // Phase 3.2 Task 4 — resolve any pending Input Map precheck watches for this scenario.
-    void reportPendingPrecheckWatches(scenarioId);
+    reportPendingPrecheckWatches(scenarioId).catch(err =>
+      toast({ title: "Couldn't re-check distances after saving", description: describeWriteError(err), variant: "destructive" }));
     // T8 / T6 (Bundle 2) — "N distances / lane costs estimated" watches, diffed sent vs persisted.
     reportEstimatedDistanceWatches(scenarioId, distanceOverridesFromInputs(sent), distanceOverridesFromInputs(updated.inputs));
     reportEstimatedLaneCostWatches(scenarioId, laneCostOverridesFromInputs(sent), laneCostOverridesFromInputs(updated.inputs));

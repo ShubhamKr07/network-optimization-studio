@@ -33,7 +33,7 @@ vi.mock("wouter", () => ({
 }));
 
 // ── Mock React Query ──────────────────────────────────────────────────────────
-const mockQueryClient = { invalidateQueries: vi.fn(), setQueryData: vi.fn(), removeQueries: vi.fn() };
+const mockQueryClient = { invalidateQueries: vi.fn(), setQueryData: vi.fn(), removeQueries: vi.fn(), fetchQuery: vi.fn() };
 vi.mock("@tanstack/react-query", () => ({
   useQueryClient: vi.fn(() => mockQueryClient),
 }));
@@ -301,6 +301,7 @@ beforeEach(() => {
   mockQueryClient.invalidateQueries.mockReset();
   mockQueryClient.setQueryData.mockReset();
   mockQueryClient.removeQueries.mockReset();
+  mockQueryClient.fetchQuery.mockReset().mockResolvedValue({ ok: true, errors: [] });
   mockUseGetSolveJob.mockReturnValue({ data: undefined } as unknown as ReturnType<typeof useGetSolveJob>);
   mockUseListScenarios.mockReturnValue({ data: [scenario, scenario2] } as unknown as ReturnType<typeof useListScenarios>);
   mockUsePrecheckScenario.mockReturnValue({ data: { ok: true, errors: [] } } as unknown as ReturnType<typeof usePrecheckScenario>);
