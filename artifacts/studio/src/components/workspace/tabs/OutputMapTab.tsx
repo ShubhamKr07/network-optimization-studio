@@ -134,7 +134,6 @@ interface OutputMapTabProps {
   // narrative's "vs your previous run" parenthetical. Absent = no comparison.
   previousResult?: SolveResult | null;
   /** MPR-6 — the result card's "Ask why these sites" chip. Absent = the chip does nothing. */
-  onAskWatBot?: (question: string) => void;
 }
 
 // A3.1 — Output Map tab: re-homes NetworkMap with independent layer toggles
@@ -151,7 +150,7 @@ interface OutputMapTabProps {
 export function OutputMapTab({
   dataset, warehouseStatuses, result, bands, inboundBands, countryBounds,
   addedWarehouses = [], addedCustomers = [], hideClosedWarehouses = false, modelId,
-  plants = [], timing, displayIdById = {}, identityById = {}, previousResult = null, onAskWatBot,
+  plants = [], timing, displayIdById = {}, identityById = {}, previousResult = null,
 }: OutputMapTabProps) {
   const unit = useDisplayUnit();
   const [showWarehouses, setShowWarehouses] = useState(true);
@@ -442,7 +441,6 @@ export function OutputMapTab({
           narrative={narrative}
           facts={buildResultFacts(modelId ?? "", result, distanceUnit == null ? null : unit.effectiveUnit(distanceUnit))}
           details={solverDetails}
-          onAsk={q => onAskWatBot?.(q)}
           askQuestion="Why did the solver choose these sites?"
         />
       )}

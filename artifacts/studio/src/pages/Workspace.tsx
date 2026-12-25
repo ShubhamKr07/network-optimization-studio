@@ -34,7 +34,7 @@ import {
   getWatBotConversation,
 } from "@workspace/api-client-react";
 import { ArrowLeft, ChevronLeft, ChevronRight, Undo2 } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { DownloadMenu } from "@/components/data-table/DownloadMenu";
 import { ToolbarActionSlot } from "@/components/data-table/ToolbarActionSlot";
 import { Input } from "@/components/ui/input";
@@ -48,6 +48,7 @@ import {
 } from "@/components/ui/dialog";
 import { ToastAction } from "@/components/ui/toast";
 import { SidebarTree, type SidebarEntry } from "@/components/workspace/SidebarTree";
+import { AskChip, WatBotAskContext } from "@/components/workspace/watbot/AskChip";
 import { WatBotPanel } from "@/components/workspace/watbot/WatBotPanel";
 import { useWatBotConversation } from "@/components/workspace/watbot/useWatBotConversation";
 import { WatBotMessages } from "@/components/workspace/watbot/WatBotMessages";
@@ -2963,14 +2964,13 @@ export function Workspace({ modelId, userEmail, writeLimitBytes = MAX_IMPORT_BYT
     setWatBotOpen((o) => !o);
     if (!watbotOpen && window.matchMedia?.(TABLET_QUERY)?.matches) setSidebarCollapsed(true);
   };
-  // F31 — the first-run "Ask WatBot" chip: open the panel and ask the model's first starter question.
+  // MPR-7 (D18) — every inline AskChip (result card, Compare, first run) opens the panel and asks with the
+  // current view as context; the server builds that context from PERSISTED inputs, so pending writes land first.
   function askWatBot(question: string) {
     setWatBotOpen(true);
     setWatBotHistoryOpen(false); setHistoryError(null); pickGen.current++;
-    void watbot.ask(question, null);
-  }
-  function askFirstRunStarter() {
-    if (firstRunStarter) askWatBot(firstRunStarter);
+    const ctx = { tab: activeView?.entity ?? null, scenarioId: currentScenario?.id ?? null };
+    void afterFlush(() => void watbot.ask(question, ctx));
   }
   const [solvePhase, setSolvePhase] = useState<SolvePhase>("idle");
   // MPR-4a (O11) — "Keep working" only hides the overlay; the solve keeps
@@ -4259,7 +4259,6 @@ export function Workspace({ modelId, userEmail, writeLimitBytes = MAX_IMPORT_BYT
           // from the in-memory result history (no fetch).
           identityById={outputIdentityById}
           previousResult={previousSameObjectiveResult}
-          onAskWatBot={askWatBot}
         />
       );
     }
@@ -4387,8 +4386,7 @@ export function Workspace({ modelId, userEmail, writeLimitBytes = MAX_IMPORT_BYT
             scenarios={scenarios ?? []}
             isBrowsingHistory={canGoForwardResult}
             locationById={jadeOutputLocationById}
-            onAskWatBot={askWatBot}
-          />
+            />
         );
       // jade-INT (#4/#5, spec §5b) — JADE gets its own two-inner-tab Flows
       // component (`JadeFlowsTab`), NOT the shared `FlowsTab` — same
@@ -4635,7 +4633,8 @@ export function Workspace({ modelId, userEmail, writeLimitBytes = MAX_IMPORT_BYT
         </div>
       </header>
 
-      <div className="flex-1 min-h-0 flex overflow-hidden">
+      <WatBotAskContext.Provider value={askWatBot}>
+      <div className="grid min-h-0 flex-1 grid-cols-[auto_minmax(0,1fr)_auto] grid-rows-[minmax(0,1fr)] overflow-hidden">
         <SidebarTree
           scenarios={(scenarios ?? []).map(s => ({
             id: s.id,
@@ -4729,9 +4728,10 @@ export function Workspace({ modelId, userEmail, writeLimitBytes = MAX_IMPORT_BYT
                         </Button>
                       )}
                       {firstRunStarter && (
-                        <Button size="sm" variant="outline" onClick={askFirstRunStarter} disabled={watbotStatus ? !watbotStatus.available : false} data-testid="button-first-run-ask-watbot">
+                        <AskChip question={firstRunStarter} disabled={watbotStatus ? !watbotStatus.available : false} data-testid="button-first-run-ask-watbot"
+                          className={buttonVariants({ size: "sm", variant: "outline" })}>
                           Ask WatBot
-                        </Button>
+                        </AskChip>
                       )}
                     </div>
                   </div>
@@ -4757,7 +4757,7 @@ export function Workspace({ modelId, userEmail, writeLimitBytes = MAX_IMPORT_BYT
           <WatBotPanel status={watbotStatus} modelId={modelId} chapter={chapterForModelId(modelId)?.chapter ?? ""}
             tutor={activeModelManifest?.tutor} view={activeView}
             scenario={currentScenario ? { name: currentScenario.name, inputs: currentScenario.inputs } : null}
-            busy={watbot.busy} hasMessages={watbot.items.length > 0}
+            sheet={isTablet} busy={watbot.busy} hasMessages={watbot.items.length > 0}
             onAsk={(q, o) => {
               setWatBotHistoryOpen(false); setHistoryError(null); pickGen.current++;
               // D18 — the answer's context is built server-side from the PERSISTED inputs, so pending writes land first.
@@ -4792,6 +4792,7 @@ export function Workspace({ modelId, userEmail, writeLimitBytes = MAX_IMPORT_BYT
           </WatBotPanel>
         )}
       </div>
+      </WatBotAskContext.Provider>
 
       {/* CH4UX-6 — mounted UNCONDITIONALLY from this component's single main
           return and self-gated on `phase`, per this repo's documented

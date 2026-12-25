@@ -1,4 +1,5 @@
 import { render, screen, fireEvent } from "@testing-library/react";
+import { WatBotAskContext } from "@/components/workspace/watbot/AskChip";
 import { describe, it, expect, vi } from "vitest";
 import type { SolveResult } from "@workspace/api-client-react";
 import { ResultCard } from "@/components/workspace/ResultCard";
@@ -68,13 +69,14 @@ describe("ResultCard", () => {
   const facts = buildResultFacts("p-median-us", chapter3P4Fixture, "mi");
   const renderCard = (onAsk = vi.fn()) =>
     render(
+      <WatBotAskContext.Provider value={onAsk}>
       <ResultCard
         narrative={{ text: "Open Boston, MA." }}
         facts={facts}
         details={<span data-testid="the-bounds">Upper bound: 24.20 B</span>}
-        onAsk={onAsk}
         askQuestion="Why these sites?"
-      />,
+      />
+      </WatBotAskContext.Provider>,
     );
 
   it("renders the lead sentence, 'Proven optimal' and the objective text", () => {
@@ -114,7 +116,6 @@ describe("ResultCard", () => {
         narrative={null}
         facts={{ ...facts, quality: "Gap 2.0%" }}
         details={null}
-        onAsk={() => {}}
         askQuestion="q"
       />,
     );

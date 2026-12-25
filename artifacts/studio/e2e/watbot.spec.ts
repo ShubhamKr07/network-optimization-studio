@@ -236,6 +236,22 @@ test("WatBot: at tablet width the model tree defaults to the rail, expands as an
   await expect(page.getByTestId("sidebar-tree")).toHaveAttribute("data-collapsed", "false", { timeout: T });
   await page.getByTestId("button-watbot").click({ timeout: T });
   await expect(page.getByTestId("sidebar-tree")).toHaveAttribute("data-collapsed", "true", { timeout: T });
+  // MPR-7 (D13, F1): at tablet width the panel is a sheet whose close button stays in view.
+  await expect(page.getByTestId("watbot-panel")).toHaveAttribute("data-layout", "sheet");
+  await expect(page.getByRole("button", { name: "Close WatBot panel" })).toBeInViewport();
+});
+
+test("WatBot: on desktop the panel docks as a 380 px column beside the content", async ({ page }) => {
+  test.setTimeout(90_000);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await registerFreshAccount(page, "dock");
+  await stubWatBot(page);
+  await page.goto("/chapter-3");
+  await page.getByTestId("button-watbot").click({ timeout: T });
+  const panel = page.getByTestId("watbot-panel");
+  await expect(panel).toHaveAttribute("data-layout", "dock", { timeout: T });
+  expect(Math.round((await panel.boundingBox())!.width)).toBe(380);
+  await expect(panel.getByRole("textbox", { name: "Ask WatBot" })).toHaveAttribute("placeholder", "Ask about this chapter…");
 });
 
 // ---- WATBOT-FB-7: answer feedback and re-answer (still fully stubbed, no spend) ----

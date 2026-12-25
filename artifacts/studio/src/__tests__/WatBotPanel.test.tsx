@@ -10,8 +10,8 @@ const tutor = { readingList: [{ kind: "book", chapter: 3 }], fixedQuestions: [
 ] };
 const view = { id: "o", kind: "output", entity: "output-map", label: "Output Map" } as never;
 
-function panel(onAsk = vi.fn(), onClose = vi.fn(), extra: { busy?: boolean; view?: never; name?: string } = {}) {
-  return <WatBotPanel status={status.data} busy={extra.busy} onOpenHistory={vi.fn()} modelId="p-median-us" chapter="Chapter 3" tutor={tutor as never} view={extra.view ?? view} scenario={{ name: extra.name ?? "Baseline", inputs: { p: 4 } }} onAsk={onAsk} onClose={onClose} />;
+function panel(onAsk = vi.fn(), onClose = vi.fn(), extra: { busy?: boolean; view?: never; name?: string; sheet?: boolean; hasMessages?: boolean; modelId?: string; tutor?: unknown } = {}) {
+  return <WatBotPanel status={status.data} busy={extra.busy} sheet={extra.sheet} hasMessages={extra.hasMessages} onOpenHistory={vi.fn()} modelId={extra.modelId ?? "p-median-us"} chapter="Chapter 3" tutor={(extra.tutor ?? tutor) as never} view={extra.view ?? view} scenario={{ name: extra.name ?? "Baseline", inputs: { p: 4 } }} onAsk={onAsk} onClose={onClose} />;
 }
 function renderPanel(onAsk = vi.fn(), onClose = vi.fn()) {
   render(panel(onAsk, onClose));
@@ -25,6 +25,52 @@ describe("WatBotPanel", () => {
     renderPanel();
     expect(screen.getByRole("complementary", { name: "WatBot" })).toBeInTheDocument();
     expect(screen.getByText("Output Map · Baseline · p = 4")).toBeInTheDocument();
+  });
+
+  it("docks as a 380px column on desktop and is a full-height sheet with the close button in its header on tablet (D13, F1)", () => {
+    const { unmount } = render(panel(vi.fn(), vi.fn()));
+    const dock = screen.getByTestId("watbot-panel");
+    expect(dock).toHaveAttribute("data-layout", "dock");
+    expect(dock.className).toContain("w-[380px]");
+    unmount();
+    render(panel(vi.fn(), vi.fn(), { sheet: true }));
+    const sheet = screen.getByTestId("watbot-panel");
+    expect(sheet).toHaveAttribute("data-layout", "sheet");
+    expect(sheet.className).toContain("fixed inset-y-0 right-0");
+    expect(sheet.querySelector("header")).toContainElement(screen.getByRole("button", { name: "Close WatBot panel" }));
+  });
+
+  it("placeholder: chapter wording, model wording for the Super Model, follow-up after a message (F37, F41)", () => {
+    const { unmount } = render(panel());
+    const input = screen.getByRole("textbox", { name: "Ask WatBot" });
+    expect(input).toHaveAttribute("placeholder", "Ask about this chapter…");
+    expect(input.className).toContain("placeholder:text-muted-foreground");
+    unmount();
+    const b = render(panel(vi.fn(), vi.fn(), { modelId: "super-model" }));
+    expect(screen.getByRole("textbox", { name: "Ask WatBot" })).toHaveAttribute("placeholder", "Ask about this model…");
+    b.unmount();
+    render(panel(vi.fn(), vi.fn(), { hasMessages: true }));
+    expect(screen.getByRole("textbox", { name: "Ask WatBot" })).toHaveAttribute("placeholder", "Ask a follow-up…");
+  });
+
+  it("the context chip is one truncated line with the full text in its title (F38)", () => {
+    renderPanel();
+    const label = screen.getByText("Output Map · Baseline · p = 4");
+    expect(label).toHaveClass("truncate");
+    expect(label.parentElement).toHaveAttribute("title", "Output Map · Baseline · p = 4");
+  });
+
+  it("starters tagged for the active tab come first, at most two (F11)", () => {
+    const t = { readingList: [], fixedQuestions: [
+      { id: "a", text: "Alpha", tab: "optimization-parameters" },
+      { id: "b", text: "Bravo", tab: "output-map" },
+      { id: "c", text: "Charlie", tab: "output-map" },
+      { id: "d", text: "Delta", tab: "output-map" },
+    ] };
+    render(panel(vi.fn(), vi.fn(), { tutor: t }));
+    const order = screen.getAllByRole("button", { name: /^Q\d/ }).map((b) => b.textContent);
+    expect(order.map((x) => x?.replace(/^Q\d/, "").replace("For this tab", ""))).toEqual(["Bravo", "Charlie", "Alpha", "Delta"]);
+    expect(screen.getAllByText("For this tab")).toHaveLength(2);
   });
 
   it("shows the WatBot icon beside the name, decorative, at 14 px (WQF-A6)", () => {

@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { AskChip } from "@/components/workspace/watbot/AskChip";
 import { Check } from "lucide-react";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import type { ResultFacts, ResultNarrative } from "@/lib/resultNarrative";
@@ -36,11 +37,10 @@ interface ResultCardProps {
   facts: ResultFacts;
   /** Bounds, gap, solver and timing: rendered inside the collapsed "Solver details". */
   details: ReactNode;
-  onAsk: (question: string) => void;
   askQuestion: string;
 }
 
-export function ResultCard({ narrative, facts, details, onAsk, askQuestion }: ResultCardProps) {
+export function ResultCard({ narrative, facts, details, askQuestion }: ResultCardProps) {
   const proven = facts.quality === "Proven optimal";
   return (
     <section aria-label="Result" data-testid="result-card" className="flex-shrink-0 rounded-md border bg-card px-4 py-3">
@@ -54,10 +54,7 @@ export function ResultCard({ narrative, facts, details, onAsk, askQuestion }: Re
         {facts.objectiveText && <span data-testid="result-card-objective"><Term term="Objective" />: <span className="font-mono">{facts.objectiveText}</span></span>}
         {facts.serviceText && <span data-testid="result-card-service">{facts.serviceText}</span>}
         <span className="text-muted-foreground" data-testid="result-card-time">{facts.timeText}</span>
-        <button type="button" data-testid="button-ask-result" onClick={() => onAsk(askQuestion)}
-          className="ml-auto rounded-full border px-3 py-1 text-xs hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
-          Ask why these sites
-        </button>
+        <AskChip question={askQuestion} data-testid="button-ask-result" className="ml-auto">Ask why these sites</AskChip>
       </div>
       <details className="mt-2 text-xs" data-testid="solver-details">
         <summary className="cursor-pointer select-none text-muted-foreground" data-testid="solver-details-toggle">Solver details</summary>

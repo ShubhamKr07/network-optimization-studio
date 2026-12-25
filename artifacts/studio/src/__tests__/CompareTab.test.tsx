@@ -1,4 +1,5 @@
 import { render as rtlRender, screen, fireEvent, cleanup, within, waitFor } from "@testing-library/react";
+import { WatBotAskContext } from "@/components/workspace/watbot/AskChip";
 import userEvent from "@testing-library/user-event";
 import { describe, it, expect, vi, afterEach } from "vitest";
 import * as exportEntity from "@/lib/exportEntity";
@@ -1180,7 +1181,7 @@ describe("CompareTab — pinned current, diffs, deltas, reused (MPR-6)", () => {
 
   it("offers 'Ask WatBot to explain the difference' only with 2+ columns, and asks about the compared scenarios", () => {
     const onAsk = vi.fn();
-    render(<UnitProvider><ExportProvider value={makeExportProviderValue()}><CompareTab scenarioId={1} modelId="p-median-us" scenarios={[current, alt]} onAskWatBot={onAsk} /></ExportProvider></UnitProvider>);
+    render(<WatBotAskContext.Provider value={onAsk}><UnitProvider><ExportProvider value={makeExportProviderValue()}><CompareTab scenarioId={1} modelId="p-median-us" scenarios={[current, alt]} /></ExportProvider></UnitProvider></WatBotAskContext.Provider>);
     expect(screen.queryByTestId("button-ask-compare")).not.toBeInTheDocument();
     fireEvent.click(within(screen.getByTestId("compare-toggle-2")).getByRole("checkbox"));
     fireEvent.click(screen.getByTestId("button-ask-compare"));

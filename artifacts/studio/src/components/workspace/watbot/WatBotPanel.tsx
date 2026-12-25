@@ -13,6 +13,8 @@ export function WatBotPanel(props: {
   status: WatBotStatus | undefined; modelId: string; chapter: string; tutor: ModelTutor | undefined; view: WorkspaceView | null;
   scenario: { name: string; inputs?: unknown } | null; busy?: boolean; hasMessages?: boolean;
   onAsk: (question: string, opts: AskOptions) => void; onClose: () => void; onOpenHistory: () => void;
+  /** MPR-7 (D13): at tablet widths the panel is a sheet over the page; otherwise a docked grid column. */
+  sheet?: boolean;
   children?: ReactNode;
 }) {
   const { status } = props;
@@ -41,7 +43,8 @@ export function WatBotPanel(props: {
   const ask = (q: string) => { if (q.trim()) props.onAsk(q.trim(), { tab: chip?.tab ?? null, includeContext: contextOn && !!chip }); };
 
   return (
-    <aside ref={asideRef} tabIndex={-1} aria-label="WatBot" className="flex w-[400px] outline-none flex-shrink-0 flex-col border-l bg-background" data-testid="watbot-panel">
+    <aside ref={asideRef} tabIndex={-1} aria-label="WatBot" data-layout={props.sheet ? "sheet" : "dock"}
+      className={`flex flex-col border-l bg-background outline-none ${props.sheet ? "fixed inset-y-0 right-0 z-[75] w-[min(420px,100%)] shadow-xl" : "w-[380px] flex-shrink-0"}`} data-testid="watbot-panel">
       <header className="flex h-11 items-center gap-2 border-b pl-3.5 pr-2">
         <img src={watbotIconUrl} alt="" width={14} height={14} className="size-3.5" />
         <b className="font-serif text-sm">WatBot</b>
@@ -53,10 +56,10 @@ export function WatBotPanel(props: {
       </header>
       {chip && contextOn && (
         <div className="flex items-center gap-1.5 border-b bg-muted/50 px-3.5 py-2">
-          <span className="font-mono text-[11px] tracking-widest text-muted-foreground">LOOKING AT</span>
-          <span className="inline-flex h-6 items-center gap-1 rounded-full border px-2 font-mono text-[11px]">
-            {chip.label}
-            <button type="button" aria-label="Remove context" onClick={() => setContextOn(false)} className="ml-1 grid size-6 place-items-center"><X className="size-3" aria-hidden="true" /></button>
+          <span className="flex-shrink-0 font-mono text-[11px] tracking-widest text-muted-foreground">LOOKING AT</span>
+          <span title={chip.label} className="inline-flex h-6 min-w-0 items-center gap-1 rounded-full border px-2 font-mono text-[11px]">
+            <span className="truncate">{chip.label}</span>
+            <button type="button" aria-label="Remove context" onClick={() => setContextOn(false)} className="ml-1 grid size-6 flex-shrink-0 place-items-center"><X className="size-3" aria-hidden="true" /></button>
           </span>
         </div>
       )}
@@ -70,11 +73,11 @@ export function WatBotPanel(props: {
         )}
         {props.children}
       </div>
-      <form className="border-t px-3.5 py-2.5" onSubmit={(e) => { e.preventDefault(); ask(draft); setDraft(""); }}>
+      <form className="border-t px-4 py-2.5" onSubmit={(e) => { e.preventDefault(); ask(draft); setDraft(""); }}>
         <div className="flex gap-2">
           <input ref={inputRef} type="text" aria-label="Ask WatBot" maxLength={MAX_QUESTION_CHARS} disabled={inputDisabled}
-            placeholder={unavailable ? "WatBot is unavailable" : blocked ? "Question limit reached" : props.busy ? "WatBot is answering…" : "Ask a follow-up…"}
-            value={draft} onChange={(e) => setDraft(e.target.value)} className="h-9 min-w-0 flex-1 rounded-md border px-3 text-sm disabled:bg-muted" />
+            placeholder={unavailable ? "WatBot is unavailable" : blocked ? "Question limit reached" : props.busy ? "WatBot is answering…" : props.hasMessages ? "Ask a follow-up…" : props.modelId === "super-model" ? "Ask about this model…" : "Ask about this chapter…"}
+            value={draft} onChange={(e) => setDraft(e.target.value)} className="h-9 min-w-0 flex-1 rounded-md border px-3 text-sm placeholder:text-muted-foreground disabled:bg-muted" />
           <button type="submit" aria-label="Send question" disabled={inputDisabled} className="size-9 rounded-md bg-primary text-primary-foreground disabled:bg-muted disabled:text-muted-foreground">↵</button>
         </div>
         <p className="mt-1.5 text-[11px] text-muted-foreground">Answers come from the course materials and cite them.</p>

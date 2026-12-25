@@ -1,4 +1,5 @@
 import type { ReactElement } from "react";
+import { WatBotAskContext } from "@/components/workspace/watbot/AskChip";
 import { describe, it, expect, vi } from "vitest";
 import { render as rtlRender, fireEvent, screen, waitFor } from "@testing-library/react";
 import { UnitProvider } from "@/contexts/UnitContext";
@@ -1089,7 +1090,7 @@ describe("OutputMapTab — result card (MPR-6)", () => {
   it("renders the card above the map with the facts line, and the chip asks WatBot", () => {
     const onAsk = vi.fn();
     const { container } = render(
-      <OutputMapTab dataset={dataset} warehouseStatuses={[]} result={result} bands={[250, 500, 750]} modelId="p-median-us" onAskWatBot={onAsk} />,
+      <WatBotAskContext.Provider value={onAsk}><OutputMapTab dataset={dataset} warehouseStatuses={[]} result={result} bands={[250, 500, 750]} modelId="p-median-us" /></WatBotAskContext.Provider>,
     );
     const card = screen.getByTestId("result-card");
     const map = container.querySelector(".leaflet-container")!;

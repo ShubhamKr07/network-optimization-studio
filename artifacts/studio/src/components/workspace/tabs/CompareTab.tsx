@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from "react";
+import { AskChip } from "@/components/workspace/watbot/AskChip";
 import type { GetDatasetParams, Scenario, SolveResult } from "@workspace/api-client-react";
 import { getGetDatasetQueryKey, useGetDataset, useListModels } from "@workspace/api-client-react";
 import { formatChenObjective, formatMoney, formatObjective, objectiveModeOfDetails, scenarioObjectiveMode } from "@/lib/formatObjective";
@@ -105,10 +106,9 @@ interface CompareTabProps {
   isBrowsingHistory?: boolean;
   /** JADE/Super — presence selects the per-id chip layout (values are resolved per column from its own inputs). */
   locationById?: Record<string, { city: string; state: string }>;
-  onAskWatBot?: (question: string) => void;
 }
 
-export function CompareTab({ scenarioId, modelId, scenarios = [], isBrowsingHistory = false, locationById, onAskWatBot }: CompareTabProps) {
+export function CompareTab({ scenarioId, modelId, scenarios = [], isBrowsingHistory = false, locationById }: CompareTabProps) {
   const unit = useDisplayUnit();
   const { data: models } = useListModels();
   const activeModel = models?.find(m => m.id === modelId) as
@@ -471,14 +471,9 @@ export function CompareTab({ scenarioId, modelId, scenarios = [], isBrowsingHist
           }
         />
         {compareScenarios.length >= 2 && (
-          <button
-            type="button"
-            data-testid="button-ask-compare"
-            onClick={() => onAskWatBot?.(`Explain the difference between ${names.join(", ")}.`)}
-            className="mt-2 self-start rounded-full border px-3 py-1 text-xs hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-          >
+          <AskChip question={`Explain the difference between ${names.join(", ")}.`} data-testid="button-ask-compare" className="mt-2 self-start">
             Ask WatBot to explain the difference
-          </button>
+          </AskChip>
         )}
       </div>
     </div>
