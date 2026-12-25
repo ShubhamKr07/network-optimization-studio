@@ -74,7 +74,8 @@ const solvedResult = {
 const staleSolvedScenario = { ...baseScenario, result: solvedResult, stale: true };
 
 const dataset = {
-  warehouses: [{ id: "CHI", city: "Chicago", state: "IL", lat: 41.88, lng: -87.62 }],
+  // MPR-10c: P is bounded by the candidate count, so the shared fixture carries enough candidates for the P values these tests use.
+  warehouses: [{ id: "CHI", city: "Chicago", state: "IL", lat: 41.88, lng: -87.62 }, ...Array.from({ length: 9 }, (_, i) => ({ id: `FILL${i}`, city: `Filler ${i}`, state: "IL", lat: 40 + i / 10, lng: -88 })) ],
   customers: [{ id: "C1", city: "New York", state: "NY", lat: 40.71, lng: -74.0, demand: 100 }],
 };
 

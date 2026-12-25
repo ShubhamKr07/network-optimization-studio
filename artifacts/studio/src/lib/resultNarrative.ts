@@ -84,7 +84,8 @@ function failureText(result: SolveResult): string {
       const needs = list(parts.map(m => `${m[1].replace(/ Region$/, "")} needs ${m[2]} units`));
       return `No plan meets these settings: ${needs}, more than any single warehouse can supply (${cap[2]}). Turn Single-source off so ${parts.length === 1 ? "its" : "their"} demand can be split between warehouses.`;
     }
-    return reason ? `No plan meets these settings: ${reason}.` : "No plan meets these settings.";
+    // MPR-10c (F2): the solver's bare "Model is infeasible" says nothing the sentence does not; the card names a cause beneath it.
+    return reason && !/^model is infeasible$/i.test(reason) ? `No plan meets these settings: ${reason}.` : "No plan meets these settings.";
   }
   if (result.terminationReason === "time_limit") return "The solver stopped at its time limit before finding a plan.";
   return "The solver could not find a plan for these settings.";

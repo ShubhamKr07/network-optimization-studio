@@ -110,6 +110,7 @@ import { useDisplayUnit } from "@/contexts/UnitContext";
 import { SettingsPopover } from "@/components/workspace/SettingsPopover";
 import { ScenarioChip } from "@/components/workspace/ScenarioChip";
 import { resultQualityText, hasIncumbent, classifyResultOutcome } from "@/lib/resultOutcome";
+import { pProblem, GENERIC_NO_PLAN_CAUSE } from "@/lib/pPresets";
 import { openSiteIds } from "@/lib/openSites";
 import type { WarehouseOverride } from "@/components/tables/WarehouseTable";
 import type { CustomerOverride } from "@/components/tables/CustomerTable";
@@ -681,12 +682,13 @@ function mergeEffectivePlants(
   return [...byId.values()];
 }
 
+// MPR-10c (F1) — generalised from JADE's count: every supportsP model bounds P by it.
 // jade-T15.5 — the P slider's semantic maximum for two-echelon-jade-us
 // (jadeInputsSchema's own comment: no static p.max, the real bound is the
 // effective active-warehouse count, INCLUDING scenario-local added
 // warehouses). "Active" here means anything the solver could open — a
 // forced-open warehouse counts, only "inactive" is excluded.
-function jadeActiveWarehouseCount(
+function openableWarehouseCount(
   dataset: { warehouses: { id: string }[] } | undefined,
   inputs: Record<string, unknown> | null,
 ): number {
@@ -1490,6 +1492,9 @@ interface WorkspaceProps {
 // Studio.tsx's `LocalConfig`).
 interface ResultHistoryEntry {
   result: SolveResult;
+  // MPR-10c (F5) — run identity. A refetch hands back a NEW object for the same
+  // persisted result, so entries are told apart by `solvedAt`, not by reference.
+  solvedAt?: string | null;
   inputs: Record<string, unknown>;
   // jade-INT (#8, spec §9 "terminal-time visibility") — frozen solve timing
   // for the job that produced THIS entry's result, attached at append time
@@ -1927,6 +1932,7 @@ export function Workspace({ modelId, userEmail, writeLimitBytes = MAX_IMPORT_BYT
         setResultHistoryState({
           items: [{
             result: currentScenario.result,
+            solvedAt: currentScenario.solvedAt,
             inputs: currentScenario.inputs as Record<string, unknown>,
             runId: currentScenario.resultRunId ?? undefined,
           }],
@@ -1938,13 +1944,9 @@ export function Workspace({ modelId, userEmail, writeLimitBytes = MAX_IMPORT_BYT
       return;
     }
     // Same scenario as last time this effect ran — only append if this is a
-    // genuinely NEW, non-null result (not the same one already recorded as
-    // the newest entry). Comparing by object reference is sufficient and
-    // deliberate: TanStack Query's default structural sharing means an
-    // unrelated background refetch that returns byte-identical data keeps
-    // the same `.result` reference, so this also naturally guards against
-    // double-appending on e.g. a window-refocus refetch, not just literal
-    // re-renders.
+    // genuinely NEW, non-null result. MPR-10c (F5): "new" means a different run
+    // (solvedAt), not a different object reference: a refetch can hand back a new
+    // object for the same persisted result.
     const latest = currentScenario.result;
     if (!latest) return;
     // jade-INT (#8) — pre-check against the OUTER resultHistoryState (this
@@ -1954,7 +1956,12 @@ export function Workspace({ modelId, userEmail, writeLimitBytes = MAX_IMPORT_BYT
     // background-refetch re-render — mirrors the double-guard the updater
     // below already applies against `prev`.
     const newestExisting = resultHistoryState.items[resultHistoryState.items.length - 1];
-    const willAppend = !newestExisting || newestExisting.result !== latest;
+    // MPR-10c (F5) — same run = same solvedAt; fall back to the reference only
+    // when a timestamp is missing. A reused-result solve has the same result
+    // but a newer solvedAt, so it is (correctly) a new run.
+    const isSameRun = (e: ResultHistoryEntry) =>
+      e.solvedAt && currentScenario.solvedAt ? e.solvedAt === currentScenario.solvedAt : e.result === latest;
+    const willAppend = !newestExisting || !isSameRun(newestExisting);
     const retained = retainedTimingRef.current;
     const timingForThisAppend =
       willAppend && retained && retained.scenarioId === currentScenario.id ? retained.timing : undefined;
@@ -1965,9 +1972,10 @@ export function Workspace({ modelId, userEmail, writeLimitBytes = MAX_IMPORT_BYT
       willAppend && retainedRun && retainedRun.scenarioId === currentScenario.id ? retainedRun.jobId : undefined;
     setResultHistoryState(prev => {
       const newest = prev.items[prev.items.length - 1];
-      if (newest && newest.result === latest) return prev;
+      if (newest && isSameRun(newest)) return prev;
       const entry: ResultHistoryEntry = {
         result: latest,
+        solvedAt: currentScenario.solvedAt,
         inputs: currentScenario.inputs as Record<string, unknown>,
         timing: timingForThisAppend,
         runId: runIdForThisAppend,
@@ -1983,7 +1991,7 @@ export function Workspace({ modelId, userEmail, writeLimitBytes = MAX_IMPORT_BYT
     if (runIdForThisAppend != null) {
       retainedRunIdRef.current = null;
     }
-  }, [currentScenario?.result, currentScenario?.id]);
+  }, [currentScenario?.result, currentScenario?.solvedAt, currentScenario?.id]);
 
   // Stepping through history also restores the exact inputs that produced
   // that result — savedInputsRef is synced too (not just localInputs), so
@@ -2350,6 +2358,18 @@ export function Workspace({ modelId, userEmail, writeLimitBytes = MAX_IMPORT_BYT
     localInputs != null &&
     resolveMaxCoverageRun(coverageFloorDemandFromInputs(localInputs), objectiveFromInputs(localInputs)) === null;
 
+  // MPR-10c (F1) — P is bounded by the sites that can open (non-inactive, base + added), and by the model's own
+  // server cap. CH4UX-4 / MIG-8: the max-coverage cap stays on ONE line (a source test reads it).
+  const candidateCount = modelId === "super-model" ? (Array.isArray(localInputs?.warehouses) ? (localInputs!.warehouses as { status?: string }[]).filter(w => w.status !== "inactive").length : 0) : dataset ? openableWarehouseCount(dataset, localInputs) : undefined;
+  const staticPMax = modelId === "super-model" || modelId === "two-echelon-jade-us" ? undefined : modelId === "max-coverage-us" ? 26 : modelId === "delivery-teaching-us" ? 33 : 50;
+  const pMax = candidateCount === undefined ? staticPMax : Math.max(1, Math.min(candidateCount, staticPMax ?? candidateCount));
+  const forcedOpenCount = (inputs: Record<string, unknown> | null) =>
+    warehouseStatusesFromInputs(inputs, modelId).filter(s => s.status === "forced_open").length +
+    (modelId === "super-model" ? 0 : mapAddedWarehousesFromInputs(inputs).filter(w => w.status === "forced_open").length);
+  const pLimit = localInputs && candidateCount !== undefined ? pProblem(pFromInputs(localInputs), candidateCount, forcedOpenCount(localInputs)) : null;
+  // MPR-10c (F4) — the Optimization Parameters tab reports an invalid numeric draft (e.g. Max time 0); Run waits for it.
+  const [paramDraftBlock, setParamDraftBlock] = useState<string | null>(null);
+
   // DU-6.2 (D10) — a failed autosave blocks Solve (and the Base multiplier) with the writer's own sentence.
   const autosaveBusy = autosave.status === "saving" || autosave.status === "error";
   const autosaveBlockedReason = autosave.status === "error" ? `Your last change isn't saved: ${describeWriteError(autosave.error)}` : null;
@@ -2361,7 +2381,7 @@ export function Workspace({ modelId, userEmail, writeLimitBytes = MAX_IMPORT_BYT
       ? `Fix the readiness issues before solving: ${precheck.errors[0].message}`
       : null;
   // The ONE blocked reason both Solve buttons read; an unsaved failure has priority (spec §5.6).
-  const solveBlockedReason = autosaveBlockedReason ?? (objectiveRequired ? OBJECTIVE_REQUIRED_HINT : superReadinessBlockedReason);
+  const solveBlockedReason = autosaveBlockedReason ?? (objectiveRequired ? OBJECTIVE_REQUIRED_HINT : (paramDraftBlock ?? pLimit?.short ?? superReadinessBlockedReason));
   // MPR-4a (D9) — the Run optimizer tooltip: first of no scenario, then solveBlockedReason's own
   // order (autosave error, objective, super readiness).
   const runOptimizerReason = !currentScenario ? "Create a scenario first" : solveBlockedReason;
@@ -3399,7 +3419,9 @@ export function Workspace({ modelId, userEmail, writeLimitBytes = MAX_IMPORT_BYT
     // MIG-8 regression test greps this exact source text for the
     // max-coverage-us cap and would otherwise stop matching this
     // occurrence if it were split across lines.
-    pMax: modelId === "super-model" ? (Array.isArray(localInputs.warehouses) ? (localInputs.warehouses as { status?: string }[]).filter(w => w.status !== "inactive").length : 0) : modelId === "two-echelon-jade-us" ? jadeActiveWarehouseCount(dataset, localInputs) : modelId === "max-coverage-us" ? 26 : modelId === "delivery-teaching-us" ? 33 : undefined,
+    pMax,
+    pProblem: pLimit?.short ?? null,
+    onDraftBlockChange: setParamDraftBlock,
     // CH4OS — the student's objective (any floor) and its writer; the model line
     // and Solve gating both read `resolveMaxCoverageRun` (never a second copy).
     objective: modelId === "max-coverage-us" ? objectiveFromInputs(localInputs) : undefined,
@@ -4269,6 +4291,9 @@ export function Workspace({ modelId, userEmail, writeLimitBytes = MAX_IMPORT_BYT
           // from the in-memory result history (no fetch).
           identityById={outputIdentityById}
           previousResult={previousSameObjectiveResult}
+          // MPR-10c (F2) — what the studio can know about a no-plan result, read off the inputs that produced it.
+          noPlanCause={(candidateCount !== undefined ? pProblem(pFromInputs(activeOutputInputs), candidateCount, forcedOpenCount(activeOutputInputs))?.cause : undefined) ?? undefined}
+          onChangeSettings={adjustAndResolve}
         />
       );
     }

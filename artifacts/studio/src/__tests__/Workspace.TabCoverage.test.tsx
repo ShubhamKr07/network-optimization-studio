@@ -225,6 +225,13 @@ describe("Workspace tab coverage — table registry", () => {
   });
 });
 
+// MPR-10c: P is bounded by the candidate count; these per-model fixtures carry only a few warehouses, so the
+// Run tests pad them (real datasets have 26-33+ candidates).
+const padCandidates = <D extends { warehouses: object[] }>(d: D): D => ({
+  ...d,
+  warehouses: [...d.warehouses, ...Array.from({ length: 40 }, (_, i) => ({ id: `FILL${i}`, city: `Filler ${i}`, state: "ZZ", lat: 40, lng: -90 }))],
+});
+
 // MPR-4a — Run optimizer starts a solve (no dialog) for this model. A draft that
 // the autosave has to write first (a load-time-normalised one) still reaches the enqueue once the write lands.
 async function assertTabSolveStartsSolve(scenarioId: number) {
@@ -274,7 +281,8 @@ describe("Workspace tab coverage — p-median-us", () => {
   };
 
   const dataset = {
-    warehouses: [{ id: "CHI", city: "Chicago", state: "IL", lat: 41.88, lng: -87.62 }],
+  // MPR-10c: P is bounded by the candidate count, so the shared fixture carries enough candidates for the P values these tests use.
+  warehouses: [{ id: "CHI", city: "Chicago", state: "IL", lat: 41.88, lng: -87.62 }, ...Array.from({ length: 9 }, (_, i) => ({ id: `FILL${i}`, city: `Filler ${i}`, state: "IL", lat: 40 + i / 10, lng: -88 })) ],
     customers: [{ id: "C1", city: "New York", state: "NY", lat: 40.71, lng: -74.0, demand: 100 }],
   };
 
@@ -666,6 +674,7 @@ describe("Workspace tab coverage — two-echelon-jade-us", () => {
   });
 
   it("QFX-3: the Optimization Parameters tab's Solve starts a solve with no dialog", async () => {
+    mockUseGetDataset.mockReturnValue({ data: padCandidates(dataset) } as unknown as ReturnType<typeof useGetDataset>);
     render(<Workspace modelId="two-echelon-jade-us" userEmail="student@example.com" />);
     await assertTabSolveStartsSolve(solvedScenario.id);
   });
@@ -766,6 +775,7 @@ describe("Workspace tab coverage — p-median-brazil", () => {
   });
 
   it("QFX-3: the Optimization Parameters tab's Solve starts a solve with no dialog", async () => {
+    mockUseGetDataset.mockReturnValue({ data: padCandidates(dataset) } as unknown as ReturnType<typeof useGetDataset>);
     render(<Workspace modelId="p-median-brazil" userEmail="student@example.com" />);
     await assertTabSolveStartsSolve(solvedScenario.id);
   });
@@ -870,6 +880,7 @@ describe("Workspace tab coverage — max-coverage-us", () => {
   });
 
   it("QFX-3: the Optimization Parameters tab's Solve starts a solve with no dialog", async () => {
+    mockUseGetDataset.mockReturnValue({ data: padCandidates(dataset) } as unknown as ReturnType<typeof useGetDataset>);
     render(<Workspace modelId="max-coverage-us" userEmail="student@example.com" />);
     await assertTabSolveStartsSolve(solvedScenario.id);
   });
@@ -983,6 +994,7 @@ describe("Workspace tab coverage — delivery-teaching-us", () => {
   });
 
   it("QFX-3: the Optimization Parameters tab's Solve starts a solve with no dialog", async () => {
+    mockUseGetDataset.mockReturnValue({ data: padCandidates(dataset) } as unknown as ReturnType<typeof useGetDataset>);
     render(<Workspace modelId="delivery-teaching-us" userEmail="student@example.com" />);
     await assertTabSolveStartsSolve(solvedScenario.id);
   });

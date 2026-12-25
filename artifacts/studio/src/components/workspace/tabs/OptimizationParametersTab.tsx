@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -67,6 +67,10 @@ export interface OptimizationParametersTabProps {
    * Defaults to 50, unaffected for every existing model/caller that omits
    * it (p-median-us/brazil's real static max). */
   pMax?: number;
+  /** MPR-10c (F1) — why the current P cannot be solved (more P than candidates, or more forced-open sites than P), shown under the slider. */
+  pProblem?: string | null;
+  /** MPR-10c (F4) — the first invalid parameter draft's message, or null. The caller blocks Run while it is set. */
+  onDraftBlockChange?: (message: string | null) => void;
   gap: number;
   timeLimitSec: number;
   distanceBands: number[];
@@ -254,14 +258,21 @@ export const MISSING_INPUT_LABELS: Record<string, string> = {
 // MPR-4b (F23) — a number field that keeps the typed string, commits each valid
 // value as it is typed, and explains an invalid one on blur instead of silently
 // snapping it (the old `parseFloat(...) || 0` turned an emptied box into 0).
-function NumberDraftField({ id, testId, label, step, value, parse, error, onCommit, help, helpTestId }: {
+function NumberDraftField({ id, testId, label, step, value, parse, error, onCommit, onValidity, help, helpTestId }: {
   id: string; testId: string; label: string; step?: string; value: number;
   parse: (draft: string) => number | null; error: string; onCommit: (v: number) => void;
+  /** MPR-10c (F4) — live: a message while the draft is invalid (Run must not proceed), null once it is valid or the field unmounts. */
+  onValidity: (id: string, message: string | null) => void;
   help: string; helpTestId: string;
 }) {
   const [draft, setDraft] = useState(String(value));
   const [invalid, setInvalid] = useState(false);
   useEffect(() => { setDraft(d => (parse(d) === value ? d : String(value))); setInvalid(false); }, [value]); // eslint-disable-line react-hooks/exhaustive-deps
+  const draftInvalid = parse(draft) == null;
+  useEffect(() => {
+    onValidity(id, draftInvalid ? `${label}: ${error}` : null);
+    return () => onValidity(id, null);
+  }, [draftInvalid]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <div>
       <Label htmlFor={id} className="text-xs text-muted-foreground">{label}</Label>
@@ -285,6 +296,8 @@ export function OptimizationParametersTab({
   // so callers are unaffected.
   p,
   pMax = 50,
+  pProblem,
+  onDraftBlockChange,
   gap,
   timeLimitSec,
   distanceBands,
@@ -324,6 +337,18 @@ export function OptimizationParametersTab({
   // `BandChipEditor.tsx`'s own comment for the same warning on that sibling
   // component).
   const { format } = useDisplayUnit();
+  // MPR-10c (F4) — invalid NumberDraftField drafts, keyed by field id; the first is reported up so Run can be blocked.
+  const [badDrafts, setBadDrafts] = useState<Record<string, string>>({});
+  const reportDraft = useCallback((id: string, message: string | null) => {
+    setBadDrafts(prev => {
+      if ((prev[id] ?? null) === message) return prev;
+      const { [id]: _drop, ...rest } = prev;
+      return message == null ? rest : { ...rest, [id]: message };
+    });
+  }, []);
+  const draftBlock = Object.values(badDrafts)[0] ?? null;
+  useEffect(() => { onDraftBlockChange?.(draftBlock); }, [draftBlock]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => () => onDraftBlockChange?.(null), []); // eslint-disable-line react-hooks/exhaustive-deps
   // chen-bands-units, Part A — the conditionally-linked high boundary: on a
   // highServiceDistMi edit oldHigh -> newHigh, retarget a band EQUAL TO
   // oldHigh to newHigh, but ONLY if such a band is present (the user may
@@ -397,6 +422,7 @@ export function OptimizationParametersTab({
               </button>
             ))}
           </div>
+          {pProblem && <p role="alert" className="text-2xs text-destructive" data-testid="text-p-problem">{pProblem}</p>}
         </div>
       )}
 
@@ -595,13 +621,13 @@ export function OptimizationParametersTab({
         <NumberDraftField
           id="input-gap" testId="input-gap" label="Optimization gap (%)" step="0.01"
           value={gap} parse={d => { const n = Number(d); return d.trim() !== "" && n >= 0 && n <= 100 ? n : null; }}
-          error="Enter a percentage from 0 to 100." onCommit={v => onChange("gap", v)}
+          error="Enter a percentage from 0 to 100." onCommit={v => onChange("gap", v)} onValidity={reportDraft}
           help="Stop when the solution is within this % of the best possible." helpTestId="text-help-gap"
         />
         <NumberDraftField
           id="input-time-limit" testId="input-time-limit" label="Max time (seconds)"
           value={timeLimitSec} parse={d => { const n = Number(d); return d.trim() !== "" && Number.isInteger(n) && n >= 5 && n <= 600 ? n : null; }}
-          error="Enter a whole number of seconds from 5 to 600." onCommit={v => onChange("timeLimitSec", v)}
+          error="Enter a whole number of seconds from 5 to 600." onCommit={v => onChange("timeLimitSec", v)} onValidity={reportDraft}
           help="The solver stops after this many seconds and keeps the best solution found." helpTestId="text-help-time-limit"
         />
       </div>
@@ -778,9 +804,13 @@ export function OptimizationParametersTab({
       )}
 
       {/* MPR-4a — solving lives in the header; this tab only points at it. */}
-      <p className="text-xs text-muted-foreground" data-testid="run-pointer">
-        Ready? Use Run optimizer at the top right, or press ⌘ ↵.
-      </p>
+      {draftBlock || pProblem ? (
+        <p className="text-xs text-destructive" data-testid="run-blocked-draft">Run optimizer is off until this is fixed. {draftBlock ?? pProblem}</p>
+      ) : (
+        <p className="text-xs text-muted-foreground" data-testid="run-pointer">
+          Ready? Use Run optimizer at the top right, or press ⌘ ↵.
+        </p>
+      )}
     </div>
   );
 }

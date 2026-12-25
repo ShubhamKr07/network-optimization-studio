@@ -162,7 +162,8 @@ beforeEach(() => {
 // CH4UX-4 — dataset/manifest fixtures for max-coverage-us, mirroring
 // Workspace.test.tsx's own ch4 manifest verbatim (C4.13's real capabilities).
 const ch4Dataset = {
-  warehouses: [{ id: "CHI", city: "Chicago", state: "IL", lat: 41.88, lng: -87.62 }],
+  // MPR-10c: P is bounded by the candidate count, so the shared fixture carries enough candidates for the P values these tests use.
+  warehouses: [{ id: "CHI", city: "Chicago", state: "IL", lat: 41.88, lng: -87.62 }, ...Array.from({ length: 9 }, (_, i) => ({ id: `FILL${i}`, city: `Filler ${i}`, state: "IL", lat: 40 + i / 10, lng: -88 })) ],
   customers: [{ id: "C1", city: "New York", state: "NY", lat: 40.71, lng: -74.0, demand: 100 }],
 };
 
@@ -350,7 +351,8 @@ describe("Workspace — #1 live band recolor (two-echelon-jade-us, multi-model r
   };
 
   const dataset = {
-    warehouses: [{ id: "wh-11", name: "Phoenix", city: "Phoenix", state: "AZ", lat: 33.45, lng: -112.07 }],
+    // MPR-10c: P is bounded by the candidate count (these blocks use p = 2), so the fixture carries a second candidate.
+    warehouses: [{ id: "wh-11", name: "Phoenix", city: "Phoenix", state: "AZ", lat: 33.45, lng: -112.07 }, { id: "wh-12", name: "Tucson", city: "Tucson", state: "AZ", lat: 32.22, lng: -110.97 }],
     customers: [{ id: "customer-1", name: "Los Angeles", city: "Los Angeles", state: "CA", lat: 34.05, lng: -118.24, demand: 100, demands: { "product-1": 100 } }],
     plants: [{ id: "plant-1", name: "Plant 1", city: "Ashland", state: "KY", lat: 38.45, lng: -82.67 }],
     products: [{ id: "product-1", name: "Product 1" }],
@@ -452,7 +454,8 @@ describe("Workspace — #9 enableFilters (JADE-only opt-in)", () => {
   };
 
   const jadeDataset = {
-    warehouses: [{ id: "wh-11", name: "Phoenix", city: "Phoenix", state: "AZ", lat: 33.45, lng: -112.07 }],
+    // MPR-10c: P is bounded by the candidate count (these blocks use p = 2), so the fixture carries a second candidate.
+    warehouses: [{ id: "wh-11", name: "Phoenix", city: "Phoenix", state: "AZ", lat: 33.45, lng: -112.07 }, { id: "wh-12", name: "Tucson", city: "Tucson", state: "AZ", lat: 32.22, lng: -110.97 }],
     customers: [{ id: "customer-1", name: "Los Angeles", city: "Los Angeles", state: "CA", lat: 34.05, lng: -118.24, demand: 100, demands: { "product-1": 100 } }],
     plants: [{ id: "plant-1", name: "Plant 1", city: "Ashland", state: "KY", lat: 38.45, lng: -82.67 }],
     products: [{ id: "product-1", name: "Product 1" }],
@@ -581,7 +584,8 @@ describe("Workspace — JADE uses the shared chip band editor, no validity gate 
   };
 
   const dataset = {
-    warehouses: [{ id: "wh-11", name: "Phoenix", city: "Phoenix", state: "AZ", lat: 33.45, lng: -112.07 }],
+    // MPR-10c: P is bounded by the candidate count (these blocks use p = 2), so the fixture carries a second candidate.
+    warehouses: [{ id: "wh-11", name: "Phoenix", city: "Phoenix", state: "AZ", lat: 33.45, lng: -112.07 }, { id: "wh-12", name: "Tucson", city: "Tucson", state: "AZ", lat: 32.22, lng: -110.97 }],
     customers: [{ id: "customer-1", name: "Los Angeles", city: "Los Angeles", state: "CA", lat: 34.05, lng: -118.24, demand: 100, demands: { "product-1": 100 } }],
     plants: [{ id: "plant-1", name: "Plant 1", city: "Ashland", state: "KY", lat: 38.45, lng: -82.67 }],
     products: [{ id: "product-1", name: "Product 1" }],
@@ -732,7 +736,8 @@ describe("Workspace — #8 solve timing survives the job-success-then-refetch-ap
   };
 
   const dataset = {
-    warehouses: [{ id: "CHI", city: "Chicago", state: "IL", lat: 41.88, lng: -87.62 }],
+    // MPR-10c: P is bounded by the candidate count, so this p = 3 fixture carries enough candidates.
+    warehouses: [{ id: "CHI", city: "Chicago", state: "IL", lat: 41.88, lng: -87.62 }, ...Array.from({ length: 9 }, (_, n) => ({ id: `FILL${n}`, city: `Filler ${n}`, state: "IL", lat: 40 + n / 10, lng: -88 }))],
     customers: [{ id: "C1", city: "New York", state: "NY", lat: 40.71, lng: -74.0, demand: 100 }],
   };
 
@@ -866,7 +871,8 @@ describe("Workspace — DU-4.1 inbound distance bands (two-echelon-jade-us)", ()
     createdAt: "2026-01-04T00:00:00Z", updatedAt: "2026-01-04T00:00:00Z",
   });
   const dataset = {
-    warehouses: [{ id: "wh-11", name: "Phoenix", city: "Phoenix", state: "AZ", lat: 33.45, lng: -112.07 }],
+    // MPR-10c: P is bounded by the candidate count (these blocks use p = 2), so the fixture carries a second candidate.
+    warehouses: [{ id: "wh-11", name: "Phoenix", city: "Phoenix", state: "AZ", lat: 33.45, lng: -112.07 }, { id: "wh-12", name: "Tucson", city: "Tucson", state: "AZ", lat: 32.22, lng: -110.97 }],
     customers: [], plants: [{ id: "plant-1", name: "Plant 1", city: "Ashland", state: "KY", lat: 38.45, lng: -82.67 }],
     products: [{ id: "product-1", name: "Product 1" }], plantProductCapabilities: [],
   };

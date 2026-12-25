@@ -21,6 +21,8 @@ export interface FormattedNumberInputProps
   onChange: (value: number | null) => void;
   /** Integers only (station demand): "." is rejected like any other non-digit; inputMode "numeric". */
   integer?: boolean;
+  /** MPR-10c: called when a keystroke/paste is rejected (the field keeps its text), so the caller can say why. */
+  onReject?: () => void;
   "data-testid"?: string;
 }
 
@@ -71,7 +73,7 @@ function caretAfterSig(text: string, n: number): number {
 
 export const FormattedNumberInput = React.forwardRef<HTMLInputElement, FormattedNumberInputProps>(
   function FormattedNumberInput(
-    { value, onChange, integer = false, className, onCompositionStart, onCompositionEnd, ...rest },
+    { value, onChange, integer = false, onReject, className, onCompositionStart, onCompositionEnd, ...rest },
     forwardedRef,
   ) {
     const innerRef = React.useRef<HTMLInputElement | null>(null);
@@ -102,6 +104,7 @@ export const FormattedNumberInput = React.forwardRef<HTMLInputElement, Formatted
       // Rejected: no state change, so React restores the controlled value to `text`.
       if (clean === null || (next !== null && next > Number.MAX_SAFE_INTEGER)) {
         pendingCaret.current = null;
+        onReject?.();
         return;
       }
       let sig = 0;

@@ -260,6 +260,12 @@ export function SidebarTree({
     rows[Math.max(0, Math.min(rows.length - 1, at + (e.key === "ArrowDown" ? 1 : -1)))]?.focus();
   }
 
+  // MPR-10c (F6) — keep the active scenario visible inside the capped list.
+  const expandedListRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    expandedListRef.current?.querySelector('[aria-current="true"]')?.scrollIntoView?.({ block: "nearest" });
+  }, [activeScenarioId, collapsed, scenarios.length]);
+
   const scenarioList = (
     <ul>
       {scenarios.map(s => (
@@ -381,7 +387,10 @@ export function SidebarTree({
           testid="sidebar-section-scenarios"
           action={createScenarioButton}
         >
-          {scenarioList}
+          {/* MPR-10c (F6): ~4.5 rows then scroll, so Inputs and Results stay near the top however many scenarios exist. */}
+          <div ref={expandedListRef} data-testid="sidebar-scenarios-scroll" className="max-h-[12.5rem] overflow-y-auto">
+            {scenarioList}
+          </div>
         </SidebarSection>
       )}
 

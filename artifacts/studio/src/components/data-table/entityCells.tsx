@@ -4,7 +4,7 @@
 // except that every control now takes `disabled` (D2: history read-only on
 // base AND added rows).
 
-import { useState } from "react";
+import { useId, useState } from "react";
 import { X } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import type { CanonicalUnit } from "@workspace/units";
@@ -154,27 +154,44 @@ export function DemandCell({
   testId: string;
 }) {
   const [blank, setBlank] = useState(false);
+  // MPR-10c (F3) — never revert silently: a rejected keystroke or an emptied cell is
+  // explained in a message linked by aria-describedby (B2.9: still no aria-label).
+  // It stays until blur so "1e3" -> "13" is explained, not just momentarily flagged.
+  const [notice, setNotice] = useState<{ text: string; invalid: boolean } | null>(null);
+  const noticeId = useId();
   return (
-    <FormattedNumberInput
-      value={blank ? null : value}
-      onChange={v => {
-        if (v === null) {
-          setBlank(true);
-          if (clearCommits) onCommit(null);
-          return;
-        }
-        setBlank(false);
-        onCommit(v);
-      }}
-      onBlur={() => setBlank(false)}
-      integer={integer}
-      disabled={disabled}
-      title={title}
-      placeholder={placeholder}
-      aria-label={ariaLabel}
-      className="h-7 text-xs w-[13ch] text-right tabular-nums"
-      data-testid={testId}
-    />
+    <div className="flex flex-col items-end">
+      <FormattedNumberInput
+        value={blank ? null : value}
+        onChange={v => {
+          if (v === null) {
+            setBlank(true);
+            setNotice(prev => prev?.invalid ? prev : { text: clearCommits ? "Empty: the base demand will be used." : "Empty: the last value will be kept.", invalid: false });
+            if (clearCommits) onCommit(null);
+            return;
+          }
+          setBlank(false);
+          setNotice(prev => (prev?.invalid ? prev : null));
+          onCommit(v);
+        }}
+        onReject={() => setNotice({ text: integer ? "Whole numbers only (0 or more)." : "Numbers only (0 or more).", invalid: true })}
+        onBlur={() => { setBlank(false); setNotice(null); }}
+        integer={integer}
+        disabled={disabled}
+        title={title}
+        placeholder={placeholder}
+        aria-label={ariaLabel}
+        aria-invalid={notice?.invalid || undefined}
+        aria-describedby={notice ? noticeId : undefined}
+        className="h-7 text-xs w-[13ch] text-right tabular-nums"
+        data-testid={testId}
+      />
+      {notice && (
+        <span id={noticeId} role={notice.invalid ? "alert" : "status"} className={`mt-0.5 max-w-[13ch] text-2xs leading-tight text-right ${notice.invalid ? "text-destructive" : "text-muted-foreground"}`}>
+          {notice.text}
+        </span>
+      )}
+    </div>
   );
 }
 

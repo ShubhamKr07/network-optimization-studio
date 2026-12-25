@@ -19,6 +19,7 @@ import { buildResultFacts, buildResultNarrative, legLabel } from "@/lib/resultNa
 import { formatCityState } from "@/lib/formatLocation";
 import type { EntityIdentity } from "@/lib/entityIdentity";
 import { ResultCard, Term } from "@/components/workspace/ResultCard";
+import { GENERIC_NO_PLAN_CAUSE } from "@/lib/pPresets";
 import { chapterForModelId } from "@/lib/chapters";
 import { MINE_ROLE, STATION_ROLE, PLANT_ROLE } from "@/components/workspace/map/types";
 import { reusedResultLabel } from "@/lib/solveRunTime";
@@ -133,6 +134,10 @@ interface OutputMapTabProps {
   // (Workspace picks it from its in-memory history; no fetch), for the
   // narrative's "vs your previous run" parenthetical. Absent = no comparison.
   previousResult?: SolveResult | null;
+  // MPR-10c (F2) — a result with no plan: the likely cause (known where the studio can know it) and the
+  // way back to Optimization Parameters. Without a plan there is nothing to draw, so the map is not rendered.
+  noPlanCause?: string;
+  onChangeSettings?: () => void;
   /** MPR-6 — the result card's "Ask why these sites" chip. Absent = the chip does nothing. */
 }
 
@@ -150,7 +155,7 @@ interface OutputMapTabProps {
 export function OutputMapTab({
   dataset, warehouseStatuses, result, bands, inboundBands, countryBounds,
   addedWarehouses = [], addedCustomers = [], hideClosedWarehouses = false, modelId,
-  plants = [], timing, displayIdById = {}, identityById = {}, previousResult = null,
+  plants = [], timing, displayIdById = {}, identityById = {}, previousResult = null, noPlanCause, onChangeSettings,
 }: OutputMapTabProps) {
   const unit = useDisplayUnit();
   // MPR-9b F5 — transport-coal's facilities are mines and its customers are stations.
@@ -446,13 +451,15 @@ export function OutputMapTab({
           facts={buildResultFacts(modelId ?? "", result, distanceUnit == null ? null : unit.effectiveUnit(distanceUnit))}
           details={solverDetails}
           askQuestion="Why did the solver choose these sites?"
+          noPlan={result && !showIncumbent ? { cause: noPlanCause ?? GENERIC_NO_PLAN_CAUSE, onChangeSettings } : null}
         />
       )}
       {/* CH4OS (spec §6.3) — same alert as Solution Summary, above the map so
           it never covers it; self-gated, renders nothing otherwise. */}
       <FloorExceedsMaxAlert result={result} formatDistance={showDistance} className="mx-2 mt-2" />
 
-      <div className="flex-1 min-h-0 relative">
+      {/* MPR-10c (F2): no plan, nothing to draw: the card above carries the cause and the way back. */}
+      {!(result && !showIncumbent) && <div className="flex-1 min-h-0 relative">
         <div className="absolute inset-0" ref={mapRef}>
         <NetworkMap
           dataset={effectiveDataset}
@@ -576,7 +583,7 @@ export function OutputMapTab({
         )}
       </div>
         <div className="absolute right-2 top-2 z-20 rounded-md border border-border bg-card/95 p-1 shadow">{copyDownloadButtons}</div>
-      </div>
+      </div>}
     </div>
   );
 }

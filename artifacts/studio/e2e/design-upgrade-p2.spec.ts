@@ -868,11 +868,12 @@ test.describe("DU-2.9 — Phase 2 real-browser QA", () => {
         // Open the Result map fresh, flip the stubbed GET to stale:true, and make React Query refetch via a
         // visibilitychange (window-focus refetch); the banner then appears above the still-visible map.
         let staleNow = false;
+        const seededAt = new Date().toISOString(); // MPR-10c (F5): one run, one solvedAt
         await page.route(`**/api/scenarios/${id}`, async route => {
           if (route.request().method() !== "GET") return route.fallback();
           const response = await route.fetch();
           const body = await response.json();
-          await route.fulfill({ response, json: { ...body, result: fixture, stale: staleNow, solvedAt: new Date().toISOString() } });
+          await route.fulfill({ response, json: { ...body, result: fixture, stale: staleNow, solvedAt: seededAt } });
         });
         await page.reload();
         await expect(page.getByTestId("input-map-tab")).toBeVisible({ timeout: 15_000 });

@@ -605,3 +605,26 @@ describe("SidebarTree — single tab stop with roving focus (F22)", () => {
     expect(screen.getByTestId("sidebar-input-warehouses").className).toContain("min-h-11");
   });
 });
+
+describe("SidebarTree scenario list cap (MPR-10c F6)", () => {
+  const many = Array.from({ length: 13 }, (_, i) => ({ id: i + 1, name: `Scenario ${i + 1}` }));
+  // jsdom has no layout/CSS, so this pins the contract (a bounded scroller + keep-active-in-view);
+  // the real position of Inputs/Results is asserted in e2e/sidebar-scenario-cap.spec.ts.
+  it("the expanded list sits in its own bounded scroller, with Inputs and Results outside it", () => {
+    render(<SidebarTree {...baseProps()} scenarios={many} collapsed={false} />);
+    const scroller = screen.getByTestId("sidebar-scenarios-scroll");
+    expect(scroller.className).toMatch(/max-h-/);
+    expect(scroller.className).toMatch(/overflow-y-auto/);
+    expect(scroller).toContainElement(screen.getByTestId("sidebar-scenario-13"));
+    expect(scroller).not.toContainElement(screen.getByTestId("sidebar-section-inputs"));
+    expect(scroller).not.toContainElement(screen.getByTestId("sidebar-section-outputs"));
+  });
+
+  it("scrolls the active scenario into view", () => {
+    const spy = vi.fn();
+    Element.prototype.scrollIntoView = spy;
+    render(<SidebarTree {...baseProps()} scenarios={many} activeScenarioId={11} collapsed={false} />);
+    expect(spy).toHaveBeenCalled();
+    expect((spy.mock.contexts[0] as HTMLElement).getAttribute("data-testid")).toBe("sidebar-scenario-11");
+  });
+});

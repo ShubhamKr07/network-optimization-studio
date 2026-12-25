@@ -13,10 +13,13 @@
 import type { Page } from "@playwright/test";
 
 export async function seedSolvedResult(page: Page, scenarioId: string | number, result: unknown): Promise<void> {
+  // MPR-10c (F5): one run = one solvedAt. The studio now tells runs apart by solvedAt, so a fresh timestamp per GET
+  // would read as a new solve on every refetch (the real server's solvedAt is stable between solves).
+  const solvedAt = new Date().toISOString();
   await page.route(`**/api/scenarios/${scenarioId}`, async route => {
     if (route.request().method() !== "GET") return route.fallback();
     const response = await route.fetch();
     const body = await response.json();
-    await route.fulfill({ response, json: { ...body, result, stale: false, solvedAt: new Date().toISOString() } });
+    await route.fulfill({ response, json: { ...body, result, stale: false, solvedAt } });
   });
 }

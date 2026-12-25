@@ -62,9 +62,12 @@ const scenario = {
 };
 
 const dataset = {
-  warehouses: [{ id: "CHI", city: "Chicago", state: "IL", lat: 41.88, lng: -87.62 }],
+  // MPR-10c: P is bounded by the candidate count, so the shared fixture carries enough candidates for the P values these tests use.
+  warehouses: [{ id: "CHI", city: "Chicago", state: "IL", lat: 41.88, lng: -87.62 }, ...Array.from({ length: 9 }, (_, i) => ({ id: `FILL${i}`, city: `Filler ${i}`, state: "IL", lat: 40 + i / 10, lng: -88 })) ],
   customers: [{ id: "C1", city: "New York", state: "NY", lat: 40.71, lng: -74.0, demand: 100 }],
 };
+
+const manyCandidates = (n: number) => Array.from({ length: n }, (_, i) => ({ id: `CAND${i}`, city: `Candidate ${i}`, state: "IL", lat: 40, lng: -88 }));
 
 const scenario2 = {
   id: 2,
@@ -250,7 +253,7 @@ import { updateScenario as patchScenario, updateDistanceBands as patchBands, upd
 const mockPatchScenario = vi.mocked(patchScenario);
 const mockPatchBands = vi.mocked(patchBands);
 const mockPatchInbound = vi.mocked(patchInbound);
-import { useGetSolveJob, useCreateWatBotConversation, useGetWatBotStatus, getWatBotConversation, useListScenarios, usePrecheckScenario, useGetReferenceCosts, useGetScenario, useListModels, getGetScenarioQueryKey, getListScenariosQueryKey } from "@workspace/api-client-react";
+import { useGetSolveJob, useCreateWatBotConversation, useGetWatBotStatus, getWatBotConversation, useListScenarios, usePrecheckScenario, useGetReferenceCosts, useGetScenario, useListModels, useGetDataset, getGetScenarioQueryKey, getListScenariosQueryKey } from "@workspace/api-client-react";
 import { useSearch } from "wouter";
 
 const mockUseGetSolveJob = vi.mocked(useGetSolveJob);
@@ -1428,10 +1431,16 @@ describe("Workspace — delivery-teaching-us Delivery Costs tab (Task 11)", () =
   // red (aria-valuemax reverts to the unbounded-slider default) before being
   // restored.
   it("caps P at 33 on the Optimization Parameters slider for delivery-teaching-us", () => {
-    renderDeliveryWorkspace();
-    fireEvent.click(screen.getByTestId("sidebar-input-optimization-parameters"));
-    const thumb = screen.getByTestId("slider-p-value").querySelector('[role="slider"]');
-    expect(thumb).toHaveAttribute("aria-valuemax", "33");
+    // MPR-10c: P is also bounded by the candidates, so the dataset must hold at least 33 for the static cap to be the binding one.
+    vi.mocked(useGetDataset).mockImplementation((() => ({ data: { ...dataset, warehouses: manyCandidates(40) } })) as never);
+    try {
+      renderDeliveryWorkspace();
+      fireEvent.click(screen.getByTestId("sidebar-input-optimization-parameters"));
+      const thumb = screen.getByTestId("slider-p-value").querySelector('[role="slider"]');
+      expect(thumb).toHaveAttribute("aria-valuemax", "33");
+    } finally {
+      vi.mocked(useGetDataset).mockImplementation((() => ({ data: dataset })) as never);
+    }
   });
 });
 
@@ -3226,10 +3235,15 @@ describe("Workspace — Chen inputs UI (max-coverage-us, C4.12)", () => {
   // (MPR-4a), so the Optimization Parameters tab is the one surface; this is
   // behavioural evidence, not a text match, and must not be weakened.
   it("caps P at 26 on the Optimization Parameters tab (27 unreachable, D27)", () => {
-    renderChen();
-    openParamsTab();
-    const tabThumb = screen.getByTestId("slider-p-value").querySelector('[role="slider"]');
-    expect(tabThumb).toHaveAttribute("aria-valuemax", "26");
+    vi.mocked(useGetDataset).mockImplementation((() => ({ data: { ...dataset, warehouses: manyCandidates(40) } })) as never);
+    try {
+      renderChen();
+      openParamsTab();
+      const tabThumb = screen.getByTestId("slider-p-value").querySelector('[role="slider"]');
+      expect(tabThumb).toHaveAttribute("aria-valuemax", "26");
+    } finally {
+      vi.mocked(useGetDataset).mockImplementation((() => ({ data: dataset })) as never);
+    }
   });
 
   // chen-bands-units — superseded (was "hides the distance-band editor ...
@@ -3619,10 +3633,10 @@ describe("Workspace — Chen Input-Map parity + all gates (C4.13)", () => {
       inputs: { ...(body.inputs as Record<string, unknown>), distanceOverrides: [{ fromId: "aw-cn-1", toId: "C1", distance: 333.3, estimated: true }] },
     }) as never);
 
-    // Input Map is seeded active. Marker order = [...warehouses, ...customers]
-    // = [CHI(0), aw-cn-1(1), C1(2)]; right-click the added warehouse.
+    // Input Map is seeded active. Marker order = [...warehouses, ...added, ...customers]
+    // = [CHI, FILL0..8 (the shared fixture's padding), aw-cn-1, C1]; right-click the added warehouse.
     const markers = document.querySelectorAll(".leaflet-marker-icon");
-    fireEvent.contextMenu(markers[1]);
+    fireEvent.contextMenu(markers[dataset.warehouses.length]);
     fireEvent.click(screen.getByTestId("map-action-move"));
     const mapEl = document.querySelector(".leaflet-container") as HTMLElement;
     fireEvent.click(mapEl, { clientX: 15, clientY: 15 });

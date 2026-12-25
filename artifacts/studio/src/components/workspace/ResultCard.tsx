@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from "react";
 import { AskChip } from "@/components/workspace/watbot/AskChip";
 import { Check } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import type { ResultFacts, ResultNarrative } from "@/lib/resultNarrative";
 
@@ -40,9 +41,11 @@ interface ResultCardProps {
   /** Bounds, gap, solver and timing: rendered inside the collapsed "Solver details". */
   details: ReactNode;
   askQuestion: string;
+  /** MPR-10c (F2) — a result with no plan: the likely cause and the way back to the settings. */
+  noPlan?: { cause: string; onChangeSettings?: () => void } | null;
 }
 
-export function ResultCard({ narrative, facts, details, askQuestion }: ResultCardProps) {
+export function ResultCard({ narrative, facts, details, askQuestion, noPlan }: ResultCardProps) {
   const proven = facts.quality === "Proven optimal";
   // MPR-10b (F21): the lead sentence holds to two lines until expanded; the
   // control only appears for text long enough to overflow two lines.
@@ -53,10 +56,16 @@ export function ResultCard({ narrative, facts, details, askQuestion }: ResultCar
       {narrative && (
         <p data-testid="output-map-narrative-summary" className={`font-serif text-[18px] leading-snug ${expanded ? "" : "line-clamp-2"}`}>{narrative.text}</p>
       )}
+      {noPlan && (
+        <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm" data-testid="result-card-no-plan">
+          <p data-testid="result-card-cause">{noPlan.cause}</p>
+          {noPlan.onChangeSettings && <Button type="button" size="sm" variant="outline" onClick={noPlan.onChangeSettings} data-testid="button-change-settings">Change settings</Button>}
+        </div>
+      )}
       <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm" data-testid="result-card-facts">
-        <span className="inline-flex items-center gap-1 font-medium" data-testid="result-card-quality">
+        {!noPlan && <span className="inline-flex items-center gap-1 font-medium" data-testid="result-card-quality">
           {proven ? <><Check className="size-4 text-success" aria-hidden="true" /><Term term="Proven optimal" /></> : facts.quality}
-        </span>
+        </span>}
         {facts.objectiveText && <span data-testid="result-card-objective"><Term term="Objective" />: <span className="font-mono">{facts.objectiveText}</span></span>}
         {facts.serviceText && <span data-testid="result-card-service">{facts.serviceText}</span>}
         <span className="text-muted-foreground" data-testid="result-card-time">{facts.timeText}</span>
@@ -66,7 +75,7 @@ export function ResultCard({ narrative, facts, details, askQuestion }: ResultCar
             {expanded ? "Show less" : "Show full summary"}
           </button>
         )}
-        <AskChip question={askQuestion} data-testid="button-ask-result" className="ml-auto">Ask why these sites</AskChip>
+        {!noPlan && <AskChip question={askQuestion} data-testid="button-ask-result" className="ml-auto">Ask why these sites</AskChip>}
       </div>
       <details className="mt-1 text-xs" data-testid="solver-details">
         <summary className="cursor-pointer select-none text-muted-foreground" data-testid="solver-details-toggle">Solver details</summary>

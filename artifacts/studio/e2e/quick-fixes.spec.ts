@@ -72,11 +72,15 @@ async function installStubs(page: Page, id: string, state: { seeded: Record<stri
       }),
     });
   });
+  let seededFor: unknown = null;
+  let seededAt = "";
   await page.route(`**/api/scenarios/${id}`, async route => {
     if (route.request().method() !== "GET" || state.seeded == null) return route.fallback();
     const response = await route.fetch();
     const body = await response.json();
-    await route.fulfill({ response, json: { ...body, result: state.seeded, stale: false, solvedAt: new Date().toISOString() } });
+    // MPR-10c (F5): a stable solvedAt per seeded result (the studio tells runs apart by it), new only when the seed changes.
+    if (state.seeded !== seededFor) { seededFor = state.seeded; seededAt = new Date().toISOString(); }
+    await route.fulfill({ response, json: { ...body, result: state.seeded, stale: false, solvedAt: seededAt } });
   });
 }
 

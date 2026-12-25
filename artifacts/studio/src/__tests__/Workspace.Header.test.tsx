@@ -244,6 +244,27 @@ describe("Workspace header — settings, chip, shortcuts (MPR-4b)", () => {
     expect(screen.getByTestId("button-save-as-scenario")).toHaveTextContent("Save this run as a new scenario");
   });
 
+  it("a refetch that returns a NEW object for the same result is not a second run (MPR-10c F5)", () => {
+    const mk = () => ({ status: "optimal" as const, objective: 1, runTimeSec: 0.1, quality: "Proven optimal", edges: [], metrics: {}, details: {}, solverUsed: "CBC", infeasibilityReason: null });
+    const solved = (result: ReturnType<typeof mk>, solvedAt: string) => ({ ...unsolvedScenario, result, solvedAt, resultRunId: 5, stale: false }) as never;
+    mockScenario(solved(mk(), "2026-01-01T00:00:01Z"));
+    const view = renderWorkspace();
+    mockScenario(solved(mk(), "2026-01-01T00:00:01Z")); // distinct object, same run
+    view.rerender(<Workspace modelId="p-median-us" userEmail="student@example.com" />);
+    expect(screen.queryByTestId("button-result-back")).toBeNull();
+    expect(screen.queryByTestId("text-result-history-latest")).toBeNull();
+  });
+
+  it("a reused-result solve (same result, newer solvedAt) IS a new run (MPR-10c F5)", () => {
+    const result = { status: "optimal" as const, objective: 1, runTimeSec: 0.1, quality: "Proven optimal", edges: [], metrics: {}, details: {}, solverUsed: "CBC", infeasibilityReason: null };
+    const solved = (solvedAt: string, runId: number) => ({ ...unsolvedScenario, result, solvedAt, resultRunId: runId, stale: false }) as never;
+    mockScenario(solved("2026-01-01T00:00:01Z", 5));
+    const view = renderWorkspace();
+    mockScenario(solved("2026-01-01T00:00:09Z", 6));
+    view.rerender(<Workspace modelId="p-median-us" userEmail="student@example.com" />);
+    expect(screen.getByTestId("text-result-history-latest")).toHaveTextContent("latest");
+  });
+
   it("Cmd/Ctrl+Enter runs the optimizer; ignored while Run is disabled", () => {
     mockScenario(unsolvedScenario);
     renderWorkspace();
@@ -303,5 +324,61 @@ describe("Workspace header — settings, chip, shortcuts (MPR-4b)", () => {
     view.rerender(<Workspace modelId="p-median-us" userEmail="student@example.com" />);
     expect(vi.mocked(toast)).toHaveBeenCalledTimes(1);
     expect(vi.mocked(toast).mock.calls[0][0]).toEqual({ title: "No plan meets these settings" });
+  });
+});
+
+
+describe("Workspace header — P bound, no-plan recovery, draft blocking (MPR-10c)", () => {
+  const openParams = () => fireEvent.click(screen.getByTestId("sidebar-input-optimization-parameters"));
+  const withP = (p: number, extra: Record<string, unknown> = {}) =>
+    ({ ...unsolvedScenario, inputs: { ...pmedianInputs, p, ...extra }, result: null, stale: false });
+
+  it("F1: P above the candidate count blocks Run, says so, and bounds the slider and quick-picks", () => {
+    mockScenario(withP(5, { warehouseOverrides: [] }) as never);
+    renderWorkspace();
+    const run = screen.getByTestId("button-run-optimizer");
+    expect(run).toBeDisabled();
+    expect(screen.getByTestId("run-optimizer-reason")).toHaveTextContent("P can't exceed 1 candidate.");
+    openParams();
+    expect(screen.getByTestId("slider-p-value").querySelector('[role="slider"]')).toHaveAttribute("aria-valuemax", "1");
+    expect(screen.getByTestId("text-p-problem")).toHaveTextContent("P can't exceed 1 candidate.");
+    expect(screen.queryByTestId("run-pointer")).toBeNull();
+    for (const n of [2, 3, 4, 5, 6, 7]) expect(screen.queryByTestId(`button-p-quick-${n}`)).toBeNull();
+  });
+
+  it("F1: forced-open sites above P block Run too", () => {
+    mockScenario(withP(1, { warehouseOverrides: [{ id: "CHI", status: "forced_open" }, { id: "DAL", status: "forced_open" }] }) as never);
+    renderWorkspace();
+    expect(screen.getByTestId("button-run-optimizer")).toBeDisabled();
+    expect(screen.getByTestId("run-optimizer-reason")).toHaveTextContent("2 sites are forced open, more than P (1).");
+  });
+
+  it("F2: an infeasible result names the cause and 'Change settings' opens Optimization Parameters; no map, no 'No incumbent' chip", () => {
+    const result = { status: "infeasible" as const, objective: 0, runTimeSec: 0.1, quality: "Infeasible", terminationReason: "infeasible", achievedGap: null, solutionStatus: "infeasible", edges: [], metrics: {}, details: { openWarehouseIds: [] }, solverUsed: "CBC", infeasibilityReason: "Model is infeasible" };
+    mockScenario({ ...withP(5, { warehouseOverrides: [] }), result, solvedAt: "2026-01-01T00:00:01Z", resultRunId: 9 } as never);
+    renderWorkspace();
+    fireEvent.click(screen.getByTestId("sidebar-output-output-map"));
+    expect(screen.getByTestId("output-map-narrative-summary")).toHaveTextContent(/^No plan meets these settings\.$/);
+    expect(screen.getByTestId("result-card-cause")).toHaveTextContent("P is 5, but only 1 candidate can open.");
+    expect(screen.queryByTestId("result-card-quality")).toBeNull();
+    expect(screen.queryByTestId("output-map-toggles")).toBeNull();
+    fireEvent.click(screen.getByTestId("button-change-settings"));
+    expect(screen.getByTestId("optimization-parameters-tab")).toBeInTheDocument();
+  });
+
+  it("F4: an invalid Max time draft blocks Run with its reason and hides the Ready pointer until corrected", () => {
+    mockScenario(withP(1) as never);
+    renderWorkspace();
+    expect(screen.getByTestId("button-run-optimizer")).toBeEnabled();
+    openParams();
+    expect(screen.getByTestId("run-pointer")).toBeInTheDocument();
+    fireEvent.change(screen.getByTestId("input-time-limit"), { target: { value: "0" } });
+    expect(screen.getByTestId("button-run-optimizer")).toBeDisabled();
+    expect(screen.getByTestId("run-optimizer-reason")).toHaveTextContent("Max time (seconds): Enter a whole number of seconds from 5 to 600.");
+    expect(screen.queryByTestId("run-pointer")).toBeNull();
+    expect(screen.getByTestId("run-blocked-draft")).toBeInTheDocument();
+    fireEvent.change(screen.getByTestId("input-time-limit"), { target: { value: "60" } });
+    expect(screen.getByTestId("button-run-optimizer")).toBeEnabled();
+    expect(screen.getByTestId("run-pointer")).toBeInTheDocument();
   });
 });
