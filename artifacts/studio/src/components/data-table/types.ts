@@ -149,4 +149,6 @@ export interface DataTableProps<T> {
   search?: (row: T) => string;
   /** Placeholder noun, e.g. "customers" → "Search customers". Defaults to countNoun. */
   searchNoun?: string;
+  /** MPR-10b (F11) — the sort the table opens with (a column id, 1 = ascending, -1 = descending); clicking cycles as usual. */
+  defaultSort?: { id: string; dir: 1 | -1 };
 }

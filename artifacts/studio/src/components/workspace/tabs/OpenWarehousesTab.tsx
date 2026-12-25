@@ -213,6 +213,7 @@ export function OpenWarehousesTab({ result, scenarioId, displayedInputs, locatio
           columns={columns}
           tableId="open-warehouses"
           countNoun="warehouses"
+          defaultSort={{ id: "flow", dir: -1 }}
           testIds={{
             row: r => `open-warehouse-row-${r.warehouseId}`,
             pager: "open-warehouses-pager",

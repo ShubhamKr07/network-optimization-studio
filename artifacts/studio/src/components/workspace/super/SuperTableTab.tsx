@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useContext, useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { DataTable } from "@/components/data-table/DataTable";
 import type { ColumnDef } from "@/components/data-table/types";
@@ -9,7 +9,8 @@ import {
   capabilityGrid, capabilityGridRows, demandGrid, demandGridRows, gridColumns, isEntityTable, setCapabilityCell, setCapabilityCost,
   setDemandCell, superColumns, type CapabilityRow, type DemandRow, type GridRow, type Item, type Row, type SuperOptions,
 } from "./superTables";
-import { DownloadMenu, type DownloadFormat } from "@/components/data-table/DownloadMenu";
+import type { DownloadFormat } from "@/components/data-table/DownloadMenu";
+import { SuperDataMenu, SuperNetworkActionsContext } from "./SuperDataMenu";
 import { toast } from "@/hooks/use-toast";
 import { downloadBlob } from "@/lib/clientCsv";
 import { describeWriteError } from "@/lib/describeWriteError";
@@ -22,9 +23,6 @@ const COUNT_NOUN: Record<SuperTable, string> = {
   products: "products", plants: "plants", warehouses: "warehouses", customers: "customers",
   plantProducts: "plants", demand: "customers", distanceOverrides: "distances",
 };
-
-const menuIds = (table: SuperTable, verb: "upload" | "download"): Record<DownloadFormat, string> =>
-  ({ csv: `super-${table}-${verb}-csv`, json: `super-${table}-${verb}-json`, xlsx: `super-${table}-${verb}-xlsx` });
 
 export interface SuperTableTabProps {
   table: SuperTable;
@@ -42,6 +40,7 @@ export interface SuperTableTabProps {
 export function SuperTableTab({ table, rows, onChange, onDelete, readOnly, options = {}, network }: SuperTableTabProps) {
   const items = useMemo<Item[]>(() => rows.map((r, i) => ({ r, i })), [rows]);
   const [adding, setAdding] = useState(false);
+  const networkActions = useContext(SuperNetworkActionsContext);
   const net = useMemo(() => ({ ...network, [table]: rows }) as SuperInputsLike, [network, table, rows]);
   const addBlocked = readOnly ? READ_ONLY_TITLE : superAddDisabledReason(table, net);
   const columns = superColumns(
@@ -89,13 +88,10 @@ export function SuperTableTab({ table, rows, onChange, onDelete, readOnly, optio
         testIds={{ row: it => (isGrid ? `super-row-${table}-${(it as GridRow).id}` : `super-row-${table}-${superRowKey(table, (it as Item).r)}`), empty: `super-${table}-empty` }}
         emptyState={<p className="text-sm text-muted-foreground p-4">No rows yet.</p>}
         toolbar={{
+          // MPR-10b (F10): one Data menu (this table's Upload/Download + the whole network), then the primary Add.
           upload: (
-            <DownloadMenu label="Upload" testId={`super-${table}-upload`} itemTestIds={menuIds(table, "upload")}
-              onDownload={setUploadFormat} disabledReason={readOnly ? READ_ONLY_TITLE : undefined} />
-          ),
-          download: (
-            <DownloadMenu testId={`super-${table}-download`} itemTestIds={menuIds(table, "download")}
-              onDownload={format => void handleDownload(format)} />
+            <SuperDataMenu network={networkActions}
+              tableFiles={{ table, uploadDisabledReason: readOnly ? READ_ONLY_TITLE : undefined, onUpload: setUploadFormat, onDownload: format => void handleDownload(format) }} />
           ),
           add: (
             <span className="flex items-center gap-2">

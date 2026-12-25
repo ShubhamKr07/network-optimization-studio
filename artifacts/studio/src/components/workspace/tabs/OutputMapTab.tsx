@@ -304,7 +304,7 @@ export function OutputMapTab({
   }
 
   const copyDownloadButtons = (
-    <div className="flex items-center gap-2 ml-auto">
+    <div className="flex items-center gap-2">
       <button
         type="button"
         data-testid="button-download-map-png"
@@ -448,7 +448,43 @@ export function OutputMapTab({
           askQuestion="Why did the solver choose these sites?"
         />
       )}
-      <div className="flex items-center gap-5 flex-wrap flex-shrink-0" data-testid="output-map-toggles">
+      {/* CH4OS (spec §6.3) — same alert as Solution Summary, above the map so
+          it never covers it; self-gated, renders nothing otherwise. */}
+      <FloorExceedsMaxAlert result={result} formatDistance={showDistance} className="mx-2 mt-2" />
+
+      <div className="flex-1 min-h-0 relative">
+        <div className="absolute inset-0" ref={mapRef}>
+        <NetworkMap
+          dataset={effectiveDataset}
+          warehouseStatuses={warehouseStatuses}
+          result={result}
+          showRoutes={showLanes}
+          bands={mapBands}
+          inboundBands={mapInbound}
+          labelBands={effectiveBands}
+          countryBounds={countryBounds}
+          showWarehouseMarkers={showWarehouses}
+          showCustomerMarkers={showCustomers}
+          multiSelectedWarehouseIds={[]}
+          multiSelectedCustomerIds={[]}
+          onToggleWarehouseMultiSelect={() => {}}
+          onToggleCustomerMultiSelect={() => {}}
+          hideClosedWarehouses={hideClosedWarehouses}
+          distanceUnit={distanceUnit}
+          visibleLegs={visibleLegs}
+          plants={plants}
+          showPlantMarkers={showPlants}
+          modelId={modelId}
+          displayIdById={displayIdById}
+          onWarehouseSelectionChange={setSelectedWarehouseId}
+        />
+        </div>
+        <div
+          // MPR-10b (F21): the layer toggles sit ON the map (outside mapRef, so
+          // the PNG export does not carry them) instead of a row above it.
+          className="absolute left-2 top-2 z-20 flex w-fit max-w-[calc(100%-5rem)] flex-col gap-1 rounded-md border border-border bg-card/95 p-2 shadow"
+          data-testid="output-map-toggles"
+        >
         <div className="flex items-center gap-1.5">
           <label className="inline-flex h-6 w-6 items-center justify-center">
             <Checkbox
@@ -498,7 +534,7 @@ export function OutputMapTab({
             <Label htmlFor="output-map-toggle-plants" className="text-xs inline-flex min-h-6 items-center">Plants</Label>
           </div>
         )}
-        <div role="group" aria-label="Lane colour" data-testid="segmented-lane-colour" className="flex items-center gap-1.5 pl-3 border-l">
+        <div role="group" aria-label="Lane colour" data-testid="segmented-lane-colour" className="flex flex-wrap items-center gap-1.5 border-t pt-1">
           <span className="text-xs">Lane colour</span>
           <div className="inline-flex rounded-md border overflow-hidden">
             {([["band", "Distance band"], [otherLaneColour, otherLaneColour === "leg" ? "Leg" : "None"]] as const).map(([value, label]) => (
@@ -517,7 +553,7 @@ export function OutputMapTab({
           </div>
         </div>
         {showLegToggles && (
-          <div className="flex items-center gap-3 pl-3 border-l" data-testid="output-map-leg-toggles">
+          <div className="flex flex-col gap-1 border-t pt-1" data-testid="output-map-leg-toggles">
             {distinctLegs.map(leg => (
               <div key={leg} className="flex items-center gap-1.5">
                 <label className="inline-flex h-6 w-6 items-center justify-center">
@@ -533,43 +569,13 @@ export function OutputMapTab({
             ))}
           </div>
         )}
-        {copyDownloadButtons}
         {!result && (
-          <span className="text-xs text-muted-foreground" data-testid="output-map-no-result">
+          <span className="max-w-48 text-xs text-muted-foreground" data-testid="output-map-no-result">
             No solve result yet — showing the input network.
           </span>
         )}
       </div>
-
-      {/* CH4OS (spec §6.3) — same alert as Solution Summary, above the map so
-          it never covers it; self-gated, renders nothing otherwise. */}
-      <FloorExceedsMaxAlert result={result} formatDistance={showDistance} className="mx-2 mt-2" />
-
-      <div className="flex-1 min-h-0 relative" ref={mapRef}>
-        <NetworkMap
-          dataset={effectiveDataset}
-          warehouseStatuses={warehouseStatuses}
-          result={result}
-          showRoutes={showLanes}
-          bands={mapBands}
-          inboundBands={mapInbound}
-          labelBands={effectiveBands}
-          countryBounds={countryBounds}
-          showWarehouseMarkers={showWarehouses}
-          showCustomerMarkers={showCustomers}
-          multiSelectedWarehouseIds={[]}
-          multiSelectedCustomerIds={[]}
-          onToggleWarehouseMultiSelect={() => {}}
-          onToggleCustomerMultiSelect={() => {}}
-          hideClosedWarehouses={hideClosedWarehouses}
-          distanceUnit={distanceUnit}
-          visibleLegs={visibleLegs}
-          plants={plants}
-          showPlantMarkers={showPlants}
-          modelId={modelId}
-          displayIdById={displayIdById}
-          onWarehouseSelectionChange={setSelectedWarehouseId}
-        />
+        <div className="absolute right-2 top-2 z-20 rounded-md border border-border bg-card/95 p-1 shadow">{copyDownloadButtons}</div>
       </div>
     </div>
   );

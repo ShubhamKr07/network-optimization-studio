@@ -369,18 +369,27 @@ export function CostSummaryTab({ result, scenarioName, modelId, inputs }: CostSu
   if (isSuper) {
     for (const [key, label, kind] of SUPER_METRIC_ROWS) {
       const v = superMetric(result, key);
+      // MPR-10b (F13): Total Cost is the Objective row above; a $0 cost line is noise.
+      if (key === "total-cost" || (kind === "money" && v === 0)) continue;
       rows.push([label, v == null ? "—" : kind === "money" ? money(v) : formatDistance(v, canonicalDistanceUnit, unit)]);
     }
   }
-  if (!isSuper && result.metrics.inboundCost != null) {
+  if (!isSuper && result.metrics.inboundCost) {
     rows.push(["Inbound cost", formatMoney(result.metrics.inboundCost)]);
   }
-  if (!isSuper && result.metrics.outboundCost != null) {
+  if (!isSuper && result.metrics.outboundCost) {
     rows.push(["Outbound cost", formatMoney(result.metrics.outboundCost)]);
   }
   if (!isSuper) rows.push(
     [showCoverageRows ? "Avg distance to customers" : "Weighted avg. distance",
      noIncumbent ? "—" : formatDistance(result.metrics.weightedAvgDistance, canonicalDistanceUnit, unit)],
+  );
+  // MPR-10b (F13): the 2-3 figures the book checks lead and are emphasised; the
+  // rest follow in their existing order, run details (Runtime ...) last.
+  const headline = new Set<string>(
+    showCoverageRows
+      ? ["Warehouses opened (P)", "% of demand within high service", "Total demand within high service"]
+      : ["Warehouses opened (P)", "Objective", "Weighted avg. distance"],
   );
   // QFX-5 — Chapter 5's % of demand per distance band (+ overflow). Skipped
   // while the unit is unresolved: labels would all be "—" (the row key).
@@ -425,7 +434,8 @@ export function CostSummaryTab({ result, scenarioName, modelId, inputs }: CostSu
   // keeps "Solver" (compare has no room for it and it's near-constant),
   // and compare keeps its Open-facilities + per-band rows. Only the shell
   // and typography are shared.
-  const summaryRows: SummaryRow[] = rows.map(([label, value, testId]) => ({
+  const isLead = (r: (typeof rows)[number]) => headline.has(r[0]) || r[0] === "Open sites";
+  const summaryRows: SummaryRow[] = [...rows.filter(isLead), ...rows.filter(r => !isLead(r))].map(([label, value, testId]) => ({
     label,
     value,
     testId: testId ?? `cost-summary-value-${label.toLowerCase().replace(/[^a-z]+/g, "-")}`,
@@ -453,6 +463,9 @@ export function CostSummaryTab({ result, scenarioName, modelId, inputs }: CostSu
           columns={summaryColumns(ownName)}
           tableId="cost-summary"
           countNoun="metrics"
+          rowClassName={r =>
+            headline.has(r.label) ? "bg-muted/40 [&_td:last-child]:text-base [&_td:last-child]:font-semibold"
+              : r.label === "Runtime" ? "border-t-2 border-border" : undefined}
           testIds={{ table: "cost-summary-list" }}
         />
       </div>

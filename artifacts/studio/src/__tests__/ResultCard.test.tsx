@@ -95,6 +95,21 @@ describe("ResultCard", () => {
     expect(screen.getByTestId("solver-details-toggle")).toHaveTextContent("Solver details");
   });
 
+  it("MPR-10b F21: a short lead has no expand control; a long one is clamped to two lines until expanded", () => {
+    renderCard();
+    expect(screen.queryByTestId("result-card-expand")).not.toBeInTheDocument();
+    const long = "Open Baltimore, MD, Dallas, TX and Los Angeles, CA. A typical unit ships about 383 miles from the warehouse to the customer.";
+    render(<ResultCard narrative={{ text: long }} facts={facts} details={null} askQuestion="q" />);
+    const lead = screen.getByText(long);
+    expect(lead).toHaveClass("line-clamp-2");
+    const toggle = screen.getByTestId("result-card-expand");
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    fireEvent.click(toggle);
+    expect(toggle).toHaveAttribute("aria-expanded", "true");
+    expect(lead).not.toHaveClass("line-clamp-2");
+    expect(toggle).toHaveTextContent("Show less");
+  });
+
   it("the chip asks the question it was given", () => {
     const onAsk = vi.fn();
     renderCard(onAsk);

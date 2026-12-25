@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { AskChip } from "@/components/workspace/watbot/AskChip";
 import { Check } from "lucide-react";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
@@ -32,6 +32,8 @@ export function Term({ term, children }: { term: string; children?: ReactNode })
   );
 }
 
+const LONG_LEAD = 90;
+
 interface ResultCardProps {
   narrative: ResultNarrative | null;
   facts: ResultFacts;
@@ -42,10 +44,14 @@ interface ResultCardProps {
 
 export function ResultCard({ narrative, facts, details, askQuestion }: ResultCardProps) {
   const proven = facts.quality === "Proven optimal";
+  // MPR-10b (F21): the lead sentence holds to two lines until expanded; the
+  // control only appears for text long enough to overflow two lines.
+  const [expanded, setExpanded] = useState(false);
+  const longLead = (narrative?.text.length ?? 0) > LONG_LEAD;
   return (
-    <section aria-label="Result" data-testid="result-card" className="flex-shrink-0 rounded-md border bg-card px-4 py-3">
+    <section aria-label="Result" data-testid="result-card" className="flex-shrink-0 rounded-md border bg-card px-4 py-2">
       {narrative && (
-        <p data-testid="output-map-narrative-summary" className="font-serif text-[18px] leading-snug">{narrative.text}</p>
+        <p data-testid="output-map-narrative-summary" className={`font-serif text-[18px] leading-snug ${expanded ? "" : "line-clamp-2"}`}>{narrative.text}</p>
       )}
       <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm" data-testid="result-card-facts">
         <span className="inline-flex items-center gap-1 font-medium" data-testid="result-card-quality">
@@ -54,9 +60,15 @@ export function ResultCard({ narrative, facts, details, askQuestion }: ResultCar
         {facts.objectiveText && <span data-testid="result-card-objective"><Term term="Objective" />: <span className="font-mono">{facts.objectiveText}</span></span>}
         {facts.serviceText && <span data-testid="result-card-service">{facts.serviceText}</span>}
         <span className="text-muted-foreground" data-testid="result-card-time">{facts.timeText}</span>
+        {longLead && (
+          <button type="button" data-testid="result-card-expand" aria-expanded={expanded} onClick={() => setExpanded(e => !e)}
+            className="text-xs text-muted-foreground underline underline-offset-2 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-sm">
+            {expanded ? "Show less" : "Show full summary"}
+          </button>
+        )}
         <AskChip question={askQuestion} data-testid="button-ask-result" className="ml-auto">Ask why these sites</AskChip>
       </div>
-      <details className="mt-2 text-xs" data-testid="solver-details">
+      <details className="mt-1 text-xs" data-testid="solver-details">
         <summary className="cursor-pointer select-none text-muted-foreground" data-testid="solver-details-toggle">Solver details</summary>
         <div className="mt-2 flex flex-wrap items-start gap-4">{details}</div>
       </details>

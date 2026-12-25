@@ -118,7 +118,7 @@ vi.mock("@/components/workspace/tabs/OutputMapTab", async importOriginal => {
   return { ...real, OutputMapTab: (p: React.ComponentProps<typeof real.OutputMapTab>) => { mapProps.current = p as never; return <real.OutputMapTab {...p} />; } };
 });
 
-import { Workspace, SUPER_ACTIONS_BESIDE_FILTER_TABS } from "@/pages/Workspace";
+import { Workspace, SUPER_ACTIONS_BESIDE_FILTER_TABS, SUPER_TABLE_MENU_TABS } from "@/pages/Workspace";
 import { updateScenario as patchScenario, updateDistanceBands as patchBands, updateInboundDistanceBands as patchInbound } from "@workspace/api-client-react";
 const mockPatchScenario = vi.mocked(patchScenario);
 const mockPatchBands = vi.mocked(patchBands);
@@ -302,25 +302,24 @@ describe("Workspace — super-model input tabs (SM-7)", () => {
     expect(statuses.every(s => s.status !== "active")).toBe(true);
   });
 
-  it("QFX-1 / OQ7: Import network and Export ▾ stay one cluster (no Save) on every super input tab — beside Filter on table tabs, in the toolbar row elsewhere", () => {
+  it("MPR-10b F10: every super input tab has ONE Data menu (network actions inside), in a stable place: the table's toolbar, or the toolbar row", () => {
     renderWorkspace();
-    for (const id of ["super-header-import", "super-header-export", "super-header-export-csv", "super-header-export-xlsx"]) {
+    for (const id of ["super-header-import", "super-header-export", "super-header-export-csv", "super-header-export-xlsx", "super-toolbar-export"]) {
       expect(screen.queryByTestId(id)).toBeNull();
     }
-    const TABLE_TABS = [...SUPER_ACTIONS_BESIDE_FILTER_TABS];
+    const IN_TABLE = [...SUPER_ACTIONS_BESIDE_FILTER_TABS, ...SUPER_TABLE_MENU_TABS];
     for (const tab of ["input-map", "products", "plants", "warehouses", "customers", "plantProducts", "demand", "distances", "transportCosts", "optimization-parameters"]) {
       fireEvent.click(screen.getByTestId(`sidebar-input-${tab}`));
-      const cluster = screen.getByTestId("super-toolbar-actions");
-      const pair = [...cluster.querySelectorAll("[data-testid]")]
-        .map(e => e.getAttribute("data-testid"))
-        .filter(id => id === "button-save" || id === "super-toolbar-import" || id === "super-toolbar-export");
-      expect(pair, tab).toEqual(["super-toolbar-import", "super-toolbar-export"]);
+      expect(screen.getAllByTestId("super-data-menu"), `${tab}: exactly one Data menu`).toHaveLength(1);
       expect(screen.queryByTestId("button-save"), `${tab} has no Save`).toBeNull();
-      const inTable = TABLE_TABS.includes(tab);
-      expect(cluster.closest('[data-testid="data-table-action-slot"]') !== null, `${tab} in table`).toBe(inTable);
+      const inTable = IN_TABLE.includes(tab);
       expect(screen.queryByTestId("workspace-toolbar-row") !== null, `${tab} toolbar row`).toBe(!inTable);
+      // the menu carries Import network + Export on every tab
+      fireEvent.click(screen.getByTestId("super-data-menu"));
+      expect(screen.getByTestId("super-toolbar-import"), tab).toBeInTheDocument();
+      expect(screen.getByTestId("super-toolbar-export-csv"), tab).toBeInTheDocument();
+      fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" });
     }
-    expect(screen.getByTestId("super-toolbar-export")).toHaveTextContent("Export");
     expect(screen.getByTestId("super-readiness-ok")).toBeInTheDocument();   // last tab is Optimization Parameters (SM-9, unchanged)
   });
 
@@ -335,7 +334,7 @@ describe("Workspace — super-model input tabs (SM-7)", () => {
     vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (this: HTMLAnchorElement) { names.push(this.download); });
     renderWorkspace();
     for (const f of ["json", "csv", "xlsx"]) {
-      fireEvent.click(screen.getByTestId("super-toolbar-export"));
+      fireEvent.click(screen.getByTestId("super-data-menu"));
       fireEvent.click(screen.getByTestId(`super-toolbar-export-${f}`));
     }
     await waitFor(() => expect([...names].sort()).toEqual(["super-model-network-1.json", "super-model-network-1.xlsx", "super-model-network-1.zip"]));
@@ -356,11 +355,14 @@ describe("Workspace — super-model input tabs (SM-7)", () => {
     mockUseListScenarios.mockReturnValue({ data: [next] } as unknown as ReturnType<typeof mockUseListScenarios>);
     rerender(<Workspace modelId="super-model" userEmail="student@example.com" />);
     fireEvent.click(screen.getByTestId("sidebar-input-products"));
+    fireEvent.click(screen.getByTestId("super-data-menu"));
     expect(screen.getByTestId("super-toolbar-import")).toBeInTheDocument();
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" });
     fireEvent.click(screen.getByTestId("button-result-back"));
+    fireEvent.click(screen.getByTestId("super-data-menu"));
     expect(screen.queryByTestId("super-toolbar-import")).toBeNull();
     // User decision C2 (2026-10-24): Export stays while browsing history; it exports the latest SAVED network.
-    expect(screen.getByTestId("super-toolbar-export")).toBeEnabled();
+    expect(screen.getByTestId("super-toolbar-export-csv")).toBeEnabled();
   });
 
   it("SM-9: an empty scenario shows the empty state on every input tab", () => {
@@ -403,6 +405,7 @@ describe("Workspace — super-model input tabs (SM-7)", () => {
     } as never);
     renderWorkspace();
     fireEvent.click(screen.getByTestId("sidebar-input-products"));
+    fireEvent.click(screen.getByTestId("super-data-menu"));
     fireEvent.click(screen.getByTestId("super-toolbar-import"));
     fireEvent.click(screen.getByTestId("super-import-mode-merge"));
     fireEvent.change(screen.getByTestId("super-import-file"), { target: { files: [new File(["{}"], "n.json", { type: "application/json" })] } });
@@ -436,6 +439,7 @@ describe("Workspace — super-model input tabs (SM-7)", () => {
     }
     // local draft is now empty (empty-state panel is shown) but the SAVED scenario still has rows
     expect(screen.getByTestId("super-empty-state")).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId("super-data-menu"));
     fireEvent.click(screen.getByTestId("super-toolbar-import"));
     fireEvent.click(screen.getByTestId("super-import-mode-replace"));
     fireEvent.change(screen.getByTestId("super-import-file"), { target: { files: [new File(["{}"], "n.json", { type: "application/json" })] } });
@@ -468,7 +472,7 @@ describe("Workspace — super per-table upload writes only the draft (QFX-2b, L1
     vi.mocked(useImportScenarioNetwork).mockReturnValue({ mutate: importMutate, reset: vi.fn(), isPending: false, isError: false } as never);
     renderWorkspace();
     fireEvent.click(screen.getByTestId("sidebar-input-products"));
-    fireEvent.click(screen.getByTestId("super-products-upload"));
+    fireEvent.click(screen.getByTestId("super-data-menu"));
     fireEvent.click(screen.getByTestId("super-products-upload-csv"));
     fireEvent.change(screen.getByTestId("super-upload-file-products"), { target: { files: [new File(["id,name\nproduct-9,Nine\n"], "p.csv", { type: "text/csv" })] } });
     fireEvent.click(await screen.findByTestId("super-upload-merge"));

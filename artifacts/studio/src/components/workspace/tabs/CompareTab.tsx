@@ -175,6 +175,22 @@ export function CompareTab({ scenarioId, modelId, scenarios = [], isBrowsingHist
     </div>
   );
 
+  // MPR-10b (F12): with no second scenario there is nothing to compare; say how to get one.
+  if (!isBrowsingHistory && sameModelScenarios.length < 2) {
+    return (
+      <div className="flex min-h-0 flex-1 flex-col" data-testid="compare-tab">
+        {bar(null)}
+        <div className="m-4 max-w-prose rounded-md border border-dashed p-4 text-sm" data-testid="compare-single-empty">
+          <p className="font-medium">Compare needs a second scenario.</p>
+          <p className="mt-1 text-muted-foreground">
+            Duplicate this scenario from its ⋯ menu in the sidebar (or use New scenario), change an input, and solve it.
+            Both runs then appear here side by side.
+          </p>
+        </div>
+      </div>
+    );
+  }
+
   if (isBrowsingHistory || compareScenarios.length === 0) {
     return (
       <div className="flex min-h-0 flex-1 flex-col" data-testid="compare-tab">
@@ -462,7 +478,8 @@ export function CompareTab({ scenarioId, modelId, scenarios = [], isBrowsingHist
           tableId="cost-summary-compare"
           countNoun="metrics"
           footer={
-            !sharedBands && (
+            // F12: only when two or more columns carry bands that disagree; a lone column or a bandless model has no mismatch.
+            !sharedBands && compareScenarios.length >= 2 && results.some(r => bandBoundaries(r).length > 0) && (
               <p className="text-xs text-muted-foreground p-2" data-testid="cost-summary-compare-bands-note">
                 Selected scenarios use different distance bands — band coverage isn't shown side by side.{" "}
                 {compareScenarios.map(s => `${s.name}: ${formatBandList(bandBoundaries(s.result!), canonicalDistanceUnit, unit)}`).join("; ")}

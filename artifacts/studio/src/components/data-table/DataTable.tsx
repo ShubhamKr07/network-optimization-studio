@@ -6,6 +6,7 @@
 // puts `cell()` output directly in the <td> (no wrapper element), and never
 // adds a column of its own.
 
+import { ChevronsUpDown } from "lucide-react";
 import { useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { FilterMenu } from "@/components/tables/FilterMenu";
@@ -96,6 +97,7 @@ export function DataTable<T>({
   tableId,
   search,
   searchNoun,
+  defaultSort,
 }: DataTableProps<T>) {
   const actionSlot = useContext(ToolbarActionSlot);
   // Pipeline (B2.2 + QFX-4, fixed order): effective rows (adapter) → filter → sort → clamp page → slice 100.
@@ -113,7 +115,7 @@ export function DataTable<T>({
   );
   const optionalCols = columns.filter(c => c.optional && !c.hidden).map(c => ({ id: c.id, label: typeof c.header === "string" ? c.header : c.id }));
   // QFX-4 — component-local (resets on unmount); asc → desc → off, another column starts asc.
-  const [sort, setSort] = useState<SortState | null>(null);
+  const [sort, setSort] = useState<SortState | null>(defaultSort ?? null);
   const cycleSort = (id: string) =>
     setSort(s => (!s || s.id !== id ? { id, dir: 1 } : s.dir === 1 ? { id, dir: -1 } : null));
   // Reset key = canonical filter state + sorted key set of ALL effective rows
@@ -227,7 +229,10 @@ export function DataTable<T>({
                     >
                       {c.header}
                       {unitSuffix(c)}
-                      {dir !== 0 && <span aria-hidden="true">{dir === 1 ? "▲" : "▼"}</span>}
+                      {dir !== 0
+                        ? <span aria-hidden="true">{dir === 1 ? "▲" : "▼"}</span>
+                        // MPR-10b (F11): an idle sortable header still shows it can be sorted.
+                        : <ChevronsUpDown className="size-3 text-muted-foreground/70" aria-hidden="true" />}
                     </button>
                   ) : (
                     <>

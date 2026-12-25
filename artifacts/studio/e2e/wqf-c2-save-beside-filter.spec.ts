@@ -1,7 +1,8 @@
 /**
  * WQF-C2 / DU-6.2 (OQ7) — where the Workspace's toolbar actions sit. The Save button this spec used to place beside
- * Filter is gone (Workspace autosaves); what remains of that cluster is the Super Model's Import network + Export,
- * which stay beside Filter on its table tabs and in the toolbar row elsewhere. No other model renders either.
+ * Filter is gone (Workspace autosaves); what remains of that cluster is the Super Model's whole-network actions, which
+ * since MPR-10b (F10) live in ONE "Data" menu: in the table toolbar (with that table's own Upload/Download) on its
+ * table tabs and in the toolbar row elsewhere. No other model renders it.
  * Layout lives in CSS, so this is a real-browser test (jsdom has no Tailwind). Target: E2E_BASE_URL (never without
  * it — e2e/CLAUDE.md).
  */
@@ -36,39 +37,57 @@ async function openTab(page: Page, modelId: string, tab: string): Promise<string
   return id;
 }
 
-test("OQ7: on the Super Model Customers table, Import network + Export sit in the toolbar's right-hand group above the table", async ({ page }) => {
+test("MPR-10b F10: on the Super Model Customers table the one Data menu sits in the toolbar's right-hand group, before the primary Add", async ({ page }) => {
   await register(page);
   const id = await openTab(page, "super-model", "customers");
   try {
     const tab = page.getByTestId("super-tab-customers");
-    const filter = tab.getByTestId("button-filter-menu-trigger");
-    const slot = tab.getByTestId("data-table-action-slot");
-    const actions = slot.getByTestId("super-toolbar-actions");
-    await expect(filter).toBeVisible({ timeout: 15_000 });
-    await expect(actions).toBeVisible({ timeout: T });
-    await expect(actions.getByTestId("super-toolbar-import")).toBeVisible();
-    await expect(actions.getByTestId("super-toolbar-export")).toBeVisible();
+    await expect(tab.getByTestId("button-filter-menu-trigger")).toBeVisible({ timeout: 15_000 });
+    const data = tab.getByTestId("super-data-menu");
+    await expect(data).toBeVisible({ timeout: T });
+    // the old loose buttons are gone
+    for (const gone of ["super-customers-upload", "super-customers-download", "super-toolbar-export"]) await expect(page.getByTestId(gone)).toHaveCount(0);
     await expect(page.getByTestId("button-save")).toHaveCount(0);
     await expect(page.getByTestId("workspace-toolbar-row")).toHaveCount(0);
-    // Super has the most toolbar controls, so at 1280 px the right-hand group may wrap under Filter's line: assert
-    // what is stable instead of "same line" — the actions sit above the table, at the toolbar's right edge.
-    const a = await box(actions);
+    await expect(page.getByTestId("data-table-action-slot")).toHaveCount(0);
+    const d = await box(data);
+    const add = await box(tab.getByTestId("super-customers-add"));
     const head = await box(tab.locator("thead"));
-    expect(a.y + a.height, "the actions sit above the table").toBeLessThanOrEqual(head.y);
-    const rightGroup = await slot.evaluate(el => el.parentElement!.className);
-    expect(rightGroup, "the actions live in the right-aligned group").toContain("ml-auto");
+    expect(d.y + d.height, "the menu sits above the table").toBeLessThanOrEqual(head.y);
+    expect(d.x, "Data comes before the primary Add").toBeLessThan(add.x);
+    const rightGroup = await data.evaluate(el => el.closest(".ml-auto")?.className ?? "");
+    expect(rightGroup, "the menu lives in the right-aligned group").toContain("ml-auto");
+    // one menu carries this table's files AND the whole network
+    await data.click();
+    for (const tid of ["super-customers-upload-csv", "super-customers-download-xlsx", "super-toolbar-import", "super-toolbar-export-json"]) {
+      await expect(page.getByTestId(tid)).toBeVisible();
+    }
   } finally {
     await page.request.delete(`/api/scenarios/${id}`).catch(() => {});
   }
 });
 
-test("OQ7: on the Super Model Optimization Parameters (no table), Import network + Export sit in the toolbar row instead", async ({ page }) => {
+test("MPR-10b F10: the Data menu holds its place across tabs (same right edge on Customers and Plants)", async ({ page }) => {
+  await register(page);
+  const id = await openTab(page, "super-model", "customers");
+  try {
+    const x1 = (await box(page.getByTestId("super-tab-customers").getByTestId("super-data-menu"))).x;
+    await page.getByTestId("sidebar-input-plants").click({ timeout: T });
+    const x2 = (await box(page.getByTestId("super-tab-plants").getByTestId("super-data-menu"))).x;
+    // the Add label differs per table, so only the right-group alignment (not an exact x) is stable: within one Add-button width.
+    expect(Math.abs(x1 - x2)).toBeLessThan(80);
+  } finally {
+    await page.request.delete(`/api/scenarios/${id}`).catch(() => {});
+  }
+});
+
+test("OQ7 / MPR-10b: on the Super Model Optimization Parameters (no table), the Data menu sits in the toolbar row instead", async ({ page }) => {
   await register(page);
   const id = await openTab(page, "super-model", "optimization-parameters");
   try {
     const row = page.getByTestId("workspace-toolbar-row");
     await expect(row).toBeVisible({ timeout: 15_000 });
-    await expect(row.getByTestId("super-toolbar-actions")).toBeVisible();
+    await expect(row.getByTestId("super-data-menu")).toBeVisible();
     await expect(page.getByTestId("data-table-action-slot")).toHaveCount(0);
     await expect(page.getByTestId("button-save")).toHaveCount(0);
   } finally {

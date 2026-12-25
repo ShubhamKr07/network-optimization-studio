@@ -35,7 +35,6 @@ import {
 } from "@workspace/api-client-react";
 import { ArrowLeft, ChevronLeft, ChevronRight, Undo2 } from "lucide-react";
 import { Button, buttonVariants } from "@/components/ui/button";
-import { DownloadMenu } from "@/components/data-table/DownloadMenu";
 import { ToolbarActionSlot } from "@/components/data-table/ToolbarActionSlot";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -85,6 +84,7 @@ import { JadeDistancesTab, type JadeDistanceOverride } from "@/components/worksp
 import { TransportCostsTab } from "@/components/workspace/tabs/TransportCostsTab";
 import { SuperTableTab } from "@/components/workspace/super/SuperTableTab";
 import { SuperDistancesTab } from "@/components/workspace/super/SuperDistancesTab";
+import { SuperDataMenu, SuperNetworkActionsContext, type SuperNetworkActions } from "@/components/workspace/super/SuperDataMenu";
 import { isEntityTable } from "@/components/workspace/super/superTables";
 import { SuperNetworkImportDialog } from "@/components/workspace/super/SuperNetworkImportDialog";
 import { SuperRoadDistancesDialog } from "@/components/workspace/super/SuperRoadDistancesDialog";
@@ -1299,10 +1299,12 @@ function warehouseStatusesFromInputs(
 // SM-7 — the Super Model input tabs that edit `localInputs`.
 const SUPER_INPUT_TABS = ["input-map", "products", "plants", "warehouses", "customers", "plantProducts", "demand", "distances", "transportCosts", "optimization-parameters"];
 
-// OQ7 — the Super Model table tabs where Import network / Export render beside the table's Filter
-// (through ToolbarActionSlot); on its other input tabs they sit in the toolbar row.
+// OQ7 / MPR-10b — Super's whole-network actions live in one "Data ▾" menu. On the tabs below that menu sits in
+// the DataTable toolbar through ToolbarActionSlot (a table with no file actions of its own); on the
+// SUPER_TABLE_MENU_TABS the table's own Data menu already carries them; on the rest they sit in the toolbar row.
 // Workspace.TabCoverage.test.tsx fails if a listed tab stops mounting a DataTable.
-export const SUPER_ACTIONS_BESIDE_FILTER_TABS: readonly string[] = ["products", "plants", "warehouses", "customers", "plantProducts", "demand", "transportCosts"];
+export const SUPER_ACTIONS_BESIDE_FILTER_TABS: readonly string[] = ["transportCosts"];
+export const SUPER_TABLE_MENU_TABS: readonly string[] = ["products", "plants", "warehouses", "customers", "plantProducts", "demand", "distances"];
 
 export function inputEntriesForModel(modelId: StudioModelType): SidebarEntry[] {
   switch (modelId) {
@@ -2805,6 +2807,8 @@ export function Workspace({ modelId, userEmail, writeLimitBytes = MAX_IMPORT_BYT
   const superActionsTab = modelId === "super-model" && currentScenario != null && activeView?.kind === "input" && SUPER_INPUT_TABS.includes(activeView.entity);
   const superActionsBesideFilter =
     superActionsTab && localInputs != null && !superIsEmpty && SUPER_ACTIONS_BESIDE_FILTER_TABS.includes(activeView.entity);
+  const superTableMenu =
+    superActionsTab && localInputs != null && !superIsEmpty && SUPER_TABLE_MENU_TABS.includes(activeView.entity);
   // Replace overwrites the PERSISTED scenario, so the overwrite confirmation is decided from the saved inputs, never unsaved local edits.
   const superSavedIsEmpty = superTablesEmpty(currentScenario?.inputs as Record<string, unknown> | undefined);
   async function handleSuperExport(format: SuperFileFormat) {
@@ -4514,19 +4518,12 @@ export function Workspace({ modelId, userEmail, writeLimitBytes = MAX_IMPORT_BYT
   // OQ7 — Super's whole-network Import / Export (what is left of the old Save cluster): rendered either in the
   // toolbar row or, on SUPER_ACTIONS_BESIDE_FILTER_TABS, inside the tab's DataTable via ToolbarActionSlot. Import is
   // hidden while browsing history (it writes); Export stays (user decision C2) and exports the latest SAVED network.
-  const superActions = modelId === "super-model" && currentScenario && (
+  const superNetworkActions: SuperNetworkActions | null = modelId === "super-model" && currentScenario
+    ? { importNetwork: isBrowsingHistoryNow ? undefined : () => setSuperImportOpen(true), exportNetwork: format => void handleSuperExport(format) }
+    : null;
+  const superActions = superNetworkActions && (
     <div className="flex items-center gap-2" data-testid="super-toolbar-actions">
-      {!isBrowsingHistoryNow && (
-        <Button size="sm" variant="outline" onClick={() => setSuperImportOpen(true)} data-testid="super-toolbar-import">
-          Import network
-        </Button>
-      )}
-      <DownloadMenu
-        label="Export"
-        testId="super-toolbar-export"
-        itemTestIds={{ csv: "super-toolbar-export-csv", json: "super-toolbar-export-json", xlsx: "super-toolbar-export-xlsx" }}
-        onDownload={format => void handleSuperExport(format)}
-      />
+      <SuperDataMenu network={superNetworkActions} />
     </div>
   );
 
@@ -4582,7 +4579,8 @@ export function Workspace({ modelId, userEmail, writeLimitBytes = MAX_IMPORT_BYT
               below md, never forces horizontal overflow). */}
           <div className="flex items-center gap-2 flex-wrap justify-end">
             {(resultHistoryState.items.length > 1 || canGoForwardResult) && (
-              <div className="flex items-center gap-1 text-xs">
+              <div className="flex items-center gap-1 text-xs" role="group" aria-label="Runs of this scenario"
+                title="Results you solved for this scenario in this session. Step back to revisit an earlier run.">
                 {resultHistoryState.items.length > 1 && (<>
                 <button type="button" data-testid="button-result-back" disabled={!canGoBackResult} onClick={stepResultBack} title="Previous result"
                   className="w-8 h-8 rounded flex items-center justify-center border border-[color:var(--ink-500)] text-[color:var(--surface-band-fg)] hover:bg-white/10 disabled:opacity-30 disabled:hover:bg-transparent transition-colors">
@@ -4590,6 +4588,10 @@ export function Workspace({ modelId, userEmail, writeLimitBytes = MAX_IMPORT_BYT
                 </button>
                 <span className="text-[color:var(--ink-300)] min-w-16 text-center font-mono" data-testid="text-result-history-position">
                   {`Run ${resultHistoryState.index + 1} of ${resultHistoryState.items.length}`}
+                </span>
+                {/* MPR-10b (F9): say which end of the history is on screen. */}
+                <span className="text-[color:var(--ink-300)]" data-testid="text-result-history-latest">
+                  {canGoForwardResult ? "· earlier run" : "· latest"}
                 </span>
                 <button type="button" data-testid="button-result-forward" disabled={!canGoForwardResult} onClick={stepResultForward} title="Next result"
                   className="w-8 h-8 rounded flex items-center justify-center border border-[color:var(--ink-500)] text-[color:var(--surface-band-fg)] hover:bg-white/10 disabled:opacity-30 disabled:hover:bg-transparent transition-colors">
@@ -4701,7 +4703,7 @@ export function Workspace({ modelId, userEmail, writeLimitBytes = MAX_IMPORT_BYT
               </button>
             </p>
           )}
-          {superActionsTab && !superActionsBesideFilter && (
+          {superActionsTab && !superActionsBesideFilter && !superTableMenu && (
             // OQ7 — Super's Import / Export on the input tabs that have no table Filter to sit beside.
             <div className="flex flex-wrap items-center gap-2 px-4 py-2 border-b flex-shrink-0 bg-muted/10" data-testid="workspace-toolbar-row">
               <div className="ml-auto">{superActions}</div>
@@ -4714,6 +4716,7 @@ export function Workspace({ modelId, userEmail, writeLimitBytes = MAX_IMPORT_BYT
                 consume it; nothing does yet, so this is inert (a provider
                 with no consumers cannot regress anything). */}
             <ExportProvider value={exportValue}>
+              <SuperNetworkActionsContext.Provider value={superNetworkActions}>
               <ToolbarActionSlot.Provider value={superActionsBesideFilter ? superActions : null}>
               <main id="tab-content-region" tabIndex={-1} className="flex min-w-0 flex-1 flex-col overflow-y-auto p-4 text-sm focus:outline-none" data-testid="tab-content-region">
                 {!currentScenario ? (
@@ -4770,6 +4773,7 @@ export function Workspace({ modelId, userEmail, writeLimitBytes = MAX_IMPORT_BYT
                 )}
               </main>
               </ToolbarActionSlot.Provider>
+              </SuperNetworkActionsContext.Provider>
             </ExportProvider>
           </div>
         </div>

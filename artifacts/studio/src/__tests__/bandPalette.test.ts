@@ -55,9 +55,10 @@ describe("BAND_DASH (DU-1.2)", () => {
     expect(BAND_DASH).toHaveLength(5);
     expect(new Set(BAND_DASH).size).toBe(5);
   });
-  it("clamps past the last band and leaves overflow solid", () => {
+  it("clamps past the last band; overflow has its own pattern no band uses", () => {
     expect(getBandDash(9)).toBe(BAND_DASH[4]);
-    expect(getBandDash(OVERFLOW_BAND)).toBeUndefined();
+    expect(getBandDash(OVERFLOW_BAND)).toBeDefined();
+    expect(BAND_DASH).not.toContain(getBandDash(OVERFLOW_BAND));
     expect(getBandDash(0)).toBeUndefined();
   });
 });

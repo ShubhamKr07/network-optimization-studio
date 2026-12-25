@@ -437,7 +437,7 @@ describe("CostSummaryTab — Chapter 9 JADE inbound/outbound cost split", () => 
     expect(screen.getByTestId("cost-summary-value-outbound-cost")).toHaveTextContent("154,060,828");
   });
 
-  it("places Inbound/Outbound cost rows between Objective and Weighted avg. distance", () => {
+  it("leads with the headline figures, then Inbound/Outbound cost and the run details", () => {
     render(<UnitProvider><ExportProvider value={makeExportProviderValue()}><CostSummaryTab result={jadeResult} modelId="two-echelon-jade-us" /></ExportProvider></UnitProvider>);
     // ch4-fixes item 3 — single-scenario now renders the same <table> shell
     // compare mode uses, so the metric labels are the first <td> of each row
@@ -450,9 +450,19 @@ describe("CostSummaryTab — Chapter 9 JADE inbound/outbound cost split", () => 
     const list = screen.getByTestId("cost-summary-list");
     const labels = [...list.querySelectorAll("tbody tr")].map(tr => tr.querySelector("td")?.textContent);
     expect(labels).toEqual([
-      "Open sites", "Objective", "Inbound cost", "Outbound cost", "Weighted avg. distance", "Runtime", "Quality", "Solver",
+      "Open sites", "Objective", "Weighted avg. distance", "Inbound cost", "Outbound cost", "Runtime", "Quality", "Solver",
       "Inbound rate ($/ton-mi)", "Inbound min ($/ton)", "Outbound rate ($/ton-mi)", "Outbound min ($/ton)",
     ]);
+  });
+
+  it("MPR-10b: headline rows are emphasised, a $0 cost row is hidden", () => {
+    const zero = { ...jadeResult, metrics: { ...jadeResult.metrics, inboundCost: 0 } };
+    render(<UnitProvider><ExportProvider value={makeExportProviderValue()}><CostSummaryTab result={zero} modelId="two-echelon-jade-us" /></ExportProvider></UnitProvider>);
+    expect(screen.queryByTestId("cost-summary-value-inbound-cost")).not.toBeInTheDocument();
+    expect(screen.getByTestId("cost-summary-value-outbound-cost")).toBeInTheDocument();
+    const rowOf = (id: string) => screen.getByTestId(id).closest("tr")!;
+    expect(rowOf("cost-summary-value-objective").className).toContain("font-semibold");
+    expect(rowOf("cost-summary-value-runtime").className).not.toContain("font-semibold");
   });
 
   it("does not show Inbound/Outbound cost rows for a model whose envelope omits them (no regression)", () => {

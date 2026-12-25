@@ -34,8 +34,20 @@ describe("distance-band ramp (spec §5.1.1)", () => {
   it("runs near = light -> far = dark", () => {
     for (let i = 0; i < 4; i++) expect(lum(bands[i])).toBeGreaterThan(lum(bands[i + 1]));
   });
-  it("overflow stays violet", () => {
-    expect(token("--band-overflow").toUpperCase()).toBe("#7C3AED");
+  it("overflow is a neutral grey (not an alarm hue) that still clears 3:1 on the tile", () => {
+    const o = token("--band-overflow");
+    const [r, g, b] = [1, 3, 5].map(i => parseInt(o.slice(i, i + 2), 16));
+    expect(Math.max(r, g, b) - Math.min(r, g, b)).toBeLessThan(30);
+    expect(contrast(o, MAP_TILE)).toBeGreaterThanOrEqual(3);
+  });
+  it("hues step along the ramp (no two adjacent bands share a hue family)", () => {
+    const hue = (hex: string) => {
+      const [r, g, b] = [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16) / 255);
+      const mx = Math.max(r, g, b), d = mx - Math.min(r, g, b);
+      const h = mx === r ? ((g - b) / d) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4;
+      return ((h * 60) + 360) % 360;
+    };
+    for (let i = 0; i < 4; i++) expect(Math.abs(hue(bands[i]) - hue(bands[i + 1]))).toBeGreaterThanOrEqual(25);
   });
 });
 
@@ -122,8 +134,10 @@ describe("dark theme (DU-5.1, spec §5.5)", () => {
       expect(lum(bands[i])).toBeGreaterThan(lum(bands[i + 1]));
     }
   });
-  it("overflow stays violet", () => {
-    expect(darkToken("--band-overflow").toUpperCase()).toBe("#A78BFA");
+  it("overflow is a neutral grey on the dark theme too", () => {
+    const o = darkToken("--band-overflow");
+    const [r, g, b] = [1, 3, 5].map(i => parseInt(o.slice(i, i + 2), 16));
+    expect(Math.max(r, g, b) - Math.min(r, g, b)).toBeLessThan(30);
   });
   for (const t of ["--map-warehouse", "--map-warehouse-open", "--map-customer", "--map-plant", "--map-inactive",
                    "--map-ring-forced-open", "--map-ring-select", "--map-ring-multiselect", "--map-default-stroke",

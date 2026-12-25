@@ -222,6 +222,23 @@ describe("SuperDistancesTab", () => {
   });
 });
 
+describe("SuperTableTab Data ▾ menu (QFX-2b, MPR-10b F10)", () => {
+  it("one Data trigger replaces the Upload / Download buttons; Add stays the primary action after it", () => {
+    render(<SuperTableTab network={NET} table="plantProducts" rows={pp0} onChange={vi.fn()} readOnly={false} options={options} />);
+    expect(screen.queryByTestId("super-plantProducts-upload")).toBeNull();
+    expect(screen.queryByTestId("super-plantProducts-download")).toBeNull();
+    const data = screen.getByTestId("super-data-menu");
+    const add = screen.getByTestId("super-plantProducts-add");
+    expect(data.compareDocumentPosition(add) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    // no network provider here: the menu carries only this table's files
+    fireEvent.click(data);
+    expect(screen.queryByTestId("super-toolbar-import")).toBeNull();
+    expect(screen.getByTestId("super-plantProducts-download-csv")).toBeInTheDocument();
+  });
+});
+
+const pp0 = [{ plantId: "p1", productId: "k1", capacity: 5, costPerUnit: 1 }];
+
 describe("SuperTableTab per-table Upload ▾ / Download ▾ (QFX-2b)", () => {
   afterEach(() => vi.restoreAllMocks());
   const pp = [
@@ -229,7 +246,7 @@ describe("SuperTableTab per-table Upload ▾ / Download ▾ (QFX-2b)", () => {
     { plantId: "p1", productId: "k2", capacity: 7, costPerUnit: 2 },
   ];
   const upload = async (table: string, format: "csv" | "json" | "xlsx", file: File) => {
-    fireEvent.click(screen.getByTestId(`super-${table}-upload`));
+    fireEvent.click(screen.getByTestId("super-data-menu"));
     fireEvent.click(screen.getByTestId(`super-${table}-upload-${format}`));
     await userEvent.upload(screen.getByTestId(`super-upload-file-${table}`), file);
   };
@@ -304,9 +321,12 @@ describe("SuperTableTab per-table Upload ▾ / Download ▾ (QFX-2b)", () => {
 
   it("read-only disables Upload (READ_ONLY_TITLE) and keeps Download", () => {
     render(<SuperTableTab network={NET} table="products" rows={[{ id: "k1", name: "K" }]} onChange={vi.fn()} readOnly />);
-    expect(screen.getByTestId("super-products-upload")).toBeDisabled();
-    expect(screen.getByTestId("super-products-upload")).toHaveAttribute("title", "Read-only while browsing result history.");
-    expect(screen.getByTestId("super-products-download")).toBeEnabled();
+    fireEvent.click(screen.getByTestId("super-data-menu"));
+    for (const f of ["csv", "json", "xlsx"]) {
+      expect(screen.getByTestId(`super-products-upload-${f}`)).toBeDisabled();
+      expect(screen.getByTestId(`super-products-upload-${f}`)).toHaveAttribute("title", "Read-only while browsing result history.");
+      expect(screen.getByTestId(`super-products-download-${f}`)).toBeEnabled();
+    }
   });
 
   it("Download CSV / JSON / XLSX are named after the table file", async () => {
@@ -319,7 +339,7 @@ describe("SuperTableTab per-table Upload ▾ / Download ▾ (QFX-2b)", () => {
     vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (this: HTMLAnchorElement) { names.push(this.download); });
     render(<SuperTableTab network={NET} table="plantProducts" rows={pp} onChange={vi.fn()} readOnly={false} options={options} />);
     for (const f of ["csv", "json", "xlsx"]) {
-      fireEvent.click(screen.getByTestId("super-plantProducts-download"));
+      fireEvent.click(screen.getByTestId("super-data-menu"));
       fireEvent.click(screen.getByTestId(`super-plantProducts-download-${f}`));
     }
     await waitFor(() => expect([...names].sort()).toEqual(["plant_products.csv", "plant_products.json", "plant_products.xlsx"]));

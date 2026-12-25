@@ -557,6 +557,26 @@ describe("DataTable — sort (QFX-4)", () => {
     expect(visibleIds()).toEqual(["row-r1", "row-r2", "row-r3", "row-r4", "row-r5"]);
   });
 
+  it("MPR-10b: an unsorted sortable header shows an idle sort glyph; a sorted one swaps it for the arrow", async () => {
+    const user = userEvent.setup();
+    renderTable({ rows: mixed });
+    const th = head("Demand");
+    expect(th.querySelector("svg")).not.toBeNull();
+    await user.click(within(th).getByRole("button"));
+    expect(th.querySelector("svg")).toBeNull();
+    expect(th).toHaveTextContent("Demand▲");
+  });
+
+  it("MPR-10b: defaultSort opens the table sorted; a click on that header goes ascending-first rules (descending → off)", async () => {
+    const user = userEvent.setup();
+    renderTable({ rows: makeRows(3), defaultSort: { id: "demand", dir: -1 } });
+    expect(visibleIds()).toEqual(["row-C3", "row-C2", "row-C1"]);
+    expect(head("Demand")).toHaveAttribute("aria-sort", "descending");
+    await user.click(within(head("Demand")).getByRole("button"));
+    expect(head("Demand")).toHaveAttribute("aria-sort", "none");
+    expect(visibleIds()).toEqual(["row-C1", "row-C2", "row-C3"]);
+  });
+
   it("a value-only edit in the sorted column keeps row order; the next header click re-sorts", async () => {
     const user = userEvent.setup();
     const props = { rowKey: (r: Row) => r.id, columns, testIds: { row: (r: Row) => `row-${r.id}` } };

@@ -127,6 +127,20 @@ describe("OutputMapTab — layer toggles", () => {
     expect(getByTestId("segment-lane-colour-band")).toHaveAttribute("aria-pressed", "true");
   });
 
+  it("MPR-10b F21: the toggles are an overlay on the map, outside the PNG-captured map node", () => {
+    const { getByTestId, container } = render(
+      <OutputMapTab dataset={dataset} warehouseStatuses={[]} result={result} bands={[250, 500, 750]} />,
+    );
+    const toggles = getByTestId("output-map-toggles");
+    expect(toggles).toHaveClass("absolute");
+    const leaflet = container.querySelector(".leaflet-container")!;
+    // a sibling of the captured map wrapper (same positioned parent), not inside it
+    const captured = leaflet.closest(".absolute.inset-0")!;
+    expect(captured.parentElement).toBe(toggles.parentElement);
+    expect(captured.contains(toggles)).toBe(false);
+    expect(captured.contains(getByTestId("button-download-map-png"))).toBe(false);
+  });
+
   it("MPR-9b F5: transport-coal's facility/customer toggles use mines/stations, others keep Warehouses/Customers", () => {
     const { unmount } = render(
       <OutputMapTab dataset={dataset} warehouseStatuses={[]} result={result} bands={[250, 500, 750]} modelId="transport-coal" />,

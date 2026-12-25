@@ -26,14 +26,17 @@ const scenario = (id: number): Scenario =>
 const wrap = (ui: React.ReactElement) => render(<UnitProvider><ExportProvider value={makeExportProviderValue()}>{ui}</ExportProvider></UnitProvider>);
 
 describe("CostSummaryTab — super-model", () => {
-  it("renders the seven summary lines from the real solve and no generic duplicates", () => {
+  it("renders the summary lines from the real solve, no duplicate Total Cost and no generic duplicates", () => {
     wrap(<CostSummaryTab result={result} modelId="super-model" />);
     const t = (id: string) => screen.getByTestId(id);
     expect(t("cost-summary-value-objective")).toHaveTextContent("$254,060,829");
-    expect(t("cost-summary-value-total-cost")).toHaveTextContent(cents(m.totalCost));
+    // MPR-10b (F13): Total Cost is the Objective row, not a second row.
+    expect(screen.queryByTestId("cost-summary-value-total-cost")).not.toBeInTheDocument();
     expect(t("cost-summary-value-total-inbound-transportation-cost")).toHaveTextContent(cents(m.inboundCost));
     expect(t("cost-summary-value-total-outbound-transportation-cost")).toHaveTextContent(cents(m.outboundCost));
-    expect(t("cost-summary-value-total-plant-variable-cost")).toHaveTextContent(cents(m.plantVariableCost));
+    // MPR-10b (F13): a $0 line is hidden; a non-zero one still renders.
+    if (m.plantVariableCost === 0) expect(screen.queryByTestId("cost-summary-value-total-plant-variable-cost")).not.toBeInTheDocument();
+    else expect(t("cost-summary-value-total-plant-variable-cost")).toHaveTextContent(cents(m.plantVariableCost));
     // display rounds only at render: 1229.199777... -> 1,229.2 (<=2 dp, grouped)
     expect(t("cost-summary-value-weighted-avg-distance-plant-to-wh")).toHaveTextContent("1,229.2");
     expect(t("cost-summary-value-weighted-avg-distance-wh-to-customer")).toHaveTextContent("649.78");

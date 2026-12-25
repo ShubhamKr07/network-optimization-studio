@@ -151,8 +151,12 @@ test.describe("Super Model", () => {
       await importSampleViaUi(page);
       // QFX-1: Import network + Export ▾ moved from the header to the toolbar row (DU-6.2: the Save beside them is gone).
       await expect(page.getByTestId("super-header-export")).toHaveCount(0);
+      // MPR-10b (F10): Import network and Export are items in the one Data menu.
+      await expect(page.getByTestId("super-data-menu")).toHaveText("Data");
+      await page.getByTestId("super-data-menu").click({ timeout: HEADER_TIMEOUT });
       await expect(page.getByTestId("super-toolbar-import")).toHaveText("Import network");
-      await expect(page.getByTestId("super-toolbar-export")).toHaveText("Export");
+      await expect(page.getByTestId("super-toolbar-export-csv")).toBeVisible();
+      await page.keyboard.press("Escape");
 
       await page.getByTestId("sidebar-input-customers").click({ timeout: HEADER_TIMEOUT });
       await expect(page.getByTestId("super-tab-customers")).toBeVisible({ timeout: HEADER_TIMEOUT });

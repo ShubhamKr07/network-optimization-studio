@@ -167,48 +167,44 @@ test.describe("QFX quick fixes", () => {
       await installStubs(page, id, state, "succeeded");
       await page.goto(`/super-model?scenario=${id}`);
       await expect(page.getByTestId("workspace-page")).toBeVisible({ timeout: HEADER_TIMEOUT });
-      await expect(page.getByTestId("super-toolbar-export")).toBeVisible({ timeout: HEADER_TIMEOUT });
+      // MPR-10b (F10): one Data menu holds Import network + Export (Save is gone since DU-6.2).
+      const dataMenu = page.getByTestId("super-data-menu");
+      await expect(dataMenu).toBeVisible({ timeout: HEADER_TIMEOUT });
+      await expect(page.getByTestId("workspace-toolbar-row").getByTestId("super-data-menu")).toHaveCount(1);
+      await expect(page.getByTestId("button-save")).toHaveCount(0);
+      await dataMenu.click({ timeout: HEADER_TIMEOUT });
+      const importBox = await page.getByTestId("super-toolbar-import").boundingBox();
+      const exportBox = await page.getByTestId("super-toolbar-export-csv").boundingBox();
+      expect(importBox && exportBox && exportBox.y > importBox.y, "Import network is listed before Export").toBe(true);
+      await page.keyboard.press("Escape");
 
-      // DOM order (DU-6.2: no Save any more): Import network, then Export.
-      const order = await page.getByTestId("workspace-toolbar-row").evaluate(row => {
-        const pos = (tid: string) => {
-          const el = row.querySelector(`[data-testid="${tid}"]`);
-          return el ? Array.from(row.querySelectorAll("*")).indexOf(el) : -1;
-        };
-        return { save: pos("button-save"), imp: pos("super-toolbar-import"), exp: pos("super-toolbar-export") };
-      });
-      expect(order.save).toBe(-1);
-      expect(order.imp).toBeGreaterThanOrEqual(0);
-      expect(order.exp).toBeGreaterThan(order.imp);
-
-      // Vertical alignment of the trio (REPORT-only measurement; recorded as annotations).
-      const boxes: Record<string, { y: number; h: number } | null> = {};
-      for (const tid of ["super-toolbar-import", "super-toolbar-export"]) {
-        const b = await page.getByTestId(tid).boundingBox();
-        boxes[tid] = b ? { y: b.y, h: b.height } : null;
-      }
-      test.info().annotations.push({ type: "toolbar-trio-boxes", description: JSON.stringify(boxes) });
-
-      const xlsx = await downloadVia(page, "super-toolbar-export", "super-toolbar-export-xlsx");
+      const xlsx = await downloadVia(page, "super-data-menu", "super-toolbar-export-xlsx");
       expect(xlsx.name).toMatch(/\.xlsx$/);
-      const csv = await downloadVia(page, "super-toolbar-export", "super-toolbar-export-csv");
+      const csv = await downloadVia(page, "super-data-menu", "super-toolbar-export-csv");
       expect(csv.name.length).toBeGreaterThan(0);
 
       // Browsing history: needs a second entry -> a stubbed solve whose seeded result differs.
+      await page.getByTestId("super-data-menu").click({ timeout: HEADER_TIMEOUT });
       await expect(page.getByTestId("super-toolbar-import")).toBeVisible();
+      await page.keyboard.press("Escape");
       state.seeded = resultOpening(["wh-1", "wh-2"]);
       await runSolveViaDialog(page);
       await expect(page.getByTestId("text-result-history-position")).toHaveText("Run 2 of 2", { timeout: 30_000 });
+      // MPR-10b (F9): the position is labelled and explained, on Super like every other model.
+      await expect(page.getByTestId("text-result-history-latest")).toHaveText("· latest");
+      await expect(page.getByRole("group", { name: "Runs of this scenario" })).toHaveAttribute("title", /this session/);
       await page.getByTestId("button-result-back").click({ timeout: HEADER_TIMEOUT });
       await expect(page.getByTestId("text-result-history-position")).toHaveText("Run 1 of 2", { timeout: HEADER_TIMEOUT });
+      await expect(page.getByTestId("text-result-history-latest")).toHaveText("· earlier run");
       // The Save/Import/Export row only exists on editable input tabs; a solve lands on Output Map, so go back to one.
       await page.getByTestId("sidebar-input-warehouses").click({ timeout: HEADER_TIMEOUT });
       await expect(page.getByTestId("super-tab-warehouses")).toBeVisible({ timeout: HEADER_TIMEOUT });
       await expect(page.getByTestId("text-result-history-position")).toHaveText("Run 1 of 2");
       // Decision C2: Import hidden (it writes), Export stays (exports the latest saved network).
+      await page.getByTestId("super-data-menu").click({ timeout: HEADER_TIMEOUT });
       await expect(page.getByTestId("super-toolbar-import")).toHaveCount(0);
-      await expect(page.getByTestId("super-toolbar-export")).toBeVisible();
-      await expect(page.getByTestId("super-toolbar-export")).toBeEnabled();
+      await expect(page.getByTestId("super-toolbar-export-csv")).toBeEnabled();
+      await page.keyboard.press("Escape");
     } finally {
       await page.request.delete(`/api/scenarios/${id}`);
     }
@@ -223,7 +219,7 @@ test.describe("QFX quick fixes", () => {
       await expect(page.getByTestId("super-tab-warehouses")).toBeVisible({ timeout: HEADER_TIMEOUT });
       const before = (await serverInputs(page, id)).warehouses;
 
-      await page.getByTestId("super-warehouses-download").click({ timeout: HEADER_TIMEOUT });
+      await page.getByTestId("super-data-menu").click({ timeout: HEADER_TIMEOUT });
       const [download] = await Promise.all([
         page.waitForEvent("download", { timeout: HEADER_TIMEOUT }),
         page.getByTestId("super-warehouses-download-csv").click({ timeout: HEADER_TIMEOUT }),
@@ -233,7 +229,7 @@ test.describe("QFX quick fixes", () => {
       const filePath = test.info().outputPath(download.suggestedFilename());
       await download.saveAs(filePath);
 
-      await page.getByTestId("super-warehouses-upload").click({ timeout: HEADER_TIMEOUT });
+      await page.getByTestId("super-data-menu").click({ timeout: HEADER_TIMEOUT });
       await page.getByTestId("super-warehouses-upload-csv").click({ timeout: HEADER_TIMEOUT });
       await expect(page.getByTestId("super-upload-dialog")).toBeVisible({ timeout: HEADER_TIMEOUT });
       await page.setInputFiles("[data-testid=super-upload-file-warehouses]", filePath);

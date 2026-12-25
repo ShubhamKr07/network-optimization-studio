@@ -215,8 +215,11 @@ for (const theme of ["light", "dark"] as const) {
         expect(spot, "a reachable point on a lane").not.toBeNull();
         await page.mouse.move(spot!.x - 3, spot!.y - 3);
         await page.mouse.move(spot!.x, spot!.y, { steps: 4 });
-        const tip = page.locator(`${OUT} .leaflet-tooltip`).last();
+        // MPR-10b: the pointer's path can brush a customer dot, so select the LANE tooltip ("From → To") itself,
+        // and let its fade-in finish before reading opacity (the registered flake read it at 0 mid-animation).
+        const tip = page.locator(`${OUT} .leaflet-tooltip`).filter({ hasText: "→" }).last();
         await expect(tip).toBeVisible({ timeout: T });
+        await expect(tip).toHaveCSS("opacity", "1", { timeout: T });
         const info = await tip.evaluate(el => {
           const pane = el.parentElement!;
           const chain: Array<{ opacity: string; filter: string }> = [];
@@ -279,14 +282,17 @@ for (const theme of ["light", "dark"] as const) {
       } finally { await cleanup(page, id); }
     });
 
-    test("tablet width 768px: toggle row wraps, no horizontal page scroll, icon buttons reachable (O5: no phone target)", async ({ page }) => {
+    test("tablet width 768px: the layer toggles overlay the map inside the page, no horizontal page scroll, icon buttons reachable (O5: no phone target)", async ({ page }) => {
       let id: string | null = null;
       try {
         await page.setViewportSize({ width: 768, height: 1024 });
         id = await openOutputMap(page, "p-median-us", loadFixture("p-median-us"));
         const row = page.getByTestId("output-map-toggles");
         await expect(row).toBeVisible({ timeout: T });
-        expect(await row.evaluate(el => getComputedStyle(el).flexWrap)).toBe("wrap");
+        // MPR-10b (F21): the toggles are a map overlay now, so containment replaces "the row wraps".
+        const rb = (await row.boundingBox())!;
+        expect(rb.x).toBeGreaterThanOrEqual(0);
+        expect(rb.x + rb.width, "toggle overlay inside the viewport (right)").toBeLessThanOrEqual(768);
         const scroll = await page.evaluate(() => ({ sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth, bsw: document.body.scrollWidth }));
         expect(scroll.sw, "no horizontal page scroll (documentElement)").toBeLessThanOrEqual(scroll.cw);
         expect(scroll.bsw, "no horizontal page scroll (body)").toBeLessThanOrEqual(scroll.cw);

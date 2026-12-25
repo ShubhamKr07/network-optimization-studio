@@ -235,16 +235,14 @@
      by designTokens.test.ts (>= 3:1 vs map tile, >= 1.4:1 adjacent). Colour
      is never the only signal: lib/bandPalette.ts pairs each with a stroke
      pattern. Derived shades approved 2026-10-24 under the fixed palette. */
-  --band-0: #6F952F; --band-1: #597726; --band-2: #455C1D; --band-3: #314215; --band-4: #1B240B;
+  --band-0: #7F9224; --band-1: #207E2F; --band-2: #185F59; --band-3: #1B3D6C; --band-4: #2B134D;
 
   /* jade-A1 — distinct color for a lane/edge beyond the highest configured
      band boundary (OVERFLOW_BAND, lib/bands.ts). The --band-0..4 ramp is a
-     single green→red hue progression (near→far); reusing violet
-     (#7C3AED, already the design system's --map-ring-multiselect hue —
-     the one other place a "categorically different, not just farther"
-     state is signaled) keeps overflow visually unmistakable from every
-     band color instead of looking like a 6th, darker-red step. */
-  --band-overflow: #7C3AED;
+     sequential olive→green→teal→blue→indigo ramp (near→far). MPR-10b (F6):
+     overflow is a neutral warm grey with its own dash pattern, so it reads
+     as "beyond the scale", not as an error state. */
+  --band-overflow: #6E6A5E;
 
   /* charts: 1..5 HSL (@theme-mapped); grid/axis hex (not mapped) */
   --chart-1: 82 52% 33%; --chart-2: 83 8% 20%; --chart-3: 79 44% 62%;
@@ -253,7 +251,7 @@
 
   /* admin heatmap: step 0 (fewest) .. 4 (most) is always light-to-dark in the light theme and
      the band ramp mirrored in dark, so "stronger colour = more"; ink picked to clear 4.5:1 */
-  --heat-0: var(--band-0); --heat-1: var(--band-1); --heat-2: var(--band-2); --heat-3: var(--band-3); --heat-4: var(--band-4);
+  --heat-0: #6F952F; --heat-1: #597726; --heat-2: #455C1D; --heat-3: #314215; --heat-4: #1B240B;
   --heat-ink-0: #14170F; --heat-ink-1: #FFFFFF; --heat-ink-2: #FFFFFF; --heat-ink-3: #FFFFFF; --heat-ink-4: #FFFFFF;
 
   /* green + ink scales */
@@ -380,14 +378,14 @@
   --utilization: #93B747;
 
   /* one band ramp for lanes, legend and BandLabel: gated on the dark tile AND the dark card */
-  --band-0: #E5EFD4; --band-1: #B5D185; --band-2: #8BB444; --band-3: #749639; --band-4: #5F7B2F;
-  --band-overflow: #A78BFA;
+  --band-0: #EBF0AD; --band-1: #58E16F; --band-2: #21BAAE; --band-3: #4F8CE0; --band-4: #8C50E0;
+  --band-overflow: #B3AD9F;
 
   --chart-1: 79 44% 50%; --chart-2: 78 8% 67%; --chart-3: 79 40% 72%;
   --chart-4: 26 87% 55%; --chart-5: 81 5% 58%;
   --chart-grid: #33362E; --chart-axis-label: #ADB1A4;
 
-  --heat-0: var(--band-4); --heat-1: var(--band-3); --heat-2: var(--band-2); --heat-3: var(--band-1); --heat-4: var(--band-0);
+  --heat-0: #5F7B2F; --heat-1: #749639; --heat-2: #8BB444; --heat-3: #B5D185; --heat-4: #E5EFD4;
   --heat-ink-0: #FFFFFF; --heat-ink-1: #14170F; --heat-ink-2: #14170F; --heat-ink-3: #14170F; --heat-ink-4: #14170F;
 
   --text-body: #FCFCFA; --text-muted: #ADB1A4; --text-faint: #83887A; --text-brand: #93B747; --text-primary: #AFC975;

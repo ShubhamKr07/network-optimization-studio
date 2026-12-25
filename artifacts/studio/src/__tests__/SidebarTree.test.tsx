@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { act, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { SidebarTree } from "@/components/workspace/SidebarTree";
 
@@ -205,6 +205,21 @@ describe("SidebarTree — collapsed rail", () => {
     view.rerender(<SidebarTree {...baseProps()} collapsed={false} />);
     expect(screen.getByTestId("sidebar-tree")).toHaveAttribute("data-collapsed", "false");
     expect(screen.getByTestId("button-toggle-sidebar")).toHaveAttribute("aria-expanded", "true");
+  });
+
+  it("MPR-10b: the rail's Inputs/Results list is a vertical scroller holding every entry; the flyout and pills stay outside its clipping", () => {
+    render(<SidebarTree {...baseProps()} collapsed={true} />);
+    const scroller = screen.getByTestId("sidebar-entries-scroll");
+    expect(scroller).toHaveClass("overflow-y-auto");
+    for (const id of ["sidebar-input-warehouses", "sidebar-output-flows"]) expect(scroller).toContainElement(screen.getByTestId(id));
+    // the scenarios flyout is NOT inside the scroller (overflow-y:auto would clip its left-full panel)
+    expect(scroller).not.toContainElement(screen.getByTestId("sidebar-scenarios-flyout"));
+    // label pills are fixed-positioned (unclipped by the scroller) and placed on hover
+    const pill = screen.getByTestId("sidebar-input-warehouses").querySelector("span")!;
+    expect(pill).toHaveClass("fixed");
+    fireEvent.pointerEnter(screen.getByTestId("sidebar-input-warehouses").closest("li")!);
+    expect(pill.style.top).not.toBe("");
+    expect(pill.style.left).not.toBe("");
   });
 
   it("the hamburger requests expansion from the rail via onCollapsedChange, without changing state itself", async () => {

@@ -236,7 +236,11 @@ describe("Workspace header — settings, chip, shortcuts (MPR-4b)", () => {
     expect(screen.queryByTestId("button-result-back")).toBeNull(); // one run: no stepper
     solveAgain(2);
     expect(screen.queryByTestId("button-save-as-scenario")).toBeNull(); // latest run
+    // MPR-10b (F9): the position is labelled, grouped and explained.
+    expect(screen.getByTestId("text-result-history-latest")).toHaveTextContent("latest");
+    expect(screen.getByRole("group", { name: "Runs of this scenario" })).toHaveAttribute("title", expect.stringContaining("this session"));
     fireEvent.click(screen.getByTestId("button-result-back"));
+    expect(screen.getByTestId("text-result-history-latest")).toHaveTextContent("earlier run");
     expect(screen.getByTestId("button-save-as-scenario")).toHaveTextContent("Save this run as a new scenario");
   });
 

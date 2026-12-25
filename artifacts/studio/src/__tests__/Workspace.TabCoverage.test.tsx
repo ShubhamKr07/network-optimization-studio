@@ -129,7 +129,7 @@ vi.mock("@workspace/api-client-react", () => ({
   getPrecheckScenarioQueryKey: vi.fn((id: number) => ["precheck", id]),
 }));
 
-import { Workspace, inputEntriesForModel, SUPER_ACTIONS_BESIDE_FILTER_TABS } from "@/pages/Workspace";
+import { Workspace, inputEntriesForModel, SUPER_ACTIONS_BESIDE_FILTER_TABS, SUPER_TABLE_MENU_TABS } from "@/pages/Workspace";
 import { updateScenario as patchScenario, updateDistanceBands as patchBands, updateInboundDistanceBands as patchInbound } from "@workspace/api-client-react";
 const mockPatchScenario = vi.mocked(patchScenario);
 const mockPatchBands = vi.mocked(patchBands);
@@ -1018,8 +1018,9 @@ it("every TABLE_TABS_BY_MODEL entry names a real sidebar tab of its model (31 pa
   expect(Object.values(TABLE_TABS_BY_MODEL).flat()).toHaveLength(31);
 });
 
-it("OQ7: every SUPER_ACTIONS_BESIDE_FILTER_TABS entry is a real Super sidebar tab (7)", () => {
+it("OQ7 / MPR-10b: every Super Data-menu table tab is a real Super sidebar tab (1 slot + 7 table menu)", () => {
   const ids = inputEntriesForModel("super-model").map(e => e.id);
-  for (const t of SUPER_ACTIONS_BESIDE_FILTER_TABS) expect(ids, t).toContain(t);
-  expect(SUPER_ACTIONS_BESIDE_FILTER_TABS).toHaveLength(7);
+  for (const t of [...SUPER_ACTIONS_BESIDE_FILTER_TABS, ...SUPER_TABLE_MENU_TABS]) expect(ids, t).toContain(t);
+  expect(SUPER_ACTIONS_BESIDE_FILTER_TABS).toHaveLength(1);
+  expect(SUPER_TABLE_MENU_TABS).toHaveLength(7);
 });

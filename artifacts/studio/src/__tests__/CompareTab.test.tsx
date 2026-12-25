@@ -1130,6 +1130,20 @@ describe("CompareTab — pinned current, diffs, deltas, reused (MPR-6)", () => {
   });
   const unsolved = scenario({ id: 3, name: "Unsolved", modelId: "p-median-us", result: null });
 
+  it("MPR-10b F12: a lone scenario gets a how-to-add prompt instead of a one-column table", () => {
+    renderTab({ scenarios: [current], modelId: "p-median-us" });
+    expect(screen.getByTestId("compare-single-empty")).toHaveTextContent("Compare needs a second scenario");
+    expect(screen.queryByTestId("cost-summary-compare-table")).not.toBeInTheDocument();
+  });
+
+  it("MPR-10b F12: two bandless scenarios show no band-mismatch footnote", () => {
+    const noBands = (sc: typeof current) => ({ ...sc, result: { ...sc.result!, metrics: { ...sc.result!.metrics, bandCoverage: [] } } });
+    renderTab({ scenarios: [noBands(current), noBands(alt)], modelId: "p-median-us" });
+    fireEvent.click(within(screen.getByTestId("compare-toggle-2")).getByRole("checkbox"));
+    expect(screen.getByTestId("cost-summary-compare-column-2")).toBeInTheDocument();
+    expect(screen.queryByTestId("cost-summary-compare-bands-note")).not.toBeInTheDocument();
+  });
+
   it("pins the current scenario: checked, disabled and labelled 'current'; others stay togglable", () => {
     renderTab({ scenarios: [current, alt, unsolved], modelId: "p-median-us" });
     const own = within(screen.getByTestId("compare-toggle-1")).getByRole("checkbox") as HTMLInputElement;

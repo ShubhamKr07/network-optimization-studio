@@ -296,7 +296,7 @@ export function MapLegend({
                     data-testid={`legend-${idp}overflow-band`}
                   />
                   <svg width="18" height="6" aria-hidden="true" data-testid={`legend-${idp}overflow-dash`}>
-                    <line x1="0" y1="3" x2="18" y2="3" stroke={getBandColor(OVERFLOW_BAND)} strokeWidth="2.5" />
+                    <line x1="0" y1="3" x2="18" y2="3" stroke={getBandColor(OVERFLOW_BAND)} strokeWidth="2.5" strokeDasharray={getBandDash(OVERFLOW_BAND)} />
                   </svg>
                 </span>
                 <span className="text-muted-foreground font-mono text-2xs">{bandText(OVERFLOW_BAND)}</span>

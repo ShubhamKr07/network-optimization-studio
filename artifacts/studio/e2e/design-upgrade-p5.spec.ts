@@ -975,8 +975,8 @@ test.describe("DU-5.4 — Phase 5 real-browser QA (dark mode)", () => {
           await waitForTab(page, entry, null);
           const sw = await page.evaluate(() => Array.from(document.querySelectorAll("[data-band-swatch]")).map(e => getComputedStyle(e).backgroundColor));
           const darkRamp = await Promise.all([0, 1, 2, 3, 4].map(i => resolveColor(page, `var(--band-${i})`))).then(a => a.map(rgbStr));
-          expect(darkRamp[0], "non-vacuity: the dark ramp differs from the light --band-0 (#6F952F)").not.toBe("rgb(111, 149, 47)");
-          for (const s of sw) { expect([...darkRamp, "rgb(167, 139, 250)"], `${slug}: BandLabel swatch ${s} is a dark-ramp value`).toContain(s); swatches.push(s); }
+          expect(darkRamp[0], "non-vacuity: the dark ramp differs from the light --band-0 (#7F9224)").not.toBe("rgb(127, 146, 36)");
+          for (const s of sw) { expect([...darkRamp, "rgb(179, 173, 159)"], `${slug}: BandLabel swatch ${s} is a dark-ramp value`).toContain(s); swatches.push(s); }
           // BandLabel is used by ServiceStatsTab (every model that has the tab) and by JADE's Flows + Assignments tabs only (grep: components/BandLabel importers).
           if (/-service-stats$/.test(entry) || (modelId === "two-echelon-jade-us" && /-(flows|customer-assignments)$/.test(entry))) expect(sw.length, `${slug}: this tab renders BandLabel swatches`).toBeGreaterThan(0);
           if (sw.length) { expect(sw, `${slug}: control — swatches differ light vs dark`).not.toEqual(lightSw); tabsWithSwatches.push(`${slug}(${sw.length})`); }
@@ -1142,7 +1142,7 @@ test.describe("DU-5.4 — Phase 5 real-browser QA (dark mode)", () => {
       expect(rgbStr(await resolveColor(page, "var(--map-highlight)"))).toBe("rgb(72, 97, 30)");
       expect((await mapCss(page, OUT)).filter).toBe("none");
       const lightBand = await page.getByTestId("legend-band-0").evaluate(el => getComputedStyle(el).backgroundColor);
-      expect(lightBand, "light --band-0 stays #6F952F").toBe("rgb(111, 149, 47)");
+      expect(lightBand, "light --band-0 stays #7F9224").toBe("rgb(127, 146, 36)");
       expect(await bodyBg(page), "light --background (60 20% 99%, untouched by Phase 5) = #FDFDFC").toBe("rgb(253, 253, 252)");
       const scan = await legibilityScan(page, ".leaflet-container", 3);
       expect(scan.findings, "light: legible (3:1; the 4.5:1 bar is the dark scans' job)").toEqual([]);

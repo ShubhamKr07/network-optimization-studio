@@ -60,26 +60,10 @@ interface SidebarTreeProps {
 }
 
 /**
- * KNOWN LIMIT of the collapsed rail's height (review finding 2).
- *
- * The rail deliberately has NO scroll container: `overflow-y-auto` would make
- * `overflow-x` compute to `auto` too and clip the `left-full` label pills
- * horizontally. Its height is therefore a hard ceiling, and the parent
- * (`Workspace.tsx`'s `flex-1 min-h-0 flex overflow-hidden`) clips anything past
- * it with no way to scroll to it.
- *
- * Measured on the longest rail, `two-echelon-jade-us` (8 inputs + 6 outputs):
- * at 1366x768 the last output icon's bottom sits at ~585px against a 768px
- * viewport — comfortable. `py-1.5` rather than `py-2` on rail rows (see
- * entryClass) buys ~56px over the first implementation.
- *
- * The residual: a window whose INNER height drops below roughly 530px will
- * clip the last output icons on that one model. The escape hatch is the
- * hamburger — the expanded panel keeps `overflow-y-auto` and scrolls normally,
- * so nothing is permanently unreachable. If this ever needs a real fix, the
- * only shapes that work are a scroll wrapper with the pills moved to `fixed`
- * positioning (or a portal) — NOT adding `overflow-y-auto` here, which would
- * silently eat the pills.
+ * MPR-10b — the collapsed rail's Inputs/Results list scrolls (overflow-y-auto), so a short window below 1024 px
+ * no longer clips the longest rail (jade, 14 entries). `overflow-y-auto` forces overflow-x to clip too, so the
+ * label pills are `fixed`, placed from the row's rect when it is hovered or focused, and the scenario flyout
+ * stays outside the scroller. Rail entries use an inset focus ring so the scroller never clips it.
  */
 
 /**
@@ -95,7 +79,7 @@ interface SidebarTreeProps {
  *    means "just past the rail's right edge".
  */
 const labelPillClass =
-  "absolute left-full top-0 ml-1 z-50 whitespace-nowrap rounded border bg-popover px-2 py-1.5 " +
+  "fixed z-50 whitespace-nowrap rounded border bg-popover px-2 py-1.5 " +
   "text-foreground shadow-md opacity-0 pointer-events-none translate-x-1 " +
   "transition-[opacity,transform] duration-150 motion-reduce:transition-none " +
   "group-hover/row:opacity-100 group-hover/row:translate-x-0 " +
@@ -114,14 +98,8 @@ function entryClass({
   // clips the absolutely positioned pill; in expanded mode the truncation lives
   // on the label <span> instead (see EntryRow).
   const base = collapsed
-    // py-1.5, not py-2 (review finding 2): the collapsed rail has no scroll
-    // container by design — overflow-y-auto would clip the left-full pill
-    // horizontally — so its total height is a hard limit, and the parent
-    // (Workspace.tsx's `flex-1 min-h-0 flex overflow-hidden`) clips anything
-    // past it with no way to scroll. 4px per row x 14 rows on the longest rail
-    // (two-echelon-jade-us) buys ~56px of headroom. See the module note below
-    // for the residual limit that remains.
-    ? "w-full min-h-11 flex items-center justify-center py-1.5 border-l-2"
+    // The rail list scrolls (MPR-10b); see the module note above.
+    ? "w-full min-h-11 flex items-center justify-center py-1.5 border-l-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
     : "w-full min-h-11 flex items-center text-left px-3 py-1.5 border-l-2";
   if (disabled) return `${base} border-transparent text-muted-foreground/40 cursor-not-allowed`;
   return active
@@ -149,8 +127,15 @@ function EntryRow({
   tabStop: boolean;
 }) {
   const Icon = iconForEntity(entry.id);
+  // Rail pill position: just right of the row, set when the row is hovered or focused (the pill is `fixed`).
+  const [pillPos, setPillPos] = useState<{ top: number; left: number } | null>(null);
+  const placePill = (el: HTMLElement) => {
+    const r = el.getBoundingClientRect();
+    setPillPos({ top: r.top, left: r.right + 4 });
+  };
   return (
-    <li className="group/row relative">
+    <li className="group/row relative" onPointerEnter={collapsed ? e => placePill(e.currentTarget) : undefined}
+      onFocusCapture={collapsed ? e => placePill(e.currentTarget) : undefined}>
       <button
         type="button"
         data-testid={`sidebar-${kind}-${entry.id}`}
@@ -164,7 +149,7 @@ function EntryRow({
         className={entryClass({ collapsed, active, disabled })}
       >
         <Icon className={`w-3.5 h-3.5 flex-shrink-0 ${collapsed ? "" : "mr-2"}`} aria-hidden="true" />
-        <span className={collapsed ? labelPillClass : "truncate"}>{entry.label}</span>
+        <span className={collapsed ? labelPillClass : "truncate"} style={collapsed && pillPos ? pillPos : undefined}>{entry.label}</span>
       </button>
     </li>
   );
@@ -314,11 +299,9 @@ export function SidebarTree({
       // so without this the label pills paint UNDER the map on the auto-opened
       // Input Map tab. Content-column overlays sit at z-40.
       //
-      // Collapsed has NO scroll container: per CSS, a non-visible overflow axis
-      // forces the other to `auto`, so overflow-y-auto would clip a left-full
-      // pill horizontally. The expanded panel has no pills, so it keeps it.
+      // Collapsed: only the Inputs/Results list scrolls (an inner wrapper), so the scenario flyout is never clipped.
       className={`z-50 border-r flex flex-col flex-shrink-0 text-sm bg-background transition-[width] duration-200 motion-reduce:transition-none ${
-        collapsed ? "relative w-12 overflow-visible" : overlaying ? "absolute inset-y-0 left-0 w-56 overflow-y-auto shadow-xl" : "relative w-56 overflow-y-auto"
+        collapsed ? "relative w-12 min-h-0 overflow-visible" : overlaying ? "absolute inset-y-0 left-0 w-56 overflow-y-auto shadow-xl" : "relative w-56 overflow-y-auto"
       }`}
     >
       <div className={`border-b flex items-center ${collapsed ? "justify-center" : "px-1"}`}>
@@ -402,6 +385,7 @@ export function SidebarTree({
         </SidebarSection>
       )}
 
+      <div className={collapsed ? "min-h-0 flex-1 overflow-y-auto overflow-x-hidden" : "contents"} data-testid="sidebar-entries-scroll">
       <SidebarSection title="Inputs" testid="sidebar-section-inputs" collapsed={collapsed}>
         <ul>
           {inputs.map(entry => (
@@ -444,6 +428,7 @@ export function SidebarTree({
           ))}
         </ul>
       </SidebarSection>
+      </div>
     </nav>
     </div>
   );

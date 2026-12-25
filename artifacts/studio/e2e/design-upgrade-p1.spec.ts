@@ -8,7 +8,7 @@
  *
  * Per chapter: Output Map -> non-vacuity (lanes exist, fixture spans the stated
  * bands) -> every lane stroke is a band token, bands 1+ are dashed, band 0 and
- * overflow solid -> --band-0 is #6F952F -> legend dash samples -> no rendered
+ * overflow dash-dot-dot -> --band-0 is #7F9224 -> legend dash samples -> no rendered
  * text under 11px -> Inactive/Excluded segments are not red (read-only: no Save).
  *
  * BAND COVERAGE IS A STATED SUBSET PER MODEL (BAND_EXPECT below). With the
@@ -57,7 +57,7 @@ const BAND_EXPECT: Record<string, number[]> = {
 
 const INK = "rgb(24, 26, 21)"; // #181A15
 const DANGER = "rgb(185, 28, 28)"; // #B91C1C
-const BAND_HEX = ["#6F952F", "#597726", "#455C1D", "#314215", "#1B240B"];
+const BAND_HEX = ["#7F9224", "#207E2F", "#185F59", "#1B3D6C", "#2B134D"]; // MPR-10b: sequential olive -> indigo ramp
 
 async function registerAndGoHome(page: Page): Promise<void> {
   const email = `e2e-du1-${Date.now()}-${Math.random().toString(36).slice(2)}@test.com`;
@@ -165,7 +165,7 @@ test.describe("DU-1.5 — Phase 1 real-browser QA", () => {
         const allowed = new Set([0, 1, 2, 3, 4].map(bandVar).concat("var(--band-overflow)"));
         for (const l of lanes) expect(allowed.has(l.stroke ?? ""), `unexpected lane stroke ${l.stroke}`).toBe(true);
         for (const l of lanes) {
-          const dashed = l.stroke !== "var(--band-0)" && l.stroke !== "var(--band-overflow)";
+          const dashed = l.stroke !== "var(--band-0)"; // MPR-10b: overflow has its own dash-dot-dot pattern
           if (dashed) expect((l.dash ?? "").trim(), `${l.stroke} must be dashed`).not.toBe("");
           else expect((l.dash ?? "").trim(), `${l.stroke} must be solid`).toBe("");
         }
@@ -179,7 +179,7 @@ test.describe("DU-1.5 — Phase 1 real-browser QA", () => {
           return [0, 1, 2, 3, 4].map(i => cs.getPropertyValue(`--band-${i}`).trim().toUpperCase());
         });
         expect(root).toEqual(BAND_HEX);
-        expect(root[0]).toBe("#6F952F");
+        expect(root[0]).toBe("#7F9224");
 
         // ── 3b. Legend: a dash sample beside each swatch ────────────────────
         for (let i = 0; i < bands.length; i++) {
@@ -191,7 +191,7 @@ test.describe("DU-1.5 — Phase 1 real-browser QA", () => {
           else expect((dash ?? "").trim()).not.toBe("");
         }
         await expect(page.getByTestId("legend-overflow-dash")).toBeVisible();
-        expect((await page.getByTestId("legend-overflow-dash").locator("line").getAttribute("stroke-dasharray")) ?? "").toBe("");
+        expect((await page.getByTestId("legend-overflow-dash").locator("line").getAttribute("stroke-dasharray")) ?? "").toBe("14 5 2 5 2 5");
 
         // ── 4. 11px floor on the Output Map view ────────────────────────────
         // Not covered by this detector: ::before/::after content and placeholder text

@@ -471,8 +471,17 @@ describe("OpenWarehousesTab on DataTable — testid map (SCU-2.P3.1)", () => {
     expect(screen.getByTestId("open-warehouses-page-indicator")).toHaveTextContent("Page 1 of 2");
     expect(screen.getByTestId("open-warehouses-pager")).toContainElement(screen.getByTestId("button-open-warehouses-prev"));
     fireEvent.click(screen.getByTestId("button-open-warehouses-next"));
-    expect(screen.getByTestId("open-warehouse-row-WH101")).toBeInTheDocument();
-    expect(screen.queryByTestId("open-warehouse-row-WH1")).toBeNull();
+    // MPR-10b (F11): opens by demand served, largest first, so page 2 holds the smallest.
+    expect(screen.getByTestId("open-warehouse-row-WH1")).toBeInTheDocument();
+    expect(screen.queryByTestId("open-warehouse-row-WH101")).toBeNull();
+  });
+
+  it("opens sorted by demand served, largest first, and shows the sort state on the header", () => {
+    render(<OpenWarehousesTab result={manyResult(5)} scenarioId={1} />);
+    const ids = screen.getAllByTestId(/^open-warehouse-row-/).map(r => r.getAttribute("data-testid"));
+    expect(ids[0]).toBe("open-warehouse-row-WH5");
+    expect(screen.getByRole("columnheader", { name: /Demand served/ })).toHaveAttribute("aria-sort", "descending");
+    expect(screen.getByRole("columnheader", { name: "Warehouse" })).toHaveAttribute("aria-sort", "none");
   });
 
   it("Download ▾ renders last in the toolbar, right of the filter trigger (right-hand toolbar group)", () => {
