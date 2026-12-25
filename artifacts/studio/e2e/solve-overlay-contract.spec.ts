@@ -205,6 +205,32 @@ test.describe("solve progress overlay — contract (CH4UX-5/6)", () => {
     }
   });
 
+  test("a successful solve never paints the failed card while the overlay exits (MPR-9b F1)", async ({ page }) => {
+    test.setTimeout(120_000);
+    await registerAndGoHome(page);
+    const id = await createScenario(page);
+    // Records any frame in which the failed card is in the DOM; a poll after
+    // the fact would miss a 150-450 ms flash.
+    await page.addInitScript(() => {
+      (window as unknown as { __failedSeen: boolean }).__failedSeen = false;
+      new MutationObserver(() => {
+        if (document.querySelector('[data-testid="solve-progress-error"]')) {
+          (window as unknown as { __failedSeen: boolean }).__failedSeen = true;
+        }
+      }).observe(document, { childList: true, subtree: true });
+    });
+    try {
+      await openWorkspace(page, id);
+      await submitSolve(page);
+      await expect(page.getByTestId("solve-progress-overlay")).toBeVisible({ timeout: OVERLAY_TIMEOUT });
+      await expect(page.getByTestId("solve-progress-overlay")).toHaveCount(0, { timeout: 90_000 });
+      expect(await page.evaluate(() => (window as unknown as { __failedSeen: boolean }).__failedSeen)).toBe(false);
+      await expect(page.getByText("The solve didn't finish")).toHaveCount(0);
+    } finally {
+      await page.request.delete(`/api/scenarios/${id}`);
+    }
+  });
+
   test("Keep working hides the overlay while the solve keeps running (MPR-4a, O11)", async ({ page }) => {
     test.setTimeout(90_000);
     await registerAndGoHome(page);

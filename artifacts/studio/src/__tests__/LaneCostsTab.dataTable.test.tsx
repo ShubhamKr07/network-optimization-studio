@@ -19,12 +19,11 @@ function Providers({ children }: { children: ReactNode }) {
 
 const mineIds = ["MN01", "MN02"];
 const stationIds = Array.from({ length: 11 }, (_, i) => `ST${String(i + 1).padStart(3, "0")}`);
-// 12 rows; MN09 is an unknown mine; the last row is unsaved (Changed).
+// 12 rows; MN09 is an unknown mine.
 const rows: LaneCostOverride[] = [
   ...stationIds.map((st, i) => ({ fromId: "MN01", toId: st, cost: 100 + i })),
   { fromId: "MN09", toId: "ST001", cost: 77 },
 ];
-const saved = rows.slice(0, 11);
 
 function renderTab(props: Partial<React.ComponentProps<typeof LaneCostsTab>> = {}, extra?: ReactNode) {
   return render(
@@ -32,7 +31,6 @@ function renderTab(props: Partial<React.ComponentProps<typeof LaneCostsTab>> = {
     {extra}
     <LaneCostsTab
       laneCostOverrides={rows}
-      savedLaneCostOverrides={saved}
       mineIds={mineIds}
       stationIds={stationIds}
       onChange={vi.fn()}
@@ -62,7 +60,6 @@ describe("LaneCostsTab on DataTable (SCU-2.P4.6)", () => {
       "input-lanecost-MN01-ST001",
       "button-remove-lanecost-MN01-ST001",
       "warning-unknown-from-MN09-ST001",
-      "badge-lanecost-changed-MN09-ST001",
       "button-add-lanecost-row",
     ]) {
       expect(screen.getByTestId(id)).toBeInTheDocument();
@@ -73,17 +70,15 @@ describe("LaneCostsTab on DataTable (SCU-2.P4.6)", () => {
   });
 
   it("empty state keeps its testid", () => {
-    renderTab({ laneCostOverrides: [], savedLaneCostOverrides: [] });
+    renderTab({ laneCostOverrides: []});
     expect(screen.getByTestId("lanecosts-tab-empty")).toHaveTextContent("No lane cost overrides yet");
   });
 
-  it("numbers right-aligned; amber only on the changed row", () => {
+  it("numbers right-aligned", () => {
     renderTab();
     const headers = within(screen.getByTestId("lanecosts-tab")).getAllByRole("columnheader");
     expect(headers.map(h => h.textContent)).toEqual(["Mine", "Station", "Cost (mi)", ""]);
     expect(headers[2]).toHaveClass("text-right");
-    expect(screen.getByTestId("row-lanecost-MN09-ST001")).toHaveClass("bg-warning-bg");
-    expect(screen.getByTestId("row-lanecost-MN01-ST001")).not.toHaveClass("bg-warning-bg");
   });
 
   it("history read-only (D2)", () => {
@@ -107,7 +102,6 @@ describe("LaneCostsTab on DataTable (SCU-2.P4.6)", () => {
       return (
         <LaneCostsTab
           laneCostOverrides={r}
-          savedLaneCostOverrides={rows.slice(0, 2)}
           mineIds={mineIds}
           stationIds={stationIds}
           onChange={setR}
@@ -119,7 +113,6 @@ describe("LaneCostsTab on DataTable (SCU-2.P4.6)", () => {
     fireEvent.change(screen.getByTestId("input-lanecost-MN01-ST002"), { target: { value: "999" } });
     fireEvent.blur(screen.getByTestId("input-lanecost-MN01-ST002"));
     expect(screen.getByTestId("input-lanecost-MN01-ST002")).toHaveValue("999");
-    expect(screen.getByTestId("badge-lanecost-changed-MN01-ST002")).toBeInTheDocument();
   });
   it("an OPEN add-row form goes read-only when history browsing starts (D2, transient controls)", () => {
     const { rerender } = renderTab();
@@ -134,7 +127,6 @@ describe("LaneCostsTab on DataTable (SCU-2.P4.6)", () => {
     rerender(
       <LaneCostsTab
         laneCostOverrides={rows}
-        savedLaneCostOverrides={saved}
         mineIds={mineIds}
         stationIds={stationIds}
         onChange={vi.fn()}

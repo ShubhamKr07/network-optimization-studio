@@ -30,7 +30,6 @@ export interface LaneCostColumnCtx {
   resolvedLocation: (id: string) => { city: string; state: string } | undefined;
   mineIdSet: Set<string>;
   stationIdSet: Set<string>;
-  isChanged: (o: LaneCostOverride) => boolean;
   commitCost: (fromId: string, toId: string, canonicalValue: number) => void;
   removeRow: (fromId: string, toId: string) => void;
 }
@@ -97,14 +96,6 @@ export function laneCostColumns(c: LaneCostColumnCtx): ColumnDef<LaneCostOverrid
             inputTestId={`input-lanecost-${o.fromId}-${o.toId}`}
             readOnly={c.readOnly}
           />
-          {c.isChanged(o) && (
-            <span
-              className="text-2xs text-warning bg-warning-bg border border-warning-border rounded px-1"
-              data-testid={`badge-lanecost-changed-${o.fromId}-${o.toId}`}
-            >
-              Changed
-            </span>
-          )}
         </div>
       ),
     },
@@ -128,10 +119,6 @@ interface LaneCostsTabProps {
    * DistancesTab's own reasoning, B4.3): this grid shows exactly what the
    * student has explicitly set, not a merged full dataset. */
   laneCostOverrides: LaneCostOverride[];
-  /** The last-SAVED laneCostOverrides array (savedInputsRef.current, read at
-   * the Workspace.tsx call site) — diffed against `laneCostOverrides` purely
-   * to drive the changed-row highlight. Never written to. */
-  savedLaneCostOverrides: LaneCostOverride[];
   /** Known mine ids (base dataset + any scenario-local addedMines) — used
    * only for a cheap client-side existence check ("does this fromId look
    * resolvable"). B6.1 stage 3's server-side precheck remains the
@@ -185,7 +172,6 @@ function pairKey(fromId: string, toId: string): string {
 // replaces the From/To boxes, pager above 50, numbers centred, D2).
 export function LaneCostsTab({
   laneCostOverrides,
-  savedLaneCostOverrides,
   mineIds,
   stationIds,
   onChange,
@@ -225,7 +211,6 @@ export function LaneCostsTab({
 
   const mineIdSet = new Set(mineIds);
   const stationIdSet = new Set(stationIds);
-  const savedByKey = new Map(savedLaneCostOverrides.map(o => [pairKey(o.fromId, o.toId), o.cost]));
 
   // T11 (workspace-fixups-2, item 2) — `identityById` location cell at every row count (DU-2.R1).
   function resolvedLocation(id: string): { city: string; state: string } | undefined {
@@ -239,10 +224,6 @@ export function LaneCostsTab({
     return identityById?.[id]?.displayId ?? displayCodeById?.[id] ?? id;
   }
 
-  function isChanged(o: LaneCostOverride): boolean {
-    const saved = savedByKey.get(pairKey(o.fromId, o.toId));
-    return saved === undefined || saved !== o.cost;
-  }
 
   function commitCost(fromId: string, toId: string, canonicalValue: number) {
     onChange(laneCostOverrides.map(o => (o.fromId === fromId && o.toId === toId ? { ...o, cost: canonicalValue } : o)));
@@ -292,7 +273,7 @@ export function LaneCostsTab({
   // Rebuilt every render: cells close over live props (see DistancesTab).
   const columns = laneCostColumns({
     unit, pref, canonicalUnit, toDisplay, readOnly, scenarioId, resolvedDisplayId, resolvedLocation,
-    mineIdSet, stationIdSet, isChanged, commitCost, removeRow,
+    mineIdSet, stationIdSet, commitCost, removeRow,
   });
 
   const addRowUi = addingRow ? (
@@ -373,7 +354,6 @@ export function LaneCostsTab({
         rows={laneCostOverrides}
         rowKey={o => pairKey(o.fromId, o.toId)}
         columns={columns}
-        rowClassName={(o) => (isChanged(o) ? "bg-warning-bg" : undefined)}
         testIds={{
           toolbar: "lanecosts-tab-toolbar",
           row: o => `row-lanecost-${o.fromId}-${o.toId}`,

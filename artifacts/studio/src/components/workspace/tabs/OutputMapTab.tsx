@@ -20,7 +20,7 @@ import { formatCityState } from "@/lib/formatLocation";
 import type { EntityIdentity } from "@/lib/entityIdentity";
 import { ResultCard, Term } from "@/components/workspace/ResultCard";
 import { chapterForModelId } from "@/lib/chapters";
-import { MINE_ROLE, PLANT_ROLE } from "@/components/workspace/map/types";
+import { MINE_ROLE, STATION_ROLE, PLANT_ROLE } from "@/components/workspace/map/types";
 import { reusedResultLabel } from "@/lib/solveRunTime";
 import { solveBounds } from "@/lib/solveBounds";
 
@@ -153,6 +153,10 @@ export function OutputMapTab({
   plants = [], timing, displayIdById = {}, identityById = {}, previousResult = null,
 }: OutputMapTabProps) {
   const unit = useDisplayUnit();
+  // MPR-9b F5 — transport-coal's facilities are mines and its customers are stations.
+  const plural = (n: string) => `${n[0].toUpperCase()}${n.slice(1)}s`;
+  const facilityToggleLabel = modelId === "transport-coal" ? plural(MINE_ROLE.label) : "Warehouses";
+  const customerToggleLabel = modelId === "transport-coal" ? plural(STATION_ROLE.label) : "Customers";
   const [showWarehouses, setShowWarehouses] = useState(true);
   const [showCustomers, setShowCustomers] = useState(true);
   const [showLanes, setShowLanes] = useState(true);
@@ -454,7 +458,7 @@ export function OutputMapTab({
               data-testid="checkbox-toggle-warehouses"
             />
           </label>
-          <Label htmlFor="output-map-toggle-warehouses" className="text-xs inline-flex min-h-6 items-center">Warehouses</Label>
+          <Label htmlFor="output-map-toggle-warehouses" className="text-xs inline-flex min-h-6 items-center">{facilityToggleLabel}</Label>
         </div>
         <div className="flex items-center gap-1.5">
           <label className="inline-flex h-6 w-6 items-center justify-center">
@@ -465,7 +469,7 @@ export function OutputMapTab({
               data-testid="checkbox-toggle-customers"
             />
           </label>
-          <Label htmlFor="output-map-toggle-customers" className="text-xs inline-flex min-h-6 items-center">Customers</Label>
+          <Label htmlFor="output-map-toggle-customers" className="text-xs inline-flex min-h-6 items-center">{customerToggleLabel}</Label>
         </div>
         <div className="flex items-center gap-1.5">
           <label className="inline-flex h-6 w-6 items-center justify-center">

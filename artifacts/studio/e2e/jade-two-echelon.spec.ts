@@ -18,7 +18,7 @@
  * API_PROXY_TARGET) so the browser sees one origin — see CLAUDE.md's
  * "To run e2e locally" recipe and vite.config.ts.
  */
-import { test, expect, type Page } from "./fixtures";
+import { test, expect, holdToasts, type Page } from "./fixtures";
 import { expectCsvJsonDownload } from "./helpers/download";
 import { skipIfJadeLocked } from "./helpers/modelLock";
 import { readSolvedAt } from "./helpers/solvedAt";
@@ -295,6 +295,15 @@ test.describe("Chapter 9 — JADE Multi-Product Two-Echelon", () => {
       await page.getByTestId("create-entity-submit").click({ timeout: HEADER_TIMEOUT });
       await expect(page.getByTestId("create-entity-dialog")).not.toBeVisible({ timeout: HEADER_TIMEOUT });
 
+      // The autosave lands ~1 s after the add and its toast auto-dismisses, so
+      // catch it here and hold it: the filter steps below can be slow under load.
+      const escapedWhCode = newWhDisplayCode.trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      const estimateToast = page.getByRole("region").locator("li").filter({
+        hasText: new RegExp(`distances? estimated for ${escapedWhCode}`),
+      });
+      await expect(estimateToast).toBeVisible({ timeout: HEADER_TIMEOUT });
+      await holdToasts(page);
+
       // SCU-2.P4.5 — P1 hand-off (Codex finding 6): a real-browser focus-jump
       // check. Save from the Distances tab with a filter that hides every row,
       // then take the estimated-distance toast's "Distances" jump: the filter
@@ -306,11 +315,6 @@ test.describe("Chapter 9 — JADE Multi-Product Two-Echelon", () => {
       await closePopover(page);
       await expect(page.locator('[data-testid^="row-jadedistance-"]')).toHaveCount(0);
       await waitForAutosave(page);
-      const escapedWhCode = newWhDisplayCode.trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-      const estimateToast = page.getByRole("region").locator("li").filter({
-        hasText: new RegExp(`distances? estimated for ${escapedWhCode}`),
-      });
-      await expect(estimateToast).toBeVisible({ timeout: HEADER_TIMEOUT });
       await estimateToast.getByRole("button", { name: "Distances" }).click({ timeout: HEADER_TIMEOUT });
       await page.getByTestId("button-filter-menu-trigger").click({ timeout: HEADER_TIMEOUT });
       await expect(page.getByTestId("input-filter-to")).toHaveValue("");

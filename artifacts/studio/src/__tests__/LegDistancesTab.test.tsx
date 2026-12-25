@@ -86,7 +86,6 @@ describe("LegDistancesTab — rendering", () => {
     render(
       <LegDistancesTab
         distanceOverrides={overrides}
-        savedDistanceOverrides={overrides}
         mineIds={mineIds}
         refineryIds={refineryIds}
         customerIds={customerIds}
@@ -106,7 +105,6 @@ describe("LegDistancesTab — rendering", () => {
     render(
       <LegDistancesTab
         distanceOverrides={[]}
-        savedDistanceOverrides={[]}
         mineIds={mineIds}
         refineryIds={refineryIds}
         customerIds={customerIds}
@@ -123,7 +121,6 @@ describe("LegDistancesTab — leg group headers (Q6)", () => {
     render(
       <LegDistancesTab
         distanceOverrides={overrides}
-        savedDistanceOverrides={overrides}
         mineIds={mineIds}
         refineryIds={refineryIds}
         customerIds={customerIds}
@@ -138,7 +135,6 @@ describe("LegDistancesTab — leg group headers (Q6)", () => {
     render(
       <LegDistancesTab
         distanceOverrides={overrides}
-        savedDistanceOverrides={overrides}
         mineIds={mineIds}
         refineryIds={refineryIds}
         customerIds={customerIds}
@@ -154,7 +150,6 @@ describe("LegDistancesTab — leg group headers (Q6)", () => {
     render(
       <LegDistancesTab
         distanceOverrides={badOverrides}
-        savedDistanceOverrides={badOverrides}
         mineIds={mineIds}
         refineryIds={refineryIds}
         customerIds={customerIds}
@@ -181,7 +176,6 @@ describe("LegDistancesTab — from/to filters", () => {
     render(
       <LegDistancesTab
         distanceOverrides={elevenOverrides}
-        savedDistanceOverrides={elevenOverrides}
         mineIds={mineIds}
         refineryIds={refineryIds}
         customerIds={customerIds}
@@ -197,7 +191,6 @@ describe("LegDistancesTab — from/to filters", () => {
     render(
       <LegDistancesTab
         distanceOverrides={elevenOverrides}
-        savedDistanceOverrides={elevenOverrides}
         mineIds={mineIds}
         refineryIds={refineryIds}
         customerIds={customerIds}
@@ -216,7 +209,6 @@ describe("LegDistancesTab — inline edit", () => {
     render(
       <LegDistancesTab
         distanceOverrides={overrides}
-        savedDistanceOverrides={overrides}
         mineIds={mineIds}
         refineryIds={refineryIds}
         customerIds={customerIds}
@@ -239,7 +231,6 @@ describe("LegDistancesTab — inline edit", () => {
     render(
       <LegDistancesTab
         distanceOverrides={overrides}
-        savedDistanceOverrides={overrides}
         mineIds={mineIds}
         refineryIds={refineryIds}
         customerIds={customerIds}
@@ -251,31 +242,12 @@ describe("LegDistancesTab — inline edit", () => {
   });
 });
 
-describe("LegDistancesTab — changed-row highlight", () => {
-  it("marks a row changed when its distance differs from the saved baseline", () => {
-    const edited = [{ fromId: "kalgoorlie", toId: "daggar-hills", distance: 1 }, overrides[1], overrides[2]];
-    render(
-      <LegDistancesTab
-        distanceOverrides={edited}
-        savedDistanceOverrides={overrides}
-        mineIds={mineIds}
-        refineryIds={refineryIds}
-        customerIds={customerIds}
-        onChange={vi.fn()}
-      />,
-    );
-    expect(screen.getByTestId("badge-legdistance-changed-kalgoorlie-daggar-hills")).toBeInTheDocument();
-    expect(screen.queryByTestId("badge-legdistance-changed-cunnamulla-sydney")).not.toBeInTheDocument();
-  });
-});
-
 describe("LegDistancesTab — add row", () => {
   it("adding a new mine->refinery row via the form produces a new entry", async () => {
     const onChange = vi.fn();
     render(
       <LegDistancesTab
         distanceOverrides={overrides}
-        savedDistanceOverrides={overrides}
         mineIds={mineIds}
         refineryIds={refineryIds}
         customerIds={customerIds}
@@ -296,7 +268,6 @@ describe("LegDistancesTab — add row", () => {
     render(
       <LegDistancesTab
         distanceOverrides={overrides}
-        savedDistanceOverrides={overrides}
         mineIds={mineIds}
         refineryIds={refineryIds}
         customerIds={customerIds}
@@ -318,7 +289,6 @@ describe("LegDistancesTab — add row", () => {
     render(
       <LegDistancesTab
         distanceOverrides={overrides}
-        savedDistanceOverrides={overrides}
         mineIds={mineIds}
         refineryIds={refineryIds}
         customerIds={customerIds}
@@ -340,7 +310,6 @@ describe("LegDistancesTab — add row", () => {
     render(
       <LegDistancesTab
         distanceOverrides={overrides}
-        savedDistanceOverrides={overrides}
         mineIds={mineIds}
         refineryIds={refineryIds}
         customerIds={customerIds}
@@ -370,7 +339,6 @@ describe("LegDistancesTab — displayCodeById (Followup)", () => {
     render(
       <LegDistancesTab
         distanceOverrides={uidOverrides}
-        savedDistanceOverrides={uidOverrides}
         mineIds={mineIds}
         refineryIds={addedRefineryIds}
         customerIds={customerIds}
@@ -387,7 +355,6 @@ describe("LegDistancesTab — displayCodeById (Followup)", () => {
     render(
       <LegDistancesTab
         distanceOverrides={overrides}
-        savedDistanceOverrides={overrides}
         mineIds={mineIds}
         refineryIds={refineryIds}
         customerIds={customerIds}
@@ -404,7 +371,6 @@ describe("LegDistancesTab — displayCodeById (Followup)", () => {
     render(
       <LegDistancesTab
         distanceOverrides={uidOverrides}
-        savedDistanceOverrides={uidOverrides}
         mineIds={mineIds}
         refineryIds={addedRefineryIds}
         customerIds={customerIds}
@@ -426,7 +392,6 @@ describe("LegDistancesTab — Upload/Download (mirrors LaneCostsTab's wiring)", 
     render(
       <LegDistancesTab
         distanceOverrides={overrides}
-        savedDistanceOverrides={overrides}
         mineIds={mineIds}
         refineryIds={refineryIds}
         customerIds={customerIds}
@@ -445,7 +410,6 @@ describe("LegDistancesTab — Upload/Download (mirrors LaneCostsTab's wiring)", 
     renderWithQueryClient(
       <LegDistancesTab
         distanceOverrides={overrides}
-        savedDistanceOverrides={overrides}
         mineIds={mineIds}
         refineryIds={refineryIds}
         customerIds={customerIds}
@@ -469,7 +433,6 @@ describe("LegDistancesTab — Upload/Download (mirrors LaneCostsTab's wiring)", 
     renderWithQueryClient(
       <LegDistancesTab
         distanceOverrides={overrides}
-        savedDistanceOverrides={overrides}
         mineIds={mineIds}
         refineryIds={refineryIds}
         customerIds={customerIds}
@@ -497,7 +460,6 @@ describe("LegDistancesTab — Upload/Download (mirrors LaneCostsTab's wiring)", 
     renderWithQueryClient(
       <LegDistancesTab
         distanceOverrides={overrides}
-        savedDistanceOverrides={overrides}
         mineIds={mineIds}
         refineryIds={refineryIds}
         customerIds={customerIds}
@@ -537,7 +499,6 @@ describe("LegDistancesTab — T11 identityById upgrade (item 2)", () => {
     render(
       <LegDistancesTab
         distanceOverrides={rows}
-        savedDistanceOverrides={rows}
         mineIds={mineIds}
         refineryIds={rows.map(r => r.toId)}
         customerIds={customerIds}
@@ -554,7 +515,6 @@ describe("LegDistancesTab — T11 identityById upgrade (item 2)", () => {
     render(
       <LegDistancesTab
         distanceOverrides={rows}
-        savedDistanceOverrides={rows}
         mineIds={mineIds}
         refineryIds={rows.map(r => r.toId)}
         customerIds={customerIds}
@@ -577,7 +537,6 @@ describe("LegDistancesTab — T11 identityById upgrade (item 2)", () => {
     render(
       <LegDistancesTab
         distanceOverrides={rows}
-        savedDistanceOverrides={rows}
         mineIds={mineIds}
         refineryIds={rows.map(r => r.toId)}
         customerIds={customerIds}
@@ -622,7 +581,6 @@ describe("LegDistancesTab — chen-bands-units Task 12: display-unit draft contr
     renderWithToggle(
       <LegDistancesTab
         distanceOverrides={[{ fromId: "kalgoorlie", toId: "daggar-hills", distance: 10 }]}
-        savedDistanceOverrides={[{ fromId: "kalgoorlie", toId: "daggar-hills", distance: 10 }]}
         mineIds={mineIds}
         refineryIds={refineryIds}
         customerIds={customerIds}
@@ -641,7 +599,6 @@ describe("LegDistancesTab — chen-bands-units Task 12: display-unit draft contr
     renderWithToggle(
       <LegDistancesTab
         distanceOverrides={[{ fromId: "kalgoorlie", toId: "daggar-hills", distance: 10 }]}
-        savedDistanceOverrides={[{ fromId: "kalgoorlie", toId: "daggar-hills", distance: 10 }]}
         mineIds={mineIds}
         refineryIds={refineryIds}
         customerIds={customerIds}
@@ -659,7 +616,6 @@ describe("LegDistancesTab — chen-bands-units Task 12: display-unit draft contr
     renderWithToggle(
       <LegDistancesTab
         distanceOverrides={[{ fromId: "kalgoorlie", toId: "daggar-hills", distance: 10 }]}
-        savedDistanceOverrides={[{ fromId: "kalgoorlie", toId: "daggar-hills", distance: 10 }]}
         mineIds={mineIds}
         refineryIds={refineryIds}
         customerIds={customerIds}
@@ -681,7 +637,6 @@ describe("LegDistancesTab — chen-bands-units Task 12: display-unit draft contr
     renderWithToggle(
       <LegDistancesTab
         distanceOverrides={[{ fromId: "kalgoorlie", toId: "daggar-hills", distance: 10 }]}
-        savedDistanceOverrides={[{ fromId: "kalgoorlie", toId: "daggar-hills", distance: 10 }]}
         mineIds={mineIds}
         refineryIds={refineryIds}
         customerIds={customerIds}
@@ -703,7 +658,6 @@ describe("LegDistancesTab — chen-bands-units Task 12: display-unit draft contr
     renderWithToggle(
       <LegDistancesTab
         distanceOverrides={[]}
-        savedDistanceOverrides={[]}
         mineIds={mineIds}
         refineryIds={refineryIds}
         customerIds={customerIds}
@@ -725,7 +679,6 @@ describe("LegDistancesTab — chen-bands-units Task 12: display-unit draft contr
     renderWithToggle(
       <LegDistancesTab
         distanceOverrides={[{ fromId: "kalgoorlie", toId: "daggar-hills", distance: 10 }]}
-        savedDistanceOverrides={[{ fromId: "kalgoorlie", toId: "daggar-hills", distance: 10 }]}
         mineIds={mineIds}
         refineryIds={refineryIds}
         customerIds={customerIds}

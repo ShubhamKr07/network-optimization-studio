@@ -1,6 +1,5 @@
 // SCU-2.P4.4 — LegDistancesTab (two-echelon-gold-au) on the shared DataTable
-// (spec B2.1–B2.4, D2): matrix testids, leg filter, history read-only, amber
-// changed rows, right-aligned numbers, focus jump, one edit round-trip.
+// (spec B2.1–B2.4, D2): matrix testids, leg filter, history read-only, right-aligned numbers, focus jump, one edit round-trip.
 
 import { useState, type ReactNode } from "react";
 import { describe, expect, it, vi, beforeEach } from "vitest";
@@ -22,14 +21,13 @@ function Providers({ children }: { children: ReactNode }) {
 const mineIds = ["kalgoorlie"];
 const refineryIds = ["daggar-hills", "cunnamulla"];
 const customerIds = ["sydney", "melbourne", ...Array.from({ length: 10 }, (_, i) => `town-${i}`)];
-// 12 rows: 1 mine→refinery, 11 refinery→customer; the last is unsaved (Changed).
+// 12 rows: 1 mine→refinery, 11 refinery→customer.
 const rows: LegDistanceOverride[] = [
   { fromId: "kalgoorlie", toId: "daggar-hills", distance: 293.7 },
   { fromId: "cunnamulla", toId: "sydney", distance: 610.5 },
   { fromId: "daggar-hills", toId: "melbourne", distance: 2019.2 },
   ...Array.from({ length: 9 }, (_, i) => ({ fromId: "cunnamulla", toId: `town-${i}`, distance: 100 + i })),
 ];
-const saved = rows.slice(0, 11);
 
 function renderTab(props: Partial<React.ComponentProps<typeof LegDistancesTab>> = {}, extra?: ReactNode) {
   return render(
@@ -37,7 +35,6 @@ function renderTab(props: Partial<React.ComponentProps<typeof LegDistancesTab>> 
     {extra}
     <LegDistancesTab
       distanceOverrides={rows}
-      savedDistanceOverrides={saved}
       mineIds={mineIds}
       refineryIds={refineryIds}
       customerIds={customerIds}
@@ -68,7 +65,6 @@ describe("LegDistancesTab on DataTable (SCU-2.P4.4)", () => {
       "section-leg-mine_to_refinery",
       "input-legdistance-kalgoorlie-daggar-hills",
       "button-remove-legdistance-kalgoorlie-daggar-hills",
-      "badge-legdistance-changed-cunnamulla-town-8",
       "button-add-legdistance-row",
     ]) {
       expect(screen.getByTestId(id)).toBeInTheDocument();
@@ -80,7 +76,7 @@ describe("LegDistancesTab on DataTable (SCU-2.P4.4)", () => {
   });
 
   it("empty state keeps its testid and the add trigger", () => {
-    renderTab({ distanceOverrides: [], savedDistanceOverrides: [] });
+    renderTab({ distanceOverrides: []});
     expect(screen.getByTestId("legdistances-tab-empty")).toHaveTextContent("No leg distance overrides yet");
     expect(screen.getByTestId("button-add-legdistance-row")).toBeInTheDocument();
     expect(screen.queryByTestId("button-filter-menu-trigger")).toBeNull();
@@ -94,13 +90,11 @@ describe("LegDistancesTab on DataTable (SCU-2.P4.4)", () => {
     expect(screen.getByTestId("section-leg-refinery_to_customer")).toContainElement(screen.getByTestId("row-legdistance-cunnamulla-sydney"));
   });
 
-  it("numbers right-aligned; amber on the changed row only", () => {
+  it("numbers right-aligned", () => {
     renderTab();
     const headers = within(screen.getByTestId("section-leg-mine_to_refinery")).getAllByRole("columnheader");
     expect(headers.map(h => h.textContent)).toEqual(["From", "To", "Distance (km)", ""]);
     expect(headers[2]).toHaveClass("text-right");
-    expect(screen.getByTestId("row-legdistance-cunnamulla-town-8")).toHaveClass("bg-warning-bg");
-    expect(screen.getByTestId("row-legdistance-cunnamulla-sydney")).not.toHaveClass("bg-warning-bg");
   });
 
   it("history read-only (D2): value inputs, remove buttons and the add trigger are disabled", () => {
@@ -118,7 +112,6 @@ describe("LegDistancesTab on DataTable (SCU-2.P4.4)", () => {
     rerender(
       <LegDistancesTab
         distanceOverrides={rows}
-        savedDistanceOverrides={saved}
         mineIds={mineIds}
         refineryIds={refineryIds}
         customerIds={customerIds}
@@ -139,7 +132,6 @@ describe("LegDistancesTab on DataTable (SCU-2.P4.4)", () => {
       return (
         <LegDistancesTab
           distanceOverrides={r}
-          savedDistanceOverrides={rows.slice(0, 3)}
           mineIds={mineIds}
           refineryIds={refineryIds}
           customerIds={customerIds}
@@ -153,7 +145,6 @@ describe("LegDistancesTab on DataTable (SCU-2.P4.4)", () => {
     fireEvent.change(input, { target: { value: "700" } });
     fireEvent.blur(input);
     expect(screen.getByTestId("input-legdistance-cunnamulla-sydney")).toHaveValue("700");
-    expect(screen.getByTestId("row-legdistance-cunnamulla-sydney")).toHaveClass("bg-warning-bg");
   });
   it("an OPEN add-row form goes read-only when history browsing starts (D2, transient controls)", () => {
     const { rerender } = renderTab();
@@ -168,7 +159,6 @@ describe("LegDistancesTab on DataTable (SCU-2.P4.4)", () => {
     rerender(
       <LegDistancesTab
         distanceOverrides={rows}
-        savedDistanceOverrides={saved}
         mineIds={mineIds}
         refineryIds={refineryIds}
         customerIds={customerIds}

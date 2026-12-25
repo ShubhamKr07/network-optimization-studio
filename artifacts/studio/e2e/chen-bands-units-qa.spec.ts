@@ -443,15 +443,15 @@ test.describe("chen-bands-units QA — distance-edit commit correctness", () => 
       // has "ALN,C4") — the merged base+override table always renders a base row
       // for it via `input-distance-${fromId}-${toId}`, regardless of whether an
       // override was ever committed, so `toHaveCount(0)` on the input itself is
-      // never a valid "no override" check. The "Changed" badge only renders when
-      // `isChangedRow` is true (a real committed-or-draft override exists), so
-      // its absence is the correct proof the incomplete draft never committed.
-      await expect(page.getByTestId("badge-distance-changed-ALN-C4")).toHaveCount(0);
+      // never a valid "no override" check. A base row only shows its remove control
+      // once an override exists, so that control's absence is the proof the
+      // incomplete draft never committed.
+      await expect(page.getByTestId("button-remove-distance-ALN-C4")).toHaveCount(0);
 
       await page.getByTestId("input-new-distance-value").fill("5e");
       await page.getByTestId("button-add-distance-confirm").click();
       await expect(page.getByTestId("text-add-distance-error")).toContainText("Distance must be a positive number.");
-      await expect(page.getByTestId("badge-distance-changed-ALN-C4")).toHaveCount(0);
+      await expect(page.getByTestId("button-remove-distance-ALN-C4")).toHaveCount(0);
 
       // ── Now commit a real value (mi, since unit=auto for max-coverage-us
       // post-CH4O-8 — the canonical unit flipped from km to mi) ──────────

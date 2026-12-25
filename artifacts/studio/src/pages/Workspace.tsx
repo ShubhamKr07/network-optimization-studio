@@ -109,7 +109,7 @@ import { ExportProvider, type ExportProviderValue } from "@/contexts/ExportConte
 import { useDisplayUnit } from "@/contexts/UnitContext";
 import { SettingsPopover } from "@/components/workspace/SettingsPopover";
 import { ScenarioChip } from "@/components/workspace/ScenarioChip";
-import { resultQualityText } from "@/lib/resultOutcome";
+import { resultQualityText, hasIncumbent, classifyResultOutcome } from "@/lib/resultOutcome";
 import { openSiteIds } from "@/lib/openSites";
 import type { WarehouseOverride } from "@/components/tables/WarehouseTable";
 import type { CustomerOverride } from "@/components/tables/CustomerTable";
@@ -3274,6 +3274,11 @@ export function Workspace({ modelId, userEmail, writeLimitBytes = MAX_IMPORT_BYT
     if (!armed || !r || !currentScenario) return;
     if (currentScenario.resultRunId !== armed.jobId && (currentScenario.solvedAt ?? null) === armed.prevSolvedAt) return;
     arrivalToastRef.current = null;
+    // MPR-9b F3 — never "Solved · … · 0 warehouses open" over a result with no plan.
+    if (!hasIncumbent(classifyResultOutcome(r))) {
+      toast({ title: "No plan meets these settings" });
+      return;
+    }
     const ids = openSiteIds(r, modelId);
     const noun = modelId === "transport-coal" ? "mine" : "warehouse";
     toast({
@@ -3433,7 +3438,8 @@ export function Workspace({ modelId, userEmail, writeLimitBytes = MAX_IMPORT_BYT
     if (activeView?.kind !== "output" || !hasAnyRun) return content;
     const showStale = !hasFreshSolvedRun;
     if (!showStale && !isBrowsingHistoryNow) return content;
-    const lastSolveP = activeModelManifest?.capabilities?.supportsP ? (openSiteIds(currentScenario?.result, modelId)?.length ?? null) : null;
+    const lastResult = currentScenario?.result;
+    const lastSolveP = activeModelManifest?.capabilities?.supportsP && lastResult && hasIncumbent(classifyResultOutcome(lastResult)) ? (openSiteIds(lastResult, modelId)?.length ?? null) : null;
     return (
       <div className="flex min-h-0 flex-1 flex-col gap-3">
         {showStale && <StaleOutputBanner p={lastSolveP} onRunOptimizer={runOptimizer} />}
@@ -3922,12 +3928,7 @@ export function Workspace({ modelId, userEmail, writeLimitBytes = MAX_IMPORT_BYT
     // Bundle 2, Step 2b — same {fromId,toId,distance} shape, T9's backend
     // gate). Long-format rows read straight off localInputs.distanceOverrides
     // (no fixed baseline to enumerate, unlike Warehouses/Customers — B4.3's
-    // same reasoning). `savedDistanceOverrides` is read from
-    // savedInputsRef.current (not localInputs) purely to drive the
-    // changed-row highlight — reading a ref during render is safe here
-    // because it's only ever mutated inside handlers that themselves trigger
-    // a re-render (handleAutosaveAck/handleImportApplied/the scenario-switch
-    // effect), so this value is never stale at paint time.
+    // same reasoning).
     // C4.13 — max-coverage-us joins the p-median DistancesTab: same
     // {fromId,toId,distance} override shape, and supportsReferenceDistances
     // true (raw-mile base×base matrix from GET /models/max-coverage-us/
@@ -3939,7 +3940,6 @@ export function Workspace({ modelId, userEmail, writeLimitBytes = MAX_IMPORT_BYT
           readOnly={isBrowsingHistoryNow}
           canonicalUnit={canonicalUnit}
           distanceOverrides={distanceOverridesFromInputs(localInputs)}
-          savedDistanceOverrides={distanceOverridesFromInputs(savedInputsRef.current)}
           warehouseIds={knownWarehouseIds(dataset, localInputs)}
           customerIds={knownCustomerIds(dataset, localInputs)}
           onChange={next => {
@@ -3982,7 +3982,6 @@ export function Workspace({ modelId, userEmail, writeLimitBytes = MAX_IMPORT_BYT
           readOnly={isBrowsingHistoryNow}
           canonicalUnit={canonicalUnit}
           distanceOverrides={distanceOverridesFromInputs(localInputs)}
-          savedDistanceOverrides={distanceOverridesFromInputs(savedInputsRef.current)}
           mineIds={knownGoldMineIds(dataset)}
           refineryIds={knownGoldRefineryIds(dataset, localInputs)}
           customerIds={knownGoldCustomerIds(dataset, localInputs)}
@@ -4018,7 +4017,6 @@ export function Workspace({ modelId, userEmail, writeLimitBytes = MAX_IMPORT_BYT
           readOnly={isBrowsingHistoryNow}
           canonicalUnit={canonicalUnit}
           distanceOverrides={jadeDistanceOverridesFromInputs(localInputs)}
-          savedDistanceOverrides={jadeDistanceOverridesFromInputs(savedInputsRef.current)}
           plantIds={knownJadePlantIds(dataset, localInputs)}
           warehouseIds={knownWarehouseIds(dataset, localInputs)}
           customerIds={knownCustomerIds(dataset, localInputs)}
@@ -4072,7 +4070,6 @@ export function Workspace({ modelId, userEmail, writeLimitBytes = MAX_IMPORT_BYT
           readOnly={isBrowsingHistoryNow}
           canonicalUnit={canonicalUnit}
           laneCostOverrides={laneCostOverridesFromInputs(localInputs)}
-          savedLaneCostOverrides={laneCostOverridesFromInputs(savedInputsRef.current)}
           mineIds={knownMineIds(dataset, localInputs)}
           stationIds={knownStationIds(dataset, localInputs)}
           onChange={next => updateInputsField("laneCostOverrides", next)}

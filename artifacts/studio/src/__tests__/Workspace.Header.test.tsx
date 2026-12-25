@@ -287,4 +287,17 @@ describe("Workspace header — settings, chip, shortcuts (MPR-4b)", () => {
     solveOnce(8, "2026-01-01T00:00:09Z");
     expect(vi.mocked(toast)).toHaveBeenCalledTimes(2);
   });
+
+  it("toasts the truthful no-plan wording, not 'Solved · … 0 warehouses open', for an infeasible result (MPR-9b F3)", () => {
+    const result = { status: "infeasible" as const, objective: 0, runTimeSec: 0.1, quality: "Infeasible", terminationReason: "infeasible", achievedGap: null, solutionStatus: "infeasible", edges: [], metrics: {}, details: { openWarehouseIds: [] }, solverUsed: "CBC", infeasibilityReason: null };
+    mockSolveScenario.mutate.mockImplementation((_v: unknown, opts: { onSuccess: (j: { jobId: number }) => void }) => opts.onSuccess({ jobId: 9 }));
+    mockUseGetSolveJob.mockImplementation(((_s: number, jobId: number) => (jobId ? { data: { id: jobId, status: "succeeded" } } : { data: undefined })) as never);
+    mockScenario(unsolvedScenario);
+    const view = renderWorkspace();
+    fireEvent.click(screen.getByTestId("button-run-optimizer"));
+    mockScenario({ ...unsolvedScenario, result, solvedAt: "2026-01-01T00:00:01Z", resultRunId: 9, stale: false } as never);
+    view.rerender(<Workspace modelId="p-median-us" userEmail="student@example.com" />);
+    expect(vi.mocked(toast)).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(toast).mock.calls[0][0]).toEqual({ title: "No plan meets these settings" });
+  });
 });

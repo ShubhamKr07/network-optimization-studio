@@ -14,7 +14,7 @@
  * Target: E2E_BASE_URL env var + a local dev proxy (vite's
  * API_PROXY_TARGET) — see CLAUDE.md.
  */
-import { test, expect, type Page, type Locator } from "./fixtures";
+import { test, expect, holdToasts, type Page, type Locator } from "./fixtures";
 import { closePopover, fillTableFilter } from "./helpers/inputTable";
 import { waitForAutosave } from "./helpers/autosave";
 
@@ -102,6 +102,15 @@ test.describe("Distances focus jump on DataTable (SCU-2.P4.3, p-median-us)", () 
       await page.getByTestId("create-entity-submit").click();
       await expect(page.getByTestId("create-entity-dialog")).not.toBeVisible();
 
+      // The autosave lands ~1 s after the add and its toast auto-dismisses, so
+      // catch it here and hold it: the filter steps below can be slow under load.
+      const escapedCode = displayCode.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      const toastItem = page.getByRole("region").locator("li").filter({
+        hasText: new RegExp(`distances? estimated for ${escapedCode}`),
+      });
+      await expect(toastItem).toBeVisible({ timeout: HEADER_TIMEOUT });
+      await holdToasts(page);
+
       // Unsaved draft carries across tabs: open Distances and filter everything out.
       await page.getByTestId("sidebar-input-distances").click();
       await expect(page.getByTestId("distances-tab")).toBeVisible({ timeout: HEADER_TIMEOUT });
@@ -110,11 +119,6 @@ test.describe("Distances focus jump on DataTable (SCU-2.P4.3, p-median-us)", () 
       await expect(page.locator('[data-testid^="row-distance-"]')).toHaveCount(0);
 
       await waitForAutosave(page);
-      const escapedCode = displayCode.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-      const toastItem = page.getByRole("region").locator("li").filter({
-        hasText: new RegExp(`distances? estimated for ${escapedCode}`),
-      });
-      await expect(toastItem).toBeVisible({ timeout: HEADER_TIMEOUT });
       await toastItem.getByRole("button", { name: "Distances" }).click();
 
       // The filter was cleared…
@@ -181,6 +185,7 @@ test.describe("Input Map v2 — money path (p-median-us)", () => {
         hasText: new RegExp(`distances? estimated for ${escapedCode}`),
       });
       await expect(toastItem).toBeVisible({ timeout: HEADER_TIMEOUT });
+      await holdToasts(page);
       await waitForAutosave(page);
 
       // Distances grid: navigate via the toast's own "Distances" action

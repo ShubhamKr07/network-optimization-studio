@@ -3,6 +3,13 @@ import { test as base, expect } from "@playwright/test";
 export { expect };
 export type { Page, Locator } from "@playwright/test";
 
+/** Freeze Radix toast auto-dismiss (its viewport pauses on window `blur`), so a
+ * slow later step cannot outlive a toast that was already seen. Call it right
+ * after asserting the toast is visible; the toast stays until clicked. */
+export async function holdToasts(page: import("@playwright/test").Page): Promise<void> {
+  await page.evaluate(() => window.dispatchEvent(new Event("blur")));
+}
+
 /**
  * The shared Playwright `test` for this suite. Identical to `@playwright/test`'s
  * except that every page has the analytics/error-tracking ingest hosts stubbed.

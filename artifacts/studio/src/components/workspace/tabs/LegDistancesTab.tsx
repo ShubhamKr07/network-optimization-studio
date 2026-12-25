@@ -30,7 +30,6 @@ export interface LegDistanceColumnCtx {
   scenarioId?: number;
   resolvedDisplayId: (id: string) => string;
   resolvedLocation: (id: string) => { city: string; state: string } | undefined;
-  isChanged: (o: LegDistanceOverride) => boolean;
   commitDistance: (fromId: string, toId: string, canonicalValue: number) => void;
   removeRow: (fromId: string, toId: string) => void;
   toDisplay: (v: number, unit: CanonicalUnit) => number;
@@ -72,14 +71,6 @@ export function legDistanceColumns(c: LegDistanceColumnCtx): ColumnDef<LegDistan
             inputTestId={`input-legdistance-${o.fromId}-${o.toId}`}
             readOnly={c.readOnly}
           />
-          {c.isChanged(o) && (
-            <span
-              className="text-2xs text-warning bg-warning-bg border border-warning-border rounded px-1"
-              data-testid={`badge-legdistance-changed-${o.fromId}-${o.toId}`}
-            >
-              Changed
-            </span>
-          )}
         </div>
       ),
     },
@@ -106,10 +97,6 @@ interface LegDistancesTabProps {
    * fixed baseline to enumerate (B4.3's same reasoning): this grid shows
    * exactly what the student has explicitly set. */
   distanceOverrides: LegDistanceOverride[];
-  /** The last-SAVED distanceOverrides array (savedInputsRef.current, read at
-   * the Workspace.tsx call site) — diffed against `distanceOverrides` purely
-   * to drive the changed-row highlight. Never written to. */
-  savedDistanceOverrides: LegDistanceOverride[];
   /** Known mine/refinery/customer ids (base dataset + any scenario-local
    * addedRefineries/addedCustomers — no addedMines, the mine is fixed) —
    * used for a cheap client-side existence check AND to derive each row's
@@ -161,7 +148,6 @@ function pairKey(fromId: string, toId: string): string {
 // tab's single from/to role pairing has anything to adapt for that.
 export function LegDistancesTab({
   distanceOverrides,
-  savedDistanceOverrides,
   mineIds,
   refineryIds,
   customerIds,
@@ -205,7 +191,6 @@ export function LegDistancesTab({
   const mineIdSet = new Set(mineIds);
   const refineryIdSet = new Set(refineryIds);
   const customerIdSet = new Set(customerIds);
-  const savedByKey = new Map(savedDistanceOverrides.map(o => [pairKey(o.fromId, o.toId), o.distance]));
 
   // Leg resolved purely by id-space membership — mirrors merge_inputs.py's
   // build_merged_two_echelon_dataset exactly.
@@ -233,10 +218,6 @@ export function LegDistancesTab({
     unknown: "Unrecognized pair",
   };
 
-  function isChanged(o: LegDistanceOverride): boolean {
-    const saved = savedByKey.get(pairKey(o.fromId, o.toId));
-    return saved === undefined || saved !== o.distance;
-  }
 
   function commitDistance(fromId: string, toId: string, canonicalValue: number) {
     onChange(distanceOverrides.map(o => (o.fromId === fromId && o.toId === toId ? { ...o, distance: canonicalValue } : o)));
@@ -289,7 +270,7 @@ export function LegDistancesTab({
 
   // Rebuilt every render: cells close over live props (see DistancesTab).
   const columns = legDistanceColumns({
-    unit, pref, canonicalUnit, toDisplay, readOnly, scenarioId, resolvedDisplayId, resolvedLocation, isChanged, commitDistance, removeRow,
+    unit, pref, canonicalUnit, toDisplay, readOnly, scenarioId, resolvedDisplayId, resolvedLocation, commitDistance, removeRow,
   });
 
   const addRowUi = addingRow ? (
@@ -374,7 +355,6 @@ export function LegDistancesTab({
         rows={distanceOverrides}
         rowKey={o => pairKey(o.fromId, o.toId)}
         columns={columns}
-        rowClassName={(o) => (isChanged(o) ? "bg-warning-bg" : undefined)}
         testIds={{
           toolbar: "legdistances-tab-toolbar",
           row: o => `row-legdistance-${o.fromId}-${o.toId}`,

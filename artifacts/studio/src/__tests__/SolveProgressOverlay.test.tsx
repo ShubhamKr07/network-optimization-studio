@@ -124,6 +124,27 @@ describe("SolveProgressOverlay — live-region discipline", () => {
   });
 });
 
+describe("SolveProgressOverlay — success exit (MPR-9b F1)", () => {
+  it("never renders the failed card or an alert on solving -> idle", () => {
+    const props = { onAdjust: vi.fn(), onClose: vi.fn(), onKeepWorking: vi.fn() };
+    // jsdom has no animations, so Radix unmounts at once and the bug cannot
+    // show; give the closed state an animation-name so Presence lingers.
+    const style = document.createElement("style");
+    style.textContent = '[data-state="closed"]{animation-name:exit;animation-duration:1s}';
+    document.head.appendChild(style);
+    const { rerender } = render(<SolveProgressOverlay phase="solving" {...props} />);
+    rerender(<SolveProgressOverlay phase="idle" {...props} />);
+    // non-vacuity: the content really is still mounted mid-exit
+    expect(screen.getByTestId("solve-progress-overlay")).toBeInTheDocument();
+    style.remove();
+    // Radix may still hold the content for its exit animation; whatever is
+    // mounted must not be the failed card.
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.queryByTestId("solve-progress-error")).toBeNull();
+    expect(screen.queryByText("The solve didn't finish")).toBeNull();
+  });
+});
+
 describe("SolveProgressOverlay — error state", () => {
   const failed = {
     phase: "failed" as const,

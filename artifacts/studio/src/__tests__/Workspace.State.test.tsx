@@ -171,6 +171,15 @@ describe("Workspace — MPR-5 state and navigation", () => {
     expect(mockSolveScenario.mutate).toHaveBeenCalledTimes(1);
   });
 
+  it("omits the P clause from the stale banner when the last result has no plan (MPR-9b F3)", () => {
+    const noPlan = { ...solvedResult, status: "infeasible", solutionStatus: "infeasible", objective: 0, details: { openWarehouseIds: [] } };
+    mockScenarios([{ ...baseScenario, result: noPlan, stale: true }]);
+    renderWorkspace();
+    fireEvent.click(screen.getByTestId("sidebar-output-output-map"));
+    expect(screen.getByRole("status")).toHaveTextContent("Your inputs changed after this result.");
+    expect(screen.getByRole("status")).not.toHaveTextContent("(P");
+  });
+
   it("MPR-6: the Compare view sits under the same stale banner as the other result views", () => {
     mockScenarios([{ ...baseScenario, result: solvedResult, stale: true }]);
     renderWorkspace();

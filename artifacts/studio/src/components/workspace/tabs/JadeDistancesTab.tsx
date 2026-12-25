@@ -64,10 +64,6 @@ export interface JadeDistanceOverride {
 interface JadeDistancesTabProps {
   /** The scenario's CURRENT distanceOverrides array (localInputs draft). */
   distanceOverrides: JadeDistanceOverride[];
-  /** The last-SAVED distanceOverrides array — diffed against
-   * `distanceOverrides` purely to drive the changed-row highlight. Never
-   * written to. */
-  savedDistanceOverrides: JadeDistanceOverride[];
   /** Known plant ids (base dataset + any scenario-local addedPlants) — used
    * for a cheap client-side existence check on a plant_to_warehouse row's
    * fromId. B2.1-style precheck remains the authoritative check the Solve
@@ -265,7 +261,6 @@ export interface JadeDistanceColumnCtx {
   displayNumber: (v: number | null | undefined) => number | null;
   baseCell: (r: MergedRow) => ReactNode;
   laneCost: (r: MergedRow) => { cost: number; binds: boolean } | null;
-  isChangedRow: (r: MergedRow) => boolean;
   commitOverride: (r: MergedRow, canonicalValue: number) => void;
   clearOverride: (r: MergedRow) => void;
 }
@@ -342,14 +337,6 @@ export function jadeDistanceColumns(c: JadeDistanceColumnCtx): ColumnDef<MergedR
               Estimated
             </span>
           )}
-          {c.isChangedRow(r) && (
-            <span
-              className="text-2xs text-warning bg-warning-bg border border-warning-border rounded px-1"
-              data-testid={`badge-jadedistance-changed-${r.leg}-${r.fromId}-${r.toId}`}
-            >
-              Changed
-            </span>
-          )}
         </div>
       ),
     },
@@ -401,7 +388,6 @@ export function jadeDistanceColumns(c: JadeDistanceColumnCtx): ColumnDef<MergedR
 // filters) above 10 rows, pager above 50, numbers centred, history read-only.
 export function JadeDistancesTab({
   distanceOverrides,
-  savedDistanceOverrides,
   plantIds,
   warehouseIds,
   customerIds,
@@ -472,10 +458,6 @@ export function JadeDistancesTab({
     () => new Map(distanceOverrides.map(o => [tripleKey(o.leg, o.fromId, o.toId), o])),
     [distanceOverrides],
   );
-  const savedByKey = useMemo(
-    () => new Map(savedDistanceOverrides.map(o => [tripleKey(o.leg, o.fromId, o.toId), o])),
-    [savedDistanceOverrides],
-  );
 
   const displayValue = (id: string) => displayCodeById?.[id] ?? id;
 
@@ -497,13 +479,13 @@ export function JadeDistancesTab({
   }
 
   // Effective rows: base triples (status-filtered unless they carry a current
-  // or saved override), then added triples.
+  //), then added triples.
   const mergedRowsAll: MergedRow[] = useMemo(() => {
     const base: MergedRow[] = referencePairs
       .filter(p => {
         const leg = p.leg ?? "warehouse_to_customer";
         const k = tripleKey(leg, p.fromId, p.toId);
-        const hasOverrideOrSaved = overrideByKey.has(k) || savedByKey.has(k);
+        const hasOverrideOrSaved = overrideByKey.has(k);
         return passesStatus(leg, p.fromId, p.toId) || hasOverrideOrSaved;
       })
       .map(p => {
@@ -521,15 +503,8 @@ export function JadeDistancesTab({
       .map(o => ({ leg: o.leg, fromId: o.fromId, toId: o.toId, base: null, override: o }));
     return [...base, ...added];
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [referencePairs, distanceOverrides, baseByKey, overrideByKey, savedByKey, inactiveWarehouseIdSet, excludedCustomerIdSet]);
+  }, [referencePairs, distanceOverrides, baseByKey, overrideByKey, inactiveWarehouseIdSet, excludedCustomerIdSet]);
 
-  function isChangedRow(r: MergedRow): boolean {
-    const saved = savedByKey.get(tripleKey(r.leg, r.fromId, r.toId));
-    const current = r.override;
-    if (!saved && !current) return false;
-    if (!saved || !current) return true;
-    return saved.distance !== current.distance;
-  }
 
   function commitOverride(r: MergedRow, canonicalValue: number) {
     const key = tripleKey(r.leg, r.fromId, r.toId);
@@ -582,7 +557,7 @@ export function JadeDistancesTab({
   // Rebuilt every render: cells close over live props (see DistancesTab).
   const columns = jadeDistanceColumns({
     unit, pref, canonicalUnit, readOnly, scenarioId, searchText, resolvedDisplayId, resolvedLocation,
-    fromRoleId, toRoleId, displayNumber, baseCell, laneCost, isChangedRow, commitOverride, clearOverride,
+    fromRoleId, toRoleId, displayNumber, baseCell, laneCost, commitOverride, clearOverride,
   });
 
   function handleAddRow() {
@@ -711,7 +686,7 @@ export function JadeDistancesTab({
       rows={mergedRowsAll}
       rowKey={r => tripleKey(r.leg, r.fromId, r.toId)}
       columns={columns}
-      rowClassName={(r) => (isChangedRow(r) ? "bg-warning-bg" : r.override?.estimated ? "bg-info-bg" : undefined)}
+      rowClassName={(r) => (r.override?.estimated ? "bg-info-bg" : undefined)}
       testIds={{
         toolbar: "jadedistances-tab-toolbar",
         row: r => `row-jadedistance-${r.leg}-${r.fromId}-${r.toId}`,

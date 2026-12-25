@@ -246,9 +246,6 @@ describe("Workspace — Input Map v2 autosave reconciliation + estimate toast (T
     fireEvent.click(screen.getByTestId("sidebar-input-distances"));
     expect(screen.getByTestId("distances-tab")).toBeInTheDocument();
     expect(screen.getByTestId(`badge-distance-estimated-${newId}-C1`)).toBeInTheDocument();
-    // Not flagged "changed" — the saved baseline (savedInputsRef) was synced
-    // to the same response, so this row isn't a pending unsaved edit.
-    expect(screen.queryByTestId(`badge-distance-changed-${newId}-C1`)).not.toBeInTheDocument();
   });
 });
 

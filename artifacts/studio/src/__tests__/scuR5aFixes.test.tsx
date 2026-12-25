@@ -104,8 +104,8 @@ describe("number inputs in table cells are right-aligned (D2)", () => {
   it("distance / lane-cost value cells and the Distances override cell", () => {
     render(
       <>
-        <LaneCostsTab laneCostOverrides={[{ fromId: "MN01", toId: "ST1", cost: 5 }]} savedLaneCostOverrides={[]} mineIds={["MN01"]} stationIds={["ST1"]} onChange={vi.fn()} canonicalUnit="mi" scenarioId={1} />
-        <DistancesTab distanceOverrides={[{ fromId: "WH01", toId: "C1", distance: 5 }]} savedDistanceOverrides={[]} warehouseIds={["WH01"]} customerIds={["C1"]} onChange={vi.fn()} canonicalUnit="mi" scenarioId={1} />
+        <LaneCostsTab laneCostOverrides={[{ fromId: "MN01", toId: "ST1", cost: 5 }]} mineIds={["MN01"]} stationIds={["ST1"]} onChange={vi.fn()} canonicalUnit="mi" scenarioId={1} />
+        <DistancesTab distanceOverrides={[{ fromId: "WH01", toId: "C1", distance: 5 }]} warehouseIds={["WH01"]} customerIds={["C1"]} onChange={vi.fn()} canonicalUnit="mi" scenarioId={1} />
       </>,
       { wrapper: Providers },
     );
@@ -144,7 +144,6 @@ describe("From/To filters match the display code (item 6)", () => {
           ...Array.from({ length: 11 }, (_, i) => ({ fromId: "am-1", toId: `ST${i + 1}`, cost: 5 })),
           { fromId: "MN01", toId: "ST1", cost: 6 },
         ]}
-        savedLaneCostOverrides={[]}
         mineIds={["am-1", "MN01"]}
         stationIds={["ST1"]}
         displayCodeById={{ "am-1": "MN-ADDED-01" }}
@@ -166,7 +165,6 @@ describe("From/To filters match the display code (item 6)", () => {
           ...Array.from({ length: 11 }, (_, i) => ({ fromId: "am-1", toId: `ST${i + 1}`, distance: 5 })),
           { fromId: "MN01", toId: "ST1", distance: 6 },
         ]}
-        savedDistanceOverrides={[]}
         mineIds={["am-1", "MN01"]}
         refineryIds={["ST1"]}
         customerIds={[]}
@@ -189,7 +187,6 @@ describe("focus jump is not re-fired by a row add/delete (item 7)", () => {
       [1, 2, 3].map(c => ({ fromId: w, toId: `C${c}`, distance: 100 + c })),
     );
     const props = {
-      savedDistanceOverrides: rows,
       warehouseIds: ["WH01", "WH02", "WH03", "WH04"],
       customerIds: ["C1", "C2", "C3", "C4"],
       onChange: vi.fn(),

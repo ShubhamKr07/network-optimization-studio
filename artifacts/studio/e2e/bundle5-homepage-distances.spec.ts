@@ -226,12 +226,8 @@ test.describe("Bundle 5 — Distances pagination + global filter", () => {
       const isolatedRow = page.getByTestId(`row-distance-${warehouseIds[0]}-${toFilterId}`);
       await expect(isolatedRow).toBeVisible();
 
-      // This override was seeded via the scenario-creation API, so it IS
-      // the scenario's SAVED state (not an unsaved edit) — the "Changed"
-      // badge only lights up for a delta from the saved state, so it does
-      // NOT apply here (there's dedicated "add an override -> Changed"
-      // coverage in bundle6.1-legend-distances.spec.ts). What this DOES
-      // prove is the merge itself: the override's distance (126, i.e.
+      // This override was seeded via the scenario-creation API. What this
+      // proves is the merge itself: the override's distance (126, i.e.
       // 100+26) renders in the editable Override input, alongside a real,
       // DIFFERENT base value in the read-only Base column of the SAME row.
       await expect(page.getByTestId(`input-distance-${warehouseIds[0]}-${toFilterId}`)).toHaveValue("126");

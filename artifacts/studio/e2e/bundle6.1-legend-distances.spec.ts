@@ -12,8 +12,7 @@
  *   2. Distances — the merged DistancesTab (T2): ONE table (no separate
  *      "Base distances (reference)" sub-table / old two-pager testids),
  *      base rows show a read-only base value + an editable override cell,
- *      adding an override marks the row "Changed" without touching the
- *      base value, and a single pager spans the whole merged row set.
+ *      adding an override leaves the base value alone, and a single pager spans the whole merged row set.
  *      two-echelon-gold-au's sibling LegDistancesTab (confirmed a T2b
  *      no-op — already Customers-tab-styled) still renders its own leg
  *      badge column.
@@ -273,10 +272,7 @@ test.describe("Bundle 6.1 — Distances tab (merged base + override table)", () 
       expect(baseValueBefore).not.toBe("—");
       expect(baseValueBefore).not.toBe("unavailable");
 
-      // Adding an override leaves the base column's value alone and autosaves. MPR-9: this spec used to assert the amber
-      // "Changed" badge, but since MPR-3b Workspace re-baselines `savedInputsRef` the instant an edit is enqueued
-      // (Workspace.tsx ~1794), so `isChangedRow` is never true on a live edit and the badge is unreachable (reported as a
-      // finding; the unit tests drive it only by passing `savedDistanceOverrides` directly). Assert what a student sees:
+      // Adding an override leaves the base column's value alone and autosaves. Assert what a student sees:
       // the typed override is kept, the autosave lands, and the pair now has a remove control.
       const overrideInput = page.getByTestId(`input-distance-${warehouseId}-${customerId}`);
       await overrideInput.fill("555");

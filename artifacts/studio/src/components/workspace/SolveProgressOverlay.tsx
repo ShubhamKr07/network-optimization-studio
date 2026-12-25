@@ -71,7 +71,13 @@ export function SolveProgressOverlay({
   onKeepWorking,
 }: SolveProgressOverlayProps) {
   const open = phase !== "idle";
-  const running = phase === "saving" || phase === "solving";
+  // MPR-9b F1 — Radix keeps the content mounted for its exit animation after
+  // `phase` goes idle; render that last non-idle body, so a successful solve
+  // fades out as "running" instead of flashing the failed card.
+  const lastPhase = useRef<Exclude<SolvePhase, "idle">>("solving");
+  if (phase !== "idle") lastPhase.current = phase;
+  const shown = lastPhase.current;
+  const running = shown === "saving" || shown === "solving";
 
   const elapsed = useElapsed({ queuedAt, startedAt, finishedAt, status: jobStatus });
 
@@ -99,7 +105,7 @@ export function SolveProgressOverlay({
   const contentRef = useRef<HTMLDivElement>(null);
   const [quipIndex, setQuipIndex] = useState(0);
   useEffect(() => {
-    if (!running) {
+    if (!open || !running) {
       setQuipIndex(0);
       return;
     }
@@ -107,7 +113,7 @@ export function SolveProgressOverlay({
       setQuipIndex(i => (i + 1) % SOLVE_QUIPS.length);
     }, QUIP_INTERVAL_MS);
     return () => clearInterval(id);
-  }, [running]);
+  }, [open, running]);
 
   return (
     <AlertDialog open={open}>
@@ -190,7 +196,7 @@ export function SolveProgressOverlay({
               {/* The ONLY live region. The clock below must not be one, or a
                   screen reader announces it once per second. */}
               <AlertDialogDescription aria-live="polite" data-testid="solve-progress-phase">
-                {phase === "saving" ? "Saving changes…" : "Solving…"}
+                {shown === "saving" ? "Saving changes…" : "Solving…"}
               </AlertDialogDescription>
             </AlertDialogHeader>
 

@@ -127,6 +127,18 @@ describe("OutputMapTab — layer toggles", () => {
     expect(getByTestId("segment-lane-colour-band")).toHaveAttribute("aria-pressed", "true");
   });
 
+  it("MPR-9b F5: transport-coal's facility/customer toggles use mines/stations, others keep Warehouses/Customers", () => {
+    const { unmount } = render(
+      <OutputMapTab dataset={dataset} warehouseStatuses={[]} result={result} bands={[250, 500, 750]} modelId="transport-coal" />,
+    );
+    expect(document.querySelector('label[for="output-map-toggle-warehouses"]')).toHaveTextContent("Mines");
+    expect(document.querySelector('label[for="output-map-toggle-customers"]')).toHaveTextContent("Stations");
+    unmount();
+    render(<OutputMapTab dataset={dataset} warehouseStatuses={[]} result={result} bands={[250, 500, 750]} modelId="p-median-us" />);
+    expect(document.querySelector('label[for="output-map-toggle-warehouses"]')).toHaveTextContent("Warehouses");
+    expect(document.querySelector('label[for="output-map-toggle-customers"]')).toHaveTextContent("Customers");
+  });
+
   it("DU-2.10: each layer checkbox sits in a >=24px hit area and its label is >=24px tall", () => {
     const { getByTestId } = render(
       <OutputMapTab dataset={dataset} warehouseStatuses={[]} result={result} bands={[250, 500, 750]} />,

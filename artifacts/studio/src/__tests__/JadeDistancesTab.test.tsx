@@ -164,7 +164,6 @@ describe("JadeDistancesTab — rendering (no reference matrix)", () => {
     renderWithQueryClient(
       <JadeDistancesTab
         distanceOverrides={overrides}
-        savedDistanceOverrides={overrides}
         plantIds={plantIds}
         warehouseIds={warehouseIds}
         customerIds={customerIds}
@@ -181,7 +180,6 @@ describe("JadeDistancesTab — rendering (no reference matrix)", () => {
     renderWithQueryClient(
       <JadeDistancesTab
         distanceOverrides={[]}
-        savedDistanceOverrides={[]}
         plantIds={plantIds}
         warehouseIds={warehouseIds}
         customerIds={customerIds}
@@ -198,7 +196,6 @@ describe("JadeDistancesTab — leg group headers (Q6)", () => {
     renderWithQueryClient(
       <JadeDistancesTab
         distanceOverrides={overrides}
-        savedDistanceOverrides={overrides}
         plantIds={plantIds}
         warehouseIds={warehouseIds}
         customerIds={customerIds}
@@ -220,7 +217,6 @@ describe("JadeDistancesTab — From/To city, state labels (locationById)", () =>
     renderWithQueryClient(
       <JadeDistancesTab
         distanceOverrides={overrides}
-        savedDistanceOverrides={overrides}
         plantIds={plantIds}
         warehouseIds={warehouseIds}
         customerIds={customerIds}
@@ -241,7 +237,6 @@ describe("JadeDistancesTab — From/To city, state labels (locationById)", () =>
     renderWithQueryClient(
       <JadeDistancesTab
         distanceOverrides={overrides}
-        savedDistanceOverrides={overrides}
         plantIds={plantIds}
         warehouseIds={warehouseIds}
         customerIds={customerIds}
@@ -260,7 +255,6 @@ describe("JadeDistancesTab — From/To city, state labels (locationById)", () =>
     renderWithQueryClient(
       <JadeDistancesTab
         distanceOverrides={[...overrides, ...filterThresholdFillers]}
-        savedDistanceOverrides={[...overrides, ...filterThresholdFillers]}
         plantIds={plantIds}
         warehouseIds={warehouseIds}
         customerIds={customerIds}
@@ -281,7 +275,6 @@ describe("JadeDistancesTab — merged table with the reference matrix (2600 pair
     renderWithQueryClient(
       <JadeDistancesTab
         distanceOverrides={[]}
-        savedDistanceOverrides={[]}
         plantIds={plantIds}
         warehouseIds={warehouseIds}
         customerIds={customerIds}
@@ -303,7 +296,6 @@ describe("JadeDistancesTab — merged table with the reference matrix (2600 pair
     renderWithQueryClient(
       <JadeDistancesTab
         distanceOverrides={[]}
-        savedDistanceOverrides={[]}
         plantIds={plantIds}
         warehouseIds={warehouseIds}
         customerIds={customerIds}
@@ -325,7 +317,6 @@ describe("JadeDistancesTab — merged table with the reference matrix (2600 pair
     renderWithQueryClient(
       <JadeDistancesTab
         distanceOverrides={overrides}
-        savedDistanceOverrides={overrides}
         plantIds={plantIds}
         warehouseIds={warehouseIds}
         customerIds={customerIds}
@@ -342,7 +333,6 @@ describe("JadeDistancesTab — From/To filters (migrated to the shared FilterMen
     renderWithQueryClient(
       <JadeDistancesTab
         distanceOverrides={[...overrides, ...filterThresholdFillers]}
-        savedDistanceOverrides={[...overrides, ...filterThresholdFillers]}
         plantIds={plantIds}
         warehouseIds={warehouseIds}
         customerIds={customerIds}
@@ -360,7 +350,6 @@ describe("JadeDistancesTab — From/To filters (migrated to the shared FilterMen
     renderWithQueryClient(
       <JadeDistancesTab
         distanceOverrides={[...overrides, ...filterThresholdFillers]}
-        savedDistanceOverrides={[...overrides, ...filterThresholdFillers]}
         plantIds={plantIds}
         warehouseIds={warehouseIds}
         customerIds={customerIds}
@@ -381,7 +370,6 @@ describe("JadeDistancesTab — From/To filters (migrated to the shared FilterMen
     renderWithQueryClient(
       <JadeDistancesTab
         distanceOverrides={uidOverrides}
-        savedDistanceOverrides={uidOverrides}
         plantIds={["ap-1234"]}
         warehouseIds={warehouseIds}
         customerIds={customerIds}
@@ -408,7 +396,6 @@ describe("JadeDistancesTab — From/To filters (migrated to the shared FilterMen
     renderWithQueryClient(
       <JadeDistancesTab
         distanceOverrides={many}
-        savedDistanceOverrides={many}
         plantIds={plantIds}
         warehouseIds={warehouseIds}
         customerIds={many.map(o => o.toId)}
@@ -426,13 +413,12 @@ describe("JadeDistancesTab — From/To filters (migrated to the shared FilterMen
 });
 
 describe("JadeDistancesTab — the 4 override transitions, leg-discriminated", () => {
-  it("ADD: editing a base row's blank Override field creates a leg-discriminated override and highlights Changed", async () => {
+  it("ADD: editing a base row's blank Override field creates a leg-discriminated override", async () => {
     mockReferenceDistancesFetch();
     const onChange = vi.fn();
     renderWithQueryClient(
       <JadeDistancesTab
         distanceOverrides={[]}
-        savedDistanceOverrides={[]}
         plantIds={plantIds}
         warehouseIds={warehouseIds}
         customerIds={customerIds}
@@ -462,7 +448,6 @@ describe("JadeDistancesTab — the 4 override transitions, leg-discriminated", (
     renderWithQueryClient(
       <JadeDistancesTab
         distanceOverrides={overrides}
-        savedDistanceOverrides={overrides}
         plantIds={plantIds}
         warehouseIds={warehouseIds}
         customerIds={customerIds}
@@ -480,12 +465,11 @@ describe("JadeDistancesTab — the 4 override transitions, leg-discriminated", (
     ]);
   });
 
-  it("CLEAR: removing a current (unsaved) override reverts the base row to base — no override, no Changed badge", () => {
+  it("CLEAR: removing a current (unsaved) override reverts the base row to base — no override", () => {
     const onChange = vi.fn();
     renderWithQueryClient(
       <JadeDistancesTab
         distanceOverrides={[{ leg: "plant_to_warehouse", fromId: "plant-1", toId: "wh-1", distance: 999 }]}
-        savedDistanceOverrides={[]}
         plantIds={plantIds}
         warehouseIds={warehouseIds}
         customerIds={customerIds}
@@ -496,7 +480,7 @@ describe("JadeDistancesTab — the 4 override transitions, leg-discriminated", (
     expect(onChange).toHaveBeenCalledWith([]);
   });
 
-  it("CLEAR a previously-SAVED override: the row stays visible and Changed until Save", async () => {
+  it("CLEAR an override on an active base pair: the row stays visible, reverted to base", async () => {
     mockReferenceDistancesFetch();
     const saved: { leg: "plant_to_warehouse" | "warehouse_to_customer"; fromId: string; toId: string; distance: number }[] = [
       { leg: "plant_to_warehouse", fromId: "plant-1", toId: "wh-1", distance: 999 },
@@ -507,7 +491,6 @@ describe("JadeDistancesTab — the 4 override transitions, leg-discriminated", (
       return (
         <JadeDistancesTab
           distanceOverrides={rows}
-          savedDistanceOverrides={saved}
           plantIds={plantIds}
           warehouseIds={warehouseIds}
           customerIds={customerIds}
@@ -523,7 +506,6 @@ describe("JadeDistancesTab — the 4 override transitions, leg-discriminated", (
     };
     renderWithQueryClient(<Wrapper />);
     await waitFor(() => expect(screen.queryByTestId("data-table-loading")).not.toBeInTheDocument());
-    expect(screen.queryByTestId("badge-jadedistance-changed-plant_to_warehouse-plant-1-wh-1")).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByTestId("button-remove-jadedistance-plant_to_warehouse-plant-1-wh-1"));
 
@@ -531,7 +513,6 @@ describe("JadeDistancesTab — the 4 override transitions, leg-discriminated", (
     const row = screen.getByTestId("row-jadedistance-plant_to_warehouse-plant-1-wh-1");
     expect(row).toBeInTheDocument();
     expect(row).toHaveTextContent("100");
-    expect(screen.getByTestId("badge-jadedistance-changed-plant_to_warehouse-plant-1-wh-1")).toBeInTheDocument();
   });
 });
 
@@ -541,7 +522,6 @@ describe("JadeDistancesTab — status filter (inactive warehouse / excluded cust
     renderWithQueryClient(
       <JadeDistancesTab
         distanceOverrides={[]}
-        savedDistanceOverrides={[]}
         plantIds={plantIds}
         warehouseIds={warehouseIds}
         customerIds={customerIds}
@@ -566,7 +546,6 @@ describe("JadeDistancesTab — status filter (inactive warehouse / excluded cust
     renderWithQueryClient(
       <JadeDistancesTab
         distanceOverrides={[{ leg: "warehouse_to_customer", fromId: "wh-1", toId: "customer-1", distance: 55 }]}
-        savedDistanceOverrides={[]}
         plantIds={plantIds}
         warehouseIds={warehouseIds}
         customerIds={customerIds}
@@ -583,9 +562,6 @@ describe("JadeDistancesTab — status filter (inactive warehouse / excluded cust
     await user.type(screen.getByTestId("input-filter-from"), "wh-1");
     await user.type(screen.getByTestId("input-filter-to"), "customer-1");
     expect(screen.getByTestId("row-jadedistance-warehouse_to_customer-wh-1-customer-1")).toBeInTheDocument();
-    expect(
-      screen.getByTestId("badge-jadedistance-changed-warehouse_to_customer-wh-1-customer-1"),
-    ).toBeInTheDocument();
   });
 
   it("hides an excluded customer's outbound pair with no override", async () => {
@@ -593,7 +569,6 @@ describe("JadeDistancesTab — status filter (inactive warehouse / excluded cust
     renderWithQueryClient(
       <JadeDistancesTab
         distanceOverrides={[]}
-        savedDistanceOverrides={[]}
         plantIds={plantIds}
         warehouseIds={warehouseIds}
         customerIds={customerIds}
@@ -621,7 +596,6 @@ describe("JadeDistancesTab — added-entity override rows", () => {
     renderWithQueryClient(
       <JadeDistancesTab
         distanceOverrides={[{ leg: "warehouse_to_customer", fromId: "aw-1234", toId: "customer-1", distance: 42 }]}
-        savedDistanceOverrides={[]}
         plantIds={plantIds}
         warehouseIds={["aw-1234", ...warehouseIds]}
         customerIds={customerIds}
@@ -643,7 +617,6 @@ describe("JadeDistancesTab — added-entity override rows", () => {
     renderWithQueryClient(
       <JadeDistancesTab
         distanceOverrides={uidOverrides}
-        savedDistanceOverrides={uidOverrides}
         plantIds={plantIds}
         warehouseIds={["aw-1234"]}
         customerIds={customerIds}
@@ -668,7 +641,6 @@ describe("JadeDistancesTab — added-entity override rows", () => {
     renderWithQueryClient(
       <JadeDistancesTab
         distanceOverrides={overrides}
-        savedDistanceOverrides={overrides}
         plantIds={plantIds}
         warehouseIds={warehouseIds}
         customerIds={customerIds}
@@ -691,7 +663,6 @@ describe("JadeDistancesTab — estimated rows", () => {
     renderWithQueryClient(
       <JadeDistancesTab
         distanceOverrides={estimatedOverrides}
-        savedDistanceOverrides={estimatedOverrides}
         plantIds={plantIds}
         warehouseIds={warehouseIds}
         customerIds={customerIds}
@@ -717,7 +688,6 @@ describe("JadeDistancesTab — invalid input handling", () => {
     renderWithQueryClient(
       <JadeDistancesTab
         distanceOverrides={overrides}
-        savedDistanceOverrides={overrides}
         plantIds={plantIds}
         warehouseIds={warehouseIds}
         customerIds={customerIds}
@@ -739,7 +709,6 @@ describe("JadeDistancesTab — invalid input handling", () => {
     renderWithQueryClient(
       <JadeDistancesTab
         distanceOverrides={overrides}
-        savedDistanceOverrides={overrides}
         plantIds={plantIds}
         warehouseIds={warehouseIds}
         customerIds={customerIds}
@@ -759,7 +728,6 @@ describe("JadeDistancesTab — load/error states", () => {
     renderWithQueryClient(
       <JadeDistancesTab
         distanceOverrides={[{ leg: "warehouse_to_customer", fromId: "aw-1234", toId: "customer-1", distance: 42 }]}
-        savedDistanceOverrides={[]}
         plantIds={plantIds}
         warehouseIds={["aw-1234"]}
         customerIds={customerIds}
@@ -781,7 +749,6 @@ describe("JadeDistancesTab — add row (explicit Leg select, since leg is not in
     renderWithQueryClient(
       <JadeDistancesTab
         distanceOverrides={overrides}
-        savedDistanceOverrides={overrides}
         plantIds={plantIds}
         warehouseIds={warehouseIds}
         customerIds={customerIds}
@@ -808,7 +775,6 @@ describe("JadeDistancesTab — add row (explicit Leg select, since leg is not in
     renderWithQueryClient(
       <JadeDistancesTab
         distanceOverrides={overrides}
-        savedDistanceOverrides={overrides}
         plantIds={plantIds}
         warehouseIds={warehouseIds}
         customerIds={customerIds}
@@ -829,7 +795,6 @@ describe("JadeDistancesTab — add row (explicit Leg select, since leg is not in
     renderWithQueryClient(
       <JadeDistancesTab
         distanceOverrides={overrides}
-        savedDistanceOverrides={overrides}
         plantIds={plantIds}
         warehouseIds={warehouseIds}
         customerIds={customerIds}
@@ -856,7 +821,6 @@ describe("JadeDistancesTab — client-side reference validation (nice-to-have), 
     renderWithQueryClient(
       <JadeDistancesTab
         distanceOverrides={badOverrides}
-        savedDistanceOverrides={badOverrides}
         plantIds={plantIds}
         warehouseIds={warehouseIds}
         customerIds={customerIds}
@@ -870,7 +834,6 @@ describe("JadeDistancesTab — client-side reference validation (nice-to-have), 
     renderWithQueryClient(
       <JadeDistancesTab
         distanceOverrides={overrides}
-        savedDistanceOverrides={overrides}
         plantIds={plantIds}
         warehouseIds={warehouseIds}
         customerIds={customerIds}
@@ -891,7 +854,6 @@ describe("JadeDistancesTab — Upload/Download (wired to T7's legDistances entit
     renderWithQueryClient(
       <JadeDistancesTab
         distanceOverrides={overrides}
-        savedDistanceOverrides={overrides}
         plantIds={plantIds}
         warehouseIds={warehouseIds}
         customerIds={customerIds}
@@ -915,7 +877,6 @@ describe("JadeDistancesTab — Upload/Download (wired to T7's legDistances entit
     renderWithQueryClient(
       <JadeDistancesTab
         distanceOverrides={overrides}
-        savedDistanceOverrides={overrides}
         plantIds={plantIds}
         warehouseIds={warehouseIds}
         customerIds={customerIds}
@@ -939,7 +900,6 @@ describe("JadeDistancesTab — Upload/Download (wired to T7's legDistances entit
     renderWithQueryClient(
       <JadeDistancesTab
         distanceOverrides={overrides}
-        savedDistanceOverrides={overrides}
         plantIds={plantIds}
         warehouseIds={warehouseIds}
         customerIds={customerIds}
@@ -980,7 +940,6 @@ describe("JadeDistancesTab — Upload/Download (wired to T7's legDistances entit
     renderWithQueryClient(
       <JadeDistancesTab
         distanceOverrides={overrides}
-        savedDistanceOverrides={overrides}
         plantIds={plantIds}
         warehouseIds={warehouseIds}
         customerIds={customerIds}
@@ -1014,7 +973,6 @@ describe("JadeDistancesTab — pagination", () => {
     renderWithQueryClient(
       <JadeDistancesTab
         distanceOverrides={many}
-        savedDistanceOverrides={many}
         plantIds={plantIds}
         warehouseIds={warehouseIds}
         customerIds={many.map(o => o.toId)}
@@ -1037,7 +995,6 @@ describe("JadeDistancesTab — FilterMenu visibility threshold (B7)", () => {
     renderWithQueryClient(
       <JadeDistancesTab
         distanceOverrides={overrides}
-        savedDistanceOverrides={overrides}
         plantIds={plantIds}
         warehouseIds={warehouseIds}
         customerIds={customerIds}
@@ -1051,7 +1008,6 @@ describe("JadeDistancesTab — FilterMenu visibility threshold (B7)", () => {
     renderWithQueryClient(
       <JadeDistancesTab
         distanceOverrides={[...overrides, ...filterThresholdFillers]}
-        savedDistanceOverrides={[...overrides, ...filterThresholdFillers]}
         plantIds={plantIds}
         warehouseIds={warehouseIds}
         customerIds={customerIds}
@@ -1083,7 +1039,6 @@ describe("JadeDistancesTab — focus/filter-reset handling preserved (B7)", () =
           </button>
           <JadeDistancesTab
             distanceOverrides={many}
-            savedDistanceOverrides={many}
             plantIds={plantIds}
             warehouseIds={warehouseIds}
             customerIds={many.map(o => o.toId)}
@@ -1122,7 +1077,6 @@ describe("JadeDistancesTab — T11 identityById compatibility resolver (item 2)"
     renderWithQueryClient(
       <JadeDistancesTab
         distanceOverrides={overrides}
-        savedDistanceOverrides={overrides}
         plantIds={plantIds}
         warehouseIds={warehouseIds}
         customerIds={customerIds}
@@ -1141,7 +1095,6 @@ describe("JadeDistancesTab — T11 identityById compatibility resolver (item 2)"
     renderWithQueryClient(
       <JadeDistancesTab
         distanceOverrides={overrides}
-        savedDistanceOverrides={overrides}
         plantIds={plantIds}
         warehouseIds={warehouseIds}
         customerIds={customerIds}
@@ -1162,7 +1115,6 @@ describe("JadeDistancesTab — T11 identityById compatibility resolver (item 2)"
     renderWithQueryClient(
       <JadeDistancesTab
         distanceOverrides={overrides}
-        savedDistanceOverrides={overrides}
         plantIds={plantIds}
         warehouseIds={warehouseIds}
         customerIds={customerIds}
@@ -1215,7 +1167,6 @@ describe("JadeDistancesTab — chen-bands-units Task 12: display-unit draft cont
     renderWithToggle(
       <JadeDistancesTab
         distanceOverrides={singleOverride}
-        savedDistanceOverrides={singleOverride}
         plantIds={plantIds}
         warehouseIds={warehouseIds}
         customerIds={customerIds}
@@ -1238,7 +1189,6 @@ describe("JadeDistancesTab — chen-bands-units Task 12: display-unit draft cont
     renderWithToggle(
       <JadeDistancesTab
         distanceOverrides={singleOverride}
-        savedDistanceOverrides={singleOverride}
         plantIds={plantIds}
         warehouseIds={warehouseIds}
         customerIds={customerIds}
@@ -1258,7 +1208,6 @@ describe("JadeDistancesTab — chen-bands-units Task 12: display-unit draft cont
     renderWithToggle(
       <JadeDistancesTab
         distanceOverrides={singleOverride}
-        savedDistanceOverrides={singleOverride}
         plantIds={plantIds}
         warehouseIds={warehouseIds}
         customerIds={customerIds}
@@ -1284,7 +1233,6 @@ describe("JadeDistancesTab — chen-bands-units Task 12: display-unit draft cont
     renderWithToggle(
       <JadeDistancesTab
         distanceOverrides={singleOverride}
-        savedDistanceOverrides={singleOverride}
         plantIds={plantIds}
         warehouseIds={warehouseIds}
         customerIds={customerIds}
@@ -1310,7 +1258,6 @@ describe("JadeDistancesTab — chen-bands-units Task 12: display-unit draft cont
     renderWithToggle(
       <JadeDistancesTab
         distanceOverrides={[]}
-        savedDistanceOverrides={[]}
         plantIds={plantIds}
         warehouseIds={warehouseIds}
         customerIds={customerIds}
@@ -1335,7 +1282,6 @@ describe("JadeDistancesTab — chen-bands-units Task 12: display-unit draft cont
     renderWithToggle(
       <JadeDistancesTab
         distanceOverrides={singleOverride}
-        savedDistanceOverrides={singleOverride}
         plantIds={plantIds}
         warehouseIds={warehouseIds}
         customerIds={customerIds}
@@ -1373,7 +1319,6 @@ describe("ch9-tc-8 — derived $/ton and Min? columns", () => {
     return renderWithQueryClient(
       <JadeDistancesTab
         distanceOverrides={opts.distanceOverrides ?? []}
-        savedDistanceOverrides={opts.distanceOverrides ?? []}
         plantIds={plantIds}
         warehouseIds={warehouseIds}
         customerIds={customerIds}
@@ -1444,7 +1389,6 @@ describe("ch9-tc-8 — derived $/ton and Min? columns", () => {
     result.rerender(
       <JadeDistancesTab
         distanceOverrides={[]}
-        savedDistanceOverrides={[]}
         plantIds={plantIds}
         warehouseIds={warehouseIds}
         customerIds={customerIds}

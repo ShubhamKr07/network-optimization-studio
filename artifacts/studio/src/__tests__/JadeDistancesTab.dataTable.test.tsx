@@ -21,7 +21,7 @@ const plantIds = ["plant-1", "plant-2"];
 const warehouseIds = Array.from({ length: 60 }, (_, i) => `wh-${i + 1}`);
 const customerIds = ["cust-1", "cust-2"];
 // 120 plant→warehouse rows + 60 warehouse→customer rows = 180 → two pages (100 + 80).
-// plant-9 is an unknown plant; the very last row is unsaved (Changed).
+// plant-9 is an unknown plant.
 const rows: JadeDistanceOverride[] = [
   ...["plant-1", "plant-9"].flatMap(p =>
     warehouseIds.map((w, i) => ({
@@ -34,7 +34,6 @@ const rows: JadeDistanceOverride[] = [
   ),
   ...warehouseIds.map((w, i) => ({ leg: "warehouse_to_customer" as const, fromId: w, toId: "cust-1", distance: 50 + i })),
 ];
-const saved = rows.slice(0, 179);
 
 function renderTab(props: Partial<React.ComponentProps<typeof JadeDistancesTab>> = {}, extra?: ReactNode) {
   return render(
@@ -42,7 +41,6 @@ function renderTab(props: Partial<React.ComponentProps<typeof JadeDistancesTab>>
     {extra}
     <JadeDistancesTab
       distanceOverrides={rows}
-      savedDistanceOverrides={saved}
       plantIds={plantIds}
       warehouseIds={warehouseIds}
       customerIds={customerIds}
@@ -87,7 +85,6 @@ describe("JadeDistancesTab on DataTable (SCU-2.P4.5)", () => {
     // the $/ton testid sits on the <td> itself (P1 adapter rule)
     expect(screen.getByTestId(`cell-jadedistance-cost-${k}`).tagName).toBe("TD");
     fireEvent.click(screen.getByTestId("button-jadedistances-next"));
-    expect(screen.getByTestId("badge-jadedistance-changed-warehouse_to_customer-wh-60-cust-1")).toBeInTheDocument();
     fireEvent.click(screen.getByTestId("button-add-jadedistance-row"));
     expect(screen.getByTestId("select-new-jadedistance-leg")).toBeInTheDocument();
   });
@@ -118,11 +115,9 @@ describe("JadeDistancesTab on DataTable (SCU-2.P4.5)", () => {
     expect(screen.getByTestId("button-add-jadedistance-row")).toBeDisabled();
   });
 
-  it("amber on the changed row, sky on the estimated row", () => {
+  it("sky on the estimated row", () => {
     renderTab();
     expect(screen.getByTestId("row-jadedistance-plant_to_warehouse-plant-1-wh-1")).toHaveClass("bg-info-bg");
-    fireEvent.click(screen.getByTestId("button-jadedistances-next"));
-    expect(screen.getByTestId("row-jadedistance-warehouse_to_customer-wh-60-cust-1")).toHaveClass("bg-warning-bg");
   });
 
   it("focus jump: clears the filter and moves to the target's page", () => {
@@ -132,7 +127,6 @@ describe("JadeDistancesTab on DataTable (SCU-2.P4.5)", () => {
     rerender(
       <JadeDistancesTab
         distanceOverrides={rows}
-        savedDistanceOverrides={saved}
         plantIds={plantIds}
         warehouseIds={warehouseIds}
         customerIds={customerIds}
@@ -154,7 +148,6 @@ describe("JadeDistancesTab on DataTable (SCU-2.P4.5)", () => {
       return (
         <JadeDistancesTab
           distanceOverrides={r}
-          savedDistanceOverrides={rows.slice(0, 3)}
           plantIds={plantIds}
           warehouseIds={warehouseIds}
           customerIds={customerIds}
@@ -168,7 +161,6 @@ describe("JadeDistancesTab on DataTable (SCU-2.P4.5)", () => {
     fireEvent.change(screen.getByTestId(id), { target: { value: "333" } });
     fireEvent.blur(screen.getByTestId(id));
     expect(screen.getByTestId(id)).toHaveValue("333");
-    expect(screen.getByTestId("badge-jadedistance-changed-plant_to_warehouse-plant-1-wh-2")).toBeInTheDocument();
   });
   it("an OPEN add-row form goes read-only when history browsing starts (D2, transient controls)", () => {
     const { rerender } = renderTab();
@@ -184,7 +176,6 @@ describe("JadeDistancesTab on DataTable (SCU-2.P4.5)", () => {
     rerender(
       <JadeDistancesTab
         distanceOverrides={rows}
-        savedDistanceOverrides={saved}
         plantIds={plantIds}
         warehouseIds={warehouseIds}
         customerIds={customerIds}

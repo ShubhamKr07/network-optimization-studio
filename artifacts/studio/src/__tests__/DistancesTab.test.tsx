@@ -115,7 +115,6 @@ describe("DistancesTab — rendering (no reference matrix)", () => {
     renderWithQueryClient(
       <DistancesTab
         distanceOverrides={overrides}
-        savedDistanceOverrides={overrides}
         warehouseIds={["WH01", "WH02"]}
         customerIds={["C001", "C002"]}
         onChange={vi.fn()}
@@ -131,7 +130,6 @@ describe("DistancesTab — rendering (no reference matrix)", () => {
     renderWithQueryClient(
       <DistancesTab
         distanceOverrides={[]}
-        savedDistanceOverrides={[]}
         warehouseIds={["WH01"]}
         customerIds={["C001"]}
         onChange={vi.fn()}
@@ -146,7 +144,6 @@ describe("DistancesTab — rendering (no reference matrix)", () => {
     renderWithQueryClient(
       <DistancesTab
         distanceOverrides={overrides}
-        savedDistanceOverrides={overrides}
         warehouseIds={["WH01", "WH02"]}
         customerIds={["C001", "C002"]}
         onChange={vi.fn()}
@@ -164,7 +161,6 @@ describe("DistancesTab — merged table with a reference matrix", () => {
     renderWithQueryClient(
       <DistancesTab
         distanceOverrides={[]}
-        savedDistanceOverrides={[]}
         warehouseIds={["WH01"]}
         customerIds={["C001"]}
         onChange={vi.fn()}
@@ -184,7 +180,6 @@ describe("DistancesTab — merged table with a reference matrix", () => {
     renderWithQueryClient(
       <DistancesTab
         distanceOverrides={overrides}
-        savedDistanceOverrides={overrides}
         warehouseIds={["WH01", "WH02"]}
         customerIds={["C001", "C002"]}
         onChange={vi.fn()}
@@ -200,7 +195,6 @@ describe("DistancesTab — merged table with a reference matrix", () => {
     renderWithQueryClient(
       <DistancesTab
         distanceOverrides={overrides}
-        savedDistanceOverrides={overrides}
         warehouseIds={["WH01", "WH02"]}
         customerIds={["C001", "C002"]}
         onChange={vi.fn()}
@@ -214,7 +208,6 @@ describe("DistancesTab — merged table with a reference matrix", () => {
     renderWithQueryClient(
       <DistancesTab
         distanceOverrides={overrides}
-        savedDistanceOverrides={overrides}
         warehouseIds={["WH01", "WH02"]}
         customerIds={["C001", "C002"]}
         onChange={vi.fn()}
@@ -230,7 +223,6 @@ describe("DistancesTab — merged table with a reference matrix", () => {
     renderWithQueryClient(
       <DistancesTab
         distanceOverrides={overrides}
-        savedDistanceOverrides={overrides}
         warehouseIds={["WH01", "WH02"]}
         customerIds={["C001", "C002"]}
         onChange={vi.fn()}
@@ -247,7 +239,6 @@ describe("DistancesTab — merged table with a reference matrix", () => {
     const { unmount } = renderWithQueryClient(
       <DistancesTab
         distanceOverrides={overrides}
-        savedDistanceOverrides={overrides}
         warehouseIds={["WH01", "WH02"]}
         customerIds={["C001", "C002"]}
         onChange={vi.fn()}
@@ -262,7 +253,6 @@ describe("DistancesTab — merged table with a reference matrix", () => {
     renderWithQueryClient(
       <DistancesTab
         distanceOverrides={overrides}
-        savedDistanceOverrides={overrides}
         warehouseIds={["WH01", "WH02"]}
         customerIds={["C001", "C002"]}
         onChange={vi.fn()}
@@ -288,7 +278,6 @@ describe("DistancesTab — from/to filters", () => {
     renderWithQueryClient(
       <DistancesTab
         distanceOverrides={elevenOverrides}
-        savedDistanceOverrides={elevenOverrides}
         warehouseIds={["WH01", "WH02"]}
         customerIds={["C001", "C002"]}
         onChange={vi.fn()}
@@ -304,7 +293,6 @@ describe("DistancesTab — from/to filters", () => {
     renderWithQueryClient(
       <DistancesTab
         distanceOverrides={elevenOverrides}
-        savedDistanceOverrides={elevenOverrides}
         warehouseIds={["WH01", "WH02"]}
         customerIds={["C001", "C002"]}
         onChange={vi.fn()}
@@ -320,7 +308,6 @@ describe("DistancesTab — from/to filters", () => {
     renderWithQueryClient(
       <DistancesTab
         distanceOverrides={elevenOverrides}
-        savedDistanceOverrides={elevenOverrides}
         warehouseIds={["WH01", "WH02"]}
         customerIds={["C001", "C002"]}
         onChange={vi.fn()}
@@ -336,7 +323,6 @@ describe("DistancesTab — from/to filters", () => {
     renderWithQueryClient(
       <DistancesTab
         distanceOverrides={uidOverrides}
-        savedDistanceOverrides={uidOverrides}
         warehouseIds={["aw-1234"]}
         customerIds={["C001"]}
         onChange={vi.fn()}
@@ -355,7 +341,6 @@ describe("DistancesTab — from/to filters", () => {
     renderWithQueryClient(
       <DistancesTab
         distanceOverrides={overrides}
-        savedDistanceOverrides={overrides}
         warehouseIds={["WH01", "WH02"]}
         customerIds={["C001", "C002"]}
         onChange={vi.fn()}
@@ -378,13 +363,12 @@ describe("DistancesTab — from/to filters", () => {
 });
 
 describe("DistancesTab — the 4 mandated override transitions (resolution #4)", () => {
-  it("ADD: editing a base row's blank Override field creates a new override, highlights Changed, and keeps the base value shown", async () => {
+  it("ADD: editing a base row's blank Override field creates a new override and keeps the base value shown", async () => {
     mockReferenceDistancesFetch();
     const onChange = vi.fn();
     renderWithQueryClient(
       <DistancesTab
         distanceOverrides={[]}
-        savedDistanceOverrides={[]}
         warehouseIds={["WH01"]}
         customerIds={["C001"]}
         onChange={onChange}
@@ -410,7 +394,6 @@ describe("DistancesTab — the 4 mandated override transitions (resolution #4)",
     renderWithQueryClient(
       <DistancesTab
         distanceOverrides={overrides}
-        savedDistanceOverrides={overrides}
         warehouseIds={["WH01", "WH02"]}
         customerIds={["C001", "C002"]}
         onChange={onChange}
@@ -425,12 +408,11 @@ describe("DistancesTab — the 4 mandated override transitions (resolution #4)",
     ]);
   });
 
-  it("CLEAR: removing a current (unsaved) override reverts the base row to base — no override, no Changed badge", () => {
+  it("CLEAR: removing a current (unsaved) override reverts the base row to base — no override", () => {
     const onChange = vi.fn();
     renderWithQueryClient(
       <DistancesTab
         distanceOverrides={[{ fromId: "WH01", toId: "C001", distance: 999 }]}
-        savedDistanceOverrides={[]}
         warehouseIds={["WH01"]}
         customerIds={["C001"]}
         onChange={onChange}
@@ -440,12 +422,10 @@ describe("DistancesTab — the 4 mandated override transitions (resolution #4)",
     expect(onChange).toHaveBeenCalledWith([]);
   });
 
-  it("CLEAR a previously-SAVED override: the row stays visible and Changed until Save (not just reverted silently)", async () => {
+  it("CLEAR an override on an active base pair: the row stays visible, reverted to base", async () => {
     // A real base pair (WH01/C001, part of the mocked reference matrix) with
-    // no inactive/excluded status at all — clearing its saved override must
-    // still keep the row visible (it reverts to a plain base row) AND marked
-    // Changed until Save, since the override's ABSENCE now differs from what
-    // was last saved.
+    // no inactive/excluded status at all — clearing its override keeps the
+    // row visible as a plain base row.
     mockReferenceDistancesFetch();
     const saved = [{ fromId: "WH01", toId: "C001", distance: 999 }];
     const onChange = vi.fn();
@@ -454,7 +434,6 @@ describe("DistancesTab — the 4 mandated override transitions (resolution #4)",
       return (
         <DistancesTab
           distanceOverrides={rows}
-          savedDistanceOverrides={saved}
           warehouseIds={["WH01"]}
           customerIds={["C001"]}
           onChange={next => {
@@ -469,23 +448,20 @@ describe("DistancesTab — the 4 mandated override transitions (resolution #4)",
     };
     renderWithQueryClient(<Wrapper />);
     await waitFor(() => expect(screen.queryByTestId("data-table-loading")).not.toBeInTheDocument());
-    expect(screen.queryByTestId("badge-distance-changed-WH01-C001")).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByTestId("button-remove-distance-WH01-C001"));
 
     expect(onChange).toHaveBeenCalledWith([]);
-    // The row stays visible (it's a real base pair, WH01/C001 = 102) —
-    // reverted to base — but marked Changed since the saved state had an
-    // override and the current state doesn't.
+    // The row stays visible (it's a real base pair, WH01/C001 = 102),
+    // reverted to base.
     const row = screen.getByTestId("row-distance-WH01-C001");
     expect(row).toBeInTheDocument();
     expect(row).toHaveTextContent("102");
-    expect(screen.getByTestId("badge-distance-changed-WH01-C001")).toBeInTheDocument();
   });
 });
 
-describe("DistancesTab — resolution #2 combined regression: inactive/excluded base pair + saved override + clear", () => {
-  it("an inactive-warehouse pair with a SAVED override, then cleared, stays visible and Changed until Save", async () => {
+describe("DistancesTab — resolution #2 combined regression: inactive/excluded base pair + override + clear", () => {
+  it("an inactive-warehouse pair with an override, then cleared, drops out like any inactive/excluded base pair", async () => {
     mockReferenceDistancesFetch();
     const saved = [{ fromId: "WH01", toId: "C001", distance: 55 }];
     const onChange = vi.fn();
@@ -494,7 +470,6 @@ describe("DistancesTab — resolution #2 combined regression: inactive/excluded 
       return (
         <DistancesTab
           distanceOverrides={rows}
-          savedDistanceOverrides={saved}
           warehouseIds={["WH01"]}
           customerIds={["C001"]}
           onChange={next => {
@@ -511,20 +486,17 @@ describe("DistancesTab — resolution #2 combined regression: inactive/excluded 
     renderWithQueryClient(<Wrapper />);
     // Wait for the reference matrix to fully resolve (not just the row's
     // first appearance, which can happen mid-loading as a base===null "added"
-    // row before baseByKey picks it up) so isChangedRow's saved/current
-    // comparison reflects the real base pair, not a transient loading state.
+    // row before baseByKey picks it up).
     await waitFor(() => expect(screen.queryByTestId("data-table-loading")).not.toBeInTheDocument());
     expect(screen.getByTestId("row-distance-WH01-C001")).toBeInTheDocument();
-    expect(screen.queryByTestId("badge-distance-changed-WH01-C001")).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByTestId("button-remove-distance-WH01-C001"));
 
     expect(onChange).toHaveBeenCalledWith([]);
-    expect(screen.getByTestId("row-distance-WH01-C001")).toBeInTheDocument();
-    expect(screen.getByTestId("badge-distance-changed-WH01-C001")).toBeInTheDocument();
+    expect(screen.queryByTestId("row-distance-WH01-C001")).not.toBeInTheDocument();
   });
 
-  it("an excluded-customer pair with a SAVED override, then cleared, stays visible and Changed until Save", async () => {
+  it("an excluded-customer pair with an override, then cleared, drops out like any inactive/excluded base pair", async () => {
     mockReferenceDistancesFetch();
     const saved = [{ fromId: "WH01", toId: "C001", distance: 55 }];
     const onChange = vi.fn();
@@ -533,7 +505,6 @@ describe("DistancesTab — resolution #2 combined regression: inactive/excluded 
       return (
         <DistancesTab
           distanceOverrides={rows}
-          savedDistanceOverrides={saved}
           warehouseIds={["WH01"]}
           customerIds={["C001"]}
           onChange={next => {
@@ -554,8 +525,7 @@ describe("DistancesTab — resolution #2 combined regression: inactive/excluded 
     fireEvent.click(screen.getByTestId("button-remove-distance-WH01-C001"));
 
     expect(onChange).toHaveBeenCalledWith([]);
-    expect(screen.getByTestId("row-distance-WH01-C001")).toBeInTheDocument();
-    expect(screen.getByTestId("badge-distance-changed-WH01-C001")).toBeInTheDocument();
+    expect(screen.queryByTestId("row-distance-WH01-C001")).not.toBeInTheDocument();
   });
 });
 
@@ -565,7 +535,6 @@ describe("DistancesTab — resolution #3: an override on an inactive/excluded ba
     renderWithQueryClient(
       <DistancesTab
         distanceOverrides={[{ fromId: "WH01", toId: "C001", distance: 55 }]}
-        savedDistanceOverrides={[]}
         warehouseIds={["WH01"]}
         customerIds={["C001"]}
         onChange={vi.fn()}
@@ -575,7 +544,6 @@ describe("DistancesTab — resolution #3: an override on an inactive/excluded ba
       />,
     );
     await waitFor(() => expect(screen.getByTestId("row-distance-WH01-C001")).toBeInTheDocument());
-    expect(screen.getByTestId("badge-distance-changed-WH01-C001")).toBeInTheDocument();
   });
 
   it("a base pair with NO override on an inactive warehouse IS hidden (no bypass reason)", async () => {
@@ -583,7 +551,6 @@ describe("DistancesTab — resolution #3: an override on an inactive/excluded ba
     renderWithQueryClient(
       <DistancesTab
         distanceOverrides={[]}
-        savedDistanceOverrides={[]}
         warehouseIds={["WH01", "WH02"]}
         customerIds={["C001"]}
         onChange={vi.fn()}
@@ -603,7 +570,6 @@ describe("DistancesTab — added-entity override rows", () => {
     renderWithQueryClient(
       <DistancesTab
         distanceOverrides={[{ fromId: "aw-1234", toId: "C001", distance: 42 }]}
-        savedDistanceOverrides={[]}
         warehouseIds={["aw-1234"]}
         customerIds={["C001"]}
         onChange={vi.fn()}
@@ -625,7 +591,6 @@ describe("DistancesTab — added-entity override rows", () => {
     renderWithQueryClient(
       <DistancesTab
         distanceOverrides={uidOverrides}
-        savedDistanceOverrides={uidOverrides}
         warehouseIds={["aw-1234"]}
         customerIds={["C001"]}
         onChange={onChange}
@@ -642,7 +607,6 @@ describe("DistancesTab — added-entity override rows", () => {
     renderWithQueryClient(
       <DistancesTab
         distanceOverrides={uidOverrides}
-        savedDistanceOverrides={uidOverrides}
         warehouseIds={["aw-1234"]}
         customerIds={["C001"]}
         onChange={vi.fn()}
@@ -658,7 +622,6 @@ describe("DistancesTab — added-entity override rows", () => {
     renderWithQueryClient(
       <DistancesTab
         distanceOverrides={overrides}
-        savedDistanceOverrides={overrides}
         warehouseIds={["WH01", "WH02"]}
         customerIds={["C001", "C002"]}
         onChange={vi.fn()}
@@ -675,7 +638,6 @@ describe("DistancesTab — resolution #7: invalid input handling (whole-value va
     renderWithQueryClient(
       <DistancesTab
         distanceOverrides={overrides}
-        savedDistanceOverrides={overrides}
         warehouseIds={["WH01", "WH02"]}
         customerIds={["C001", "C002"]}
         onChange={onChange}
@@ -692,7 +654,6 @@ describe("DistancesTab — resolution #7: invalid input handling (whole-value va
     renderWithQueryClient(
       <DistancesTab
         distanceOverrides={overrides}
-        savedDistanceOverrides={overrides}
         warehouseIds={["WH01", "WH02"]}
         customerIds={["C001", "C002"]}
         onChange={onChange}
@@ -709,7 +670,6 @@ describe("DistancesTab — resolution #7: invalid input handling (whole-value va
     renderWithQueryClient(
       <DistancesTab
         distanceOverrides={overrides}
-        savedDistanceOverrides={overrides}
         warehouseIds={["WH01", "WH02"]}
         customerIds={["C001", "C002"]}
         onChange={onChange}
@@ -728,7 +688,6 @@ describe("DistancesTab — resolution #7: invalid input handling (whole-value va
     renderWithQueryClient(
       <DistancesTab
         distanceOverrides={overrides}
-        savedDistanceOverrides={overrides}
         warehouseIds={["WH01", "WH02"]}
         customerIds={["C001", "C002"]}
         onChange={onChange}
@@ -745,7 +704,6 @@ describe("DistancesTab — resolution #7: invalid input handling (whole-value va
     renderWithQueryClient(
       <DistancesTab
         distanceOverrides={overrides}
-        savedDistanceOverrides={overrides}
         warehouseIds={["WH01", "WH02"]}
         customerIds={["C001", "C002"]}
         onChange={onChange}
@@ -777,7 +735,6 @@ describe("DistancesTab — load/error states (resolution #6)", () => {
     renderWithQueryClient(
       <DistancesTab
         distanceOverrides={[{ fromId: "aw-1234", toId: "C001", distance: 42 }]}
-        savedDistanceOverrides={[]}
         warehouseIds={["aw-1234"]}
         customerIds={["C001"]}
         onChange={vi.fn()}
@@ -799,7 +756,6 @@ describe("DistancesTab — load/error states (resolution #6)", () => {
     renderWithQueryClient(
       <DistancesTab
         distanceOverrides={[{ fromId: "aw-1234", toId: "C001", distance: 42 }]}
-        savedDistanceOverrides={[]}
         warehouseIds={["aw-1234"]}
         customerIds={["C001"]}
         onChange={vi.fn()}
@@ -818,7 +774,6 @@ describe("DistancesTab — load/error states (resolution #6)", () => {
     renderWithQueryClient(
       <DistancesTab
         distanceOverrides={[{ fromId: "aw-1234", toId: "C001", distance: 42 }]}
-        savedDistanceOverrides={[]}
         warehouseIds={["aw-1234"]}
         customerIds={["C001"]}
         onChange={vi.fn()}
@@ -841,7 +796,6 @@ describe("DistancesTab — add row (unchanged form, separate from the merged tab
     renderWithQueryClient(
       <DistancesTab
         distanceOverrides={overrides}
-        savedDistanceOverrides={overrides}
         warehouseIds={["WH01", "WH02"]}
         customerIds={["C001", "C002"]}
         onChange={onChange}
@@ -861,7 +815,6 @@ describe("DistancesTab — add row (unchanged form, separate from the merged tab
     renderWithQueryClient(
       <DistancesTab
         distanceOverrides={overrides}
-        savedDistanceOverrides={overrides}
         warehouseIds={["WH01", "WH02"]}
         customerIds={["C001", "C002"]}
         onChange={onChange}
@@ -881,7 +834,6 @@ describe("DistancesTab — add row (unchanged form, separate from the merged tab
     renderWithQueryClient(
       <DistancesTab
         distanceOverrides={overrides}
-        savedDistanceOverrides={overrides}
         warehouseIds={["WH01", "WH02"]}
         customerIds={["C001", "C002"]}
         onChange={onChange}
@@ -904,7 +856,6 @@ describe("DistancesTab — client-side reference validation (nice-to-have)", () 
     renderWithQueryClient(
       <DistancesTab
         distanceOverrides={badOverrides}
-        savedDistanceOverrides={badOverrides}
         warehouseIds={["WH01", "WH02"]}
         customerIds={["C001", "C002"]}
         onChange={vi.fn()}
@@ -918,7 +869,6 @@ describe("DistancesTab — client-side reference validation (nice-to-have)", () 
     renderWithQueryClient(
       <DistancesTab
         distanceOverrides={badOverrides}
-        savedDistanceOverrides={badOverrides}
         warehouseIds={["WH01", "WH02"]}
         customerIds={["C001", "C002"]}
         onChange={vi.fn()}
@@ -931,7 +881,6 @@ describe("DistancesTab — client-side reference validation (nice-to-have)", () 
     renderWithQueryClient(
       <DistancesTab
         distanceOverrides={overrides}
-        savedDistanceOverrides={overrides}
         warehouseIds={["WH01", "WH02"]}
         customerIds={["C001", "C002"]}
         onChange={vi.fn()}
@@ -953,7 +902,6 @@ describe("DistancesTab — estimated rows (T9)", () => {
     renderWithQueryClient(
       <DistancesTab
         distanceOverrides={estimatedOverrides}
-        savedDistanceOverrides={estimatedOverrides}
         warehouseIds={["WH01", "WH02"]}
         customerIds={["C001", "C002"]}
         onChange={vi.fn()}
@@ -967,7 +915,6 @@ describe("DistancesTab — estimated rows (T9)", () => {
     renderWithQueryClient(
       <DistancesTab
         distanceOverrides={overrides}
-        savedDistanceOverrides={overrides}
         warehouseIds={["WH01", "WH02"]}
         customerIds={["C001", "C002"]}
         onChange={vi.fn()}
@@ -982,7 +929,6 @@ describe("DistancesTab — estimated rows (T9)", () => {
     renderWithQueryClient(
       <DistancesTab
         distanceOverrides={estimatedOverrides}
-        savedDistanceOverrides={estimatedOverrides}
         warehouseIds={["WH01", "WH02"]}
         customerIds={["C001", "C002"]}
         onChange={onChange}
@@ -1005,7 +951,6 @@ describe("DistancesTab — Upload/Download (mirrors WarehousesTab's A1.3 wiring)
     renderWithQueryClient(
       <DistancesTab
         distanceOverrides={overrides}
-        savedDistanceOverrides={overrides}
         warehouseIds={["WH01", "WH02"]}
         customerIds={["C001", "C002"]}
         onChange={vi.fn()}
@@ -1025,7 +970,6 @@ describe("DistancesTab — Upload/Download (mirrors WarehousesTab's A1.3 wiring)
     renderWithQueryClient(
       <DistancesTab
         distanceOverrides={overrides}
-        savedDistanceOverrides={overrides}
         warehouseIds={["WH01", "WH02"]}
         customerIds={["C001", "C002"]}
         onChange={vi.fn()}
@@ -1048,7 +992,6 @@ describe("DistancesTab — Upload/Download (mirrors WarehousesTab's A1.3 wiring)
     renderWithQueryClient(
       <DistancesTab
         distanceOverrides={overrides}
-        savedDistanceOverrides={overrides}
         warehouseIds={["WH01", "WH02"]}
         customerIds={["C001", "C002"]}
         onChange={vi.fn()}
@@ -1074,7 +1017,6 @@ describe("DistancesTab — Upload/Download (mirrors WarehousesTab's A1.3 wiring)
     renderWithQueryClient(
       <DistancesTab
         distanceOverrides={overrides}
-        savedDistanceOverrides={overrides}
         warehouseIds={["WH01", "WH02"]}
         customerIds={["C001", "C002"]}
         onChange={vi.fn()}
@@ -1108,7 +1050,6 @@ describe("DistancesTab — pagination (single pager over the merged set)", () =>
     renderWithQueryClient(
       <DistancesTab
         distanceOverrides={many}
-        savedDistanceOverrides={many}
         warehouseIds={many.map(o => o.fromId)}
         customerIds={many.map(o => o.toId)}
         onChange={vi.fn()}
@@ -1137,7 +1078,6 @@ describe("DistancesTab — pagination (single pager over the merged set)", () =>
       return (
         <DistancesTab
           distanceOverrides={rows}
-          savedDistanceOverrides={rows}
           warehouseIds={rows.map(o => o.fromId)}
           customerIds={rows.map(o => o.toId)}
           onChange={next => setRows(next)}
@@ -1163,7 +1103,6 @@ describe("DistancesTab — pagination (single pager over the merged set)", () =>
     const { rerender } = renderWithQueryClient(
       <DistancesTab
         distanceOverrides={many}
-        savedDistanceOverrides={many}
         warehouseIds={many.map(o => o.fromId)}
         customerIds={many.map(o => o.toId)}
         onChange={vi.fn()}
@@ -1187,7 +1126,6 @@ describe("DistancesTab — pagination (single pager over the merged set)", () =>
     rerender(
       <DistancesTab
         distanceOverrides={many}
-        savedDistanceOverrides={many}
         warehouseIds={many.map(o => o.fromId)}
         customerIds={many.map(o => o.toId)}
         onChange={vi.fn()}
@@ -1206,7 +1144,6 @@ describe("DistancesTab — pagination (single pager over the merged set)", () =>
     renderWithQueryClient(
       <DistancesTab
         distanceOverrides={[]}
-        savedDistanceOverrides={[]}
         warehouseIds={["WH01"]}
         customerIds={["C001"]}
         onChange={vi.fn()}
@@ -1230,7 +1167,6 @@ describe("DistancesTab — Chen city-only label (locationById, state: \"\")", ()
     renderWithQueryClient(
       <DistancesTab
         distanceOverrides={overrides}
-        savedDistanceOverrides={overrides}
         warehouseIds={["WH01", "WH02"]}
         customerIds={["C001", "C002"]}
         onChange={vi.fn()}
@@ -1253,7 +1189,6 @@ describe("DistancesTab — Chen city-only label (locationById, state: \"\")", ()
     renderWithQueryClient(
       <DistancesTab
         distanceOverrides={overrides}
-        savedDistanceOverrides={overrides}
         warehouseIds={["WH01", "WH02"]}
         customerIds={["C001", "C002"]}
         onChange={vi.fn()}
@@ -1284,7 +1219,6 @@ describe("DistancesTab — T11 identityById upgrade (item 2)", () => {
     renderWithQueryClient(
       <DistancesTab
         distanceOverrides={rows}
-        savedDistanceOverrides={rows}
         warehouseIds={rows.map(r => r.fromId)}
         customerIds={rows.map(r => r.toId)}
         onChange={vi.fn()}
@@ -1300,7 +1234,6 @@ describe("DistancesTab — T11 identityById upgrade (item 2)", () => {
     renderWithQueryClient(
       <DistancesTab
         distanceOverrides={rows}
-        savedDistanceOverrides={rows}
         warehouseIds={rows.map(r => r.fromId)}
         customerIds={rows.map(r => r.toId)}
         onChange={vi.fn()}
@@ -1320,7 +1253,6 @@ describe("DistancesTab — T11 identityById upgrade (item 2)", () => {
     renderWithQueryClient(
       <DistancesTab
         distanceOverrides={rows}
-        savedDistanceOverrides={rows}
         warehouseIds={rows.map(r => r.fromId)}
         customerIds={rows.map(r => r.toId)}
         onChange={vi.fn()}
@@ -1347,7 +1279,6 @@ describe("DistancesTab — T11 identityById upgrade (item 2)", () => {
     renderWithQueryClient(
       <DistancesTab
         distanceOverrides={rows}
-        savedDistanceOverrides={rows}
         warehouseIds={rows.map(r => r.fromId)}
         customerIds={rows.map(r => r.toId)}
         onChange={vi.fn()}
@@ -1403,7 +1334,6 @@ describe("DistancesTab — chen-bands-units Task 12: display-unit draft contract
     renderWithToggle(
       <DistancesTab
         distanceOverrides={[{ fromId: "WH01", toId: "C001", distance: 10 }]}
-        savedDistanceOverrides={[{ fromId: "WH01", toId: "C001", distance: 10 }]}
         warehouseIds={["WH01"]}
         customerIds={["C001"]}
         onChange={onChange}
@@ -1421,7 +1351,6 @@ describe("DistancesTab — chen-bands-units Task 12: display-unit draft contract
     renderWithToggle(
       <DistancesTab
         distanceOverrides={[{ fromId: "WH01", toId: "C001", distance: 10 }]}
-        savedDistanceOverrides={[{ fromId: "WH01", toId: "C001", distance: 10 }]}
         warehouseIds={["WH01"]}
         customerIds={["C001"]}
         onChange={onChange}
@@ -1439,7 +1368,6 @@ describe("DistancesTab — chen-bands-units Task 12: display-unit draft contract
     renderWithToggle(
       <DistancesTab
         distanceOverrides={[{ fromId: "WH01", toId: "C001", distance: 10 }]}
-        savedDistanceOverrides={[{ fromId: "WH01", toId: "C001", distance: 10 }]}
         warehouseIds={["WH01"]}
         customerIds={["C001"]}
         onChange={vi.fn()}
@@ -1464,7 +1392,6 @@ describe("DistancesTab — chen-bands-units Task 12: display-unit draft contract
     renderWithToggle(
       <DistancesTab
         distanceOverrides={[{ fromId: "WH01", toId: "C001", distance: 10 }]}
-        savedDistanceOverrides={[{ fromId: "WH01", toId: "C001", distance: 10 }]}
         warehouseIds={["WH01"]}
         customerIds={["C001"]}
         onChange={onChange}
@@ -1488,7 +1415,6 @@ describe("DistancesTab — chen-bands-units Task 12: display-unit draft contract
     renderWithToggle(
       <DistancesTab
         distanceOverrides={[]}
-        savedDistanceOverrides={[]}
         warehouseIds={["WH01"]}
         customerIds={["C001"]}
         onChange={onChange}
@@ -1509,7 +1435,6 @@ describe("DistancesTab — chen-bands-units Task 12: display-unit draft contract
     renderWithToggle(
       <DistancesTab
         distanceOverrides={[{ fromId: "WH01", toId: "C001", distance: 10 }]}
-        savedDistanceOverrides={[{ fromId: "WH01", toId: "C001", distance: 10 }]}
         warehouseIds={["WH01"]}
         customerIds={["C001"]}
         onChange={onChange}
@@ -1529,7 +1454,6 @@ describe("DistancesTab — chen-bands-units Task 12: display-unit draft contract
     renderWithToggle(
       <DistancesTab
         distanceOverrides={[{ fromId: "WH01", toId: "C001", distance: 10 }]}
-        savedDistanceOverrides={[{ fromId: "WH01", toId: "C001", distance: 10 }]}
         warehouseIds={["WH01"]}
         customerIds={["C001"]}
         onChange={onChange}

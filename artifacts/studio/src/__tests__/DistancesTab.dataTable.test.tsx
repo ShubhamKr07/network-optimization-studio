@@ -1,6 +1,6 @@
 // SCU-2.P4.3 — DistancesTab on the shared DataTable (spec B2.1–B2.4, D2).
 // Pins: every testid in the matrix map is still emitted (plus the new menu
-// triggers), history read-only reaches every control, the amber changed
+// triggers), history read-only reaches every control, the unknown-id warning
 // row, numbers right-aligned, the pager only above 100 rows, and one edit
 // round-trip through a stateful parent.
 
@@ -23,15 +23,13 @@ function Providers({ children }: { children: ReactNode }) {
 }
 
 // 3 warehouses × 60 customers = 180 rows → two pages (100 + 80; WH03 starts on page 2).
-// WH03 and C020+ are unknown ids (warning icons); WH02→C005 is estimated; the last two
-// rows differ from the saved state (Changed, amber).
+// WH03 and C020+ are unknown ids (warning icons); WH02→C005 is estimated.
 const current: DistanceOverride[] = [];
 for (const w of ["WH01", "WH02", "WH03"]) {
   for (let c = 1; c <= 60; c++) {
     current.push({ fromId: w, toId: `C${String(c).padStart(3, "0")}`, distance: 100 + c, estimated: w === "WH02" && c === 5 });
   }
 }
-const saved = current.slice(0, 179).map((o, i) => (i === 178 ? { ...o, distance: 1 } : o));
 const warehouseIds = ["WH01", "WH02"];
 const customerIds = Array.from({ length: 19 }, (_, i) => `C${String(i + 1).padStart(3, "0")}`);
 
@@ -41,7 +39,6 @@ function renderTab(props: Partial<React.ComponentProps<typeof DistancesTab>> = {
     {extra}
     <DistancesTab
       distanceOverrides={current}
-      savedDistanceOverrides={saved}
       warehouseIds={warehouseIds}
       customerIds={customerIds}
       onChange={vi.fn()}
@@ -82,7 +79,6 @@ describe("DistancesTab on DataTable (SCU-2.P4.3)", () => {
     expect(screen.getByTestId("distances-page-indicator")).toHaveTextContent("Page 1 of 2");
     fireEvent.click(screen.getByTestId("button-distances-next"));
     expect(screen.getByTestId("warning-unknown-from-WH03-C020")).toBeInTheDocument();
-    expect(screen.getByTestId("badge-distance-changed-WH03-C060")).toBeInTheDocument();
     fireEvent.click(screen.getByTestId("button-download-distances"));
     expect(screen.getByTestId("button-export-distances-csv")).toBeInTheDocument();
     expect(screen.getByTestId("button-export-distances-json")).toBeInTheDocument();
@@ -112,10 +108,10 @@ describe("DistancesTab on DataTable (SCU-2.P4.3)", () => {
   });
 
   it("the pager is hidden at ≤ 100 rows and the empty state keeps its testid", () => {
-    const { unmount } = renderTab({ distanceOverrides: current.slice(0, 100), savedDistanceOverrides: current.slice(0, 100) });
+    const { unmount } = renderTab({ distanceOverrides: current.slice(0, 100) });
     expect(screen.queryByTestId("distances-page-indicator")).toBeNull();
     unmount();
-    renderTab({ distanceOverrides: [], savedDistanceOverrides: [] });
+    renderTab({ distanceOverrides: [] });
     expect(screen.getByTestId("distances-tab-empty")).toHaveTextContent("No distance overrides yet");
     expect(screen.getByTestId("button-add-distance-row")).toBeInTheDocument();
   });
@@ -129,13 +125,6 @@ describe("DistancesTab on DataTable (SCU-2.P4.3)", () => {
     expect(headers[0]).not.toHaveClass("text-right");
     const cells = within(screen.getByTestId("row-distance-WH01-C001")).getAllByRole("cell");
     expect(cells[3]).toHaveClass("text-right");
-  });
-
-  it("amber: a row that differs from the saved state is highlighted; an unchanged one is not", () => {
-    renderTab();
-    fireEvent.click(screen.getByTestId("button-distances-next"));
-    expect(screen.getByTestId("row-distance-WH03-C060")).toHaveClass("bg-warning-bg");
-    expect(screen.getByTestId("row-distance-WH03-C011")).not.toHaveClass("bg-warning-bg");
   });
 
   it("history read-only (D2): override inputs, remove buttons and the add trigger are disabled", () => {
@@ -152,13 +141,12 @@ describe("DistancesTab on DataTable (SCU-2.P4.3)", () => {
     expect(screen.getByTestId("button-remove-distance-WH01-C001")).toBeEnabled();
   });
 
-  it("edit round-trip: committing an override reaches the parent and re-renders as Changed", () => {
+  it("edit round-trip: committing an override reaches the parent and re-renders", () => {
     function Parent() {
       const [rows, setRows] = useState(current.slice(0, 3));
       return (
         <DistancesTab
           distanceOverrides={rows}
-          savedDistanceOverrides={current.slice(0, 3)}
           warehouseIds={warehouseIds}
           customerIds={customerIds}
           onChange={setRows}
@@ -171,8 +159,6 @@ describe("DistancesTab on DataTable (SCU-2.P4.3)", () => {
     fireEvent.change(input, { target: { value: "777" } });
     fireEvent.blur(input);
     expect(screen.getByTestId("input-distance-WH01-C002")).toHaveValue("777");
-    expect(screen.getByTestId("badge-distance-changed-WH01-C002")).toBeInTheDocument();
-    expect(screen.getByTestId("row-distance-WH01-C002")).toHaveClass("bg-warning-bg");
   });
 
   it("focus jump: clears an active filter and moves to the target's page (jsdom proves the page; Playwright proves the scroll)", () => {
@@ -183,7 +169,6 @@ describe("DistancesTab on DataTable (SCU-2.P4.3)", () => {
     rerender(
       <DistancesTab
         distanceOverrides={current}
-        savedDistanceOverrides={saved}
         warehouseIds={warehouseIds}
         customerIds={customerIds}
         onChange={vi.fn()}
@@ -210,7 +195,6 @@ describe("DistancesTab on DataTable (SCU-2.P4.3)", () => {
     rerender(
       <DistancesTab
         distanceOverrides={current}
-        savedDistanceOverrides={saved}
         warehouseIds={warehouseIds}
         customerIds={customerIds}
         onChange={vi.fn()}

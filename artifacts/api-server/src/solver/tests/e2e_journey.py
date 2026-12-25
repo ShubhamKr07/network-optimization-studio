@@ -56,7 +56,7 @@ DEFAULT_URL = "http://localhost:3001"
 BASE_URL    = (sys.argv[1].rstrip("/") if len(sys.argv) > 1 and sys.argv[1].startswith("http") else DEFAULT_URL)
 SECTION     = (sys.argv[2].lower() if len(sys.argv) > 2 else
                (sys.argv[1].lower() if len(sys.argv) > 1 and not sys.argv[1].startswith("http") else "all"))
-_run_id     = int(time.time())
+_run_id     = time.time_ns()  # ns, not s: two sections started in the same second must not collide (409)
 TEST_EMAIL  = f"journey_test_{_run_id}@example.test"
 TEST_PASSWORD = "journey-test-pw-12345"
 

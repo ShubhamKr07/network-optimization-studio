@@ -80,7 +80,6 @@ describe("LaneCostsTab — rendering", () => {
     render(
       <LaneCostsTab
         laneCostOverrides={overrides}
-        savedLaneCostOverrides={overrides}
         mineIds={["MN01", "MN02"]}
         stationIds={["ST001", "ST002"]}
         onChange={vi.fn()}
@@ -98,7 +97,6 @@ describe("LaneCostsTab — rendering", () => {
     render(
       <LaneCostsTab
         laneCostOverrides={[]}
-        savedLaneCostOverrides={[]}
         mineIds={["MN01"]}
         stationIds={["ST001"]}
         onChange={vi.fn()}
@@ -121,7 +119,6 @@ describe("LaneCostsTab — from/to filters", () => {
     render(
       <LaneCostsTab
         laneCostOverrides={elevenOverrides}
-        savedLaneCostOverrides={elevenOverrides}
         mineIds={["MN01", "MN02"]}
         stationIds={["ST001", "ST002"]}
         onChange={vi.fn()}
@@ -137,7 +134,6 @@ describe("LaneCostsTab — from/to filters", () => {
     render(
       <LaneCostsTab
         laneCostOverrides={elevenOverrides}
-        savedLaneCostOverrides={elevenOverrides}
         mineIds={["MN01", "MN02"]}
         stationIds={["ST001", "ST002"]}
         onChange={vi.fn()}
@@ -156,7 +152,6 @@ describe("LaneCostsTab — inline edit", () => {
     render(
       <LaneCostsTab
         laneCostOverrides={overrides}
-        savedLaneCostOverrides={overrides}
         mineIds={["MN01", "MN02"]}
         stationIds={["ST001", "ST002"]}
         onChange={onChange}
@@ -178,7 +173,6 @@ describe("LaneCostsTab — inline edit", () => {
     render(
       <LaneCostsTab
         laneCostOverrides={overrides}
-        savedLaneCostOverrides={overrides}
         mineIds={["MN01", "MN02"]}
         stationIds={["ST001", "ST002"]}
         onChange={onChange}
@@ -192,57 +186,12 @@ describe("LaneCostsTab — inline edit", () => {
   });
 });
 
-describe("LaneCostsTab — changed-row highlight", () => {
-  it("marks a row changed when its cost differs from the saved baseline", () => {
-    const edited = [{ fromId: "MN01", toId: "ST001", cost: 999 }, overrides[1], overrides[2]];
-    render(
-      <LaneCostsTab
-        laneCostOverrides={edited}
-        savedLaneCostOverrides={overrides}
-        mineIds={["MN01", "MN02"]}
-        stationIds={["ST001", "ST002"]}
-        onChange={vi.fn()}
-      />,
-    );
-    expect(screen.getByTestId("badge-lanecost-changed-MN01-ST001")).toBeInTheDocument();
-    expect(screen.queryByTestId("badge-lanecost-changed-MN01-ST002")).not.toBeInTheDocument();
-  });
-
-  it("marks a brand-new row (absent from the saved baseline) as changed", () => {
-    const withNew = [...overrides, { fromId: "MN02", toId: "ST002", cost: 42 }];
-    render(
-      <LaneCostsTab
-        laneCostOverrides={withNew}
-        savedLaneCostOverrides={overrides}
-        mineIds={["MN01", "MN02"]}
-        stationIds={["ST001", "ST002"]}
-        onChange={vi.fn()}
-      />,
-    );
-    expect(screen.getByTestId("badge-lanecost-changed-MN02-ST002")).toBeInTheDocument();
-  });
-
-  it("a row unchanged from the saved baseline has no changed badge", () => {
-    render(
-      <LaneCostsTab
-        laneCostOverrides={overrides}
-        savedLaneCostOverrides={overrides}
-        mineIds={["MN01", "MN02"]}
-        stationIds={["ST001", "ST002"]}
-        onChange={vi.fn()}
-      />,
-    );
-    expect(screen.queryByTestId("badge-lanecost-changed-MN01-ST001")).not.toBeInTheDocument();
-  });
-});
-
 describe("LaneCostsTab — add row", () => {
   it("adding a new row via the form produces a new laneCostOverrides entry", async () => {
     const onChange = vi.fn();
     render(
       <LaneCostsTab
         laneCostOverrides={overrides}
-        savedLaneCostOverrides={overrides}
         mineIds={["MN01", "MN02"]}
         stationIds={["ST001", "ST002"]}
         onChange={onChange}
@@ -262,7 +211,6 @@ describe("LaneCostsTab — add row", () => {
     render(
       <LaneCostsTab
         laneCostOverrides={overrides}
-        savedLaneCostOverrides={overrides}
         mineIds={["MN01", "MN02"]}
         stationIds={["ST001", "ST002"]}
         onChange={onChange}
@@ -282,7 +230,6 @@ describe("LaneCostsTab — add row", () => {
     render(
       <LaneCostsTab
         laneCostOverrides={overrides}
-        savedLaneCostOverrides={overrides}
         mineIds={["MN01", "MN02"]}
         stationIds={["ST001", "ST002"]}
         onChange={onChange}
@@ -305,7 +252,6 @@ describe("LaneCostsTab — client-side reference validation (nice-to-have)", () 
     render(
       <LaneCostsTab
         laneCostOverrides={badOverrides}
-        savedLaneCostOverrides={badOverrides}
         mineIds={["MN01", "MN02"]}
         stationIds={["ST001", "ST002"]}
         onChange={vi.fn()}
@@ -319,7 +265,6 @@ describe("LaneCostsTab — client-side reference validation (nice-to-have)", () 
     render(
       <LaneCostsTab
         laneCostOverrides={badOverrides}
-        savedLaneCostOverrides={badOverrides}
         mineIds={["MN01", "MN02"]}
         stationIds={["ST001", "ST002"]}
         onChange={vi.fn()}
@@ -332,7 +277,6 @@ describe("LaneCostsTab — client-side reference validation (nice-to-have)", () 
     render(
       <LaneCostsTab
         laneCostOverrides={overrides}
-        savedLaneCostOverrides={overrides}
         mineIds={["MN01", "MN02"]}
         stationIds={["ST001", "ST002"]}
         onChange={vi.fn()}
@@ -353,7 +297,6 @@ describe("LaneCostsTab — displayCodeById (Followup)", () => {
     render(
       <LaneCostsTab
         laneCostOverrides={uidOverrides}
-        savedLaneCostOverrides={uidOverrides}
         mineIds={["am-5678"]}
         stationIds={["ST001"]}
         onChange={vi.fn()}
@@ -369,7 +312,6 @@ describe("LaneCostsTab — displayCodeById (Followup)", () => {
     render(
       <LaneCostsTab
         laneCostOverrides={overrides}
-        savedLaneCostOverrides={overrides}
         mineIds={["MN01", "MN02"]}
         stationIds={["ST001", "ST002"]}
         onChange={vi.fn()}
@@ -385,7 +327,6 @@ describe("LaneCostsTab — displayCodeById (Followup)", () => {
     render(
       <LaneCostsTab
         laneCostOverrides={uidOverrides}
-        savedLaneCostOverrides={uidOverrides}
         mineIds={["am-5678"]}
         stationIds={["ST001"]}
         onChange={onChange}
@@ -406,7 +347,6 @@ describe("LaneCostsTab — Upload/Download (mirrors DistancesTab's wiring)", () 
     render(
       <LaneCostsTab
         laneCostOverrides={overrides}
-        savedLaneCostOverrides={overrides}
         mineIds={["MN01", "MN02"]}
         stationIds={["ST001", "ST002"]}
         onChange={vi.fn()}
@@ -424,7 +364,6 @@ describe("LaneCostsTab — Upload/Download (mirrors DistancesTab's wiring)", () 
     renderWithQueryClient(
       <LaneCostsTab
         laneCostOverrides={overrides}
-        savedLaneCostOverrides={overrides}
         mineIds={["MN01", "MN02"]}
         stationIds={["ST001", "ST002"]}
         onChange={vi.fn()}
@@ -447,7 +386,6 @@ describe("LaneCostsTab — Upload/Download (mirrors DistancesTab's wiring)", () 
     renderWithQueryClient(
       <LaneCostsTab
         laneCostOverrides={overrides}
-        savedLaneCostOverrides={overrides}
         mineIds={["MN01", "MN02"]}
         stationIds={["ST001", "ST002"]}
         onChange={vi.fn()}
@@ -474,7 +412,6 @@ describe("LaneCostsTab — Upload/Download (mirrors DistancesTab's wiring)", () 
     renderWithQueryClient(
       <LaneCostsTab
         laneCostOverrides={overrides}
-        savedLaneCostOverrides={overrides}
         mineIds={["MN01", "MN02"]}
         stationIds={["ST001", "ST002"]}
         onChange={vi.fn()}
@@ -512,7 +449,6 @@ describe("LaneCostsTab — T11 identityById upgrade (item 2)", () => {
     render(
       <LaneCostsTab
         laneCostOverrides={rows}
-        savedLaneCostOverrides={rows}
         mineIds={["MN01"]}
         stationIds={rows.map(r => r.toId)}
         onChange={vi.fn()}
@@ -528,7 +464,6 @@ describe("LaneCostsTab — T11 identityById upgrade (item 2)", () => {
     render(
       <LaneCostsTab
         laneCostOverrides={rows}
-        savedLaneCostOverrides={rows}
         mineIds={["MN01"]}
         stationIds={rows.map(r => r.toId)}
         onChange={vi.fn()}
@@ -550,7 +485,6 @@ describe("LaneCostsTab — T11 identityById upgrade (item 2)", () => {
     render(
       <LaneCostsTab
         laneCostOverrides={rows}
-        savedLaneCostOverrides={rows}
         mineIds={["MN01"]}
         stationIds={rows.map(r => r.toId)}
         onChange={vi.fn()}
@@ -601,7 +535,6 @@ describe("LaneCostsTab — chen-bands-units Task 12: display-unit draft contract
     renderWithToggle(
       <LaneCostsTab
         laneCostOverrides={[{ fromId: "MN01", toId: "ST001", cost: 10 }]}
-        savedLaneCostOverrides={[{ fromId: "MN01", toId: "ST001", cost: 10 }]}
         mineIds={["MN01"]}
         stationIds={["ST001"]}
         onChange={onChange}
@@ -624,7 +557,6 @@ describe("LaneCostsTab — chen-bands-units Task 12: display-unit draft contract
     renderWithToggle(
       <LaneCostsTab
         laneCostOverrides={[{ fromId: "MN01", toId: "ST001", cost: 10 }]}
-        savedLaneCostOverrides={[{ fromId: "MN01", toId: "ST001", cost: 10 }]}
         mineIds={["MN01"]}
         stationIds={["ST001"]}
         onChange={vi.fn()}
@@ -639,7 +571,6 @@ describe("LaneCostsTab — chen-bands-units Task 12: display-unit draft contract
     renderWithToggle(
       <LaneCostsTab
         laneCostOverrides={[{ fromId: "MN01", toId: "ST001", cost: 10 }]}
-        savedLaneCostOverrides={[{ fromId: "MN01", toId: "ST001", cost: 10 }]}
         mineIds={["MN01"]}
         stationIds={["ST001"]}
         onChange={onChange}
@@ -656,7 +587,6 @@ describe("LaneCostsTab — chen-bands-units Task 12: display-unit draft contract
     renderWithToggle(
       <LaneCostsTab
         laneCostOverrides={[{ fromId: "MN01", toId: "ST001", cost: 10 }]}
-        savedLaneCostOverrides={[{ fromId: "MN01", toId: "ST001", cost: 10 }]}
         mineIds={["MN01"]}
         stationIds={["ST001"]}
         onChange={vi.fn()}
@@ -677,7 +607,6 @@ describe("LaneCostsTab — chen-bands-units Task 12: display-unit draft contract
     renderWithToggle(
       <LaneCostsTab
         laneCostOverrides={[{ fromId: "MN01", toId: "ST001", cost: 10 }]}
-        savedLaneCostOverrides={[{ fromId: "MN01", toId: "ST001", cost: 10 }]}
         mineIds={["MN01"]}
         stationIds={["ST001"]}
         onChange={onChange}
@@ -698,7 +627,6 @@ describe("LaneCostsTab — chen-bands-units Task 12: display-unit draft contract
     renderWithToggle(
       <LaneCostsTab
         laneCostOverrides={[]}
-        savedLaneCostOverrides={[]}
         mineIds={["MN01"]}
         stationIds={["ST001"]}
         onChange={onChange}
@@ -719,7 +647,6 @@ describe("LaneCostsTab — chen-bands-units Task 12: display-unit draft contract
     renderWithToggle(
       <LaneCostsTab
         laneCostOverrides={[{ fromId: "MN01", toId: "ST001", cost: 10 }]}
-        savedLaneCostOverrides={[{ fromId: "MN01", toId: "ST001", cost: 10 }]}
         mineIds={["MN01"]}
         stationIds={["ST001"]}
         onChange={onChange}

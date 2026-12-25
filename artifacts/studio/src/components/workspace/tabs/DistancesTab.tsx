@@ -35,10 +35,6 @@ interface DistancesTabProps {
    * (B4.3's same reasoning for the distances export): this grid shows
    * exactly what the student has explicitly set, not a merged full dataset. */
   distanceOverrides: DistanceOverride[];
-  /** The last-SAVED distanceOverrides array (savedInputsRef.current, read at
-   * the Workspace.tsx call site) — diffed against `distanceOverrides` purely
-   * to drive the changed-row highlight. Never written to. */
-  savedDistanceOverrides: DistanceOverride[];
   /** Known warehouse ids (base dataset + any scenario-local addedWarehouses)
    * — used only for a cheap client-side existence check ("does this fromId
    * look resolvable"). B2.1's server-side precheck remains the authoritative
@@ -68,7 +64,7 @@ interface DistancesTabProps {
    * (unsaved) `localInputs` draft (status not potential/fixed-open). Purely a
    * view filter over the immutable reference matrix — never refetched, just
    * hides rows whose warehouse endpoint is presently inactive (unless the
-   * pair carries a current or saved override — resolution #2/#3). */
+   * pair carries a current — resolution #2/#3). */
   inactiveWarehouseIds?: string[];
   /** B3 — base-dataset customer ids currently EXCLUDED in the scenario's live
    * `localInputs` draft. Same filter semantics as `inactiveWarehouseIds`. */
@@ -227,7 +223,6 @@ export interface DistanceColumnCtx {
   customerIdSet: Set<string>;
   displayNumber: (v: number | null | undefined) => number | null;
   baseCell: (r: MergedRow) => ReactNode;
-  isChangedRow: (r: MergedRow) => boolean;
   commitOverride: (r: MergedRow, canonicalValue: number) => void;
   clearOverride: (r: MergedRow) => void;
 }
@@ -292,7 +287,6 @@ export function distanceColumns(c: DistanceColumnCtx): ColumnDef<MergedRow>[] {
       filterResetKey: c.pref,
       value: r => c.displayNumber(r.override?.distance),
       cell: r => {
-        const changed = c.isChangedRow(r);
         return (
           <div className="flex items-center justify-end gap-1.5">
             <DistanceOverrideCell
@@ -312,14 +306,6 @@ export function distanceColumns(c: DistanceColumnCtx): ColumnDef<MergedRow>[] {
                 data-testid={`badge-distance-estimated-${r.fromId}-${r.toId}`}
               >
                 Estimated
-              </span>
-            )}
-            {changed && (
-              <span
-                className="text-2xs text-warning bg-warning-bg border border-warning-border rounded px-1"
-                data-testid={`badge-distance-changed-${r.fromId}-${r.toId}`}
-              >
-                Changed
               </span>
             )}
           </div>
@@ -353,7 +339,6 @@ export function distanceColumns(c: DistanceColumnCtx): ColumnDef<MergedRow>[] {
 // read-only while browsing history (D2).
 export function DistancesTab({
   distanceOverrides,
-  savedDistanceOverrides,
   warehouseIds,
   customerIds,
   onChange,
@@ -412,23 +397,19 @@ export function DistancesTab({
 
   const baseByKey = useMemo(() => new Map(referencePairs.map(p => [pairKey(p.fromId, p.toId), p])), [referencePairs]);
   const overrideByKey = useMemo(() => new Map(distanceOverrides.map(o => [pairKey(o.fromId, o.toId), o])), [distanceOverrides]);
-  const savedByKey = useMemo(
-    () => new Map(savedDistanceOverrides.map(o => [pairKey(o.fromId, o.toId), o])),
-    [savedDistanceOverrides],
-  );
 
   // Resolution #8 — the From/To filters match the display code (an added
   // entity's displayCode, else the id), never the raw uid.
   const displayValue = (id: string) => displayCodeById?.[id] ?? id;
 
   // Resolution #2/#3 — the effective rows (B2.2 pipeline step 1): a base pair
-  // shows when active/included OR it carries a current or saved override;
+  // shows when active/included OR it carries a current;
   // added-entity pairs append after the base rows.
   const mergedRowsAll: MergedRow[] = useMemo(() => {
     const base: MergedRow[] = referencePairs
       .filter(p => {
         const k = pairKey(p.fromId, p.toId);
-        const hasOverrideOrSaved = overrideByKey.has(k) || savedByKey.has(k);
+        const hasOverrideOrSaved = overrideByKey.has(k);
         const passesStatus = !inactiveWarehouseIdSet.has(p.fromId) && !excludedCustomerIdSet.has(p.toId);
         return passesStatus || hasOverrideOrSaved;
       })
@@ -437,7 +418,7 @@ export function DistancesTab({
       .filter(o => !baseByKey.has(pairKey(o.fromId, o.toId)))
       .map(o => ({ fromId: o.fromId, toId: o.toId, base: null, override: o }));
     return [...base, ...added];
-  }, [referencePairs, distanceOverrides, baseByKey, overrideByKey, savedByKey, inactiveWarehouseIdSet, excludedCustomerIdSet]);
+  }, [referencePairs, distanceOverrides, baseByKey, overrideByKey, inactiveWarehouseIdSet, excludedCustomerIdSet]);
 
   // T11 / DU-2.R1 — compatibility resolver; name + ID at every row count.
   function resolvedLocation(id: string): { city: string; state: string } | undefined {
@@ -453,14 +434,6 @@ export function DistancesTab({
     return identityById?.[id]?.displayId ?? displayCodeById?.[id] ?? id;
   }
 
-  // Resolution #4 — changed vs SAVED, including a cleared-but-unsaved override.
-  function isChangedRow(r: MergedRow): boolean {
-    const saved = savedByKey.get(pairKey(r.fromId, r.toId));
-    const current = r.override;
-    if (!saved && !current) return false;
-    if (!saved || !current) return true;
-    return saved.distance !== current.distance;
-  }
 
   function commitOverride(r: MergedRow, canonicalValue: number) {
     const key = pairKey(r.fromId, r.toId);
@@ -505,7 +478,7 @@ export function DistancesTab({
     customerIdSet,
     displayNumber,
     baseCell,
-    isChangedRow,
+   
     commitOverride,
     clearOverride,
   });
@@ -625,7 +598,7 @@ export function DistancesTab({
       rows={mergedRowsAll}
       rowKey={r => pairKey(r.fromId, r.toId)}
       columns={columns}
-      rowClassName={(r) => (isChangedRow(r) ? "bg-warning-bg" : r.override?.estimated ? "bg-info-bg" : undefined)}
+      rowClassName={(r) => (r.override?.estimated ? "bg-info-bg" : undefined)}
       testIds={{
         toolbar: "distances-tab-toolbar",
         row: r => `row-distance-${r.fromId}-${r.toId}`,
