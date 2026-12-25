@@ -512,11 +512,11 @@ function ScenarioRow({
   const [menuOpen, setMenuOpen] = useState(false);
   const committedRef = useRef(false);
 
-  // An open menu pins the collapsed flyout too: its mouse-out would unmount the row under the menu.
-  // A pending delete-confirm deliberately does NOT pin (MPR-5): it now starts from a portaled menu the
-  // pointer never leaves "through" the flyout, so no mouse-leave would ever release the pin and an
-  // interactive panel would park over the content (the SBR-6 failure). The confirm still needs an explicit click.
-  const interacting = editing || menuOpen;
+  // An open menu or a pending delete-confirm pins the collapsed flyout (SBR-6/D6). The confirm starts from a
+  // portaled menu, so the pointer may never re-enter the flyout and no mouse-leave would release the pin (the
+  // MPR-5 stuck panel). It therefore also releases on Escape, a pointer-down outside the confirm bar, and
+  // its own Confirm/Cancel buttons (effect below).
+  const interacting = editing || menuOpen || confirmingDelete;
   useEffect(() => {
     onInteractionStateChange?.(scenario.id, interacting);
     // The cleanup matters: a row that unmounts mid-rename or mid-confirm — a
@@ -526,6 +526,21 @@ function ScenarioRow({
     // useCallback; an inline arrow here would re-add the flag every render.
     return () => onInteractionStateChange?.(scenario.id, false);
   }, [scenario.id, interacting, onInteractionStateChange]);
+
+  const confirmRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!confirmingDelete) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") setConfirmingDelete(false); };
+    const onDown = (e: PointerEvent) => {
+      if (!confirmRef.current?.contains(e.target as Node)) setConfirmingDelete(false);
+    };
+    document.addEventListener("keydown", onKey);
+    document.addEventListener("pointerdown", onDown);
+    return () => {
+      document.removeEventListener("keydown", onKey);
+      document.removeEventListener("pointerdown", onDown);
+    };
+  }, [confirmingDelete]);
 
   // Deliberately keyed on the signal alone: this must fire when the parent
   // bumps it, not when confirmingDelete changes.
@@ -565,7 +580,7 @@ function ScenarioRow({
   if (confirmingDelete) {
     return (
       <li>
-        <div className="flex items-center gap-1 px-3 py-1.5 bg-danger-bg" data-testid={`sidebar-scenario-confirm-delete-${scenario.id}`}>
+        <div ref={confirmRef} className="flex items-center gap-1 px-3 py-1.5 bg-danger-bg" data-testid={`sidebar-scenario-confirm-delete-${scenario.id}`}>
           <span className="text-xs text-danger flex-1 truncate">Delete &quot;{scenario.name}&quot;?</span>
           <button
             type="button"

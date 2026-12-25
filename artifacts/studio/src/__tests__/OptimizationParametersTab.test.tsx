@@ -551,108 +551,6 @@ describe("OptimizationParametersTab — Part D display-unit contract (canonicalU
   });
 });
 
-// CH4UX-2 — instance namespace so CH4UX-4's Solve dialog can embed a SECOND
-// copy of this component while the Optimization Parameters tab may still be
-// mounted behind it, with no DOM id or data-testid collision between them.
-describe("CH4UX-2 — instance namespacing", () => {
-  const chenProps = {
-    modelId: "max-coverage-us",
-    p: 5,
-    pMax: 26,
-    gap: 0,
-    timeLimitSec: 120,
-    distanceBands: [200, 400],
-    canonicalUnit: "km" as const,
-    highServiceDistMi: 200,
-    maxDistMi: 400,
-    avgServiceDistCapMi: 300,
-    coverageFloorDemand: 0,
-    onServiceDistanceChange: vi.fn(),
-    onChange: vi.fn(),
-    // whole-branch review, M2 — the merge (16021ec) namespaced Chapter 5's
-    // cost-adjust block (cost-adjust-section, button-adjust-cost-table,
-    // input-distance-threshold, input-cost-per-mile,
-    // input-cost-per-mile-over) by hand, but that block only renders its
-    // three numeric fields when `costAdjustEnabled` is true — the
-    // duplicate-id/duplicate-testid tests below (`renderTwoInstances`) never
-    // exercised them without these props, so the hand-applied namespacing
-    // had zero coverage.
-    costAdjustEnabled: true,
-    distanceThreshold: 800,
-    costPerMile: 1,
-    costPerMileOver: 10,
-  };
-
-  it("emits today's bare ids when no prefix is supplied", () => {
-    render(<OptimizationParametersTab {...chenProps} />, { wrapper: UnitProvider });
-    expect(screen.getByTestId("optimization-parameters-tab")).toBeInTheDocument();
-    expect(screen.getByTestId("input-gap")).toHaveAttribute("id", "input-gap");
-    expect(screen.getByTestId("input-high-service-dist")).toBeInTheDocument();
-    expect(screen.getByTestId("band-200")).toBeInTheDocument();
-  });
-
-  it("prefixes every emitted id and test id when both prefixes are supplied", () => {
-    render(
-      <OptimizationParametersTab {...chenProps} idPrefix="alt-" testIdPrefix="alt-" />,
-      { wrapper: UnitProvider },
-    );
-    expect(screen.getByTestId("alt-optimization-parameters-tab")).toBeInTheDocument();
-    expect(screen.getByTestId("alt-input-gap")).toHaveAttribute("id", "alt-input-gap");
-    expect(screen.getByTestId("alt-input-high-service-dist")).toBeInTheDocument();
-    expect(screen.getByTestId("alt-band-200")).toBeInTheDocument();
-    expect(screen.queryByTestId("optimization-parameters-tab")).toBeNull();
-    expect(screen.queryByTestId("input-gap")).toBeNull();
-  });
-
-  // CH4O-7 — supersedes the deleted "prefixes the Step 2 panel too" test:
-  // the coverage-floor input and the derived-model-line are this task's own
-  // new elements, and they go through the same `pid`/`tid` namespacing.
-  it("prefixes the coverage-floor input and the derived-model-line too", () => {
-    render(
-      <OptimizationParametersTab
-        {...chenProps}
-        idPrefix="alt-"
-        testIdPrefix="alt-"
-      />,
-      { wrapper: UnitProvider },
-    );
-    expect(screen.getByTestId("alt-input-coverage-floor")).toHaveAttribute("id", "alt-input-coverage-floor");
-    expect(screen.getByTestId("alt-derived-model-line")).toBeInTheDocument();
-    expect(screen.queryByTestId("input-coverage-floor")).toBeNull();
-    expect(screen.queryByTestId("derived-model-line")).toBeNull();
-  });
-
-  // Two SEPARATE assertions, deliberately: the requirement covers both
-  // namespaces (DOM `id` drives <label htmlFor>; `data-testid` drives every
-  // RTL and Playwright locator), and one combined assertion would not say
-  // which namespace regressed.
-  it("mounting two instances with different prefixes produces no duplicate DOM id", () => {
-    const { container } = renderTwoInstances();
-    const ids = Array.from(container.querySelectorAll<HTMLElement>("[id]"), el => el.id).filter(Boolean);
-    expect(ids.length).toBeGreaterThan(0);
-    expect(new Set(ids).size).toBe(ids.length);
-  });
-
-  it("mounting two instances with different prefixes produces no duplicate data-testid", () => {
-    const { container } = renderTwoInstances();
-    const testIds = Array.from(
-      container.querySelectorAll<HTMLElement>("[data-testid]"),
-      el => el.dataset.testid!,
-    );
-    expect(testIds.length).toBeGreaterThan(0);
-    expect(new Set(testIds).size).toBe(testIds.length);
-  });
-
-  function renderTwoInstances() {
-    return render(
-      <>
-        <OptimizationParametersTab {...chenProps} />
-        <OptimizationParametersTab {...chenProps} idPrefix="alt-" testIdPrefix="alt-" />
-      </>,
-      { wrapper: UnitProvider },
-    );
-  }
-});
 // ch5-del-10 — delivery-teaching-us's "Adjust Cost Table" control. Gated on
 // prop presence like every other model-specific field in this component
 // (never on modelId), and deliberately placed outside all four `step`
@@ -984,12 +882,6 @@ describe("OptimizationParametersTab — CH4OS objective selector", () => {
     expect(screen.getByTestId("objective-coverage")).not.toBeChecked();
   });
 
-  it("namespaces its test ids and radio-group name under an instance namespace", () => {
-    render(<OptimizationParametersTab {...ch4Props} coverageFloorDemand={0} idPrefix="alt-" testIdPrefix="alt-" onObjectiveChange={vi.fn()} />);
-    expect(screen.getByTestId("alt-objective-coverage")).toHaveAttribute("name", "alt-objective-select");
-    expect(screen.queryByTestId("objective-coverage")).toBeNull();
-  });
-
   it.each([
     [0, "coverage", "Model 1 — maximize demand within 700 km, holding average distance at or under 1,000 km"],
     [0, "min_distance", "Model 2 — minimize average distance, holding average distance at or under 1,000 km"],
@@ -1059,9 +951,4 @@ describe("OptimizationParametersTab — inbound band editor (DU-4.1)", () => {
     expect(onChange).toHaveBeenCalledWith("inboundDistanceBands", null);
   });
 
-  it("namespaces the inbound editor and reset testids with testIdPrefix", () => {
-    renderTab({ ...inboundProps, testIdPrefix: "alt-", idPrefix: "alt-" });
-    expect(screen.getByTestId("alt-inbound-band-300")).toBeInTheDocument();
-    expect(screen.getByTestId("alt-inbound-bands-reset")).toBeInTheDocument();
-  });
 });

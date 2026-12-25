@@ -177,13 +177,6 @@ export interface OptimizationParametersTabProps {
    * every edit is just a draft update, exactly like a keystroke in the
    * Warehouses/Customers tables. */
   onChange: (field: OptimizationParametersField, value: number | number[] | boolean | null) => void;
-  /** CH4UX-2 — instance namespace, for mounting two copies at once (duplicate
-   * DOM `id`s break `<label htmlFor>`; duplicate `data-testid`s make locators
-   * ambiguous). Defaults to "" so the single live mount's ids are the bare ones. */
-  idPrefix?: string;
-  /** See `idPrefix`. Forwarded to the nested `BandChipEditor`, which already
-   * takes this exact prop. Defaults to "". */
-  testIdPrefix?: string;
   /** WF-5 — required inputs this scenario's row is missing, as manifest key
    * names. Computed by the caller from the model's own `inputsSchema.required[]`
    * (Workspace.tsx) — NOT derived here from a field's presence, because
@@ -319,14 +312,8 @@ export function OptimizationParametersTab({
   costPerMile,
   costPerMileOver,
   onChange,
-  idPrefix = "",
-  testIdPrefix = "",
   missingRequiredInputs,
 }: OptimizationParametersTabProps) {
-  // CH4UX-2 — one helper per namespace so a missed call site is a visible
-  // bare string literal in review rather than a silent collision at runtime.
-  const pid = (s: string) => `${idPrefix}${s}`;
-  const tid = (s: string) => `${testIdPrefix}${s}`;
   // CH4O-7 — unconditional call (Rules of Hooks). `useDisplayUnit()` THROWS
   // without a `UnitProvider` ancestor (UnitContext.tsx) — this is therefore
   // a hard contract on every caller of this component, for every model, not
@@ -358,7 +345,7 @@ export function OptimizationParametersTab({
   }
 
   return (
-    <div className="max-w-md space-y-6" data-testid={tid("optimization-parameters-tab")}>
+    <div className="max-w-md space-y-6" data-testid="optimization-parameters-tab">
       {/* WF-5 — a scenario row the Chapter 4 km->mi migration (or any future
           migration) left with required inputs missing. The notice is driven
           entirely by `missingRequiredInputs` (computed in Workspace.tsx from
@@ -369,7 +356,7 @@ export function OptimizationParametersTab({
       {missingRequiredInputs !== undefined && missingRequiredInputs.length > 0 && (
         <div
           className="rounded-md border border-destructive/50 bg-destructive/10 p-3 text-sm"
-          data-testid={tid("missing-required-inputs")}
+          data-testid="missing-required-inputs"
         >
           <p className="font-medium text-destructive">This scenario is missing required values</p>
           <p className="mt-1 text-muted-foreground">
@@ -383,7 +370,7 @@ export function OptimizationParametersTab({
         <div className="space-y-2">
           <div className="flex items-center justify-between">
             <Label className="text-xs font-semibold text-foreground">Warehouses to open (P)</Label>
-            <span className="text-sm font-bold text-[var(--text-primary)] font-mono" data-testid={tid("text-p-value")}>{p}</span>
+            <span className="text-sm font-bold text-[var(--text-primary)] font-mono" data-testid="text-p-value">{p}</span>
           </div>
           <Slider
             min={1}
@@ -392,7 +379,7 @@ export function OptimizationParametersTab({
             value={[p]}
             onValueChange={([v]) => onChange("p", v)}
             thumbLabel="Warehouses to open (P)"
-            data-testid={tid("slider-p-value")}
+            data-testid="slider-p-value"
             className="my-1"
           />
           <div className="flex gap-1.5 flex-wrap">
@@ -400,7 +387,7 @@ export function OptimizationParametersTab({
               <button
                 key={n}
                 type="button"
-                data-testid={tid(`button-p-quick-${n}`)}
+                data-testid={`button-p-quick-${n}`}
                 onClick={() => onChange("p", n)}
                 className={`text-xs font-mono px-2 py-0.5 min-h-6 min-w-6 rounded border transition-colors ${
                   p === n ? "bg-primary text-primary-foreground border-primary" : "bg-card text-foreground border-border hover:border-primary"
@@ -426,21 +413,21 @@ export function OptimizationParametersTab({
           ...}` render below. Gated on `highServiceDistMi != null` (present
           only for Chen) rather than the deleted `objective` prop. */}
       {highServiceDistMi != null && (
-        <div className="space-y-4" data-testid={tid("chen-objective-section")}>
+        <div className="space-y-4" data-testid="chen-objective-section">
           <div className="grid grid-cols-2 gap-3">
             {canonicalUnit !== undefined ? (
               <>
                 <ChenDistanceInput
-                  id={pid("input-high-service-dist")}
-                  testId={tid("input-high-service-dist")}
+                  id="input-high-service-dist"
+                  testId="input-high-service-dist"
                   labelPrefix="High-service distance"
                   canonicalUnit={canonicalUnit}
                   value={highServiceDistMi ?? 0}
                   onCommit={handleHighServiceDistChange}
                 />
                 <ChenDistanceInput
-                  id={pid("input-max-dist")}
-                  testId={tid("input-max-dist")}
+                  id="input-max-dist"
+                  testId="input-max-dist"
                   labelPrefix="Max distance"
                   canonicalUnit={canonicalUnit}
                   value={maxDistMi ?? 0}
@@ -450,29 +437,29 @@ export function OptimizationParametersTab({
             ) : (
               <>
                 <div>
-                  <Label htmlFor={pid("input-high-service-dist")} className="text-xs text-muted-foreground">
+                  <Label htmlFor="input-high-service-dist" className="text-xs text-muted-foreground">
                     High-service distance ({distanceUnit})
                   </Label>
                   <Input
-                    id={pid("input-high-service-dist")}
+                    id="input-high-service-dist"
                     type="number"
                     value={highServiceDistMi ?? ""}
                     onChange={e => handleHighServiceDistChange(parseFloat(e.target.value) || 0)}
                     className="h-8 text-sm mt-1 font-mono"
-                    data-testid={tid("input-high-service-dist")}
+                    data-testid="input-high-service-dist"
                   />
                 </div>
                 <div>
-                  <Label htmlFor={pid("input-max-dist")} className="text-xs text-muted-foreground">
+                  <Label htmlFor="input-max-dist" className="text-xs text-muted-foreground">
                     Max distance ({distanceUnit})
                   </Label>
                   <Input
-                    id={pid("input-max-dist")}
+                    id="input-max-dist"
                     type="number"
                     value={maxDistMi ?? ""}
                     onChange={e => onServiceDistanceChange?.("maxDistMi", parseFloat(e.target.value) || 0)}
                     className="h-8 text-sm mt-1 font-mono"
-                    data-testid={tid("input-max-dist")}
+                    data-testid="input-max-dist"
                   />
                 </div>
               </>
@@ -483,8 +470,8 @@ export function OptimizationParametersTab({
               is a constraint in BOTH modes (§2.4) and must render always. */}
           {canonicalUnit !== undefined ? (
             <ChenDistanceInput
-              id={pid("input-avg-service-cap")}
-              testId={tid("input-avg-service-cap")}
+              id="input-avg-service-cap"
+              testId="input-avg-service-cap"
               labelPrefix="Avg service distance cap"
               canonicalUnit={canonicalUnit}
               value={avgServiceDistCapMi ?? 0}
@@ -492,62 +479,62 @@ export function OptimizationParametersTab({
             />
           ) : (
             <div>
-              <Label htmlFor={pid("input-avg-service-cap")} className="text-xs text-muted-foreground">
+              <Label htmlFor="input-avg-service-cap" className="text-xs text-muted-foreground">
                 Avg service distance cap ({distanceUnit})
               </Label>
               <Input
-                id={pid("input-avg-service-cap")}
+                id="input-avg-service-cap"
                 type="number"
                 value={avgServiceDistCapMi ?? ""}
                 onChange={e => onChange("avgServiceDistCapMi", parseFloat(e.target.value) || 0)}
                 className="h-8 text-sm mt-1 font-mono"
-                data-testid={tid("input-avg-service-cap")}
+                data-testid="input-avg-service-cap"
               />
             </div>
           )}
 
           <div>
-            <Label htmlFor={pid("input-coverage-floor")} className="text-xs text-muted-foreground">
+            <Label htmlFor="input-coverage-floor" className="text-xs text-muted-foreground">
               Coverage floor (demand)
             </Label>
             {/* NOT a distance -- never routed through ChenDistanceInput /
                 useDistanceDraft, and never unit-converted. A demand count has
                 no distance dimension. */}
             <Input
-              id={pid("input-coverage-floor")}
+              id="input-coverage-floor"
               type="number"
               min={0}
               step={1}
               value={coverageFloorDemand ?? 0}
               onChange={e => onChange("coverageFloorDemand", parseInt(e.target.value, 10) || 0)}
               className="h-8 text-sm mt-1 font-mono"
-              data-testid={tid("input-coverage-floor")}
+              data-testid="input-coverage-floor"
             />
             {/* CH4OS (spec §6.1) — directly below the floor, shown at every
                 floor value, nothing selected by default. Native radios: one
                 `name` per mount (pid) so the tab and the Solve dialog's copy
                 never share a group. */}
-            <fieldset className="mt-2 space-y-1" data-testid={tid("objective-select")}>
+            <fieldset className="mt-2 space-y-1" data-testid="objective-select">
               <legend className="text-xs text-muted-foreground">Objective</legend>
               <label className="flex items-center gap-2 text-xs">
                 <input
                   type="radio"
-                  name={pid("objective-select")}
+                  name="objective-select"
                   value="coverage"
                   checked={objective === "coverage"}
                   onChange={() => onObjectiveChange?.("coverage")}
-                  data-testid={tid("objective-coverage")}
+                  data-testid="objective-coverage"
                 />
                 Max coverage (Model 1)
               </label>
               <label className="flex items-center gap-2 text-xs">
                 <input
                   type="radio"
-                  name={pid("objective-select")}
+                  name="objective-select"
                   value="min_distance"
                   checked={objective === "min_distance"}
                   onChange={() => onObjectiveChange?.("min_distance")}
-                  data-testid={tid("objective-min-distance")}
+                  data-testid="objective-min-distance"
                 />
                 Min distance (Model 2)
               </label>
@@ -594,7 +581,7 @@ export function OptimizationParametersTab({
                       ? `Model 1, then Model 2 — find the maximum demand coverable within ${within}, then minimize average distance covering at least ${floor.toLocaleString()}${capClause}`
                       : "Choose an objective to solve.";
               return (
-                <p className="mt-1 text-[11px] text-muted-foreground" data-testid={tid("derived-model-line")}>
+                <p className="mt-1 text-[11px] text-muted-foreground" data-testid="derived-model-line">
                   {text}
                 </p>
               );
@@ -606,16 +593,16 @@ export function OptimizationParametersTab({
 
       <div className="grid grid-cols-2 gap-3">
         <NumberDraftField
-          id={pid("input-gap")} testId={tid("input-gap")} label="Optimization gap (%)" step="0.01"
+          id="input-gap" testId="input-gap" label="Optimization gap (%)" step="0.01"
           value={gap} parse={d => { const n = Number(d); return d.trim() !== "" && n >= 0 && n <= 100 ? n : null; }}
           error="Enter a percentage from 0 to 100." onCommit={v => onChange("gap", v)}
-          help="Stop when the solution is within this % of the best possible." helpTestId={tid("text-help-gap")}
+          help="Stop when the solution is within this % of the best possible." helpTestId="text-help-gap"
         />
         <NumberDraftField
-          id={pid("input-time-limit")} testId={tid("input-time-limit")} label="Max time (seconds)"
+          id="input-time-limit" testId="input-time-limit" label="Max time (seconds)"
           value={timeLimitSec} parse={d => { const n = Number(d); return d.trim() !== "" && Number.isInteger(n) && n >= 5 && n <= 600 ? n : null; }}
           error="Enter a whole number of seconds from 5 to 600." onCommit={v => onChange("timeLimitSec", v)}
-          help="The solver stops after this many seconds and keeps the best solution found." helpTestId={tid("text-help-time-limit")}
+          help="The solver stops after this many seconds and keeps the best solution found." helpTestId="text-help-time-limit"
         />
       </div>
 
@@ -632,7 +619,7 @@ export function OptimizationParametersTab({
             step={0.05}
             value={[capacityFactor]}
             onValueChange={([v]) => onChange("capacityFactor", v)}
-            data-testid={tid("slider-capacity-factor")}
+            data-testid="slider-capacity-factor"
             className="my-1"
           />
           <p className="text-2xs text-muted-foreground">1.0 = base capacity. 1.1 = +10% slack allows cheaper routing.</p>
@@ -649,7 +636,7 @@ export function OptimizationParametersTab({
           <Switch
             checked={singleSource}
             onCheckedChange={v => onChange("singleSource", v)}
-            data-testid={tid("switch-single-source")}
+            data-testid="switch-single-source"
           />
         </div>
       )}
@@ -661,7 +648,7 @@ export function OptimizationParametersTab({
           <Switch
             checked={capacityInactive}
             onCheckedChange={v => onChange("capacityInactive", v)}
-            data-testid={tid("switch-capacity-inactive")}
+            data-testid="switch-capacity-inactive"
           />
         </div>
       )}
@@ -674,7 +661,7 @@ export function OptimizationParametersTab({
         <div className="space-y-2">
           <div className="flex items-center justify-between">
             <Label className="text-xs font-semibold text-foreground">BOM ratio (raw kg per refined kg)</Label>
-            <span className="text-xs font-mono w-10 text-right" data-testid={tid("text-bom-ratio")}>{bomRatio.toFixed(2)}×</span>
+            <span className="text-xs font-mono w-10 text-right" data-testid="text-bom-ratio">{bomRatio.toFixed(2)}×</span>
           </div>
           <Slider
             min={1.05}
@@ -682,7 +669,7 @@ export function OptimizationParametersTab({
             step={0.05}
             value={[bomRatio]}
             onValueChange={([v]) => onChange("bomRatio", Math.round(v * 20) / 20)}
-            data-testid={tid("slider-bom-ratio")}
+            data-testid="slider-bom-ratio"
             className="my-1"
           />
           <p className="text-2xs text-muted-foreground">1.1 favors the customer-adjacent refinery. 2.0 favors the mine-adjacent one — watch which refinery gets selected as you sweep this.</p>
@@ -697,11 +684,11 @@ export function OptimizationParametersTab({
           Joins the capacityFactor/singleSource/capacityInactive/bomRatio
           family of unguarded, presence-gated sections. */}
       {costAdjustEnabled != null && (
-        <div className="space-y-2" data-testid={tid("cost-adjust-section")}>
+        <div className="space-y-2" data-testid="cost-adjust-section">
           <Button
             variant={costAdjustEnabled ? "secondary" : "outline"}
             className="h-8 w-full text-sm"
-            data-testid={tid("button-adjust-cost-table")}
+            data-testid="button-adjust-cost-table"
             onClick={() => onChange("costAdjustEnabled", !costAdjustEnabled)}
           >
             Adjust Cost Table
@@ -714,29 +701,29 @@ export function OptimizationParametersTab({
                 changed.
               </p>
               <div>
-                <Label htmlFor={pid("input-distance-threshold")} className="text-xs text-muted-foreground">
+                <Label htmlFor="input-distance-threshold" className="text-xs text-muted-foreground">
                   Distance threshold (mi)
                 </Label>
-                <Input id={pid("input-distance-threshold")} type="number" value={distanceThreshold}
-                       data-testid={tid("input-distance-threshold")}
+                <Input id="input-distance-threshold" type="number" value={distanceThreshold}
+                       data-testid="input-distance-threshold"
                        className="h-8 text-sm mt-1 font-mono"
                        onChange={e => onChange("distanceThreshold", parseFloat(e.target.value) || 0)} />
               </div>
               <div>
-                <Label htmlFor={pid("input-cost-per-mile")} className="text-xs text-muted-foreground">
+                <Label htmlFor="input-cost-per-mile" className="text-xs text-muted-foreground">
                   Cost per mile
                 </Label>
-                <Input id={pid("input-cost-per-mile")} type="number" value={costPerMile}
-                       data-testid={tid("input-cost-per-mile")}
+                <Input id="input-cost-per-mile" type="number" value={costPerMile}
+                       data-testid="input-cost-per-mile"
                        className="h-8 text-sm mt-1 font-mono"
                        onChange={e => onChange("costPerMile", parseFloat(e.target.value) || 0)} />
               </div>
               <div>
-                <Label htmlFor={pid("input-cost-per-mile-over")} className="text-xs text-muted-foreground">
+                <Label htmlFor="input-cost-per-mile-over" className="text-xs text-muted-foreground">
                   Cost per mile over the threshold
                 </Label>
-                <Input id={pid("input-cost-per-mile-over")} type="number" value={costPerMileOver}
-                       data-testid={tid("input-cost-per-mile-over")}
+                <Input id="input-cost-per-mile-over" type="number" value={costPerMileOver}
+                       data-testid="input-cost-per-mile-over"
                        className="h-8 text-sm mt-1 font-mono"
                        onChange={e => onChange("costPerMileOver", parseFloat(e.target.value) || 0)} />
               </div>
@@ -757,7 +744,6 @@ export function OptimizationParametersTab({
           onChange={bands => onChange("distanceBands", bands)}
           distanceUnit={distanceUnit}
           canonicalUnit={canonicalUnit}
-          testIdPrefix={testIdPrefix}
           label={showInboundBandEditor ? outboundBandsLabel : undefined}
         />
       )}
@@ -769,11 +755,11 @@ export function OptimizationParametersTab({
             onChange={bands => onChange("inboundDistanceBands", bands)}
             distanceUnit={distanceUnit}
             canonicalUnit={canonicalUnit}
-            testIdPrefix={`${testIdPrefix}inbound-`}
+            testIdPrefix="inbound-"
             label={inboundBandsLabel}
           />
           {inboundUsesFallback ? (
-            <p className="text-xs text-muted-foreground" data-testid={tid("inbound-bands-hint")}>
+            <p className="text-xs text-muted-foreground" data-testid="inbound-bands-hint">
               Using the customer-facing bands until you change these.
             </p>
           ) : (
@@ -783,7 +769,7 @@ export function OptimizationParametersTab({
               variant="outline"
               className="h-6 px-2 text-xs"
               onClick={() => onChange("inboundDistanceBands", null)}
-              data-testid={tid("inbound-bands-reset")}
+              data-testid="inbound-bands-reset"
             >
               Use customer-facing bands
             </Button>
@@ -792,7 +778,7 @@ export function OptimizationParametersTab({
       )}
 
       {/* MPR-4a — solving lives in the header; this tab only points at it. */}
-      <p className="text-xs text-muted-foreground" data-testid={tid("run-pointer")}>
+      <p className="text-xs text-muted-foreground" data-testid="run-pointer">
         Ready? Use Run optimizer at the top right, or press ⌘ ↵.
       </p>
     </div>

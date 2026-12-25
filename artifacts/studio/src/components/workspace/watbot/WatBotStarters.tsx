@@ -15,7 +15,7 @@ export function WatBotStarters({ chapter, tutor, activeTab, disabled, onPick }: 
           className="flex min-h-11 items-start gap-2 rounded-md border px-3 py-2 text-left text-sm hover:bg-muted disabled:cursor-not-allowed disabled:opacity-60">
           <span className="font-mono text-[11px] text-muted-foreground">Q{i + 1}</span>
           <span className="flex-1">{q.text}</span>
-          {tagged.includes(q) && <span className="rounded-full border px-2 font-mono text-[11px]">For this tab</span>}
+          {tagged.includes(q) && <span className="rounded-full border px-2 font-mono text-[11px]">For this view</span>}
         </button>
       ))}
     </section>

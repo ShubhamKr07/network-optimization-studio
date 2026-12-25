@@ -69,8 +69,8 @@ describe("WatBotPanel", () => {
     ] };
     render(panel(vi.fn(), vi.fn(), { tutor: t }));
     const order = screen.getAllByRole("button", { name: /^Q\d/ }).map((b) => b.textContent);
-    expect(order.map((x) => x?.replace(/^Q\d/, "").replace("For this tab", ""))).toEqual(["Bravo", "Charlie", "Alpha", "Delta"]);
-    expect(screen.getAllByText("For this tab")).toHaveLength(2);
+    expect(order.map((x) => x?.replace(/^Q\d/, "").replace("For this view", ""))).toEqual(["Bravo", "Charlie", "Alpha", "Delta"]);
+    expect(screen.getAllByText("For this view")).toHaveLength(2);
   });
 
   it("shows the WatBot icon beside the name, decorative, at 14 px (WQF-A6)", () => {
@@ -84,7 +84,7 @@ describe("WatBotPanel", () => {
 
   it("marks the fixed question for the active tab and sends it with context", () => {
     const { onAsk } = renderPanel();
-    expect(screen.getByText("For this tab").closest("button")).toHaveTextContent("How do I read this Output Map?");
+    expect(screen.getByText("For this view").closest("button")).toHaveTextContent("How do I read this Output Map?");
     fireEvent.click(screen.getByRole("button", { name: /What decision is this model making/ }));
     expect(onAsk).toHaveBeenCalledWith("What decision is this model making?", { tab: "output-map", includeContext: true });
   });

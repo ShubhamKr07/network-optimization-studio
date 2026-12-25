@@ -375,14 +375,54 @@ describe("SidebarTree — collapsed Scenarios flyout", () => {
     expect(screen.getByTestId("sidebar-scenarios-flyout")).toHaveAttribute("data-pinned", "false");
   });
 
-  it("does not latch the flyout open for a pending delete-confirm, so it can never park over the content (MPR-5)", async () => {
+  it("pins the flyout while a delete-confirm is pending, and Cancel releases it (SBR-6, restored in MPR-9a)", async () => {
     render(<SidebarTree {...baseProps()} collapsed={true} />);
     await rowAction("delete", 2);
     expect(screen.getByTestId("button-confirm-delete-2")).toBeInTheDocument();
-    expect(screen.getByTestId("sidebar-scenarios-flyout")).toHaveAttribute("data-pinned", "false");
+    expect(screen.getByTestId("sidebar-scenarios-flyout")).toHaveAttribute("data-pinned", "true");
 
     await userEvent.click(screen.getByTestId("button-cancel-delete-2"));
     expect(screen.queryByTestId("button-confirm-delete-2")).not.toBeInTheDocument();
+    expect(screen.getByTestId("sidebar-scenarios-flyout")).toHaveAttribute("data-pinned", "false");
+  });
+
+  it("Confirm releases the pin and deletes", async () => {
+    const props = baseProps();
+    render(<SidebarTree {...props} collapsed={true} />);
+    await rowAction("delete", 2);
+    await userEvent.click(screen.getByTestId("button-confirm-delete-2"));
+    expect(props.onDeleteScenario).toHaveBeenCalledWith(2);
+    expect(screen.getByTestId("sidebar-scenarios-flyout")).toHaveAttribute("data-pinned", "false");
+  });
+
+  it("Escape releases a pending delete-confirm and its pin without deleting", async () => {
+    const props = baseProps();
+    render(<SidebarTree {...props} collapsed={true} />);
+    await rowAction("delete", 2);
+    expect(screen.getByTestId("sidebar-scenarios-flyout")).toHaveAttribute("data-pinned", "true");
+    await userEvent.keyboard("{Escape}");
+    expect(screen.queryByTestId("button-confirm-delete-2")).not.toBeInTheDocument();
+    expect(screen.getByTestId("sidebar-scenarios-flyout")).toHaveAttribute("data-pinned", "false");
+    expect(props.onDeleteScenario).not.toHaveBeenCalled();
+  });
+
+  it("a pointer-down outside the confirm releases it, but one on the confirm bar does not", async () => {
+    const props = baseProps();
+    render(
+      <div>
+        <button data-testid="outside">outside</button>
+        <SidebarTree {...props} collapsed={true} />
+      </div>,
+    );
+    await rowAction("delete", 2);
+    await userEvent.pointer({ keys: "[MouseLeft>]", target: screen.getByTestId("sidebar-scenario-confirm-delete-2") });
+    expect(screen.getByTestId("button-confirm-delete-2")).toBeInTheDocument();
+    await userEvent.pointer({ keys: "[/MouseLeft]" });
+
+    await userEvent.click(screen.getByTestId("outside"));
+    expect(screen.queryByTestId("button-confirm-delete-2")).not.toBeInTheDocument();
+    expect(screen.getByTestId("sidebar-scenarios-flyout")).toHaveAttribute("data-pinned", "false");
+    expect(props.onDeleteScenario).not.toHaveBeenCalled();
   });
 
   it("latches the flyout open while a row's menu is open, and releases it when the menu closes", async () => {

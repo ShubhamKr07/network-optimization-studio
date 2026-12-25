@@ -22,9 +22,10 @@
  *      filters show live, unit-aware ranges (not the bare "Band N" cell
  *      label); editing bands on the Optimization Parameters tab
  *      re-ranges the report's filter options (zero /solve calls). [MPR-4a:
- *      the dialog that edited bands over the mounted report is gone, so the
- *      "stale band selection cleared / non-band filter survives" half is no
- *      longer reachable from the UI and is not asserted here.]
+ *      the dialog that edited bands over the mounted report is gone; MPR-9a
+ *      restores the "stale band selection cleared / non-band filter survives"
+ *      half through the one remaining way bands change under a mounted
+ *      report: header Undo.]
  *
  * Target: E2E_BASE_URL env var + a local dev proxy (vite's
  * API_PROXY_TARGET) — see CLAUDE.md's "Local dev DB"/"To run e2e locally"
@@ -424,6 +425,26 @@ test.describe("Workspace fixups — JADE (plant icon, plant labels, Plant Capabi
         expect(value).toBeGreaterThanOrEqual(min - slack);
         expect(value).toBeLessThanOrEqual(max === Infinity ? value : max + slack);
       }
+
+      // MPR-9a — restores the coverage MPR-4a lost. Bands are no longer edited over a mounted report, but
+      // header Undo still changes them under one. A stale band selection must clear (filterResetKey) while an
+      // unrelated filter (Assigned Warehouse; the Product filter was removed by DU-4.4) survives. Navigating away
+      // and back cannot test this: the remount clears every filter. Bands are the report's selection here, set
+      // above; add the warehouse filter, then undo the last band edit.
+      await filterTrigger.click();
+      await expect(page.getByTestId("filter-menu-popover")).toBeVisible();
+      await selectFirstFilterOption(page, "warehouse");
+      await expect(page.getByTestId("button-clear-filter-band")).toBeVisible();
+      await expect(page.getByTestId("button-clear-filter-warehouse")).toBeVisible();
+      await page.keyboard.press("Escape");
+      await expect(page.getByTestId("filter-menu-popover")).not.toBeVisible();
+
+      await page.getByTestId("button-undo").click({ timeout: HEADER_TIMEOUT });
+
+      await filterTrigger.click();
+      await expect(page.getByTestId("filter-menu-popover")).toBeVisible();
+      await expect(page.getByTestId("button-clear-filter-band")).toHaveCount(0);
+      await expect(page.getByTestId("button-clear-filter-warehouse")).toBeVisible();
     } finally {
       await page.request.delete(`/api/scenarios/${id}`);
     }

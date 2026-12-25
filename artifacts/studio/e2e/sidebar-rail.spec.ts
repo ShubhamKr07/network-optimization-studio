@@ -161,41 +161,46 @@ test.describe("Sidebar rail — expanded on load, collapses via the toggle only"
       .toBe(true);
   });
 
-  test("an abandoned delete-confirm does not leave the flyout capturing clicks", async ({ page }) => {
-    test.setTimeout(120_000);
-    await registerFreshAccount(page, "sbr-railflyout");
-    const id = await createPMedianScenario(page, `E2E SBR flyout ${Date.now()}`, 3);
+  // SBR-6/D6, restored in MPR-9a: a pending delete-confirm pins the collapsed flyout open, and every release
+  // path unpins it so it can never park over the content (the MPR-5 stuck panel).
+  for (const release of ["escape", "outside-pointer-down", "cancel", "confirm"] as const) {
+    test(`a pending delete-confirm pins the flyout and ${release} releases it`, async ({ page }) => {
+      test.setTimeout(120_000);
+      await registerFreshAccount(page, "sbr-railflyout");
+      const id = await createPMedianScenario(page, `E2E SBR flyout ${release} ${Date.now()}`, 3);
 
-    await page.goto(`/chapter-3?scenario=${id}`);
-    await expect(page.getByTestId("workspace-page")).toBeVisible({ timeout: HEADER_TIMEOUT });
-    // SCU-1.6 — loads expanded; collapse to the rail to reach the flyout.
-    await page.getByTestId("button-toggle-sidebar").click({ timeout: HEADER_TIMEOUT });
-    await expect(page.getByTestId("sidebar-tree")).toHaveAttribute("data-collapsed", "true");
+      await page.goto(`/chapter-3?scenario=${id}`);
+      await expect(page.getByTestId("workspace-page")).toBeVisible({ timeout: HEADER_TIMEOUT });
+      // SCU-1.6 — loads expanded; collapse to the rail to reach the flyout.
+      await page.getByTestId("button-toggle-sidebar").click({ timeout: HEADER_TIMEOUT });
+      await expect(page.getByTestId("sidebar-tree")).toHaveAttribute("data-collapsed", "true");
 
-    // Start a delete, then walk away without answering.
-    await page.getByTestId("button-open-scenarios-flyout").hover({ timeout: HEADER_TIMEOUT });
-    await page.getByTestId(`button-scenario-menu-${id}`).click({ timeout: HEADER_TIMEOUT });
-    await page.getByTestId(`button-delete-scenario-${id}`).click({ timeout: HEADER_TIMEOUT });
-    // MPR-5 — a pending confirm no longer latches the flyout (its "⋯" menu is portaled, so no mouse-leave
-    // would ever release it).
-    await expect(page.getByTestId(`button-confirm-delete-${id}`)).toBeVisible({ timeout: HEADER_TIMEOUT });
-    await expect(page.getByTestId("sidebar-scenarios-flyout")).toHaveAttribute("data-pinned", "false");
+      const flyout = page.getByTestId("sidebar-scenarios-flyout");
+      await page.getByTestId("button-open-scenarios-flyout").hover({ timeout: HEADER_TIMEOUT });
+      await page.getByTestId(`button-scenario-menu-${id}`).click({ timeout: HEADER_TIMEOUT });
+      await page.getByTestId(`button-delete-scenario-${id}`).click({ timeout: HEADER_TIMEOUT });
+      await expect(page.getByTestId(`button-confirm-delete-${id}`)).toBeVisible({ timeout: HEADER_TIMEOUT });
 
-    // Move the pointer off the rail entirely.
-    await page.mouse.move(900, 400);
+      // Pinned while the confirm is pending, even with the pointer well away from the rail.
+      await page.mouse.move(900, 400);
+      await expect(flyout).toHaveAttribute("data-pinned", "true");
+      await expect.poll(async () => opacityOf(page, "sidebar-scenarios-flyout"), { timeout: HEADER_TIMEOUT }).toBe("1");
 
-    // The flyout must not stay parked over the content column swallowing clicks on the map beneath it.
-    await expect(page.getByTestId("sidebar-scenarios-flyout")).toHaveAttribute("data-pinned", "false");
-    await expect
-      .poll(async () => opacityOf(page, "sidebar-scenarios-flyout"), { timeout: HEADER_TIMEOUT })
-      .toBe("0");
+      if (release === "escape") await page.keyboard.press("Escape");
+      else if (release === "outside-pointer-down") await page.mouse.click(900, 400);
+      else if (release === "cancel") await page.getByTestId(`button-cancel-delete-${id}`).click({ timeout: HEADER_TIMEOUT });
+      else await page.getByTestId(`button-confirm-delete-${id}`).click({ timeout: HEADER_TIMEOUT });
 
-    // The scenario still exists — abandoning the confirm must not delete.
-    // After the reload the sidebar is expanded again (not persisted), so the
-    // row is directly in the panel.
-    await page.reload();
-    await expect(page.getByTestId("workspace-page")).toBeVisible({ timeout: HEADER_TIMEOUT });
-    await expect(page.getByTestId("sidebar-tree")).toHaveAttribute("data-collapsed", "false");
-    await expect(page.getByTestId(`sidebar-scenario-${id}`)).toHaveCount(1);
-  });
+      // Not stuck: unpinned and invisible, so it cannot swallow clicks on the content beneath it.
+      await page.mouse.move(900, 300);
+      await expect(flyout).toHaveAttribute("data-pinned", "false");
+      await expect.poll(async () => opacityOf(page, "sidebar-scenarios-flyout"), { timeout: HEADER_TIMEOUT }).toBe("0");
+
+      // Only Confirm deletes; every other release leaves the scenario alone. (After a reload the sidebar is
+      // expanded again, not persisted, so the row is directly in the panel.)
+      await page.reload();
+      await expect(page.getByTestId("sidebar-tree")).toHaveAttribute("data-collapsed", "false", { timeout: HEADER_TIMEOUT });
+      await expect(page.getByTestId(`sidebar-scenario-${id}`)).toHaveCount(release === "confirm" ? 0 : 1);
+    });
+  }
 });
