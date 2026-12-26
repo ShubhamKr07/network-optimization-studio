@@ -281,3 +281,50 @@ test.describe("MPF-4 — Compare picker and term tooltips", () => {
     }
   });
 });
+
+test.describe("MPF-5 — WatBot starters lead with the open view", () => {
+  test("F18/D-2: view-first starters; a generic starter sends the marker, an authored one does not", async ({ page }) => {
+    test.setTimeout(60_000);
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await registerAndGoHome(page);
+    const id = await createModelScenario(page, "p-median-us");
+    await seedSolvedResult(page, id, loadFixture("p-median-us")); // the Result map needs a result to open
+    // The ask endpoint is stubbed: no real model call, no spend. The request body is what we observe.
+    const sse = (e: string, d: unknown) => `event: ${e}\ndata: ${JSON.stringify(d)}\n\n`;
+    await page.route("**/api/watbot/status", r => r.fulfill({ json: { available: true, studentRemaining: 50, studentResetAt: null, projectCapReached: false } }));
+    await page.route(/\/api\/watbot\/conversations(\?.*)?$/, r => r.request().method() === "POST"
+      ? r.fulfill({ status: 201, json: { id: 78, modelId: "p-median-us", title: "New conversation", updatedAt: new Date().toISOString() } })
+      : r.fulfill({ json: [] }));
+    const asks: Record<string, unknown>[] = [];
+    await page.route("**/api/watbot/conversations/78/messages", r => {
+      asks.push(r.request().postDataJSON());
+      return r.fulfill({ status: 200, headers: { "Content-Type": "text/event-stream" }, body: sse("block", { text: "Stubbed.", citations: [] }) + sse("done", { messageId: 902 }) });
+    });
+    try {
+      await page.goto(`/chapter-3?scenario=${id}`);
+      await expect(page.getByTestId("workspace-page")).toBeVisible({ timeout: 10_000 });
+      await page.getByTestId("button-watbot").click();
+      const panel = page.getByTestId("watbot-panel");
+      const first = () => panel.getByRole("button", { name: /^Q1/ });
+
+      await page.getByTestId("sidebar-input-distances").click();
+      await expect(first()).toContainText("Explain what Distances shows and how I should read it.");
+      await expect(first()).toContainText("For this view");
+      await page.getByTestId("sidebar-output-output-map").click();
+      await expect(first()).toContainText("For this view");
+      await expect(first()).not.toContainText("Explain what");
+      await page.getByTestId("sidebar-input-optimization-parameters").click();
+      await expect(first()).toContainText("For this view");
+
+      // Generic starter on Distances: the ask carries the marker.
+      await page.getByTestId("sidebar-input-distances").click();
+      await first().click();
+      await expect(panel.getByTestId("watbot-messages")).toContainText("Stubbed.");
+      expect(asks).toHaveLength(1);
+      expect(asks[0]).toMatchObject({ question: "Explain what Distances shows and how I should read it.", starter: "view-generic" });
+    } finally {
+      await page.unrouteAll({ behavior: "ignoreErrors" });
+      await page.request.delete(`/api/scenarios/${id}`);
+    }
+  });
+});

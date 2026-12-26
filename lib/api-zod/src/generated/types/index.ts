@@ -33,6 +33,7 @@ export * from './adminWatBotPeriodTokens';
 export * from './askWatBotRequest';
 export * from './askWatBotRequestContext';
 export * from './askWatBotRequestContextTab';
+export * from './askWatBotRequestStarter';
 export * from './assignment';
 export * from './assignmentExportRow';
 export * from './assignmentsExportEnvelope';

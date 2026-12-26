@@ -4879,7 +4879,7 @@ export function Workspace({ modelId, userEmail, writeLimitBytes = MAX_IMPORT_BYT
               setWatBotHistoryOpen(false); setHistoryError(null); pickGen.current++;
               // D18 — the answer's context is built server-side from the PERSISTED inputs, so pending writes land first.
               const ctx = o.includeContext ? { tab: o.tab, scenarioId: currentScenario?.id ?? null } : null;
-              if (ctx) void afterFlush(() => void watbot.ask(q, ctx)); else void watbot.ask(q, null);
+              if (ctx) void afterFlush(() => void watbot.ask(q, ctx, undefined, o.starter)); else void watbot.ask(q, null, undefined, o.starter);
             }}
             onOpenHistory={() => setWatBotHistoryOpen((h) => !h)} onClose={closeWatBot}>
             {watbotHistoryOpen ? (

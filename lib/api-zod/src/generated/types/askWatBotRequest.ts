@@ -6,6 +6,7 @@
  * OpenAPI spec version: 0.1.0
  */
 import type { AskWatBotRequestContext } from './askWatBotRequestContext';
+import type { AskWatBotRequestStarter } from './askWatBotRequestStarter';
 
 export interface AskWatBotRequest {
   /**
@@ -19,4 +20,6 @@ export interface AskWatBotRequest {
      * @maximum 2147483647
      */
   repairOf?: number;
+  /** Set by the studio when the student clicks a generated per-view starter. The server appends a 3-part answer structure to its system prompt for this request only; the student sees only their question. */
+  starter?: AskWatBotRequestStarter;
 }

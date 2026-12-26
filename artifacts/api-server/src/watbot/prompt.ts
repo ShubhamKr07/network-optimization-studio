@@ -99,6 +99,9 @@ export const TOOLS: Anthropic.Tool[] = [
   },
 ];
 
+// MPF-5 (D-2): sent only for a generic per-view starter, as a second system block after the cached SYSTEM_PROMPT.
+export const VIEW_GENERIC_STRUCTURE = "Structure this answer in three parts, each under a short heading: (1) What this view shows, (2) How to read it, (3) One thing to try next. Keep it brief; citations work as usual.";
+
 export type HistoryTurn = { role: "student" | "tutor"; text: string };
 
 // Sent in the uncached last turn, so the cached prefix is unchanged. Without it the
@@ -112,7 +115,7 @@ const hasScenario = (summary: string) => /(?:^|· )Scenario: /.test(summary);
 
 export function buildRequest(input: {
   model: string; bundle: BundleDoc[]; fixedQuestions: string[];
-  history: HistoryTurn[]; contextSummary: string; question: string;
+  history: HistoryTurn[]; contextSummary: string; question: string; viewStructure?: boolean;
 }): Anthropic.MessageStreamParams {
   const docs: Anthropic.ContentBlockParam[] = input.bundle.map((d) => ({
     type: "document",
@@ -143,7 +146,7 @@ export function buildRequest(input: {
   return {
     model: input.model,
     max_tokens: MAX_TOKENS,
-    system: [{ type: "text", text: SYSTEM_PROMPT }],
+    system: [{ type: "text", text: SYSTEM_PROMPT }, ...(input.viewStructure ? [{ type: "text" as const, text: VIEW_GENERIC_STRUCTURE }] : [])],
     tools: TOOLS,
     tool_choice: { type: "auto" }, // rounds 2+; the engine forces round 1 and the round after an R3 rejection (FORCE_RECORD_TYPE)
     output_config: { effort: "low" },

@@ -614,6 +614,38 @@ describe("watbot routes", () => {
     expect(list).toEqual([...WORKSPACE_TAB_IDS]);
   });
 
+  // MPF-5 (D-2): a generic per-view starter gets a hidden 3-part answer structure in the system prompt, for that request only.
+  it("starter: view-generic appends the 3-part structure to the system prompt; a normal ask does not", async () => {
+    const { VIEW_GENERIC_STRUCTURE } = await import("../watbot/prompt.js");
+    const cookie = await registerAndGetCookie();
+    const systems: string[] = [];
+    const capture = () => {
+      const inner = scriptedClient("What would change with p = 1?");
+      useClient({ messages: { stream(params, opts) { systems.push(JSON.stringify(params.system)); return inner.messages.stream(params, opts); } } });
+    };
+    capture();
+    const id = await newConversation(cookie);
+    const generic = await request(app).post(`/api/watbot/conversations/${id}/messages`).set("Cookie", cookie)
+      .send({ question: "Explain what Distances shows and how I should read it.", context: null, starter: "view-generic" });
+    expect(generic.status).toBe(200);
+    capture();
+    const plain = await request(app).post(`/api/watbot/conversations/${id}/messages`).set("Cookie", cookie)
+      .send({ question: "Explain what Distances shows and how I should read it.", context: null });
+    expect(plain.status).toBe(200);
+    const needle = JSON.stringify(VIEW_GENERIC_STRUCTURE).slice(1, -1);
+    expect(systems[0]).toContain(needle);
+    expect(systems[systems.length - 1]).not.toContain(needle);
+    expect((await rows(id)).filter((r) => r.role === "student").map((r) => r.blocks[0]!.text)).toEqual(
+      Array(2).fill("Explain what Distances shows and how I should read it."));
+  });
+
+  it("AskWatBotRequest.starter is optional, accepts only view-generic, and an old request still validates", async () => {
+    const { AskWatBotBody } = await import("@workspace/api-zod");
+    expect(AskWatBotBody.safeParse({ question: "q", context: null }).success).toBe(true);
+    expect(AskWatBotBody.safeParse({ question: "q", context: null, starter: "view-generic" }).success).toBe(true);
+    expect(AskWatBotBody.safeParse({ question: "q", context: null, starter: "other" }).success).toBe(false);
+  });
+
   it("OpenAPI WatBotError enum equals the TS union (pinned to the constant)", async () => {
     const { readFileSync } = await import("node:fs");
     const yaml = readFileSync(new URL("../../../../lib/api-spec/openapi.yaml", import.meta.url), "utf8");

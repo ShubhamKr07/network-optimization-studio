@@ -388,6 +388,7 @@ router.post("/watbot/conversations/:conversationId/messages", async (req, res) =
           // Questions that never reached the model stay out of its history.
           history: history.reverse().filter((m) => m.role !== "notice" && m.status === "answered")
             .map((m) => ({ role: m.role as "student" | "tutor", text: m.blocks.map((b) => b.text).join("\n\n") })),
+          viewStructure: parsed.data.starter === "view-generic",
           contextSummary: built.context?.summary ?? "", shownFacts: built.shownFacts, question, signal: controller.signal, gate,
           repair: repair ? { rule: REPAIR_RULES[repair.reason], excludeType: repair.excludeType } : undefined,
           emit: (e) => send(e.type, e.type === "block" ? e.block : e.type === "searching" ? { query: e.query } : { kind: e.kind }),

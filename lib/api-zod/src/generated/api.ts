@@ -1637,7 +1637,8 @@ export const AskWatBotBody = zod.object({
   "tab": zod.union([zod.literal('input-map'),zod.literal('products'),zod.literal('plants'),zod.literal('warehouses'),zod.literal('customers'),zod.literal('demand'),zod.literal('distances'),zod.literal('optimization-parameters'),zod.literal('mines'),zod.literal('stations'),zod.literal('refineries'),zod.literal('capability-matrix'),zod.literal('output-map'),zod.literal('cost-summary'),zod.literal('open-warehouses'),zod.literal('customer-assignments'),zod.literal('flows'),zod.literal('service-stats'),zod.literal('plantProducts'),zod.literal('transportCosts'),zod.literal('deliveryCosts'),zod.literal('laneCosts'),zod.literal('compare'),zod.literal(null)]).nullable(),
   "scenarioId": zod.number().min(1).max(askWatBotBodyContextScenarioIdMax).nullable()
 }).nullable(),
-  "repairOf": zod.number().min(1).max(askWatBotBodyRepairOfMax).optional()
+  "repairOf": zod.number().min(1).max(askWatBotBodyRepairOfMax).optional(),
+  "starter": zod.enum(['view-generic']).optional().describe('Set by the studio when the student clicks a generated per-view starter. The server appends a 3-part answer structure to its system prompt for this request only; the student sees only their question.')
 })
 
 

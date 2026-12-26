@@ -25,7 +25,7 @@ export function useWatBotConversation(modelId: string) {
   const gen = useRef(0);
   useEffect(() => () => abortRef.current?.abort(), []);
 
-  const ask = useCallback(async (question: string, context: { tab: string | null; scenarioId: number | null } | null, repairOf?: number) => {
+  const ask = useCallback(async (question: string, context: { tab: string | null; scenarioId: number | null } | null, repairOf?: number, starter?: "view-generic") => {
     setStatus(null);
     setPending({ searching: null });
     const ac = new AbortController(); abortRef.current = ac;
@@ -45,7 +45,7 @@ export function useWatBotConversation(modelId: string) {
       setItems((xs) => [...xs, { kind: "student", blocks: [{ text: question, citations: [] }] }]);
       const res = await fetch(`${API}/watbot/conversations/${id}/messages`, {
         method: "POST", credentials: "include", signal: ac.signal,
-        headers: { "Content-Type": "application/json" }, body: JSON.stringify({ question, context, ...(repairOf ? { repairOf } : {}) }),
+        headers: { "Content-Type": "application/json" }, body: JSON.stringify({ question, context, ...(repairOf ? { repairOf } : {}), ...(starter ? { starter } : {}) }),
       });
       if (stale()) return;
       if (!res.ok || !res.body) {

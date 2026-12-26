@@ -69,7 +69,7 @@ describe("WatBotPanel", () => {
     ] };
     render(panel(vi.fn(), vi.fn(), { tutor: t }));
     const order = screen.getAllByRole("button", { name: /^Q\d/ }).map((b) => b.textContent);
-    expect(order.map((x) => x?.replace(/^Q\d/, "").replace("For this view", ""))).toEqual(["Bravo", "Charlie", "Alpha", "Delta"]);
+    expect(order.map((x) => x?.replace(/^Q\d/, "").replace("For this view", "").replace("For another view", ""))).toEqual(["Bravo", "Charlie", "Delta", "Alpha"]);
     expect(screen.getAllByText("For this view")).toHaveLength(2);
   });
 
@@ -87,6 +87,20 @@ describe("WatBotPanel", () => {
     expect(screen.getByText("For this view").closest("button")).toHaveTextContent("How do I read this Output Map?");
     fireEvent.click(screen.getByRole("button", { name: /What decision is this model making/ }));
     expect(onAsk).toHaveBeenCalledWith("What decision is this model making?", { tab: "output-map", includeContext: true });
+  });
+
+  it("a generic per-view starter leads, and clicking it sends the view-generic marker; an authored starter does not (MPF-5, D-2)", () => {
+    const dv = { id: "d", kind: "input", entity: "distances", label: "Distances" } as never;
+    const { onAsk } = { onAsk: vi.fn() };
+    render(panel(onAsk, vi.fn(), { view: dv }));
+    const first = screen.getAllByRole("button", { name: /^Q\d/ })[0]!;
+    expect(first).toHaveTextContent("Explain what Distances shows and how I should read it.");
+    expect(first).toHaveTextContent("For this view");
+    fireEvent.click(first);
+    expect(onAsk).toHaveBeenLastCalledWith("Explain what Distances shows and how I should read it.", { tab: "distances", includeContext: true, starter: "view-generic" });
+    fireEvent.click(screen.getByRole("button", { name: /What decision is this model making/ }));
+    expect(onAsk).toHaveBeenLastCalledWith("What decision is this model making?", { tab: "distances", includeContext: true });
+    expect(screen.getAllByText("For another view").length).toBeGreaterThan(0);
   });
 
   it("removing the context chip sends questions without context", () => {

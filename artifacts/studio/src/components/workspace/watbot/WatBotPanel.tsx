@@ -6,7 +6,7 @@ import { buildContextChip } from "./contextChip";
 import { WatBotStarters } from "./WatBotStarters";
 import watbotIconUrl from "@/assets/watbot-icon.svg";
 
-export type AskOptions = { tab: string | null; includeContext: boolean };
+export type AskOptions = { tab: string | null; includeContext: boolean; starter?: "view-generic" };
 const MAX_QUESTION_CHARS = 2000;
 
 export function WatBotPanel(props: {
@@ -40,7 +40,7 @@ export function WatBotPanel(props: {
   const asideRef = useRef<HTMLElement>(null);
   // A11y: the panel mounts after the map in DOM order; move focus in on open (input, else the region).
   useEffect(() => { (inputRef.current && !inputRef.current.disabled ? inputRef.current : asideRef.current)?.focus(); }, []);
-  const ask = (q: string) => { if (q.trim()) props.onAsk(q.trim(), { tab: chip?.tab ?? null, includeContext: contextOn && !!chip }); };
+  const ask = (q: string, generic = false) => { if (q.trim()) props.onAsk(q.trim(), { tab: chip?.tab ?? null, includeContext: contextOn && !!chip, ...(generic ? { starter: "view-generic" as const } : {}) }); };
 
   return (
     <aside ref={asideRef} tabIndex={-1} aria-label="WatBot"
@@ -71,7 +71,7 @@ export function WatBotPanel(props: {
           body={`You can ask again ${status?.studentResetAt ? `after ${new Date(status.studentResetAt).toLocaleString()}` : "soon"}. Your conversation is saved.`} />}
         {projectLimited && !studentLimited && <Notice title="WatBot has reached its monthly limit" body="It will be back next month. Your conversation is saved." />}
         {!props.hasMessages && props.tutor && (
-          <WatBotStarters chapter={props.chapter} tutor={props.tutor} activeTab={chip?.tab ?? null} disabled={blocked || !!props.busy} onPick={ask} />
+          <WatBotStarters chapter={props.chapter} tutor={props.tutor} activeTab={chip?.tab ?? null} viewLabel={props.view?.label ?? null} disabled={blocked || !!props.busy} onPick={ask} />
         )}
         {props.children}
       </div>

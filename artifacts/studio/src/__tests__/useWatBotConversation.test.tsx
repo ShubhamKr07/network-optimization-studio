@@ -29,6 +29,17 @@ describe("useWatBotConversation", () => {
       .toBe("Part of this answer was removed: it wasn't backed by a course source, or it gave away a result.");
   });
 
+  it("sends the view-generic starter marker in the body only when given (MPF-5)", async () => {
+    (global.fetch as ReturnType<typeof vi.fn>).mockImplementation(async () => sseResponse('event: done\ndata: {"messageId":1}\n\n'));
+    const { result } = renderHook(() => useWatBotConversation("p-median-us"));
+    await act(async () => { await result.current.ask("Why?", null, undefined, "view-generic"); });
+    await waitFor(() => expect(result.current.busy).toBe(false));
+    await act(async () => { await result.current.ask("Again?", null); });
+    const bodies = (global.fetch as ReturnType<typeof vi.fn>).mock.calls.map((c) => JSON.parse(c[1].body));
+    expect(bodies[0]).toEqual({ question: "Why?", context: null, starter: "view-generic" });
+    expect(bodies[1]).toEqual({ question: "Again?", context: null });
+  });
+
   it("creates a conversation on first ask, streams blocks, ends idle", async () => {
     (global.fetch as ReturnType<typeof vi.fn>).mockResolvedValue(sseResponse(
       'event: block\ndata: {"text":"Hello?","citations":[]}\n\nevent: done\ndata: {"messageId":42}\n\n'));

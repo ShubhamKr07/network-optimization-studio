@@ -45,6 +45,7 @@ export type AnswerInput = {
   shownFacts?: string;                     // D20: server-derived context facts only (not name/tab); "" fails closed
   emit: (e: EngineEvent) => void; signal: AbortSignal;
   gate?: RoundGate;                        // default: just wait retry-after (CLIs with no queue)
+  viewStructure?: boolean;                 // MPF-5: generic per-view starter, append the 3-part structure to the system prompt
   repair?: { rule: string | null; excludeType: WatBotMessageType | null }; // WATBOT-FB: re-answer after a ✗
   deps?: { searchBook?: typeof defaultSearchBook };
 };
