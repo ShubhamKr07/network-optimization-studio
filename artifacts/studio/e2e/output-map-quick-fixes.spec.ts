@@ -196,6 +196,22 @@ for (const theme of ["light", "dark"] as const) {
       try {
         id = await openOutputMap(page, "p-median-us", loadFixture("p-median-us"));
         await page.mouse.move(2, 2);
+        // MPF-8 (root cause of the registered flake): the map settles with a one-time pan (map pane
+        // translate3d(0,-27px) ~150 ms after the result mounts), so a lane point measured before it lands is
+        // 27 px off the lane by the time the hover is read: the pointer sits on empty map, Leaflet closes the
+        // sticky tooltip ~100 ms after opening it, and the opacity read lands mid fade-out ("0"). Measure only
+        // once the map pane transform AND the first lane's box have been identical for 600 ms.
+        const geometry = () => page.evaluate(() => {
+          const p = document.querySelector('[data-testid="output-map-tab"] .leaflet-route-pane path') as SVGPathElement | null;
+          const r = p?.getBoundingClientRect();
+          return `${(document.querySelector('[data-testid="output-map-tab"] .leaflet-map-pane') as HTMLElement | null)?.style.transform}|${r ? [r.x, r.y, r.width, r.height].map(Math.round).join(",") : "none"}`;
+        });
+        let last = "", since = Date.now();
+        await expect.poll(async () => {
+          const g = await geometry();
+          if (g !== last) { last = g; since = Date.now(); }
+          return !g.endsWith("none") && Date.now() - since >= 600;
+        }, { timeout: T, intervals: [100] }).toBe(true);
         // Find a point on a lane that nothing else (marker, box) covers.
         const spot = await page.locator(`${OUT} .leaflet-route-pane path`).evaluateAll(paths => {
           const k = document.querySelector('[data-testid="output-map-tab"] .leaflet-container')!.getBoundingClientRect();
