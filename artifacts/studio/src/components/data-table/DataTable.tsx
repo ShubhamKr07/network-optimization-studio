@@ -35,6 +35,33 @@ function DataTableSkeleton({ cols, testId }: { cols: number; testId: string }) {
   );
 }
 
+// MPF-6 (F20) — which edges of the scroll body still hide content; `overflow` gates the keyboard tab stop.
+function useScrollMore(ref: React.RefObject<HTMLElement | null>, deps: unknown[]) {
+  const [state, setState] = useState<{ overflow: boolean; more: "none" | "right" | "left" | "both" }>({ overflow: false, more: "none" });
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const measure = () => {
+      const overflow = el.scrollWidth > el.clientWidth + 1;
+      const left = el.scrollLeft > 1;
+      const right = el.scrollLeft + el.clientWidth < el.scrollWidth - 1;
+      setState({ overflow, more: !overflow ? "none" : left && right ? "both" : right ? "right" : left ? "left" : "none" });
+    };
+    measure();
+    el.addEventListener("scroll", measure, { passive: true });
+    const ro = typeof ResizeObserver !== "undefined" ? new ResizeObserver(measure) : null;
+    ro?.observe(el);
+    window.addEventListener("resize", measure);
+    return () => {
+      el.removeEventListener("scroll", measure);
+      ro?.disconnect();
+      window.removeEventListener("resize", measure);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, deps);
+  return state;
+}
+
 const unitSuffix = (c: { unit?: string | null }) =>
   c.unit ? <span className="font-normal text-muted-foreground"> ({c.unit})</span> : null;
 
@@ -84,6 +111,7 @@ export function DataTable<T>({
   rowKey,
   columns,
   testIds = {},
+  rowLabel,
   rowClassName,
   toolbar,
   emptyState,
@@ -160,6 +188,8 @@ export function DataTable<T>({
   // go to the page of the first matching row in the now-unfiltered list, then
   // scroll that row into view once its page has rendered.
   const rootRef = useRef<HTMLDivElement>(null);
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const scroll = useScrollMore(scrollRef, [columns.length, rows.length, shown, loading]);
   const pendingScrollKey = useRef<string | null>(null);
   const consumedToken = useRef<string | null>(null);
   // Re-runs on `rows` so a focus whose row arrives later is retried. A jump is
@@ -256,7 +286,7 @@ export function DataTable<T>({
                     className={cn("px-3 py-1.5", align(c.kind), c.kind === "editNumber" && "[&_input]:ml-auto", c.cellClassName)}
                     data-testid={c.cellTestId?.(row)}
                   >
-                    <CellLabelContext.Provider value={`${typeof c.header === "string" && c.header ? c.header : c.id} for ${String(cols[0]?.value(row) ?? "")}`}>
+                    <CellLabelContext.Provider value={`${typeof c.header === "string" && c.header ? c.header : c.id} for ${rowLabel ? rowLabel(row) : String(cols[0]?.value(row) ?? "")}`}>
                       {c.cell(row)}
                     </CellLabelContext.Provider>
                   </TableCell>
@@ -334,13 +364,26 @@ export function DataTable<T>({
     // One scroll ancestor for thead (sticky top-0) and pager (sticky bottom-0), in both modes.
     // Sections render inside it and never scroll themselves (nested scrollers break sticky).
     body = (
-      <div className="min-h-[240px] flex-1 overflow-auto" data-testid={testIds.scroll}>
-        {sections ? (
-          <div className="space-y-3">{renderSections(sections)}</div>
-        ) : (
-          renderTable(columns, paged.pageRows, { tableTestId: testIds.table, rowTestId: testIds.row, showNoMatch: noMatch })
+      <div className="relative flex min-h-0 flex-1 flex-col" data-scroll-more={scroll.more}>
+        <div
+          ref={scrollRef}
+          className="min-h-[240px] flex-1 overflow-auto"
+          data-testid={testIds.scroll}
+          {...(scroll.overflow ? { role: "region", tabIndex: 0, "aria-label": "Table, scrolls sideways" } : {})}
+        >
+          {sections ? (
+            <div className="space-y-3">{renderSections(sections)}</div>
+          ) : (
+            renderTable(columns, paged.pageRows, { tableTestId: testIds.table, rowTestId: testIds.row, showNoMatch: noMatch })
+          )}
+          {pager}
+        </div>
+        {(scroll.more === "right" || scroll.more === "both") && (
+          <div data-testid="data-table-scroll-cue" aria-hidden="true" className="pointer-events-none absolute inset-y-0 right-0 w-8 bg-gradient-to-l from-background to-transparent" />
         )}
-        {pager}
+        {(scroll.more === "left" || scroll.more === "both") && (
+          <div aria-hidden="true" className="pointer-events-none absolute inset-y-0 left-0 w-8 bg-gradient-to-r from-background to-transparent" />
+        )}
       </div>
     );
   }

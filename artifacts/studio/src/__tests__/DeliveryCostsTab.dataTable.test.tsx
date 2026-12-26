@@ -168,3 +168,15 @@ describe("DeliveryCostsTab on DataTable (SCU-2.P4.7)", () => {
     expect(screen.getByTestId("button-add-deliverycost-cancel")).toBeEnabled();
   });
 });
+
+// MPF-6 (N1) — pair tables: many rows share one From, so each override input's accessible name must name the whole pair.
+describe("MPF-6: override inputs have distinct accessible names", () => {
+  it("every override input is named and no two share a name", () => {
+    renderTab();
+    const inputs = Array.from(document.querySelectorAll<HTMLInputElement>('[data-testid^="input-deliverycost-"]'));
+    expect(inputs.length).toBeGreaterThan(1);
+    const names = inputs.map(i => i.getAttribute("aria-label") ?? "");
+    expect(names.every(n => n.length > 0)).toBe(true);
+    expect(new Set(names).size).toBe(names.length);
+  });
+});

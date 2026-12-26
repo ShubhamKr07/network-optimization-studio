@@ -4,6 +4,7 @@ import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { DataTable as BaseDataTable } from "@/components/data-table/DataTable";
 import { StatusToggle } from "@/components/data-table/entityCells";
+import { useCellLabel } from "@/components/data-table/cellLabel";
 import { ToolbarActionSlot } from "@/components/data-table/ToolbarActionSlot";
 import type { ColumnDef, DataTableFocus, DataTableProps } from "@/components/data-table/types";
 
@@ -890,5 +891,23 @@ describe("DataTable — renderToolbarAction (WQF-C5)", () => {
     // "C1" matches C1, C10–C19 and C100–C120: 1 + 10 + 21 = 32 rows (the unfiltered 120 above span 2 pages of 100).
     expect(screen.getByTestId("action")).toHaveTextContent("32");
     expect(seen.at(-1)).toContain("C120");
+  });
+});
+
+describe("DataTable — rowLabel (MPF-6 N1)", () => {
+  const pairCols: ColumnDef<Row>[] = [
+    { id: "id", header: "From", kind: "text", value: () => "WH1", cell: () => "WH1" },
+    { id: "ov", header: "Override", kind: "text", value: r => r.id, cell: () => <CellLabelProbe /> },
+  ];
+  function CellLabelProbe() {
+    return <span data-testid="probe">{useCellLabel()}</span>;
+  }
+  it("rowLabel replaces the first column's value in the cell label", () => {
+    render(<DataTable<Row> rows={[{ id: "a", city: "x", demand: 1 }]} rowKey={r => r.id} columns={pairCols} rowLabel={() => "Allentown, PA to Dallas, TX"} />);
+    expect(screen.getByTestId("probe")).toHaveTextContent("Override for Allentown, PA to Dallas, TX");
+  });
+  it("defaults to the first column's value", () => {
+    render(<DataTable<Row> rows={[{ id: "a", city: "x", demand: 1 }]} rowKey={r => r.id} columns={pairCols} />);
+    expect(screen.getByTestId("probe")).toHaveTextContent("Override for WH1");
   });
 });

@@ -16,6 +16,9 @@
  *
  * MPF-4 (F11/F19): Summary, Service levels and Compare expose focusable terms whose tooltip opens on keyboard
  * focus, and the Compare picker says why a scenario is not offered (a stale list row is seeded, never solved).
+ *
+ * MPF-6 (F20/N1): an overflowing DataTable shows a right-edge cue and becomes a focusable region (none once scrolled to the end);
+ * ch3 Distances override inputs have 100 distinct accessible names.
  */
 import fs from "node:fs";
 import path from "node:path";
@@ -324,6 +327,52 @@ test.describe("MPF-5 — WatBot starters lead with the open view", () => {
       expect(asks[0]).toMatchObject({ question: "Explain what Distances shows and how I should read it.", starter: "view-generic" });
     } finally {
       await page.unrouteAll({ behavior: "ignoreErrors" });
+      await page.request.delete(`/api/scenarios/${id}`);
+    }
+  });
+});
+
+test.describe("MPF-6 — table scroll cue and row-aware names", () => {
+  test("F20: a table wider than its panel shows a right cue and is a focusable region until scrolled to the end", async ({ page }) => {
+    test.setTimeout(60_000);
+    await page.setViewportSize({ width: 1024, height: 768 });
+    await registerAndGoHome(page);
+    const id = await createModelScenario(page, "super-model");
+    try {
+      await page.goto(`/super-model?scenario=${id}`);
+      await expect(page.getByTestId("workspace-page")).toBeVisible({ timeout: 10_000 });
+      await page.getByTestId("sidebar-input-plantProducts").click();
+      const tab = page.getByTestId("workspace-page");
+      const wrap = tab.locator('[data-scroll-more="right"]');
+      await expect(wrap).toBeVisible();
+      const body = tab.getByRole("region", { name: "Table, scrolls sideways" }); // stable across the wrapper's data-scroll-more changes
+      await expect(body).toHaveAttribute("tabindex", "0");
+      await expect(wrap.getByTestId("data-table-scroll-cue")).toBeVisible();
+      await body.evaluate(el => { el.scrollLeft = el.scrollWidth; });
+      await expect(tab.locator('[data-scroll-more="right"]')).toHaveCount(0);
+      const last = body.locator("thead th").last();
+      const [lb, bb] = await Promise.all([last.boundingBox(), body.boundingBox()]);
+      expect(lb!.x + lb!.width).toBeLessThanOrEqual(bb!.x + bb!.width + 1);
+    } finally {
+      await page.request.delete(`/api/scenarios/${id}`);
+    }
+  });
+
+  test("N1: ch3 Distances override inputs each have a distinct accessible name", async ({ page }) => {
+    test.setTimeout(60_000);
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await registerAndGoHome(page);
+    const id = await createModelScenario(page, "p-median-us");
+    try {
+      await page.goto(`/chapter-3?scenario=${id}`);
+      await expect(page.getByTestId("workspace-page")).toBeVisible({ timeout: 10_000 });
+      await page.getByTestId("sidebar-input-distances").click();
+      const inputs = page.locator('[data-testid^="input-distance-"]');
+      await expect(inputs).toHaveCount(100, { timeout: 15_000 });
+      const names = await inputs.evaluateAll(els => els.map(e => e.getAttribute("aria-label") ?? ""));
+      expect(names.every(n => n.length > 0)).toBe(true);
+      expect(new Set(names).size).toBe(100);
+    } finally {
       await page.request.delete(`/api/scenarios/${id}`);
     }
   });

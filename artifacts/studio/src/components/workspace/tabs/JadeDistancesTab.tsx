@@ -9,6 +9,7 @@ import { Spinner } from "@/components/ui/spinner";
 import { DataTable } from "@/components/data-table/DataTable";
 import type { ColumnDef } from "@/components/data-table/types";
 import { DeleteRowButton, READ_ONLY_TITLE } from "@/components/data-table/entityCells";
+import { useCellLabel } from "@/components/data-table/cellLabel";
 import { formatDistance, formatRate } from "@/components/data-table/formatCell";
 import { HEADER } from "@/components/data-table/vocabulary";
 import { useEntityFileMenus } from "@/components/data-table/useEntityFileMenus";
@@ -178,6 +179,7 @@ function JadeDistanceOverrideCell({
   errorTestId: string;
   readOnly: boolean;
 }) {
+  const label = useCellLabel();
   const draft = useDistanceDraft({
     canonicalUnit,
     value: currentValue ?? 0,
@@ -208,6 +210,7 @@ function JadeDistanceOverrideCell({
       <Input
         type="text"
         inputMode="decimal"
+        aria-label={label}
         value={text}
         disabled={readOnly || draft.disabled}
         title={readOnly ? READ_ONLY_TITLE : undefined}
@@ -471,6 +474,7 @@ export function JadeDistancesTab({
   }
 
   // The from/to filters search "City, ST code" (unchanged from the pre-DataTable FilterMenu).
+  const nameOf = (id: string) => { const l = resolvedLocation(id); return l?.city ? `${l.city}, ${l.state}` : resolvedDisplayId(id); };
   const searchText = (id: string) => entityFilterText(id, displayValue(id), locationById, identityById);
 
   function passesStatus(leg: JadeLeg, fromId: string, toId: string): boolean {
@@ -698,6 +702,7 @@ export function JadeDistancesTab({
       toolbar={{ upload: files.upload, download: files.download, add: addButton }}
       tableId="jade-distances"
       countNoun="distances"
+      rowLabel={r => `${nameOf(r.fromId)} to ${nameOf(r.toId)}`}
       search={r => `${searchText(r.fromId)} ${searchText(r.toId)}`}
       loading={referenceCapable && referenceQuery.isLoading}
       // Q6 — the leg is a group header, not a column (one filter/sort/pager across both legs).

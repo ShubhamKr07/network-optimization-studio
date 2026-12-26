@@ -9,6 +9,7 @@ import { useEntityFileMenus } from "@/components/data-table/useEntityFileMenus";
 import { Button } from "@/components/ui/button";
 import type { LaneCostOverride } from "@/components/workspace/tabs/LaneCostsTab";
 import { EntityIdCell } from "@/components/tables/EntityIdCell";
+import { useCellLabel } from "@/components/data-table/cellLabel";
 import { HEADER } from "@/components/data-table/vocabulary";
 import { applyBaseMultiplier, formatCost2, pairKey as appliedKey, parseMultiplier } from "@/lib/deliveryCosts";
 
@@ -94,6 +95,7 @@ function CostCell({
   inputTestId: string;
   readOnly: boolean;
 }) {
+  const label = useCellLabel();
   const [draft, setDraft] = useState<string | null>(null);
 
   // Discard any in-progress draft when this row's identity/override
@@ -125,6 +127,7 @@ function CostCell({
     <Input
       type="text"
       inputMode="decimal"
+      aria-label={label}
       value={text}
       disabled={readOnly}
       title={readOnly ? READ_ONLY_TITLE : undefined}
@@ -366,6 +369,7 @@ export function DeliveryCostsTab({
     : undefined;
 
   // Rebuilt every render: cells close over live props (see DistancesTab).
+  const nameOf = (id: string) => { const l = locationById?.[id]; return l?.city ? `${l.city}, ${l.state}` : id; };
   const columns = deliveryCostColumns({ locationById, readOnly, commitOverride, clearOverride });
 
   const addRowUi = addingRow ? (
@@ -463,6 +467,7 @@ export function DeliveryCostsTab({
         toolbar={{ upload: files.upload, download: files.download, add: addButton }}
         tableId="delivery-costs"
         countNoun="lanes"
+        rowLabel={r => `${nameOf(r.fromId)} to ${nameOf(r.toId)}`}
         search={r => `${r.fromId} ${r.toId} ${locationById?.[r.fromId]?.city ?? ""} ${locationById?.[r.toId]?.city ?? ""}`}
         loading={referenceQuery.isLoading}
         emptyState={emptyState}

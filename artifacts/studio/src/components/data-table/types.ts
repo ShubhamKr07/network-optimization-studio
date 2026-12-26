@@ -147,6 +147,8 @@ export interface DataTableProps<T> {
   tableId?: string;
   /** Search haystack; default = visible columns' value() joined. */
   search?: (row: T) => string;
+  /** Names a row in each cell's accessible name ("<column> for <rowLabel>"). Defaults to the first column's value. Needed when the first column is not unique (pair tables: many rows share one From). */
+  rowLabel?: (row: T) => string;
   /** Placeholder noun, e.g. "customers" → "Search customers". Defaults to countNoun. */
   searchNoun?: string;
   /** MPR-10b (F11) — the sort the table opens with (a column id, 1 = ascending, -1 = descending); clicking cycles as usual. */

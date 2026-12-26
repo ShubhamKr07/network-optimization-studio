@@ -9,6 +9,7 @@ import { Spinner } from "@/components/ui/spinner";
 import { DataTable } from "@/components/data-table/DataTable";
 import type { ColumnDef } from "@/components/data-table/types";
 import { DeleteRowButton, READ_ONLY_TITLE } from "@/components/data-table/entityCells";
+import { useCellLabel } from "@/components/data-table/cellLabel";
 import { formatDistance } from "@/components/data-table/formatCell";
 import { HEADER } from "@/components/data-table/vocabulary";
 import { useEntityFileMenus } from "@/components/data-table/useEntityFileMenus";
@@ -141,6 +142,7 @@ function DistanceOverrideCell({
   errorTestId: string;
   readOnly: boolean;
 }) {
+  const label = useCellLabel();
   const draft = useDistanceDraft({
     canonicalUnit,
     value: currentValue ?? 0,
@@ -175,6 +177,7 @@ function DistanceOverrideCell({
       <Input
         type="text"
         inputMode="decimal"
+        aria-label={label}
         value={text}
         disabled={readOnly || draft.disabled}
         title={readOnly ? READ_ONLY_TITLE : undefined}
@@ -593,6 +596,7 @@ export function DistancesTab({
     </Button>
   );
 
+  const nameOf = (id: string) => { const l = resolvedLocation(id); return l?.city ? `${l.city}, ${l.state}` : resolvedDisplayId(id); };
   const table = (
     <DataTable<MergedRow>
       rows={mergedRowsAll}
@@ -610,6 +614,7 @@ export function DistancesTab({
       toolbar={{ upload: files.upload, download: files.download, add: addButton }}
       tableId="distances"
       countNoun="distances"
+      rowLabel={r => `${nameOf(r.fromId)} to ${nameOf(r.toId)}`}
       search={r => `${resolvedDisplayId(r.fromId)} ${resolvedDisplayId(r.toId)} ${resolvedLocation(r.fromId)?.city ?? ""} ${resolvedLocation(r.toId)?.city ?? ""}`}
       loading={referenceCapable && referenceQuery.isLoading}
       emptyState={

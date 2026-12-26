@@ -223,6 +223,7 @@ export function LaneCostsTab({
   function resolvedDisplayId(id: string): string {
     return identityById?.[id]?.displayId ?? displayCodeById?.[id] ?? id;
   }
+  const nameOf = (id: string) => { const l = resolvedLocation(id); return l?.city ? `${l.city}, ${l.state}` : resolvedDisplayId(id); };
 
 
   function commitCost(fromId: string, toId: string, canonicalValue: number) {
@@ -365,6 +366,7 @@ export function LaneCostsTab({
         toolbar={{ upload: files.upload, download: files.download, add: addButton }}
         tableId="lane-costs"
         countNoun="lane costs"
+        rowLabel={o => `${nameOf(o.fromId)} to ${nameOf(o.toId)}`}
         search={o => `${resolvedDisplayId(o.fromId)} ${resolvedDisplayId(o.toId)} ${resolvedLocation(o.fromId)?.city ?? ""} ${resolvedLocation(o.toId)?.city ?? ""}`}
         emptyState={
           <p className="text-sm text-muted-foreground">No lane cost overrides yet — use "+ Add lane cost override" above, or upload a CSV/JSON file.</p>
