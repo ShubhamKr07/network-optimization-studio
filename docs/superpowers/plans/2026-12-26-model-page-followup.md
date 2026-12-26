@@ -860,3 +860,13 @@ Plan APPROVED for execution on 2026-12-26 (Codex adversarial review already fold
 - **D-3 (F14):** `nav` + labelled lists (no ARIA tree).
 - **D-4 (F7):** Results entries before the first run are muted-but-readable with a tooltip; clicking opens "No results yet".
 - **D-5 (F17):** Super keeps the centred add-row dialog; only its pickers change to `EntityPicker`.
+
+### D-2 clarified by the owner (2026-12-26) — supersedes the D-2 "owner addition" bullet above
+
+- **What:** when a student clicks a **generic per-view starter** ("Explain what {view} shows and how I should read it."), WatBot's *answer* follows a fixed **3-part structure**: (1) what this view shows, (2) how to read it, (3) one thing to try next. Short headings; citations behave exactly as today.
+- **Mechanism: hidden server instruction.** The student sees only their question. The studio marks the request as a generic view starter (a new optional field on the ask request context, e.g. `starter: "view-generic"`); the WatBot API appends the structure instruction to its system prompt for that request only. No visible appended text.
+- **Scope:** generic view starters only. Authored manifest starters and free-typed questions answer as today. The Result map is excluded because it already has authored, tab-tagged starters (so it never gets a generic starter).
+- **Consequences for the plan:**
+  - MPF-5 becomes a **cross-layer task, one commit** (CLAUDE.md "a change crossing a layer boundary is ONE commit"): `lib/api-spec/openapi.yaml` (optional field on the ask request context, documented), Orval regen (generated code never hand-edited), the server-owned schema/route in `artifacts/api-server/src/routes/watbot.ts` (+ wherever the system prompt is built), and the studio starter click path. Role: backend-engineer (owns the API side) — may edit the studio side in the same commit.
+  - Tests: server unit test that a `view-generic` request's system prompt contains the 3-part instruction and a normal request's does not; contract test that the field is optional and old clients still validate; WatBot drift guards (`watbotRoutes.test.ts` enum/schema guards, `watbotTutorManifest.test.ts`) stay green; studio RTL that clicking a generic starter sends the marker and an authored starter does not. No live LLM calls in tests.
+  - **Deploy:** this bundle now changes `nos-api` too (WatBot route + contract). The push deploys both services; the API restart resets WatBot's in-memory monthly-cap flag. Update "What ships" accordingly.
