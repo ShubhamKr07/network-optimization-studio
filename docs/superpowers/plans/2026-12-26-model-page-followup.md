@@ -93,7 +93,7 @@ Is the bundle as designed overkill? No. Every item is a finding with a measured 
 | Maps | `components/workspace/map/{EntityMarkers,MapLegend}.tsx`, `components/NetworkMap.tsx` (`<Marker>` `:950`, `:987`, `<MapContainer>` `:742`), `components/workspace/tabs/InputMapTab.tsx` (`<MapContainer>` `:701`, `:1168`, `:1639`, `:2199`; `<MapLegend>` same four), `components/workspace/super/SuperInputMap.tsx:107` |
 | Results help | `components/workspace/ResultCard.tsx` (`TERMS` `:11`, `Term` `:20`), `components/workspace/tabs/{CostSummaryTab,CompareTab,ServiceStatsTab}.tsx` |
 | WatBot | `components/workspace/watbot/{WatBotStarters,WatBotPanel,contextChip}.tsx`; tab ids come from `@workspace/dataset-schema` `WORKSPACE_TAB_IDS` (`lib/dataset-schema/src/index.ts:227`) |
-| Tables | `components/data-table/{DataTable,types,cellLabel,entityCells}.tsx`, `components/workspace/tabs/{Distances,JadeDistances,LegDistances,LaneCosts,DeliveryCosts}Tab.tsx` (the five add-override forms), `components/workspace/super/{superAddForms.ts,SuperTableTab.tsx}` |
+| Tables | `components/data-table/{DataTable,types,cellLabel,entityCells}.tsx`, `components/workspace/tabs/{Distances,JadeDistances,LegDistances,LaneCosts,DeliveryCosts}Tab.tsx` (the five add-override forms), `components/workspace/super/{SuperAddRowDialog.tsx,superAddForms.ts,SuperTableTab.tsx}` (Super's add-row flow, in scope, see MPF-7) |
 
 Re-run `rg -n` for every `file:line` above at task time; line numbers drift. Pre-existing e2e hits measured on `41c9dca4` (`rg -l` over `artifacts/studio/e2e`): `sidebar-output` 30 specs (3 assert `toBeDisabled`: `input-map-v2.spec.ts:220`, `empty-first-run-workspace.spec.ts:91`, `tab-coverage.spec.ts:148`), `button-save-as-scenario` 1, `solve-progress-adjust` 1, `scenario-chip-solving` 1, the five add-form `input-new-*-from/to` testids 3 specs (`input-tables-qa`, `chen-bands-units-qa`, `max-coverage`), `map-legend` 5, `leaflet-marker` 10, `button-scenario-menu` 4, `workspace-chapter-title` 2.
 
@@ -701,7 +701,7 @@ rowLabel?: (row: T) => string;
 
 **Files:**
 - Create: `components/data-table/EntityPicker.tsx`
-- Modify: `components/data-table/{DataTable,types}.tsx`, `components/workspace/tabs/{Distances,JadeDistances,LegDistances,LaneCosts,DeliveryCosts}Tab.tsx`, `components/workspace/super/{superAddForms.ts,SuperTableTab.tsx}` (check, see Step 5)
+- Modify: `components/data-table/{DataTable,types}.tsx`, `components/workspace/tabs/{Distances,JadeDistances,LegDistances,LaneCosts,DeliveryCosts}Tab.tsx`, `components/workspace/super/SuperAddRowDialog.tsx` (owned: native `<select>`s at `:49` become `EntityPicker`), `components/workspace/super/superAddForms.ts` (label helper, if needed), `src/__tests__/SuperAddRowDialog.test.tsx` (modify)
 - Test: create `src/__tests__/EntityPicker.test.tsx`; modify the five `*Tab.dataTable.test.tsx` files and `DataTable.test.tsx`; e2e: every spec using the five forms' `input-new-<distance|lanecost|legdistance|deliverycost|jadedistance>-<from|to>` testids (`rg -lE "input-new-(distance|lanecost|legdistance|deliverycost|jadedistance)-(from|to)" artifacts/studio/e2e`, run at task time) plus the `mpf-p2-fixes.spec.ts` block
 
 **Interfaces (Produces):**
@@ -716,6 +716,8 @@ export function EntityPicker(props: {
   ariaLabel: string;                   // "From (warehouse)"
   disabled?: boolean;
   testId: string;                      // goes on the trigger button
+  invalid?: boolean;                   // aria-invalid on the trigger (Super's per-field errors)
+  describedBy?: string;                // aria-describedby on the trigger
 }): JSX.Element;
 // DataTableProps<T> gains:
 /** Rendered directly under the toolbar row, above the table: the inline add form. */
@@ -751,11 +753,35 @@ FAIL (module missing). (cmdk filters on item `value`; give each `CommandItem` `v
 
 - [ ] **Step 4: Implement the five forms.** In each tab, keep `addingRow`, `newFrom`, `newTo`, the draft hook, `handleAddRow` and `cancelAddRow` exactly as they are; change only the JSX of `addRowUi`: replace the two `<Input>` From/To with `<EntityPicker … testId="input-new-<x>-from"/>` and `"-to"` (keeping the testids so existing specs find the controls; their `.fill()` use is rewritten in Step 6), `onChange={setNewFrom}`/`setNewTo`, and `placeholder`/`ariaLabel` from the old placeholders ("Choose warehouse", "Choose customer"; Lane: mine/station; Leg: "mine or refinery"/"refinery or customer"; Jade keeps its leg `<select>` first and filters the pickers to the chosen leg's endpoint kinds, which its current typed-id validation already encodes; read `JadeDistancesTab.tsx:601-668` and `handleAddRow`). `handleAddRow`'s existing required/duplicate/positive checks stay: they are the contract. Move `{addRowUi}` (and its `addError` line) out of the bottom of the component (`:641-648`) into `belowToolbar={<>{addRowUi}{addError && …}</>}` on the `DataTable`. Delete the now-unused `Input` imports only if unused.
 
-- [ ] **Step 5: Check the siblings that do not use this component (the finding says "check").** `rg -n "Add distance override|Add .* override" artifacts/studio/src` lists six sites: the five above plus `super/superAddForms.ts:18` (Super's `distanceOverrides`). Super's form already uses dropdowns of ids, not typed ids (`superAddOptions`, `superAddForms.ts:49`), so the typed-id defect does not exist there; the remaining gap is labels. Read how `SuperTableTab.tsx` renders `superAddOptions` for `fromId`/`toId`; if the options are bare ids, render each as `City, ST` + the id via the same `pickerOptions`/`EntityPicker` (the Super rows carry `city`/`state`, `superTables.tsx`); if the form already shows names, record "no change needed" in the changelog entry. Either way the form must open under its button: confirm where the Super add form renders (`QFX-6`) and apply `belowToolbar` if it renders below the table. State what you found in the task report. (`DeliveryCostsTab` has a "Base multiplier" input, `:340`, which is not an override form: leave it.)
+- [ ] **Step 5: Super's add-row flow (in scope, O10/O18).** `SuperAddRowDialog.tsx` is an owned file of this task. Today `SuperTableTab.tsx:108` opens it as a `Dialog` (`data-testid="super-add-dialog"`) from the toolbar's "Add …" button (MPR-10b), and its id fields (`plantId`, `productId`, `customerId`, `fromId`, `toId`, from `superAddOptions`, `superAddForms.ts:49`) are native `<select>`s of bare ids (`SuperAddRowDialog.tsx:49-52`). Native selects have no search (up to 500 customers) and show only ids.
+  - **Placement decision: keep the dialog; do not make it inline.** The five other forms are one fixed row of three fields. Super's add flow is one generic component over seven tables with up to ten fields each (a plant row has id, name, city, state, lat, lng and more) in a two-column grid with per-field validation errors and a form-level error (`:41-65`); an inline strip under the toolbar would need a multi-row layout and would push the table down by a screen on every Super tab. The dialog already opens from the toolbar button, centred, not far below it, so F17's "opens far below" defect does not exist for it. This is a deliberate exception and is listed under Open product decisions (item 5). What changes is the picker, not the placement.
+  - **Failing-first test** in `SuperAddRowDialog.test.tsx` (extend its existing `base` network fixture so plants/warehouses/customers carry `city`/`state`):
+    ```tsx
+    it("F17: id fields are searchable pickers showing city names with the id as the quiet second line", async () => {
+      render(<SuperAddRowDialog table="distanceOverrides" network={base} onAdd={onAdd} onCancel={vi.fn()} />);
+      expect(document.querySelector("select#super-add-fromId")).toBeNull();               // no native select
+      const from = screen.getByRole("combobox", { name: /From/ });
+      await userEvent.click(from);
+      expect(screen.getByText(/Allentown, PA/)).toBeInTheDocument();                       // city line
+      expect(screen.getByText("WH1")).toHaveClass("font-mono");                            // quiet id line
+      await userEvent.type(screen.getByPlaceholderText("Search"), "allen");
+      await userEvent.click(screen.getByText(/Allentown, PA/));
+      expect(from).toHaveTextContent("Allentown, PA");
+      // To depends on From (superAddOptions): the To picker offers only what the server accepts
+      await userEvent.click(screen.getByRole("combobox", { name: /To/ }));
+      expect(screen.queryByText("WH1")).toBeNull();
+    });
+    it("F17: the picker's label is the field label and the submitted row carries the canonical id", async () => { /* choose From and To, type the distance, click super-add-confirm: onAdd called with { fromId: "WH1", toId: "C1", distance: 100 } (ids, never city text) */ });
+    it("the required-field and duplicate-pair errors still render under their picker (aria-describedby intact)", () => { /* touch From without choosing: super-add-fromId-error is present and the trigger has aria-invalid */ });
+    ```
+    FAIL today (native `<select>` found). Keep the existing five tests green (rewrite their `userEvent.selectOptions(...)` calls into picker interactions; the status field `kind: "status"` stays a native select, it is a closed 3-value enum, not an entity).
+  - **Implement.** In `SuperAddRowDialog.tsx` replace the `opts ? <select>` branch for `f.spec.kind === "select"` with `<EntityPicker value={values[f.key] ?? ""} onChange={v => set(f.key, v)} options={pickerOptions(opts, loc, display)} placeholder="Select…" ariaLabel={f.label} testId={id} disabled={false} />`, where `loc(id)` finds the row in `network.plants|warehouses|customers` by id and returns `{ city, state }` and `display` is `id` (Super ids are already the display ids, `nextFreeId`); `products` and `status` keep a plain list/select (products have names, not cities: give them `primary: name`, `secondary: id` if a `name` exists, else the id). Thread `aria-invalid` and `aria-describedby` through `EntityPicker` (add `invalid?: boolean; describedBy?: string` props to it in this task and cover them in `EntityPicker.test.tsx`). The `Popover` renders in a portal: confirm in the real browser that it stacks above `DialogContent` (`ui/popover` vs `ui/dialog` z-index) and fix with a `z-[100]` on the picker's `PopoverContent` if not. Keep the `fromId` to `toId` reset at `:27`.
+  - **Real-browser assertion** in `mpf-p2-fixes.spec.ts` `describe("MPF-7")`: `/super-model`, Distances tab, open "Add distance override": `super-add-dialog` is visible, contains no `select#super-add-fromId`, the From combobox lists a city name with its id below, typing a city narrows the list, choosing From then To then a distance then Add puts a row in the table whose saved ids are the canonical ids (read back via the session API), and the pickers are usable by keyboard only (Enter on the trigger, type, ArrowDown, Enter).
+  - `DeliveryCostsTab` has a "Base multiplier" input (`:340`) that is not an override form: leave it.
 
 - [ ] **Step 6: Sweep and e2e.** `rg -n "input-new-.*(fill|type)" artifacts/studio/e2e` and rewrite each `.fill("WH1")` into a picker interaction (a helper in `e2e/helpers/entityPicker.ts`: `pickEntity(page, testId, search)` clicks the trigger, types in the search box, clicks the first match). Add `describe("MPF-7")` to `mpf-p2-fixes.spec.ts`: `/chapter-3` Distances: click `button-add-distance-row`; the form's bounding box top is within 80 px below the button's bottom (not below the table's last row); search "Dal" lists Dallas with its id as the second line; choose, enter a distance, Add: the new override appears and the server row (via the session API) holds the canonical ids. Repeat for the JADE (`/chapter-9`) Distances form and the Chapter 5 transport Lane costs form.
 
-- [ ] **Step 7: Gate**, changelog `### MPF-7`, commit `[MPF-7] add-override forms open inline under their button with searchable named pickers`.
+- [ ] **Step 7: Gate**, changelog `### MPF-7`, commit `[MPF-7] add-override forms (and Super's add-row dialog) use searchable named pickers; the five inline forms open under their button`.
 
 ---
 
@@ -773,14 +799,14 @@ FAIL (module missing). (cmdk filters on item `value`; give each `CommandItem` `v
   6. **F11/F19:** Compare with stale, unsolved and infeasible scenarios; term tooltips on Summary, Service levels, Compare (keyboard focus shows them).
   7. **F18:** WatBot (do NOT send): first starter says "For this view" on every sidebar entry of every model.
   8. **F20/N1:** Super Plant capability at 1024: the cue shows and clears; Distances override inputs unique names (ch3 100 per page; JADE; Lane; Leg; Delivery cost).
-  9. **F17:** every model that has an add-override form: it opens under its button, pickers search by city and by id, the saved row carries canonical ids; JADE leg `select` still constrains the pickers.
+  9. **F17:** every model that has an add-override form: it opens under its button, pickers search by city and by id, the saved row carries canonical ids; JADE leg `select` still constrains the pickers; on `/super-model` the Add dialog's id fields are searchable pickers (city name, quiet id) and the saved ids are canonical.
   Screenshots go to the session scratchpad, not the repo. File each defect with model, viewport, theme and steps.
 - [ ] **Step 3: Sibling e2e sweep (root Gotcha).** `rg` every testid/string the bundle changed (`button-save-as-scenario`, `input-new-`, `scenario-chip-solving`, `run-optimizer-reason`, `compare-hint`, `map-legend`, `leaflet-marker`, `sidebar-output-`, `button-scenario-menu`, `solve-progress-adjust`) across `artifacts/studio/e2e/` and confirm each hit passes; rewrite any that still fail (the per-task obligation should have left none).
 - [ ] **Step 4: Close-out gates**, in order, one at a time:
   1. `pnpm gate` (exit 3 means re-run serially with zero concurrent vitest; exit 1 is real). Read the vitest exit code and unhandled-error count from the output.
   2. `E2E_BASE_URL=http://localhost:<studio-port> pnpm e2e:gate` once, alone. Record passed/flaky/failed and host load; a first-attempt failure that passes on retry is a flake-registry entry, not a pass.
   3. `python3 artifacts/api-server/src/solver/tests/e2e_accuracy.py` (must pass unmodified; hard rule #2) and `python3 artifacts/api-server/src/solver/tests/e2e_journey.py <API_BASE_URL> <section>` for every section (`auth|dataset|pmedian|transport|delivery|brazil`).
-- [ ] **Step 5: Impeccable re-critique** of `Workspace.tsx` on `/chapter-3` and `/super-model` (dual-agent). Expect P1 = 0 and P2 = 0 for the 14 findings, and a total above 26/40; record the measured scores. A finding the critique still reports is a defect against this bundle, not a new scope: fix it in a `[MPF-8b]` commit or list it as open.
+- [ ] **Step 5: Impeccable re-critique** of `Workspace.tsx` on `/chapter-3` and `/super-model` (dual-agent). Expect P1 = 0 and P2 = 0 for the 14 findings, and a total above 26/40; record the measured scores. **Any unresolved P1 or P2 is a HARD BLOCKER** for finishing (P2), merge and push (P3): it is fixed in an `[MPF-8b]` commit on the bundle branch and the critique re-run, or the owner waives that specific finding explicitly, and each waiver is recorded in the changelog (`### MPF-8`, finding id, owner's words, date) in a commit on the bundle branch BEFORE the merge. There is no "listed as open" path and the lead must not infer a waiver.
 - [ ] **Step 6:** changelog `### MPF-8` (gate numbers, host load, flake sightings). Commit `[MPF-8] QA sweep and close-out gates`.
 
 ---
@@ -788,9 +814,10 @@ FAIL (module missing). (cmdk filters on item `value`; give each `CommandItem` `v
 ### Process tasks (tracked; not optional). Seed these as `TaskCreate` entries at execution start.
 
 - [ ] **P1. Bundle branch.** The lead creates `model-page-followup` from `mpf-plan` after the plan is approved (it carries this plan and the unpushed `mpr-retro` docs: `624bf12f [MPR-RETRO]`, `41c9dca4 [MPR-CLOSE] second-push deploy record`), asserts `git rev-parse --abbrev-ref HEAD` equals it, and creates each task worktree from the current bundle tip (`git worktree add --lock … -b mpf-N-work`). Set the upstream at the first stable checkpoint (branch discipline).
-- [ ] **P2. Finishing.** After MPF-8: invoke `superpowers:finishing-a-development-branch` (recommendation only), then **stop and ask the owner for merge approval** (Branch discipline step 3). Merge approval is not push approval.
+- [ ] **P2. Finishing.** After MPF-8, and only if the re-critique shows zero unresolved P1/P2 or every remaining one has an owner waiver recorded in the changelog (MPF-8 Step 5): invoke `superpowers:finishing-a-development-branch` (recommendation only), then **stop and ask the owner for merge approval** (Branch discipline step 3). Merge approval is not push approval.
 - [ ] **P3. Merge, review, scan, push**, each step separately approved:
   1. Confirm local `main` is not stale vs `origin/main` (`git fetch`; `git merge-base --is-ancestor 84b5f1fb main`), then merge to local `main` (run `git checkout main` alone and read its output; never pipe a gating git command).
+  1b. **Blocker check before the merge:** re-read the MPF-8 re-critique result and the changelog; any P1/P2 without a fix or a recorded waiver stops the pipeline here.
   2. Whole-branch review on the merged state (a `fable` reviewer). If it returns findings, **`git switch model-page-followup` before fixing** (Step 5a), commit there, re-merge.
   3. PRIV-1 scan: `git log origin/main..HEAD -p | grep -i -E '<pattern>'` and make the push conditional on it coming back empty. The range carries the `mpr-retro` docs: scan them too. Incident detail, emails, ids and security findings go to `nos-ops-private`, never to a public doc.
   4. `pnpm deploy:preflight -- <deployed-sha>..HEAD` (deployed SHA is `84b5f1fb`; re-read the live service, do not trust this plan) and put its checklist in the push request. Expected: no schema change, no migration, no new env var. If `lib/db/src/schema/**` appears in the diff, STOP (schema-push-before-deploy runbook).
@@ -798,12 +825,21 @@ FAIL (module missing). (cmdk filters on item `value`; give each `CommandItem` `v
 - [ ] **P4. Deploy record.** After the push, `list_deploys` for both services; verify `/`, `/chapter-3`, `/super-model`, `/api/healthz`, and that the served studio bundle contains `data-table-scroll-cue` and `scenario-chip-solving`. Append `### MPF deploy record` to the changelog on a branch and push it only with its own approval. No production login by the agent.
 - [ ] **P5. Retro and cleanup.** Run `/harness-retro MPF` (a branch is not finished until it has run; a failure cause appearing twice drafts a gate and stops for approval). Remove the locked task worktrees and `mpf-N-work` branches only after read-only proof (`git cherry main <branch>`, clean status, exact-path validation, no live agent) and **explicit owner approval**; use `git worktree remove <exact-path>`, never `rm -rf`, never `git branch -D` without a second approval.
 
-## Open product decisions (not settled by the spec; ask the owner before MPF-3, MPF-5, MPF-7)
+## Open product decisions (not settled by the spec; ask the owner before MPF-3, MPF-5, MPF-7; item 5 is a plan decision for the owner to confirm)
 
 1. **F13, what "Enter opens the marker action menu" means in the current code.** Enter on a focused marker selects it and opens the *details card* (whose `Actions` group holds Edit/Move/Copy); the right-click *action menu* (`MapActionMenu`) opens on `contextmenu`, which a keyboard produces with Shift+F10 or the Menu key. MPF-3 preserves both and does not rewire Enter. If the owner meant Enter must open the right-click menu, that is a behaviour change to `bindEventHandlers` (`EntityMarkers.tsx`), not a roving-focus change: say so before MPF-3.
 2. **F18, wording of the generic per-view starter.** D8 proposes "Explain what {view} shows and how I should read it." for views with no instructor-tagged question. It is student-facing WatBot copy in the instructor's voice. The alternative (author a view-tagged question per view per model in the manifests) changes WatBot's corpus and drift guards and needs instructor content; MPF-5 does not do it.
 3. **F14, `role="tree"`.** The critique asked for a tree role. D4 gives the sidebar `nav` + named lists instead, because the structure is flat. If the owner wants a true ARIA tree, that is a larger keyboard-model change.
 4. **F7, how a Results entry looks before the first run.** D3 keeps it muted-but-readable with a tooltip and opens `NoResultsNotice` on click. If the owner prefers it to look fully enabled, drop the muted class; the behaviour is unchanged.
+
+5. **Super's add-row stays a dialog (MPF-7 Step 5).** Super's add flow is one generic component over seven tables with up to ten fields and per-field validation, so an inline strip would need a multi-row layout and push the table down; it already opens from the toolbar's "Add …" button, centred. Only its pickers change (searchable, city name plus quiet id). If the owner wants it inline like the other five, that is a layout rewrite of `SuperAddRowDialog` and should be a separate decision.
+
+## Codex review (folded)
+
+| ID | Finding | Resolution |
+|---|---|---|
+| CX1 (high) | Super's add-override flow (`SuperAddRowDialog.tsx`, native `<select>`s of bare ids) was not an owned file, although the design standards bind every model sharing the component (O10). | Super is in scope. `SuperAddRowDialog.tsx` (and its test) are listed owned files of MPF-7; Step 5 swaps its id selects for `EntityPicker` (city name, quiet id line, `aria-invalid`/`aria-describedby` kept), with a failing-first RTL test, a real-browser assertion on `/super-model` and a QA line. Placement: the dialog is kept, justified in Step 5 and listed as owner decision 5. |
+| CX2 (medium) | Close-out let an unresolved P1/P2 from the re-critique be "listed as open". | MPF-8 Step 5, P2 and P3 (new step 1b) make any unresolved P1/P2 a hard blocker for finishing, merge and push unless the owner waives each one explicitly, recorded in the changelog before the merge. The escape is removed. |
 
 ## Self-review
 
