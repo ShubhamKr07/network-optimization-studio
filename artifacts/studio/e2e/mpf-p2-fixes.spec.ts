@@ -13,6 +13,9 @@
  * MPF-3 (F13/F15): the Input Map's markers are ONE tab stop with arrow-key roving (Escape back to the
  * container); Result-map markers are named; the Result-map legend starts collapsed at tablet width
  * and covers no marker. Marker positions are read from the DOM, never clicked on the map.
+ *
+ * MPF-4 (F11/F19): Summary, Service levels and Compare expose focusable terms whose tooltip opens on keyboard
+ * focus, and the Compare picker says why a scenario is not offered (a stale list row is seeded, never solved).
  */
 import fs from "node:fs";
 import path from "node:path";
@@ -231,6 +234,50 @@ test.describe("MPF-3 — map markers and legend", () => {
       expect(covered, "markers under the collapsed legend").toEqual([]);
     } finally {
       await page.request.delete(`/api/scenarios/${id}`);
+    }
+  });
+});
+
+test.describe("MPF-4 — Compare picker and term tooltips", () => {
+  test("F19/F11: terms open their definition on focus; the picker says why a scenario is ineligible", async ({ page }) => {
+    test.setTimeout(60_000);
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await registerAndGoHome(page);
+    const id = await createModelScenario(page, "p-median-us");
+    const id2 = await createModelScenario(page, "p-median-us");
+    const solved = loadFixture("p-median-us");
+    try {
+      await seedSolvedResult(page, id, solved);
+      // The list row of the second scenario reads as solved-then-edited (stale); only the list is rewritten.
+      await page.route(url => url.pathname === "/api/scenarios", async route => {
+        if (route.request().method() !== "GET") return route.fallback();
+        const response = await route.fetch();
+        const rows = await response.json();
+        await route.fulfill({ response, json: rows.map((r: { id: number }) => (String(r.id) === id ? { ...r, result: solved, stale: false } : String(r.id) === id2 ? { ...r, result: solved, stale: true } : r)) });
+      });
+      await page.goto(`/chapter-3?scenario=${id}`);
+      await expect(page.getByTestId("workspace-page")).toBeVisible({ timeout: 10_000 });
+
+      const expectTermTooltip = async (testId: string, text: RegExp) => {
+        const term = page.getByTestId(testId).first();
+        await expect(term).toBeVisible({ timeout: 15_000 });
+        await term.focus();
+        await expect(page.getByRole("tooltip").filter({ hasText: text }).first()).toBeVisible();
+        await page.keyboard.press("Escape");
+      };
+
+      await page.getByTestId("sidebar-output-cost-summary").click();
+      await expectTermTooltip("term-quality", /proved this plan is the best possible/);
+      await page.getByTestId("sidebar-output-service-stats").click();
+      await expectTermTooltip("term-distance-band", /range of distances from a site/);
+      await page.getByTestId("sidebar-output-compare").click();
+      await expect(page.getByTestId(`compare-hint-${id2}`)).toHaveText("(inputs changed, run again)");
+      await expect(page.locator(`[data-testid="compare-toggle-${id2}"] input`)).toBeDisabled();
+      await expectTermTooltip("term-quality", /proved this plan is the best possible/);
+    } finally {
+      await page.unrouteAll({ behavior: "ignoreErrors" });
+      await page.request.delete(`/api/scenarios/${id}`);
+      await page.request.delete(`/api/scenarios/${id2}`);
     }
   });
 });

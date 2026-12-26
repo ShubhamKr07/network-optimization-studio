@@ -11,6 +11,7 @@ import { useDisplayUnit, type UnitApi } from "@/contexts/UnitContext";
 import { bandRangeLabel, type CanonicalUnit } from "@workspace/units";
 import { TEXTBOOK_TRANSPORT_COSTS, rateConversion, rateUnitLabel, type TransportCosts } from "@/lib/transportCosts";
 import { OVERFLOW_BAND, bandDecimals, frozenBandCoverageToExclusive, frozenBandShape } from "@/lib/bands";
+import { MetricLabel } from "@/components/workspace/ResultCard";
 import { DataTable } from "@/components/data-table/DataTable";
 import { DownloadMenu } from "@/components/data-table/DownloadMenu";
 import type { ColumnDef } from "@/components/data-table/types";
@@ -135,7 +136,7 @@ export function summaryColumns(ownName: string): ColumnDef<SummaryRow>[] {
       filter: false,
       cellClassName: "text-muted-foreground",
       value: r => r.label,
-      cell: r => r.label,
+      cell: r => <MetricLabel label={r.label} />,
     },
     {
       id: "value",

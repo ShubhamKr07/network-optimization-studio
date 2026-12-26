@@ -14,6 +14,13 @@ export const TERMS: Record<string, string> = {
   "demand-mi": "Demand times distance, summed over every customer: lower means customers are closer.",
   bounds: "The best the solver could prove: the true best plan lies between the lower and upper bound.",
   gap: "How far apart the bounds are. 0% means the plan is proven optimal.",
+  "Warehouses opened (P)": "P is how many sites the plan opens. You set it on Optimization Parameters.",
+  "Weighted avg. distance": "The average distance between a customer and its serving site, counting each customer by its demand.",
+  "Avg distance to customers": "The average distance between a customer and its serving site, counting each customer by its demand.",
+  Quality: "Whether the solver proved this plan is the best possible, or stopped early with a close one.",
+  Runtime: "How long the solver ran.",
+  "% of demand within high service": "The share of all demand served from a site inside the high-service distance.",
+  "Distance band": "A range of distances from a site, such as 0 to 200 miles. Each bar is the share of demand served inside it.",
 };
 
 /** A dotted-underline word with a one-line definition on hover or keyboard focus. */
@@ -31,6 +38,12 @@ export function Term({ term, children }: { term: string; children?: ReactNode })
       </Tooltip>
     </TooltipProvider>
   );
+}
+
+/** A table's metric label as a Term when it has a definition; a trailing unit "(mi)" is shown but not part of the key. */
+export function MetricLabel({ label }: { label: string }) {
+  const key = TERMS[label] ? label : label.replace(/ \([^)]*\)$/, "");
+  return TERMS[key] ? <Term term={key}>{label}</Term> : <>{label}</>;
 }
 
 const LONG_LEAD = 90;

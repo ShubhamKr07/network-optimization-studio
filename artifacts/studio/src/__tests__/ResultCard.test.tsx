@@ -2,7 +2,7 @@ import { render, screen, fireEvent } from "@testing-library/react";
 import { WatBotAskContext } from "@/components/workspace/watbot/AskChip";
 import { describe, it, expect, vi } from "vitest";
 import type { SolveResult } from "@workspace/api-client-react";
-import { ResultCard } from "@/components/workspace/ResultCard";
+import { ResultCard, MetricLabel } from "@/components/workspace/ResultCard";
 import { buildResultFacts } from "@/lib/resultNarrative";
 
 // MPR-6 — the result card and its facts line. Objectives are the plan's pinned
@@ -137,5 +137,14 @@ describe("ResultCard", () => {
     expect(screen.queryByTestId("output-map-narrative-summary")).not.toBeInTheDocument();
     expect(screen.getByTestId("result-card-quality")).toHaveTextContent("Gap 2.0%");
     expect(screen.queryByTestId("term-proven-optimal")).not.toBeInTheDocument();
+  });
+});
+
+describe("MetricLabel (F19)", () => {
+  it("renders a Term for a defined label and plain text otherwise", () => {
+    render(<><MetricLabel label="Quality" /><MetricLabel label="Open sites" /><MetricLabel label="Weighted avg. distance (mi)" /></>);
+    expect(screen.getByTestId("term-quality")).toBeInTheDocument();
+    expect(screen.getByText("Open sites").closest("button")).toBeNull();
+    expect(screen.getByTestId("term-weighted-avg-distance")).toHaveTextContent("Weighted avg. distance (mi)");
   });
 });

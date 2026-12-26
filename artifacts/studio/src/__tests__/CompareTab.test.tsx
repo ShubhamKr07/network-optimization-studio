@@ -96,7 +96,7 @@ vi.mock("@workspace/api-client-react", () => ({
 }));
 
 import { UNVERIFIED_TOOLTIP } from "@/lib/resultOutcome";
-import { CompareTab } from "@/components/workspace/tabs/CompareTab";
+import { CompareTab, compareEligibility } from "@/components/workspace/tabs/CompareTab";
 
 // B4.1 — a modern (post-B2) solved result carries `solutionStatus`/
 // `terminationReason`; the Quality row now derives its text from those
@@ -298,13 +298,28 @@ describe("CostSummaryTab — R6+R8 multi-scenario compare", () => {
   const stale = scenario({ id: 4, name: "Stale", modelId: "p-median-us", result: { ...result }, stale: true });
   const otherModel = scenario({ id: 5, name: "Other model scenario", modelId: "transport-coal", result: { ...result } });
 
-  it("only enables solved + non-stale scenarios for compare, others show a solve-first hint", () => {
-    render(<UnitProvider><ExportProvider value={makeExportProviderValue()}><CompareTab scenarioId={1} modelId="p-median-us" scenarios={[s1, s2, unsolved, stale]} /></ExportProvider></UnitProvider>);
-    expect(compareToggle("compare-toggle-3").querySelector("input")).toBeDisabled();
-    expect(screen.getByTestId("compare-hint-3")).toHaveTextContent("(solve first)");
-    expect(compareToggle("compare-toggle-4").querySelector("input")).toBeDisabled();
-    expect(screen.getByTestId("compare-hint-4")).toHaveTextContent("(solve first)");
+  const infeasible = scenario({ id: 6, name: "No plan", modelId: "p-median-us", result: { ...result, status: "infeasible", solutionStatus: "infeasible" } as never });
+
+  it("F11: each ineligible scenario says WHY, and an infeasible one is not offered", () => {
+    render(<UnitProvider><ExportProvider value={makeExportProviderValue()}><CompareTab scenarioId={1} modelId="p-median-us" scenarios={[s1, s2, unsolved, stale, infeasible]} /></ExportProvider></UnitProvider>);
+    expect(screen.getByTestId("compare-hint-3")).toHaveTextContent("(not solved yet)");
+    expect(screen.getByTestId("compare-hint-4")).toHaveTextContent("(inputs changed, run again)");
+    expect(screen.getByTestId("compare-hint-6")).toHaveTextContent("(no plan to compare)");
+    for (const id of [3, 4, 6]) expect(compareToggle(`compare-toggle-${id}`).querySelector("input")).toBeDisabled();
     expect(compareToggle("compare-toggle-2").querySelector("input")).not.toBeDisabled();
+  });
+
+  it("compareEligibility covers the four states", () => {
+    expect(compareEligibility(unsolved)).toEqual({ eligible: false, hint: "(not solved yet)" });
+    expect(compareEligibility(stale)).toEqual({ eligible: false, hint: "(inputs changed, run again)" });
+    expect(compareEligibility(infeasible)).toEqual({ eligible: false, hint: "(no plan to compare)" });
+    expect(compareEligibility(s2)).toEqual({ eligible: true, hint: null });
+  });
+
+  it("F19: the metric column carries a Quality term", () => {
+    render(<UnitProvider><ExportProvider value={makeExportProviderValue()}><CompareTab scenarioId={1} modelId="p-median-us" scenarios={[s1, s2]} /></ExportProvider></UnitProvider>);
+    fireEvent.click(within(compareToggle("compare-toggle-2")).getByRole("checkbox"));
+    expect(screen.getAllByTestId("term-quality").length).toBeGreaterThan(0);
   });
 
   it("cross-model selection is impossible — scenarios from another model never appear as toggles", () => {

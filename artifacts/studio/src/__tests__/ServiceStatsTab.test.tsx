@@ -83,6 +83,11 @@ describe("ServiceStatsTab", () => {
     expect(percentOf("service-stats-band--1")).toBe("55%");
   });
 
+  it("F19: the intro defines a distance band as a focusable term", () => {
+    render(<ServiceStatsTab result={result} scenarioId={1} modelId="p-median-us" />);
+    expect(screen.getByTestId("term-distance-band")).toBeInTheDocument();
+  });
+
   it("shows a no-bands message when bandCoverage is absent", () => {
     render(<ServiceStatsTab result={{ ...result, metrics: {} }} scenarioId={1} modelId="p-median-us" />);
     expect(screen.getByTestId("service-stats-no-bands")).toBeInTheDocument();
@@ -131,8 +136,9 @@ describe("ServiceStatsTab", () => {
 
   it("labels the chart as demand-weighted (R9)", () => {
     render(<ServiceStatsTab result={result} scenarioId={1} modelId="p-median-us" />);
+    // F19: "distance bands" is a Term button inside the sentence, so match the paragraph's full text.
     expect(
-      screen.getByText("Percent of demand served within the selected distance bands")
+      screen.getByText((_, el) => el?.tagName === "P" && el.textContent === "Percent of demand served within the selected distance bands")
     ).toBeInTheDocument();
   });
 

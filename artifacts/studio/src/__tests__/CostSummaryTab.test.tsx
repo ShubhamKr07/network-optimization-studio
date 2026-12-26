@@ -250,6 +250,12 @@ describe("CostSummaryTab — single-scenario view (unchanged)", () => {
     expect(screen.getByTestId("cost-summary-value-quality")).toHaveTextContent("Proven optimal");
   });
 
+  it("F19: Quality and weighted avg distance labels are focusable terms", () => {
+    render(<UnitProvider><ExportProvider value={makeExportProviderValue()}><CostSummaryTab result={result} modelId="p-median-us" /></ExportProvider></UnitProvider>);
+    expect(screen.getByTestId("term-quality")).toBeInTheDocument();
+    expect(screen.getByTestId("term-weighted-avg-distance")).toBeInTheDocument();
+  });
+
   // chen-bands-units, Part D "No fallback unit — reads": no modelId means
   // the canonical distance unit can never resolve — the cell must show a
   // loading placeholder, NEVER a value guessed under "mi".

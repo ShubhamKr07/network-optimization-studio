@@ -15,6 +15,7 @@ import { BandLabel } from "@/components/BandLabel";
 import { useDisplayUnit } from "@/contexts/UnitContext";
 import { cellCapacity, isCellEnabled, type CapabilityOverride } from "@/lib/jadeCapability";
 import { Switch } from "@/components/ui/switch";
+import { Term } from "@/components/workspace/ResultCard";
 import { DataTable } from "@/components/data-table/DataTable";
 import { formatQuantity } from "@/components/data-table/formatCell";
 import { HEADER } from "@/components/data-table/vocabulary";
@@ -350,7 +351,7 @@ export function ServiceStatsTab({
       {/* R9 — demand-weighted, not a customer count: metrics.bandCoverage[].percent
           is computed from flow/demand, so the label says so explicitly. */}
       <p className="px-2 pt-2 text-xs text-muted-foreground flex-shrink-0">
-        Percent of demand served within the selected distance bands
+        Percent of demand served within the selected <Term term="Distance band">distance bands</Term>
       </p>
       {bandCoverage.length === 0 ? (
         <div className="p-4 text-sm text-muted-foreground" data-testid="service-stats-no-bands">No band coverage data for this solve.</div>

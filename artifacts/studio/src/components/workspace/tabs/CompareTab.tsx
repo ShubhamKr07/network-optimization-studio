@@ -15,6 +15,7 @@ import { buildCompareCsv, buildCompareJson } from "@/lib/compareCsv";
 import { downloadAs } from "@/lib/clientCsv";
 import { toast } from "@/hooks/use-toast";
 import { describeWriteError } from "@/lib/describeWriteError";
+import { MetricLabel } from "@/components/workspace/ResultCard";
 import { DataTable } from "@/components/data-table/DataTable";
 import { DownloadMenu } from "@/components/data-table/DownloadMenu";
 import type { ColumnDef } from "@/components/data-table/types";
@@ -62,7 +63,7 @@ function compareColumns(scenarios: Array<{ id: number; name: string }>, currentI
       filter: false,
       cellClassName: "text-muted-foreground",
       value: r => (typeof r.label === "string" ? r.label : r.csvLabel),
-      cell: r => r.label,
+      cell: r => (typeof r.label === "string" ? <MetricLabel label={r.label} /> : r.label),
     },
     ...scenarios.map((sc, col): ColumnDef<CompareRow> => ({
       id: `scenario-${sc.id}`,
@@ -106,6 +107,13 @@ interface CompareTabProps {
   isBrowsingHistory?: boolean;
   /** JADE/Super — presence selects the per-id chip layout (values are resolved per column from its own inputs). */
   locationById?: Record<string, { city: string; state: string }>;
+}
+
+export function compareEligibility(s: Scenario): { eligible: boolean; hint: string | null } {
+  if (s.result == null) return { eligible: false, hint: "(not solved yet)" };
+  if (s.stale) return { eligible: false, hint: "(inputs changed, run again)" };
+  if (!hasIncumbent(classifyResultOutcome(s.result))) return { eligible: false, hint: "(no plan to compare)" };
+  return { eligible: true, hint: null };
 }
 
 export function CompareTab({ scenarioId, modelId, scenarios = [], isBrowsingHistory = false, locationById }: CompareTabProps) {
@@ -153,14 +161,14 @@ export function CompareTab({ scenarioId, modelId, scenarios = [], isBrowsingHist
         {sameModelScenarios.map(s => {
           const pinned = s.id === scenarioId;
           const checked = pinned || selectedIds.includes(s.id);
-          const eligible = s.result != null && !s.stale;
+          const { eligible, hint } = compareEligibility(s);
           const disabled = pinned || isBrowsingHistory || (!checked && (!eligible || selectedIds.length >= MAX_COMPARE));
           return (
             <label key={s.id} className="flex items-center gap-1 text-xs" data-testid={`compare-toggle-${s.id}`}>
               <input type="checkbox" checked={checked} disabled={disabled} onChange={e => toggleScenario(s.id, e.target.checked)} />
               {s.name}
               {pinned && <span className="text-muted-foreground" data-testid={`compare-current-${s.id}`}>(current)</span>}
-              {!pinned && !eligible && <span className="text-muted-foreground" data-testid={`compare-hint-${s.id}`}>(solve first)</span>}
+              {!pinned && hint && <span className="text-muted-foreground" data-testid={`compare-hint-${s.id}`}>{hint}</span>}
             </label>
           );
         })}
