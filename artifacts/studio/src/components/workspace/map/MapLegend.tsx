@@ -183,7 +183,7 @@ export function MapLegend({
 }: MapLegendProps = {}) {
   const unit = useDisplayUnit();
   // MPR-6 — the legend can be collapsed to its title bar.
-  const [collapsed, setCollapsed] = useState(false);
+  const [collapsed, setCollapsed] = useState(() => variant === "output" && window.matchMedia?.("(max-width: 1180px)")?.matches === true);
   const canonicalResolved = distanceUnit != null;
   const resolvedUnitLabel = canonicalResolved ? unit.effectiveUnit(distanceUnit) : null;
   // DU-2.2 — every row is a range from the one units authority; bands are canonical, labels use display-unit boundaries.

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { RovingMarkerFocus } from "@/components/workspace/map/RovingMarkerFocus";
 import { Button } from "@/components/ui/button";
 import { MapContainer, TileLayer, useMap } from "react-leaflet";
 import { EntityMarkers, markerEnvelope, type EntityMarkersToggles } from "@/components/workspace/map/EntityMarkers";
@@ -105,6 +106,7 @@ export function SuperInputMap({ inputs, fitKey, onInputsChange, onRequestDelete,
       )}
       <div className="flex-1 min-h-0 relative" ref={wrapperRef}>
         <MapContainer center={WORLD} zoom={2} className="h-full w-full" scrollWheelZoom>
+          <RovingMarkerFocus />
           <InvalidateOnResize />
           <TileLayer url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png" attribution="© OpenStreetMap contributors" />
           <FitToPoints points={points} fitKey={fitKey} />

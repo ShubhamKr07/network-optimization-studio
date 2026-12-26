@@ -9,6 +9,10 @@
  * MPF-2 (F7/F14/F16): Results entries are reachable before a run (NoResultsNotice), the scenario menu
  * is a visible tab stop, and the header title is whole (wrapped at most to two lines) for all 8 chapters
  * with a two-run stepper visible. Solved results are seeded from e2e/fixtures/solved, never solved.
+ *
+ * MPF-3 (F13/F15): the Input Map's markers are ONE tab stop with arrow-key roving (Escape back to the
+ * container); Result-map markers are named; the Result-map legend starts collapsed at tablet width
+ * and covers no marker. Marker positions are read from the DOM, never clicked on the map.
  */
 import fs from "node:fs";
 import path from "node:path";
@@ -16,6 +20,7 @@ import { fileURLToPath } from "node:url";
 import { test, expect, type Page } from "./fixtures";
 import { CHAPTERS } from "../src/lib/chapters";
 import { SOLVED_MODEL_INPUTS, SUPER_SAMPLE_PATH } from "./helpers/solvedModelInputs";
+import { seedSolvedResult } from "./helpers/seedSolvedResult";
 
 test.use({ actionTimeout: 10_000 });
 
@@ -163,4 +168,69 @@ test.describe("MPF-2 — sidebar and header", () => {
       }
     });
   }
+});
+
+test.describe("MPF-3 — map markers and legend", () => {
+  test("F13: Input Map markers are one tab stop; arrows move it; Escape returns to the map", async ({ page }) => {
+    test.setTimeout(60_000);
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await registerAndGoHome(page);
+    const id = await createModelScenario(page, "p-median-us");
+    try {
+      await page.goto(`/chapter-3?scenario=${id}`);
+      await expect(page.getByTestId("workspace-page")).toBeVisible({ timeout: 10_000 });
+      await page.getByTestId("sidebar-input-input-map").click();
+      const map = page.locator('[data-testid="input-map-tab"] .leaflet-container');
+      await expect(map).toBeVisible({ timeout: 15_000 });
+      const icons = map.locator(".leaflet-marker-icon[tabindex]");
+      await expect.poll(() => icons.count(), { timeout: 15_000 }).toBeGreaterThan(50);
+      await expect(map.locator('.leaflet-marker-icon[tabindex="0"]')).toHaveCount(1);
+
+      // Tab from the map container lands on the one marker stop; a second Tab leaves the markers.
+      await map.focus();
+      await page.keyboard.press("Tab");
+      const stop = map.locator('.leaflet-marker-icon[tabindex="0"]');
+      await expect(stop).toBeFocused();
+      const before = await stop.getAttribute("title");
+      const beforeBox = await stop.boundingBox();
+      await page.keyboard.press("ArrowRight");
+      await page.keyboard.press("ArrowDown");
+      const after = map.locator('.leaflet-marker-icon[tabindex="0"]');
+      await expect(after).toHaveCount(1);
+      await expect(after).toBeFocused();
+      const afterBox = await after.boundingBox();
+      expect(afterBox!.x !== beforeBox!.x || afterBox!.y !== beforeBox!.y || before !== (await after.getAttribute("title"))).toBe(true);
+      await page.keyboard.press("Escape");
+      await expect(map).toBeFocused();
+    } finally {
+      await page.request.delete(`/api/scenarios/${id}`);
+    }
+  });
+
+  test("F13/F15: Result-map markers are named, and the legend starts collapsed at 1024 without covering a marker", async ({ page }) => {
+    test.setTimeout(60_000);
+    await page.setViewportSize({ width: 1024, height: 900 });
+    await registerAndGoHome(page);
+    const id = await createModelScenario(page, "p-median-us");
+    try {
+      await seedSolvedResult(page, id, loadFixture("p-median-us"));
+      await page.goto(`/chapter-3?scenario=${id}`);
+      await expect(page.getByTestId("workspace-page")).toBeVisible({ timeout: 10_000 });
+      await page.getByTestId("sidebar-output-output-map").click();
+      const tab = page.getByTestId("output-map-tab");
+      await expect(tab).toBeVisible({ timeout: 15_000 });
+      await expect(tab.locator('.leaflet-marker-icon[title^="Warehouse "]').first()).toBeAttached({ timeout: 15_000 });
+      await expect(tab.locator('.leaflet-marker-icon[tabindex="0"]')).toHaveCount(1);
+
+      await expect(tab.getByTestId("map-legend-toggle")).toHaveAttribute("aria-expanded", "false");
+      const lb = (await tab.getByTestId("map-legend").boundingBox())!;
+      const covered = await tab.locator(".leaflet-marker-icon").evaluateAll((els, l) => els.filter(el => {
+        const r = el.getBoundingClientRect();
+        return r.width > 0 && r.left < l.x + l.width && r.right > l.x && r.top < l.y + l.height && r.bottom > l.y;
+      }).map(el => el.getAttribute("title")), lb);
+      expect(covered, "markers under the collapsed legend").toEqual([]);
+    } finally {
+      await page.request.delete(`/api/scenarios/${id}`);
+    }
+  });
 });

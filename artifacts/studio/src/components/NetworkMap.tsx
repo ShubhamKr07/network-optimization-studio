@@ -1,4 +1,5 @@
 import { useMemo, useState, useEffect } from "react";
+import { RovingMarkerFocus } from "@/components/workspace/map/RovingMarkerFocus";
 import { MapContainer, TileLayer, CircleMarker, Polyline, Tooltip, Marker, Pane, useMap, useMapEvents } from "react-leaflet";
 import L from "leaflet";
 import markerIcon from "leaflet/dist/images/marker-icon.png";
@@ -15,7 +16,7 @@ import { escapeHtml } from "@/lib/escapeHtml";
 import { getMapBoundsProps, type CountryBounds } from "@/lib/mapBounds";
 import { MapLegend } from "@/components/workspace/map/MapLegend";
 import { InvalidateOnResize } from "@/components/workspace/map/InvalidateOnResize";
-import { memoIcon, plantSquareSvg } from "@/components/workspace/map/EntityMarkers";
+import { memoIcon, plantSquareSvg, markerName } from "@/components/workspace/map/EntityMarkers";
 import { formatCityState } from "@/lib/formatLocation";
 import { EntityName } from "@/components/EntityName";
 import { formatDistanceDisplay } from "@/lib/formatDistanceDisplay";
@@ -750,6 +751,7 @@ export function NetworkMap({
         zoomControl={false}
         boxZoom={false}
       >
+        <RovingMarkerFocus />
         {/* a zero-area box (every marker on one point) would zoom to the max; use the padded box then */}
         <FitBounds bounds={rawBounds[0][0] < rawBounds[1][0] || rawBounds[0][1] < rawBounds[1][1] ? rawBounds : effectiveBounds} />
         <InvalidateOnResize />
@@ -950,6 +952,7 @@ export function NetworkMap({
             <Marker
               key={w.id}
               position={[w.lat, w.lng]}
+              title={markerName(warehouseTypeLabel(w.kind, modelId), w)}
               icon={w.kind === "mine"
                 ? createStarIcon(status, isHighlighted, isDimmed, multiSelectedWarehouseIds.includes(w.id))
                 : createTriangleIcon(status, isHighlighted, isDimmed, multiSelectedWarehouseIds.includes(w.id))}
@@ -984,7 +987,7 @@ export function NetworkMap({
             source, not a facility-location open/close decision). Gated only
             on the independent showPlantMarkers toggle. */}
         {showPlantMarkers && plants.map((p) => (
-          <Marker key={p.id} position={[p.lat, p.lng]} icon={createPlantIcon(anySelection && !touchedIds.has(p.id))}>
+          <Marker key={p.id} position={[p.lat, p.lng]} title={markerName("Plant", p)} icon={createPlantIcon(anySelection && !touchedIds.has(p.id))}>
             <Tooltip direction="top" offset={[0, -10]} opacity={1} className="nos-map-tooltip">
               <span className="font-semibold text-xs">
                 <EntityName type="Plant" name={formatCityState(p.city, p.state)} id={displayIdById[p.id] ?? p.id} />

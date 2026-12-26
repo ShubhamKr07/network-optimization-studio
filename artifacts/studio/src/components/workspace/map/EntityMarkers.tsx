@@ -334,7 +334,7 @@ export function EntityMarkers({
 }
 
 /** F23 — Leaflet puts `title` on the marker's focusable icon, so each tab stop on the map is named ("Warehouse Allentown, PA"). */
-function markerName(type: string, e: { id: string; city?: string; state?: string; displayCode?: string }): string {
+export function markerName(type: string, e: { id: string; city?: string; state?: string; displayCode?: string }): string {
   return `${type} ${formatCityState(e.city ?? "", e.state ?? "") || e.displayCode || e.id}`;
 }
 

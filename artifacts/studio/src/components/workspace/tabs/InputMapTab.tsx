@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { RovingMarkerFocus } from "@/components/workspace/map/RovingMarkerFocus";
 import { MapContainer, TileLayer, Marker, Tooltip } from "react-leaflet";
 import type L from "leaflet";
 import { useListModels } from "@workspace/api-client-react";
@@ -699,6 +700,7 @@ function PMedianInputMap({
 
       <div className="flex-1 min-h-0 relative" ref={wrapperRef}>
         <MapContainer key={mapKey} {...boundsProps} zoom={4} className="h-full w-full" scrollWheelZoom>
+          <RovingMarkerFocus />
           <InvalidateOnResize />
           <TileLayer url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png" attribution="© OpenStreetMap contributors" />
           <MapEventsBridge onClick={handleMapClick} onContextMenu={handleMapContextMenu} onMoveOrZoomStart={closeOverlaysKeepSelection} />
@@ -1166,6 +1168,7 @@ function TransportInputMap({
 
       <div className="flex-1 min-h-0 relative" ref={wrapperRef}>
         <MapContainer key={mapKey} {...boundsProps} zoom={4} className="h-full w-full" scrollWheelZoom>
+          <RovingMarkerFocus />
           <InvalidateOnResize />
           <TileLayer url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png" attribution="© OpenStreetMap contributors" />
           <MapEventsBridge onClick={handleMapClick} onContextMenu={handleMapContextMenu} onMoveOrZoomStart={closeOverlaysKeepSelection} />
@@ -1637,6 +1640,7 @@ function TwoEchelonInputMap({
 
       <div className="flex-1 min-h-0 relative" ref={wrapperRef}>
         <MapContainer key={mapKey} {...boundsProps} zoom={4} className="h-full w-full" scrollWheelZoom>
+          <RovingMarkerFocus />
           <InvalidateOnResize />
           <TileLayer url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png" attribution="© OpenStreetMap contributors" />
           <MapEventsBridge onClick={handleMapClick} onContextMenu={handleMapContextMenu} onMoveOrZoomStart={closeOverlaysKeepSelection} />
@@ -2197,6 +2201,7 @@ function JadeInputMap({
 
       <div className="flex-1 min-h-0 relative" ref={wrapperRef}>
         <MapContainer key={mapKey} {...boundsProps} zoom={4} className="h-full w-full" scrollWheelZoom>
+          <RovingMarkerFocus />
           <InvalidateOnResize />
           <TileLayer url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png" attribution="© OpenStreetMap contributors" />
           <MapEventsBridge onClick={handleMapClick} onContextMenu={handleMapContextMenu} onMoveOrZoomStart={closeOverlaysKeepSelection} />

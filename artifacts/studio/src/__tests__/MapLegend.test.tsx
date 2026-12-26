@@ -1,4 +1,4 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, afterEach } from "vitest";
 import { render, fireEvent } from "@testing-library/react";
 import { MapLegend } from "@/components/workspace/map/MapLegend";
 import { makeQuintileRadius, QUINTILE_RADII } from "@/components/workspace/map/types";
@@ -20,6 +20,31 @@ describe("MapLegend", () => {
     expect(queryByText("Candidate")).not.toBeInTheDocument();
     fireEvent.click(getByTestId("map-legend-toggle"));
     expect(queryByText("Candidate")).toBeInTheDocument();
+  });
+
+  describe("MPF-3 (F15): output legend starts collapsed at tablet width", () => {
+    const mq = (matches: boolean | null) => {
+      (window as unknown as { matchMedia?: unknown }).matchMedia =
+        matches === null ? undefined : (q: string) => ({ matches: matches && q === "(max-width: 1180px)", addEventListener() {}, removeEventListener() {} });
+    };
+    afterEach(() => { delete (window as unknown as { matchMedia?: unknown }).matchMedia; });
+    it("output is collapsed at <=1180px", () => {
+      mq(true);
+      const { getByTestId, queryByText } = render(<UnitProvider><MapLegend variant="output" /></UnitProvider>);
+      expect(getByTestId("map-legend-toggle")).toHaveAttribute("aria-expanded", "false");
+      expect(queryByText("Candidate")).not.toBeInTheDocument();
+    });
+    it("input stays expanded at the same width", () => {
+      mq(true);
+      const { getByTestId } = render(<UnitProvider><MapLegend variant="input" /></UnitProvider>);
+      expect(getByTestId("map-legend-toggle")).toHaveAttribute("aria-expanded", "true");
+    });
+    it("output is expanded on a wide screen and when matchMedia is absent", () => {
+      mq(false);
+      expect(render(<UnitProvider><MapLegend variant="output" /></UnitProvider>).getByTestId("map-legend-toggle")).toHaveAttribute("aria-expanded", "true");
+      mq(null);
+      expect(render(<UnitProvider><MapLegend variant="output" /></UnitProvider>).getAllByTestId("map-legend-toggle")[1]).toHaveAttribute("aria-expanded", "true");
+    });
   });
 
   it("renders the three status labels from the shared statusPresentation mapping", () => {

@@ -326,6 +326,28 @@ describe("NetworkMap marker tooltip: Type · City, State · DisplayId (T5, item 
   });
 });
 
+describe("NetworkMap marker names (MPF-3, O17)", () => {
+  it("warehouse and plant icons carry a title so each is a named tab stop", () => {
+    const { container } = render(
+      <UnitProvider><NetworkMap
+        dataset={{ warehouses: [{ id: "W1", city: "Allentown", state: "PA", lat: 40.6, lng: -75.5 }], customers: [] }}
+        warehouseStatuses={[]}
+        result={null}
+        showRoutes={false}
+        bands={[]}
+        multiSelectedWarehouseIds={[]}
+        multiSelectedCustomerIds={[]}
+        onToggleWarehouseMultiSelect={() => {}}
+        onToggleCustomerMultiSelect={() => {}}
+        plants={[{ id: "plant-1", city: "Springfield", state: "IL", lat: 39.78, lng: -89.65 }]}
+      /></UnitProvider>,
+    );
+    const titles = Array.from(container.querySelectorAll(".leaflet-marker-icon")).map((el) => el.getAttribute("title"));
+    expect(titles).toContain("Warehouse Allentown, PA");
+    expect(titles).toContain("Plant Springfield, IL");
+  });
+});
+
 describe("NetworkMap multi-select", () => {
   it("calls onToggleWarehouseMultiSelect on shift-click without triggering the single-select filter", () => {
     const onToggleWarehouseMultiSelect = vi.fn();
