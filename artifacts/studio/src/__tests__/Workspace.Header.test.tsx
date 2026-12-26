@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render as rtlRender, screen, fireEvent, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { UnitProvider } from "@/contexts/UnitContext";
+import { toast as mockToast } from "@/hooks/use-toast";
 
 // chen-bands-units, Part D — components rendered inside this tree now read the
 // display-unit preference via useDisplayUnit(), which throws without a
@@ -521,5 +522,80 @@ describe("Workspace autosave diff effect (MPR-11 N1)", () => {
     const effect = src.slice(src.indexOf("const q = queueFor(currentScenario.id);\n    const record"), src.indexOf("edit(\"inputs\", buildWholeInputPayload()"));
     expect(effect.length).toBeGreaterThan(100); // non-vacuity: found the effect body
     expect(effect).toContain("!browsingHistoryRef.current");
+  });
+});
+
+describe("Workspace header — Run status and solve surfaces (MPF-1)", () => {
+  const netErr = () => Object.assign(new Error("fetch failed"), { name: "NetworkError" });
+
+  it("F8/F10: after Keep working, Run shows a visible reason with the solve's age", () => {
+    mockScenario(unsolvedScenario);
+    renderWorkspace();
+    fireEvent.click(screen.getByTestId("button-run-optimizer"));
+    fireEvent.click(screen.getByTestId("solve-progress-keep-working"));
+    const reason = screen.getByTestId("run-optimizer-reason");
+    expect(reason).toHaveTextContent(/^Solving… \(started \d+ s ago\)/);
+    expect(reason.className).not.toContain("sr-only");
+    expect(screen.getByTestId("button-run-optimizer")).toHaveAttribute("aria-describedby", "run-optimizer-reason");
+  });
+
+  it("F10: the chip's Solving indicator reopens the progress overlay", () => {
+    mockScenario(unsolvedScenario);
+    renderWorkspace();
+    fireEvent.click(screen.getByTestId("button-run-optimizer"));
+    fireEvent.click(screen.getByTestId("solve-progress-keep-working"));
+    expect(screen.queryByTestId("solve-progress-overlay")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Show solve progress" }));
+    expect(screen.getByTestId("solve-progress-overlay")).toBeInTheDocument();
+  });
+
+  it("F8: browsing an earlier run says why Run is off (visible, not only title)", () => {
+    const resultA = { status: "optimal" as const, objective: 1, runTimeSec: 0.1, quality: "Proven optimal", edges: [], metrics: {}, details: {}, solverUsed: "CBC", infeasibilityReason: null };
+    mockSolveScenario.mutate.mockImplementation((_v: unknown, opts: { onSuccess: (j: { jobId: number }) => void }) => opts.onSuccess({ jobId: 7 }));
+    mockUseGetSolveJob.mockImplementation(((_s: number, jobId: number) => (jobId ? { data: { id: 7, status: "succeeded" } } : { data: undefined })) as never);
+    mockScenario(unsolvedScenario);
+    const view = renderWorkspace();
+    for (const objective of [1, 2]) {
+      fireEvent.click(screen.getByTestId("button-run-optimizer"));
+      mockScenario({ ...unsolvedScenario, result: { ...resultA, objective }, stale: false } as never);
+      view.rerender(<Workspace modelId="p-median-us" userEmail="student@example.com" />);
+    }
+    fireEvent.click(screen.getByTestId("button-result-back"));
+    expect(screen.getByTestId("run-optimizer-reason")).toHaveTextContent("You're viewing an earlier run.");
+    expect(screen.getByTestId("run-optimizer-reason").className).not.toContain("sr-only");
+  });
+
+  it("F9: a connectivity failure is ONE surface (the card, no toast) with Try again and no Adjust", () => {
+    mockScenario(unsolvedScenario);
+    mockSolveScenario.mutate.mockImplementation((_v: unknown, opts: { onError: (e: unknown) => void }) => opts.onError(netErr()));
+    renderWorkspace();
+    fireEvent.click(screen.getByTestId("button-run-optimizer"));
+    expect(screen.getByTestId("solve-progress-error")).toHaveTextContent("Couldn't reach the server");
+    expect(screen.getByTestId("solve-progress-try-again")).toBeInTheDocument();
+    expect(screen.queryByTestId("solve-progress-adjust")).toBeNull();
+    expect(vi.mocked(mockToast)).not.toHaveBeenCalled();
+  });
+
+  it("F9: Try again runs the optimizer again", () => {
+    mockScenario(unsolvedScenario);
+    mockSolveScenario.mutate
+      .mockImplementationOnce((_v: unknown, opts: { onError: (e: unknown) => void }) => opts.onError(netErr()))
+      .mockImplementation(() => {});
+    renderWorkspace();
+    fireEvent.click(screen.getByTestId("button-run-optimizer"));
+    fireEvent.click(screen.getByTestId("solve-progress-try-again"));
+    expect(mockSolveScenario.mutate).toHaveBeenCalledTimes(2);
+    expect(screen.getByTestId("solve-progress-phase")).toBeInTheDocument();
+  });
+
+  it("F9: a solver failure keeps Adjust & re-solve and its toast (unchanged)", () => {
+    mockScenario(unsolvedScenario);
+    mockSolveScenario.mutate.mockImplementation((_v: unknown, opts: { onSuccess: (j: { jobId: number }) => void }) => opts.onSuccess({ jobId: 77 }));
+    mockUseGetSolveJob.mockImplementation(((_s: number, jobId: number) => failedJob(jobId)) as never);
+    renderWorkspace();
+    fireEvent.click(screen.getByTestId("button-run-optimizer"));
+    expect(screen.getByTestId("solve-progress-adjust")).toBeInTheDocument();
+    expect(screen.queryByTestId("solve-progress-try-again")).toBeNull();
+    expect(vi.mocked(mockToast)).toHaveBeenCalledWith(expect.objectContaining({ title: "Solve failed" }));
   });
 });

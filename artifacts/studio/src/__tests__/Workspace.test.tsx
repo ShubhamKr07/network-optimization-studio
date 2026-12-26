@@ -4115,7 +4115,9 @@ describe("CH4UX-6 — the solve overlay owns the running and failed phases", () 
 
     expect(screen.getByTestId("solve-progress-error")).toHaveTextContent("Lost contact with the solve job.");
     expect(screen.getByTestId("solve-progress-close")).toBeInTheDocument();
-    expect(screen.getByTestId("solve-progress-adjust")).toBeInTheDocument();
+    // MPF-1 (F9): a lost poll is a connectivity failure — Try again, not Adjust.
+    expect(screen.getByTestId("solve-progress-try-again")).toBeInTheDocument();
+    expect(screen.queryByTestId("solve-progress-adjust")).toBeNull();
 
     // And the escape actually works — including releasing the in-flight lock.
     fireEvent.click(screen.getByTestId("solve-progress-close"));

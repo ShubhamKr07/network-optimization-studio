@@ -41,3 +41,16 @@ describe("OlderRunBanner", () => {
     expect(onGoLatest).toHaveBeenCalledTimes(1);
   });
 });
+
+describe("NoResultsNotice — disabled reason (MPF-1, F8)", () => {
+  it("disables Run and says why", () => {
+    render(<NoResultsNotice onRunOptimizer={vi.fn()} disabledReason="Solving… (started 4 s ago)" />);
+    expect(screen.getByTestId("button-no-results-run-optimizer")).toBeDisabled();
+    expect(screen.getByTestId("no-results-reason")).toHaveTextContent("Solving… (started 4 s ago)");
+  });
+  it("without a reason the button is enabled and no reason renders", () => {
+    render(<NoResultsNotice onRunOptimizer={vi.fn()} />);
+    expect(screen.getByTestId("button-no-results-run-optimizer")).toBeEnabled();
+    expect(screen.queryByTestId("no-results-reason")).toBeNull();
+  });
+});

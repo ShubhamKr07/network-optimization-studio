@@ -287,6 +287,24 @@ test.describe("solve progress overlay — contract (CH4UX-5/6)", () => {
     }
   });
 
+  test("a connectivity failure is one surface: Try again, no Adjust, no toast (MPF-1, F9)", async ({ page }) => {
+    test.setTimeout(90_000);
+    await registerAndGoHome(page);
+    const id = await createScenario(page);
+    try {
+      await openWorkspace(page, id);
+      await page.route("**/api/scenarios/*/solve", route => (route.request().method() === "POST" ? route.abort("failed") : route.fallback()));
+      await submitSolve(page);
+      await expect(page.getByTestId("solve-progress-error")).toContainText("Couldn't reach the server", { timeout: OVERLAY_TIMEOUT });
+      await expect(page.getByTestId("solve-progress-try-again")).toBeFocused();
+      await expect(page.getByTestId("solve-progress-adjust")).toHaveCount(0);
+      await expect(page.getByText("Solve failed to start")).toHaveCount(0);
+    } finally {
+      await page.unrouteAll({ behavior: "ignoreErrors" });
+      await page.request.delete(`/api/scenarios/${id}`);
+    }
+  });
+
   test("on failure: the error card focuses Adjust, Adjust opens Optimization Parameters, Close dismisses and re-enables the trigger", async ({ page }) => {
     test.setTimeout(90_000);
     await registerAndGoHome(page);

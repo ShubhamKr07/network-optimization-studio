@@ -222,3 +222,20 @@ describe("SolveProgressOverlay — error state", () => {
     expect(screen.getByTestId("solve-progress-adjust")).toHaveFocus();
   });
 });
+
+describe("SolveProgressOverlay — connection failure (MPF-1, F9)", () => {
+  it("offers an autofocused Try again and no Adjust", () => {
+    const onTryAgain = vi.fn();
+    renderOverlay({ phase: "failed", errorKind: "connection", onTryAgain, errorMessage: "Couldn't reach the server. Check your connection." });
+    expect(screen.getByRole("heading", { name: "Couldn't reach the server" })).toBeInTheDocument();
+    expect(screen.queryByTestId("solve-progress-adjust")).toBeNull();
+    expect(screen.getByTestId("solve-progress-try-again")).toHaveFocus();
+    fireEvent.click(screen.getByTestId("solve-progress-try-again"));
+    expect(onTryAgain).toHaveBeenCalledTimes(1);
+  });
+  it("a solver failure is unchanged: Adjust, no Try again", () => {
+    renderOverlay({ phase: "failed" });
+    expect(screen.getByTestId("solve-progress-adjust")).toBeInTheDocument();
+    expect(screen.queryByTestId("solve-progress-try-again")).toBeNull();
+  });
+});

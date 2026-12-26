@@ -28,14 +28,15 @@ export function StaleOutputBanner({ onRunOptimizer, p = null }: StaleOutputBanne
 }
 
 // The scenario has no result at all: there is nothing to keep viewable, so this blocks the view.
-export function NoResultsNotice({ onRunOptimizer }: { onRunOptimizer: () => void }) {
+export function NoResultsNotice({ onRunOptimizer, disabledReason }: { onRunOptimizer: () => void; disabledReason?: string | null }) {
   return (
     <div className="h-full flex flex-col items-center justify-center gap-3 text-center px-4" data-testid="no-results-notice">
       <p className="text-sm font-medium text-[color:var(--text-body)]">No results yet</p>
       <p className="text-xs text-[color:var(--text-muted)] max-w-sm">Run the optimizer to see this view.</p>
-      <Button size="sm" onClick={onRunOptimizer} data-testid="button-no-results-run-optimizer">
+      <Button size="sm" onClick={onRunOptimizer} disabled={!!disabledReason} data-testid="button-no-results-run-optimizer">
         Run optimizer
       </Button>
+      {disabledReason && <p className="text-xs text-[color:var(--text-muted)] max-w-sm" data-testid="no-results-reason">{disabledReason}</p>}
     </div>
   );
 }

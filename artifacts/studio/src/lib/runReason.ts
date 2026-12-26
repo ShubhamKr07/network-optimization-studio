@@ -1,0 +1,25 @@
+export type RunReasonKind = "no-scenario" | "solving" | "other-solving" | "history" | "blocked";
+export interface RunReasonInput {
+  hasScenario: boolean;
+  browsingHistory: boolean;
+  /** A solve is active (saving or solving), including one hidden by Keep working. */
+  solveActive: boolean;
+  /** The active solve belongs to the open scenario. */
+  solveIsHere: boolean;
+  solveSeconds: number;
+  /** Workspace's existing solveBlockedReason (autosave error, objective hint, draft, P limit, Super readiness). */
+  blocked: string | null;
+}
+
+/** MPF-1 (F8/F10) — why Run is disabled, or null when it is allowed. */
+export function runDisabledReason(i: RunReasonInput): { kind: RunReasonKind; text: string } | null {
+  if (!i.hasScenario) return { kind: "no-scenario", text: "Create a scenario first" };
+  if (i.solveActive) {
+    return i.solveIsHere
+      ? { kind: "solving", text: `Solving… (started ${i.solveSeconds} s ago)` }
+      : { kind: "other-solving", text: `Another scenario is solving (started ${i.solveSeconds} s ago)` };
+  }
+  if (i.browsingHistory) return { kind: "history", text: "You're viewing an earlier run. Go to the latest run to run the optimizer." };
+  if (i.blocked) return { kind: "blocked", text: i.blocked };
+  return null;
+}

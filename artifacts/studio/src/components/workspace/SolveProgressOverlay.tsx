@@ -45,6 +45,9 @@ export interface SolveProgressOverlayProps {
   onKeepWorking: () => void;
   /** Dismiss and stay put. */
   onClose: () => void;
+  /** MPF-1 (F9) — "connection": the server was unreachable, so the action is Try again, not Adjust. */
+  errorKind?: "solver" | "connection";
+  onTryAgain?: () => void;
 }
 
 // CH4UX-5 — a Radix AlertDialog, NOT a bare `fixed inset-0` div and NOT
@@ -69,6 +72,8 @@ export function SolveProgressOverlay({
   onAdjust,
   onClose,
   onKeepWorking,
+  errorKind = "solver",
+  onTryAgain,
 }: SolveProgressOverlayProps) {
   const open = phase !== "idle";
   // MPR-9b F1 — Radix keeps the content mounted for its exit animation after
@@ -223,7 +228,9 @@ export function SolveProgressOverlay({
         ) : (
           <>
             <AlertDialogHeader>
-              <AlertDialogTitle className="font-heading">The solve didn&apos;t finish</AlertDialogTitle>
+              <AlertDialogTitle className="font-heading">
+                {errorKind === "connection" ? "Couldn't reach the server" : "The solve didn't finish"}
+              </AlertDialogTitle>
               <AlertDialogDescription role="alert" data-testid="solve-progress-error">
                 {errorMessage ?? "The solver did not complete. Try again."}
               </AlertDialogDescription>
@@ -239,9 +246,15 @@ export function SolveProgressOverlay({
               <Button type="button" variant="outline" onClick={onClose} data-testid="solve-progress-close">
                 Close
               </Button>
-              <Button type="button" autoFocus onClick={onAdjust} data-testid="solve-progress-adjust">
-                Adjust &amp; re-solve
-              </Button>
+              {errorKind === "connection" ? (
+                <Button type="button" autoFocus onClick={onTryAgain} data-testid="solve-progress-try-again">
+                  Try again
+                </Button>
+              ) : (
+                <Button type="button" autoFocus onClick={onAdjust} data-testid="solve-progress-adjust">
+                  Adjust &amp; re-solve
+                </Button>
+              )}
             </AlertDialogFooter>
           </>
         )}

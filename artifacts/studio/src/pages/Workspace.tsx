@@ -103,6 +103,8 @@ import {
 } from "@/components/ui/alert-dialog";
 import { hasCustomTransportCosts, transportCostsFromInputs, TEXTBOOK_TRANSPORT_COSTS, TRANSPORT_COST_KEYS } from "@/lib/transportCosts";
 import { SuperSampleStart } from "@/components/workspace/super/SuperSampleStart";
+import { RunStatusStrip } from "@/components/workspace/RunStatusStrip";
+import { runDisabledReason } from "@/lib/runReason";
 import { StaleOutputBanner, NoResultsNotice, OlderRunBanner } from "@/components/workspace/StaleOutputBanner";
 import { nameMismatchP } from "@/lib/scenarioName";
 import { AutosaveIndicator } from "@/components/workspace/AutosaveIndicator";
@@ -2396,9 +2398,6 @@ export function Workspace({ modelId, userEmail, writeLimitBytes = MAX_IMPORT_BYT
       : null;
   // The ONE blocked reason both Solve buttons read; an unsaved failure has priority (spec §5.6).
   const solveBlockedReason = autosaveBlockedReason ?? (objectiveRequired ? OBJECTIVE_REQUIRED_HINT : (paramDraftBlock ?? pLimit?.short ?? superReadinessBlockedReason));
-  // MPR-4a (D9) — the Run optimizer tooltip: first of no scenario, then solveBlockedReason's own
-  // order (autosave error, objective, super readiness).
-  const runOptimizerReason = !currentScenario ? "Create a scenario first" : solveBlockedReason;
 
   // WQF-C5 / DU-6.2 — the PATCH body an autosave whole-input write sends (the generated client
   // JSON.stringifies exactly this `data`), built in ONE place so the Base multiplier's size guard
@@ -3056,6 +3055,16 @@ export function Workspace({ modelId, userEmail, writeLimitBytes = MAX_IMPORT_BYT
     const id = setInterval(() => setSolveSeconds(Math.floor((Date.now() - t0) / 1000)), 1000);
     return () => clearInterval(id);
   }, [solveActive]);
+  // MPF-1 (F8/F10) — why Run is off, in one place (the visible strip, the tooltip, aria-describedby, NoResultsNotice).
+  const runReason = runDisabledReason({
+    hasScenario: !!currentScenario, browsingHistory: isBrowsingHistoryNow, solveActive,
+    solveIsHere: solveScenarioId === currentScenario?.id, solveSeconds, blocked: solveBlockedReason,
+  });
+  const runOptimizerReason = runReason?.text ?? null;
+  // MPF-1 (F9) — a connectivity failure is one surface (the overlay card, no toast) whose action is Try again.
+  const [solveErrorKind, setSolveErrorKind] = useState<"solver" | "connection">("solver");
+  // Duck-typed like describeWriteError: NetworkError is not re-exported from the client package.
+  const isConnectionFailure = (err: unknown) => (err as { name?: unknown } | null)?.name === "NetworkError";
   // MPR-4b — armed when a job succeeds; the effect below toasts once the scenario row shows that job's publication
   // (resultRunId === jobId, or solvedAt moved). Keyed on the job, not on result identity: a re-solve of unchanged
   // inputs returns a deep-equal result whose reference React Query keeps.
@@ -3078,6 +3087,7 @@ export function Workspace({ modelId, userEmail, writeLimitBytes = MAX_IMPORT_BYT
   function resetSolveState() {
     setOverlayHidden(false);
     setSolveError(null);
+    setSolveErrorKind("solver");
     setSolvePhase("idle");
     setLastJobSnapshot(null);
     setPolling(null);
@@ -3112,6 +3122,7 @@ export function Workspace({ modelId, userEmail, writeLimitBytes = MAX_IMPORT_BYT
   function enqueueSolve(scenarioId: number) {
     solveInFlightRef.current = true;
     setSolveError(null);
+    setSolveErrorKind("solver");
     setOverlayHidden(false);
     setSolveScenarioId(scenarioId);
     keptWorkingRef.current = false;
@@ -3142,6 +3153,7 @@ export function Workspace({ modelId, userEmail, writeLimitBytes = MAX_IMPORT_BYT
           // Close/Adjust (`resetSolveState`) own that release.
           setSolvePhase("failed");
           setSolveError(message);
+          if (isConnectionFailure(err)) { setSolveErrorKind("connection"); return; }
           toast({
             title: "Solve failed to start",
             description: message,
@@ -3191,6 +3203,7 @@ export function Workspace({ modelId, userEmail, writeLimitBytes = MAX_IMPORT_BYT
     ) return;
     solveInFlightRef.current = true;
     setSolveError(null);
+    setSolveErrorKind("solver");
     setOverlayHidden(false);
     const scenarioId = currentScenario.id;
     setSolveScenarioId(scenarioId);
@@ -3213,6 +3226,7 @@ export function Workspace({ modelId, userEmail, writeLimitBytes = MAX_IMPORT_BYT
       const message = describeWriteError(err, "The scenario was not solved — fix the invalid input and try again.");
       setSolvePhase("failed");
       setSolveError(message);
+      if (isConnectionFailure(err)) { setSolveErrorKind("connection"); return; }
       toast({
         title: "Couldn't save your changes",
         description: message,
@@ -3222,6 +3236,13 @@ export function Workspace({ modelId, userEmail, writeLimitBytes = MAX_IMPORT_BYT
   }
 
   runOptimizerRef.current = runOptimizer;
+
+  // MPF-1 (F9) — reset first, then re-run once the idle phase has rendered (runOptimizer reads this render's solvePhase).
+  const retryAfterResetRef = useRef(false);
+  function tryAgain() { retryAfterResetRef.current = true; resetSolveState(); }
+  useEffect(() => {
+    if (solvePhase === "idle" && retryAfterResetRef.current) { retryAfterResetRef.current = false; runOptimizerRef.current(); }
+  }, [solvePhase]);
 
   // CH4UX-6 review (Finding 1) — `isError` is NOT optional bookkeeping here.
   // `refetchInterval` below returns `false` whenever `query.state.data?.status`
@@ -3268,6 +3289,7 @@ export function Workspace({ modelId, userEmail, writeLimitBytes = MAX_IMPORT_BYT
     if (jobPollFailed) {
       setSolvePhase("failed");
       setSolveError("Lost contact with the solve job. Reload to see whether it finished.");
+      setSolveErrorKind("connection");
       setPolling(null);
       return;
     }
@@ -4207,7 +4229,7 @@ export function Workspace({ modelId, userEmail, writeLimitBytes = MAX_IMPORT_BYT
       // scenario transitioned to stale (e.g. solved once, then an input was
       // edited+saved again without re-solving). Checked before the dataset
       // loading guard so the banner never has to wait on the map's own data.
-      if (!hasAnyRun) return <NoResultsNotice onRunOptimizer={runOptimizer} />;
+      if (!hasAnyRun) return <NoResultsNotice onRunOptimizer={runOptimizer} disabledReason={runOptimizerReason} />;
       // T5 (Bundle 2) — p-median-brazil migrated off BrazilMap (which needed
       // no `dataset`) onto the shared NetworkMap, same as every other model —
       // it now genuinely needs the dataset query to resolve first too (T3's
@@ -4359,7 +4381,7 @@ export function Workspace({ modelId, userEmail, writeLimitBytes = MAX_IMPORT_BYT
       activeView.kind === "output" &&
       ["open-warehouses", "customer-assignments", "cost-summary", "compare", "service-stats", "flows"].includes(activeView.entity)
     ) {
-      if (!hasAnyRun) return <NoResultsNotice onRunOptimizer={runOptimizer} />;
+      if (!hasAnyRun) return <NoResultsNotice onRunOptimizer={runOptimizer} disabledReason={runOptimizerReason} />;
       const outputGrids = activeModelManifest?.capabilities?.outputGrids ?? [];
       if (!outputGrids.includes(OUTPUT_ENTITY_TO_CAPABILITY[activeView.entity])) {
         return (
@@ -4692,6 +4714,7 @@ export function Workspace({ modelId, userEmail, writeLimitBytes = MAX_IMPORT_BYT
                 name={currentScenario.name}
                 p={activeModelManifest?.capabilities?.supportsP ? (pFromInputs(currentScenario.inputs as Record<string, unknown> | null) ?? null) : null}
                 solving={solveActive && solveScenarioId === currentScenario.id ? { seconds: solveSeconds } : null}
+                onShowProgress={() => setOverlayHidden(false)}
                 autosaveSlot={<AutosaveIndicator state={autosave} onRetry={() => {
                   flushAutosave().catch(err => toast({ title: "Still couldn't save", description: describeWriteError(err), variant: "destructive" }));
                 }} />}
@@ -4725,10 +4748,10 @@ export function Workspace({ modelId, userEmail, writeLimitBytes = MAX_IMPORT_BYT
             >
               Run Optimizer
             </Button>
-            {runOptimizerReason && <span id="run-optimizer-reason" data-testid="run-optimizer-reason" className="sr-only">{runOptimizerReason}</span>}
           </div>
         </div>
       </header>
+      <RunStatusStrip reason={runReason} />
 
       <WatBotAskContext.Provider value={askWatBot}>
       <div className="grid min-h-0 flex-1 grid-cols-[auto_minmax(0,1fr)_auto] grid-rows-[minmax(0,1fr)] overflow-hidden">
@@ -4906,6 +4929,8 @@ export function Workspace({ modelId, userEmail, writeLimitBytes = MAX_IMPORT_BYT
         finishedAt={lastJobSnapshot?.finishedAt ?? null}
         jobStatus={lastJobSnapshot?.status}
         errorMessage={solveError}
+        errorKind={solveErrorKind}
+        onTryAgain={tryAgain}
         onAdjust={adjustAndResolve}
         onClose={resetSolveState}
         onKeepWorking={() => { keptWorkingRef.current = true; setOverlayHidden(true); }}
