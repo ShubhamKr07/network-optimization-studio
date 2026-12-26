@@ -101,6 +101,7 @@ vi.mock("@workspace/api-client-react", () => ({
   useGetDataset: vi.fn(() => ({ data: dataset })),
   useUpdateScenario: vi.fn(() => mockUpdateScenario),
   // DU-6.2 — the autosave queue writes through the generated plain functions (default: echo the sent body).
+  getScenario: vi.fn(),
   updateScenario: vi.fn(async (id: number, body: { inputs: unknown }) => ({ id, inputs: body.inputs })),
   updateDistanceBands: vi.fn(async (id: number, body: { distanceBands: number[] }) => ({ id, inputs: { distanceBands: body.distanceBands } })),
   updateInboundDistanceBands: vi.fn(async (id: number) => ({ id, inputs: {} })),
@@ -253,7 +254,7 @@ import { updateScenario as patchScenario, updateDistanceBands as patchBands, upd
 const mockPatchScenario = vi.mocked(patchScenario);
 const mockPatchBands = vi.mocked(patchBands);
 const mockPatchInbound = vi.mocked(patchInbound);
-import { useGetSolveJob, useCreateWatBotConversation, useGetWatBotStatus, getWatBotConversation, useListScenarios, usePrecheckScenario, useGetReferenceCosts, useGetScenario, useListModels, useGetDataset, getGetScenarioQueryKey, getListScenariosQueryKey } from "@workspace/api-client-react";
+import { getScenario as fetchScenario, useGetSolveJob, useCreateWatBotConversation, useGetWatBotStatus, getWatBotConversation, useListScenarios, usePrecheckScenario, useGetReferenceCosts, useGetScenario, useListModels, useGetDataset, getGetScenarioQueryKey, getListScenariosQueryKey } from "@workspace/api-client-react";
 import { useSearch } from "wouter";
 
 const mockUseGetSolveJob = vi.mocked(useGetSolveJob);
@@ -1723,6 +1724,7 @@ describe("Workspace — history stepping flushes the autosave (DU-6.2, replaces 
     mockPatchScenario.mockClear();
     mockPatchBands.mockClear();
     mockToast.mockClear();
+    return view;
   }
 
   it("stepping back with a pending edit waits for the write, then steps", async () => {
@@ -1804,6 +1806,42 @@ describe("Workspace — history stepping flushes the autosave (DU-6.2, replaces 
     fireEvent.change(screen.getByTestId("input-time-limit"), { target: { value: "60" } });
     const { data } = await autosavedArgs(0);
     expect(data.inputs).toMatchObject({ p: 7, timeLimitSec: 60 });
+  });
+
+  it("a kept-working solve landing while browsing an older run keeps the student on it, and Go to latest restores the saved row (MPR-11b)", async () => {
+    const view = await buildTwoEntryHistoryAtLatest();         // runs 1-2; latest snapshot p=5
+    fireEvent.click(screen.getByTestId("sidebar-input-optimization-parameters"));
+    fireEvent.click(screen.getByTestId("button-p-quick-7"));    // the saved row is now p=7
+    await waitFor(() => expect(screen.getByTestId("autosave-status")).toHaveAttribute("data-status", "saved"));
+
+    const job = (status: string) => ({ data: { id: 9, status, error: null, resultSummary: null } });
+    const running = job("running"), done = job("succeeded"), idle = { data: undefined };
+    const pollWith = (j: typeof running) => mockUseGetSolveJob.mockImplementation(((_s: number, jobId: number) => (jobId ? j : idle)) as never);
+    mockSolveScenario.mutate.mockImplementation((_v: unknown, opts: { onSuccess: (r: { jobId: number }) => void }) => opts.onSuccess({ jobId: 9 }));
+    pollWith(running);
+    fireEvent.click(screen.getByTestId("button-run-optimizer"));
+    fireEvent.click(screen.getByTestId("solve-progress-keep-working"));
+    fireEvent.click(screen.getByTestId("button-result-back"));
+    await waitFor(() => expect(screen.getByTestId("text-result-history-position")).toHaveTextContent("Run 1 of 2"));
+
+    // the solve lands (published: resultRunId === jobId) while the student is on run 1
+    const resultC = { ...resultA, objective: 333 };
+    const rowC = { ...scenario, inputs: { ...pmedianInputs, p: 7 }, result: resultC, solvedAt: "2026-01-01T00:00:09Z", resultRunId: 9, stale: false };
+    vi.mocked(fetchScenario).mockResolvedValue(rowC as never);
+    mockUseGetScenario.mockReturnValue({ data: rowC } as unknown as ReturnType<typeof useGetScenario>);
+    pollWith(done);
+    view.rerender(<Workspace modelId="p-median-us" userEmail="student@example.com" />);
+    await waitFor(() => expect(fetchScenario).toHaveBeenCalledWith(1));
+    fireEvent.click(screen.getByTestId("sidebar-output-output-map"));
+    await waitFor(() => expect(screen.getByTestId("text-result-history-position")).toHaveTextContent("Run 1 of 3"));
+
+    fireEvent.click(screen.getByTestId("button-go-latest-run"));
+    await waitFor(() => expect(screen.getByTestId("text-result-history-position")).toHaveTextContent("Run 3 of 3"));
+    fireEvent.click(screen.getByTestId("sidebar-input-optimization-parameters"));
+    mockPatchScenario.mockClear();
+    fireEvent.change(screen.getByTestId("input-time-limit"), { target: { value: "60" } });
+    const { data } = await autosavedArgs(0);
+    expect(data.inputs).toMatchObject({ p: 7, timeLimitSec: 60 }); // B's value survives, not run 1's p=3
   });
 
   it("a band-lens-only edit lands through the field-scoped route and does not stop stepping", async () => {

@@ -1988,7 +1988,10 @@ export function Workspace({ modelId, userEmail, writeLimitBytes = MAX_IMPORT_BYT
         timing: timingForThisAppend,
         runId: runIdForThisAppend,
       };
-      return { items: [...prev.items, entry], index: prev.items.length };
+      // MPR-11b — a solve landing while the student browses an older run must not end the browse: the draft
+      // still holds that run's snapshot, so jumping to latest would leave it editable with the N1 guard off.
+      const browsing = prev.index < prev.items.length - 1;
+      return { items: [...prev.items, entry], index: browsing ? prev.index : prev.items.length };
     });
     if (timingForThisAppend) {
       // Consumed — never re-attach the same retained timing to a LATER

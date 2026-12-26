@@ -500,10 +500,14 @@ describe("Workspace — solve tied to its scenario (MPR-11)", () => {
 
   it("N3: a published kept-working solve still opens the Output Map", async () => {
     const v = keepWorking();
-    mockFetchScenario.mockResolvedValue({ ...scenarioA, resultRunId: 77, solvedAt: "2026-01-01T00:00:04Z" } as never);
+    const result = { status: "optimal" as const, objective: 1, runTimeSec: 0.1, quality: "Proven optimal", edges: [], metrics: {}, details: { openWarehouseIds: [] }, solverUsed: "CBC", infeasibilityReason: null };
+    const solved = { ...scenarioA, result, resultRunId: 77, solvedAt: "2026-01-01T00:00:04Z", stale: false };
+    mockFetchScenario.mockResolvedValue(solved as never);
+    mockUseGetScenario.mockReturnValue({ data: solved } as never);
     serverPoll("succeeded");
     rerenderView(v);
     await waitFor(() => expect(mockFetchScenario).toHaveBeenCalledWith(1));
+    expect(await screen.findByTestId("output-map-tab")).toBeInTheDocument();
     expect(vi.mocked(toast)).not.toHaveBeenCalledWith(expect.objectContaining({ title: expect.stringContaining("discarded") }));
   });
 });
