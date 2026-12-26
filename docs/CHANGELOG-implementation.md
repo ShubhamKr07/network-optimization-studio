@@ -6292,3 +6292,11 @@ Every step had its own owner approval, and the Design Upgrade session was told b
 - **Notes:** the `nos-api` restart reset in-memory state (WatBot monthly-cap flag). PostHog `scenario updated` changes meaning from this date (MPR-3b OQ6).
 - **Held:** MPR-8b (`mpr-8b-work`, Super output grids + JADE export v5) ships in the second push after its own approvals (CX1).
 - **Follow-up bundle:** second-critique P2s/P3s listed under `### MPR-10c`.
+
+### MPR deploy record — second push (2026-12-26)
+
+- **Pushed:** `72a3a204..84b5f1fb` (MPR-8b `e1937d30` + the first-push record) with owner approval, after a fable review of the range (ready to push, no blockers), PRIV-1 scan clean and `pnpm deploy:preflight` (no schema change, no migrations, no new env vars).
+- **Deploys:** webhook (`new_commit`) started both at 12:31 UTC. `nos-api` `dep-dcnr7a61egvs73apm6jg` live 12:33:14; `nos-studio` `dep-dcnr7a61egvs73apm6u0` live 12:32:10. Both on `84b5f1fb`.
+- **Smoke:** `/`, `/super-model`, `/api/healthz` 200; `/compare` 200 with `id="root"`; `/api/models` lists super-model `outputGrids` `[openWarehouses, costSummary, assignments, flows, serviceStats]`. The Super tabs' Downloads were verified by `super-model.spec.ts` locally, not in production (no production login by the agent).
+- **User-visible break:** JADE assignments/flows exports are now template v5 (assignments + `flow`; flows + `product`, per-product inbound rows). Rollback = revert `e1937d30` first.
+- **Notes:** second `nos-api` restart of the day (WatBot monthly-cap flag reset again). PostHog project annotation added at 2026-12-26 08:43 UTC for the `scenario updated` meaning change.
