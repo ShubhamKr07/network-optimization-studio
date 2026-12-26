@@ -1788,6 +1788,24 @@ describe("Workspace — history stepping flushes the autosave (DU-6.2, replaces 
     expect(screen.getByTestId("button-undo")).toBeDisabled();           // the step cleared the stack
   });
 
+  it("Go to latest restores the SAVED row, so the next edit's write keeps the changes made since the last run (MPR-11 SF2)", async () => {
+    await buildTwoEntryHistoryAtLatest();                      // latest run snapshot: p=5
+    fireEvent.click(screen.getByTestId("sidebar-input-optimization-parameters"));
+    fireEvent.click(screen.getByTestId("button-p-quick-7"));    // autosaved: the saved row is now p=7
+    await waitFor(() => expect(screen.getByTestId("autosave-status")).toHaveAttribute("data-status", "saved"));
+    fireEvent.click(screen.getByTestId("button-result-back"));
+    await waitFor(() => expect(screen.getByTestId("text-result-history-position")).toHaveTextContent("Run 1 of 2"));
+    fireEvent.click(screen.getByTestId("sidebar-output-output-map"));
+    fireEvent.click(screen.getByTestId("button-go-latest-run"));
+    await waitFor(() => expect(screen.getByTestId("text-result-history-position")).toHaveTextContent("Run 2 of 2"));
+    fireEvent.click(screen.getByTestId("sidebar-input-optimization-parameters"));
+    expect(screen.getByTestId("text-p-value")).toHaveTextContent("7"); // the saved row, not the run-2 snapshot (5)
+    mockPatchScenario.mockClear();
+    fireEvent.change(screen.getByTestId("input-time-limit"), { target: { value: "60" } });
+    const { data } = await autosavedArgs(0);
+    expect(data.inputs).toMatchObject({ p: 7, timeLimitSec: 60 });
+  });
+
   it("a band-lens-only edit lands through the field-scoped route and does not stop stepping", async () => {
     await buildTwoEntryHistoryAtLatest();
     fireEvent.click(screen.getByTestId("sidebar-input-optimization-parameters"));
@@ -2625,6 +2643,26 @@ describe("Workspace — delete scenario", () => {
     expect(callOrder).toEqual(["setQueryData", "navigate"]);
     expect(mockNavigate).toHaveBeenCalledWith("?scenario=2");
     expect(mockQueryClient.invalidateQueries).toHaveBeenCalled();
+  });
+
+  it("a FAILED delete keeps the pending edit and still writes it (MPR-11 SF3)", async () => {
+    let land: () => void = () => undefined;
+    mockPatchScenario.mockImplementationOnce(
+      (_id, body) => new Promise(resolve => { land = () => resolve({ ...scenario, inputs: body.inputs } as never); }),
+    );
+    mockDeleteScenario.mutate.mockImplementation((_vars: unknown, opts: { onError: (e: unknown) => void }) => {
+      opts.onError(new Error("nope"));
+    });
+    renderWorkspace();
+    fireEvent.click(screen.getByTestId("sidebar-input-optimization-parameters"));
+    fireEvent.click(screen.getByTestId("button-p-quick-5"));
+    await waitFor(() => expect(mockPatchScenario).toHaveBeenCalledTimes(1)); // p=5 in flight
+    fireEvent.click(screen.getByTestId("button-p-quick-7"));                // p=7 queued behind it
+    await rowAction("delete", 1);
+    fireEvent.click(screen.getByTestId("button-confirm-delete-1"));
+    await act(async () => { land(); });
+    await waitFor(() => expect(mockPatchScenario).toHaveBeenCalledTimes(2));
+    expect((mockPatchScenario.mock.calls[1][1].inputs as { p: number }).p).toBe(7);
   });
 
   it("deleting a scenario that is NOT the active one removes it from the sidebar cache but does not navigate", async () => {

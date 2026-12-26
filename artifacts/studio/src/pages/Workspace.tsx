@@ -18,6 +18,7 @@ import {
   usePrecheckScenario,
   exportScenarioNetwork,
   precheckScenario,
+  getScenario as fetchScenario,
   getGetScenarioQueryKey,
   getListScenariosQueryKey,
   getGetSolveJobQueryKey,
@@ -1694,6 +1695,9 @@ export function Workspace({ modelId, userEmail, writeLimitBytes = MAX_IMPORT_BYT
   // to this component (the 600 ms debounce data-loss bug).
   const [localInputs, setLocalInputs] = useState<Record<string, unknown> | null>(null);
   const savedInputsRef = useRef<Record<string, unknown> | null>(null);
+  // MPR-11 SF2 — the SAVED row's inputs (render + every ack/import), distinct from savedInputsRef, which history
+  // stepping repoints at a run snapshot. "Go to latest" restores THIS, so the next edit cannot overwrite the row.
+  const rowInputsRef = useRef<Record<string, unknown> | null>(null);
 
   // chen-bands-units, Part A/G, Task 14 Step 2b — the dedicated band-LENS
   // state (decision 1f/1b). Deliberately NOT part of `localInputs`: bands
@@ -1716,6 +1720,8 @@ export function Workspace({ modelId, userEmail, writeLimitBytes = MAX_IMPORT_BYT
   // switch cannot write the OLD scenario's saved lens into the new one's refs.
   const liveScenarioIdRef = useRef<number | undefined>(undefined);
   liveScenarioIdRef.current = currentScenario?.id;
+
+  useEffect(() => { rowInputsRef.current = (currentScenario?.inputs as Record<string, unknown> | undefined) ?? null; }, [currentScenario?.inputs]);
 
   useEffect(() => {
     if (currentScenario) {
@@ -1803,6 +1809,7 @@ export function Workspace({ modelId, userEmail, writeLimitBytes = MAX_IMPORT_BYT
   //
   // DU-6.3 (D14) — each edit records the value it replaced (`previous`) for undo, except an undo's own write.
   const undoingRef = useRef(false);
+  const browsingHistoryRef = useRef(false); // mirrors isBrowsingHistoryNow (declared below); read by the diff effect
   useEffect(() => {
     if (!currentScenario || localInputs == null) return;
     const q = queueFor(currentScenario.id);
@@ -1810,7 +1817,8 @@ export function Workspace({ modelId, userEmail, writeLimitBytes = MAX_IMPORT_BYT
     undoingRef.current = false;
     const edit = (field: AutosaveField, payload: unknown, previous: unknown) =>
       q.enqueue(record ? { field, payload, previous } : { field, payload });
-    if (JSON.stringify(localInputs) !== JSON.stringify(savedInputsRef.current)) {
+    // MPR-11 N1 — defense in depth: while browsing a past run the draft is that run's snapshot, never an edit.
+    if (!browsingHistoryRef.current && JSON.stringify(localInputs) !== JSON.stringify(savedInputsRef.current)) {
       const previous = savedInputsRef.current;
       savedInputsRef.current = localInputs;
       edit("inputs", buildWholeInputPayload(), previous);
@@ -2012,8 +2020,10 @@ export function Workspace({ modelId, userEmail, writeLimitBytes = MAX_IMPORT_BYT
     const entry = resultHistoryState.items[nextIndex];
     if (!entry) return;
     setResultHistoryState(prev => ({ ...prev, index: nextIndex }));
-    setLocalInputs(entry.inputs);
-    savedInputsRef.current = entry.inputs;
+    // MPR-11 SF2 — the last entry is "the saved row" (edits since that run included); older entries are snapshots.
+    const inputs = nextIndex === resultHistoryState.items.length - 1 && rowInputsRef.current ? rowInputsRef.current : entry.inputs;
+    setLocalInputs(inputs);
+    savedInputsRef.current = inputs;
   }
 
   // DU-6.2 — stepping replaces the draft, so pending writes land first; a failed
@@ -2151,6 +2161,7 @@ export function Workspace({ modelId, userEmail, writeLimitBytes = MAX_IMPORT_BYT
   // chen-bands-units, Part A — `isBrowsingHistoryNow` mirrors `canGoForwardResult`
   // exactly ("the stepper is parked on a non-latest entry").
   const isBrowsingHistoryNow = canGoForwardResult;
+  browsingHistoryRef.current = isBrowsingHistoryNow;
 
   // DU-6.3 (D14) — restores the "before" value through the normal setters; the diff effect then enqueues it as an
   // ordinary write, without `previous`, so an undo is not itself undoable (no redo).
@@ -2399,6 +2410,7 @@ export function Workspace({ modelId, userEmail, writeLimitBytes = MAX_IMPORT_BYT
   function handleAutosaveAck(scenarioId: number, field: AutosaveField, payload: unknown, updated: Scenario, isLatest: boolean) {
     // T8 (Input Map v2) — adopt the RESPONSE inputs, not the pre-send payload: the
     // backend normalizer can add estimated distanceOverrides rows for new/moved entities.
+    if (field === "inputs" && liveScenarioIdRef.current === scenarioId) rowInputsRef.current = updated.inputs;
     if (field === "inputs" && isLatest && liveScenarioIdRef.current === scenarioId) {
       setLocalInputs(updated.inputs);
       savedInputsRef.current = updated.inputs;
@@ -2459,6 +2471,7 @@ export function Workspace({ modelId, userEmail, writeLimitBytes = MAX_IMPORT_BYT
     queuesRef.current.get(updated.id)?.reset();
     // DU-4.R1 — skip the local resync if the user has switched scenario.
     if (liveScenarioIdRef.current === updated.id) {
+      rowInputsRef.current = updated.inputs;
       setLocalInputs(updated.inputs);
       savedInputsRef.current = updated.inputs;
     }
@@ -2900,12 +2913,14 @@ export function Workspace({ modelId, userEmail, writeLimitBytes = MAX_IMPORT_BYT
   }
 
   function handleDeleteScenario(id: number) {
-    // D11 — flushing into a row about to be deleted is pointless, and a failed edit must not block deletion.
-    queuesRef.current.get(id)?.reset();
     deleteScenario.mutate(
       { scenarioId: id },
       {
         onSuccess: () => {
+          // D11 / MPR-11 SF3 — only a DELETED row drops its pending edits; a failed delete keeps them.
+          queuesRef.current.get(id)?.reset();
+          // MPR-11 SF1 — its job's poll would now 404; end the solve quietly instead of showing a failure.
+          if (id === solveScenarioId) resetSolveState();
           queryClient.setQueryData<Scenario[]>(getListScenariosQueryKey({ modelId }), prev =>
             prev ? prev.filter(s => s.id !== id) : prev,
           );
@@ -3010,7 +3025,14 @@ export function Workspace({ modelId, userEmail, writeLimitBytes = MAX_IMPORT_BYT
   // running (no backend cancel). A failure re-surfaces it. Reset on every run.
   const [overlayHidden, setOverlayHidden] = useState(false);
   const [solveError, setSolveError] = useState<string | null>(null);
-  const [pollingJobId, setPollingJobId] = useState<number | null>(null);
+  // MPR-11 SF1 — the poll is keyed on the job AND the scenario that enqueued it, never on whichever scenario is
+  // open now (the route 404s a job under any other scenario id). prevSolvedAt is that scenario's solvedAt at enqueue.
+  const [polling, setPolling] = useState<{ scenarioId: number; jobId: number; prevSolvedAt: string | null } | null>(null);
+  const pollingJobId = polling?.jobId ?? null;
+  // The scenario this solve runs for, from Run click (before the job exists) until it settles; gates the chip.
+  const [solveScenarioId, setSolveScenarioId] = useState<number | null>(null);
+  // Keep working was used for the current solve: the student may have edited, so success checks it was published.
+  const keptWorkingRef = useRef(false);
 
   // CH4UX-6 — synchronous single-entry lock. `solvePhase` is the user-visible
   // guard; this ref is the one that actually holds within a single tick.
@@ -3034,7 +3056,7 @@ export function Workspace({ modelId, userEmail, writeLimitBytes = MAX_IMPORT_BYT
   // MPR-4b — armed when a job succeeds; the effect below toasts once the scenario row shows that job's publication
   // (resultRunId === jobId, or solvedAt moved). Keyed on the job, not on result identity: a re-solve of unchanged
   // inputs returns a deep-equal result whose reference React Query keeps.
-  const arrivalToastRef = useRef<{ jobId: number; prevSolvedAt: string | null } | null>(null);
+  const arrivalToastRef = useRef<{ scenarioId: number; jobId: number; prevSolvedAt: string | null } | null>(null);
 
   // jade-INT (#8, spec §9) — a persisted mirror of the last polled solve-job
   // snapshot, threaded into the live solve clock — which CH4UX-6 moved from
@@ -3055,7 +3077,9 @@ export function Workspace({ modelId, userEmail, writeLimitBytes = MAX_IMPORT_BYT
     setSolveError(null);
     setSolvePhase("idle");
     setLastJobSnapshot(null);
-    setPollingJobId(null);
+    setPolling(null);
+    setSolveScenarioId(null);
+    keptWorkingRef.current = false;
     solveInFlightRef.current = false;
   }
 
@@ -3086,6 +3110,9 @@ export function Workspace({ modelId, userEmail, writeLimitBytes = MAX_IMPORT_BYT
     solveInFlightRef.current = true;
     setSolveError(null);
     setOverlayHidden(false);
+    setSolveScenarioId(scenarioId);
+    keptWorkingRef.current = false;
+    const prevSolvedAt = currentScenario?.id === scenarioId ? (currentScenario.solvedAt ?? null) : null;
     // whole-branch review, M3 — `handleSaveAsScenario` calls this function
     // directly, bypassing `resetSolveState()`. Without clearing the previous
     // job's frozen snapshot here too, the overlay's clock shows the PRIOR
@@ -3096,7 +3123,7 @@ export function Workspace({ modelId, userEmail, writeLimitBytes = MAX_IMPORT_BYT
     solveScenario.mutate(
       { scenarioId },
       {
-        onSuccess: job => setPollingJobId(job.jobId),
+        onSuccess: job => setPolling({ scenarioId, jobId: job.jobId, prevSolvedAt }),
         onError: err => {
           // SEC-3 — 409 means this scenario already has a solve in flight (e.g.
           // started before a reload); its body carries that job's id, so attach
@@ -3104,7 +3131,7 @@ export function Workspace({ modelId, userEmail, writeLimitBytes = MAX_IMPORT_BYT
           // exported (see lib/describeWriteError.ts).
           const conflict = err as { status?: unknown; data?: { jobId?: unknown } | null };
           if (conflict.status === 409 && typeof conflict.data?.jobId === "number") {
-            setPollingJobId(conflict.data.jobId);
+            setPolling({ scenarioId, jobId: conflict.data.jobId, prevSolvedAt });
             return;
           }
           const message = describeWriteError(err, "Could not enqueue the solve. Try again.");
@@ -3163,6 +3190,7 @@ export function Workspace({ modelId, userEmail, writeLimitBytes = MAX_IMPORT_BYT
     setSolveError(null);
     setOverlayHidden(false);
     const scenarioId = currentScenario.id;
+    setSolveScenarioId(scenarioId);
 
     track("solve triggered", { scenario_id: currentScenario.id, model_id: modelId });
     if (currentScenario.stale) {
@@ -3202,10 +3230,10 @@ export function Workspace({ modelId, userEmail, writeLimitBytes = MAX_IMPORT_BYT
   // error would strand the student at phase "solving" behind a modal with no
   // Close and a prevented Escape. Page reload only. Hence the branch at the
   // top of the poll effect below.
-  const { data: jobStatus, isError: jobPollFailed } = useGetSolveJob(currentScenario?.id!, pollingJobId!, {
+  const { data: jobStatus, isError: jobPollFailed } = useGetSolveJob(polling?.scenarioId!, pollingJobId!, {
     query: {
-      enabled: !!currentScenario && !!pollingJobId,
-      queryKey: getGetSolveJobQueryKey(currentScenario?.id!, pollingJobId!),
+      enabled: !!polling,
+      queryKey: getGetSolveJobQueryKey(polling?.scenarioId!, pollingJobId!),
       refetchInterval: query => {
         const status = query.state.data?.status;
         return status === "queued" || status === "running" ? 800 : false;
@@ -3237,47 +3265,64 @@ export function Workspace({ modelId, userEmail, writeLimitBytes = MAX_IMPORT_BYT
     if (jobPollFailed) {
       setSolvePhase("failed");
       setSolveError("Lost contact with the solve job. Reload to see whether it finished.");
-      setPollingJobId(null);
+      setPolling(null);
       return;
     }
-    if (!jobStatus || !currentScenario) return;
+    if (!jobStatus || !polling) return;
     if (jobStatus.status === "succeeded") {
       // jade-INT (#8, spec §9 R-plan-3) — retain this job's derived
       // SolveTiming BEFORE resetting pollingJobId/invalidating queries: the
       // append effect that will eventually create the new ResultHistoryEntry
       // for this result runs on a LATER render (once the refetch below
       // lands), by which point jobStatus/pollingJobId may already be gone.
-      if (pollingJobId != null) {
-        // chen-bands-units, Task 14 Step 7 — retained UNCONDITIONALLY
-        // (independently of whether the timestamps below resolve into a
-        // usable SolveTiming), per decision 1g.
-        retainedRunIdRef.current = { scenarioId: currentScenario.id, jobId: pollingJobId };
-        const queuedMs = jobStatus.queuedAt ? new Date(jobStatus.queuedAt).getTime() : null;
-        const startedMs = jobStatus.startedAt ? new Date(jobStatus.startedAt).getTime() : null;
-        const finishedMs = jobStatus.finishedAt ? new Date(jobStatus.finishedAt).getTime() : null;
-        if (queuedMs != null && finishedMs != null) {
-          const activeStartMs = startedMs ?? queuedMs;
-          retainedTimingRef.current = {
-            scenarioId: currentScenario.id,
-            jobId: pollingJobId,
-            timing: {
-              totalSec: (finishedMs - queuedMs) / 1000,
-              queuedSec: (activeStartMs - queuedMs) / 1000,
-              activeSec: (finishedMs - activeStartMs) / 1000,
-            },
-          };
-        }
+      const { scenarioId, jobId, prevSolvedAt } = polling;
+      // chen-bands-units, Task 14 Step 7 — retained UNCONDITIONALLY
+      // (independently of whether the timestamps below resolve into a
+      // usable SolveTiming), per decision 1g.
+      retainedRunIdRef.current = { scenarioId, jobId };
+      const queuedMs = jobStatus.queuedAt ? new Date(jobStatus.queuedAt).getTime() : null;
+      const startedMs = jobStatus.startedAt ? new Date(jobStatus.startedAt).getTime() : null;
+      const finishedMs = jobStatus.finishedAt ? new Date(jobStatus.finishedAt).getTime() : null;
+      if (queuedMs != null && finishedMs != null) {
+        const activeStartMs = startedMs ?? queuedMs;
+        retainedTimingRef.current = {
+          scenarioId,
+          jobId,
+          timing: {
+            totalSec: (finishedMs - queuedMs) / 1000,
+            queuedSec: (activeStartMs - queuedMs) / 1000,
+            activeSec: (finishedMs - activeStartMs) / 1000,
+          },
+        };
       }
       setSolvePhase("idle");
       // CH4UX-6 — the one release site the reset helper does not cover: this
-      // branch sets the phase directly (it also opens the Output Map tab and
-      // invalidates queries) rather than routing through resetSolveState().
+      // branch sets the phase directly rather than routing through resetSolveState().
       solveInFlightRef.current = false;
-      if (pollingJobId != null) arrivalToastRef.current = { jobId: pollingJobId, prevSolvedAt: currentScenario.solvedAt ?? null };
-      setPollingJobId(null);
-      openTab("output", OUTPUT_MAP_ENTRY);
+      setSolveScenarioId(null);
+      setPolling(null);
       queryClient.invalidateQueries({ queryKey: getListScenariosQueryKey() });
-      queryClient.invalidateQueries({ queryKey: getGetScenarioQueryKey(currentScenario.id) });
+      // MPR-11 SF1 — everything below is about the SOLVING scenario, which may no longer be the open one.
+      const arrive = () => {
+        arrivalToastRef.current = { scenarioId, jobId, prevSolvedAt };
+        if (liveScenarioIdRef.current === scenarioId) openTab("output", OUTPUT_MAP_ENTRY);
+        queryClient.invalidateQueries({ queryKey: getGetScenarioQueryKey(scenarioId) });
+      };
+      if (!keptWorkingRef.current) {
+        arrive();
+      } else {
+        keptWorkingRef.current = false;
+        // MPR-11 N3 — edits made during Keep working supersede the job: the server marks it succeeded but publishes
+        // nothing (the row's resultRunId never becomes this job). Read the row rather than assume an arrival.
+        fetchScenario(scenarioId).then(row => {
+          queryClient.setQueryData(getGetScenarioQueryKey(scenarioId), row);
+          if (row.resultRunId === jobId) { arrive(); return; }
+          if (retainedRunIdRef.current?.jobId === jobId) { retainedRunIdRef.current = null; retainedTimingRef.current = null; }
+          if (liveScenarioIdRef.current === scenarioId) {
+            toast({ title: "Your edits arrived during the solve, so this run was discarded. Run again to see results with your changes." });
+          }
+        }, arrive);
+      }
     } else if (jobStatus.status === "failed") {
       // A9 (SCND correctness, §2.11/A5) — prefer the permanent `errorMessage`
       // over the DEPRECATED transitional `error` alias; both are
@@ -3290,20 +3335,20 @@ export function Workspace({ modelId, userEmail, writeLimitBytes = MAX_IMPORT_BYT
       const message = jobStatus.errorMessage ?? jobStatus.error ?? "The solver did not complete. Try again.";
       setSolvePhase("failed");
       setSolveError(message);
-      setPollingJobId(null);
+      setPolling(null);
       toast({
         title: "Solve failed",
         description: message,
         variant: "destructive",
       });
     }
-  }, [jobStatus, jobPollFailed, currentScenario?.id, queryClient]);
+  }, [jobStatus, jobPollFailed, polling, queryClient]);
 
   // MPR-4b — arrival toast, fired once when the freshly solved result lands.
   useEffect(() => {
     const r = currentScenario?.result;
     const armed = arrivalToastRef.current;
-    if (!armed || !r || !currentScenario) return;
+    if (!armed || !r || !currentScenario || currentScenario.id !== armed.scenarioId) return;
     if (currentScenario.resultRunId !== armed.jobId && (currentScenario.solvedAt ?? null) === armed.prevSolvedAt) return;
     arrivalToastRef.current = null;
     // MPR-9b F3 — never "Solved · … · 0 warehouses open" over a result with no plan.
@@ -3316,7 +3361,7 @@ export function Workspace({ modelId, userEmail, writeLimitBytes = MAX_IMPORT_BYT
     toast({
       title: ["Solved", resultQualityText(r), ids ? `${ids.length} ${noun}${ids.length === 1 ? "" : "s"} open` : null].filter(Boolean).join(" · "),
     });
-  }, [currentScenario?.result, currentScenario?.resultRunId, currentScenario?.solvedAt]);
+  }, [currentScenario?.id, currentScenario?.result, currentScenario?.resultRunId, currentScenario?.solvedAt]);
 
   // Task 7 (C5.1) — "Save as scenario" from a history entry (DD-7). Creates a
   // NEW scenario from the CURRENTLY-VIEWED history entry's inputs (not
@@ -3332,6 +3377,8 @@ export function Workspace({ modelId, userEmail, writeLimitBytes = MAX_IMPORT_BYT
   // runOptimizer's save-before-solve branch (which is the only thing this
   // path skips; the solve lifecycle itself is shared — see Finding 2).
   function handleSaveAsScenario() {
+    // MPR-11 SF1 — a second enqueue would orphan the running solve's poll.
+    if (solvePhase !== "idle" || solveInFlightRef.current) return;
     const entry = resultHistoryState.items[resultHistoryState.index];
     if (!entry) return;
     const name = `${currentScenario?.name ?? "Scenario"} (saved run)`;
@@ -4292,7 +4339,7 @@ export function Workspace({ modelId, userEmail, writeLimitBytes = MAX_IMPORT_BYT
           identityById={outputIdentityById}
           previousResult={previousSameObjectiveResult}
           // MPR-10c (F2) — what the studio can know about a no-plan result, read off the inputs that produced it.
-          noPlanCause={(candidateCount !== undefined ? pProblem(pFromInputs(activeOutputInputs), candidateCount, forcedOpenCount(activeOutputInputs))?.cause : undefined) ?? undefined}
+          noPlanCause={(currentScenario?.stale ? undefined : candidateCount !== undefined ? pProblem(pFromInputs(activeOutputInputs), candidateCount, forcedOpenCount(activeOutputInputs))?.cause : undefined) ?? undefined}
           onChangeSettings={adjustAndResolve}
         />
       );
@@ -4624,7 +4671,7 @@ export function Workspace({ modelId, userEmail, writeLimitBytes = MAX_IMPORT_BYT
                 </button>
                 </>)}
                 {canGoForwardResult && (
-                  <button type="button" data-testid="button-save-as-scenario" onClick={handleSaveAsScenario} disabled={createScenario.isPending}
+                  <button type="button" data-testid="button-save-as-scenario" onClick={handleSaveAsScenario} disabled={createScenario.isPending || solvePhase !== "idle"}
                     className="text-xs border border-[color:var(--ink-500)] text-[color:var(--ink-300)] rounded px-2 py-1 hover:bg-white/10 hover:text-[color:var(--surface-band-fg)]">
                     Save this run as a new scenario
                   </button>
@@ -4641,7 +4688,7 @@ export function Workspace({ modelId, userEmail, writeLimitBytes = MAX_IMPORT_BYT
               <ScenarioChip
                 name={currentScenario.name}
                 p={activeModelManifest?.capabilities?.supportsP ? (pFromInputs(currentScenario.inputs as Record<string, unknown> | null) ?? null) : null}
-                solving={solveActive ? { seconds: solveSeconds } : null}
+                solving={solveActive && solveScenarioId === currentScenario.id ? { seconds: solveSeconds } : null}
                 autosaveSlot={<AutosaveIndicator state={autosave} onRetry={() => {
                   flushAutosave().catch(err => toast({ title: "Still couldn't save", description: describeWriteError(err), variant: "destructive" }));
                 }} />}
@@ -4858,7 +4905,7 @@ export function Workspace({ modelId, userEmail, writeLimitBytes = MAX_IMPORT_BYT
         errorMessage={solveError}
         onAdjust={adjustAndResolve}
         onClose={resetSolveState}
-        onKeepWorking={() => setOverlayHidden(true)}
+        onKeepWorking={() => { keptWorkingRef.current = true; setOverlayHidden(true); }}
       />
 
       {/* SM-7 (D3) — cascade-delete confirmation. Workspace has one
@@ -4870,6 +4917,7 @@ export function Workspace({ modelId, userEmail, writeLimitBytes = MAX_IMPORT_BYT
           scenarioId={currentScenario.id}
           isEmpty={superSavedIsEmpty}
           onApplied={handleSuperImportApplied}
+          beforeRequest={flushAutosave}
         />
       )}
       {modelId === "super-model" && currentScenario && (

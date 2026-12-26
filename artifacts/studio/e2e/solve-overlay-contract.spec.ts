@@ -258,6 +258,35 @@ test.describe("solve progress overlay — contract (CH4UX-5/6)", () => {
     }
   });
 
+  test("Keep working, then switching scenario, never reports a false failure (MPR-11 SF1)", async ({ page }) => {
+    test.setTimeout(90_000);
+    await registerAndGoHome(page);
+    const idA = await createScenario(page);
+    const idB = await createScenario(page);
+    try {
+      await openWorkspace(page, idA);
+      await stubEnqueue(page, 987654);
+      // The real route filters by scenarioId: the job exists under A only.
+      await page.route("**/scenarios/*/solve-jobs/*", route =>
+        route.request().url().includes(`/scenarios/${idA}/`)
+          ? route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(solveJobBody("running")) })
+          : route.fulfill({ status: 404, contentType: "application/json", body: JSON.stringify({ error: "Not found" }) }));
+      await submitSolve(page);
+      await expect(page.getByTestId("solve-progress-overlay")).toBeVisible({ timeout: OVERLAY_TIMEOUT });
+      await page.getByTestId("solve-progress-keep-working").click({ timeout: HEADER_TIMEOUT });
+      await page.getByTestId(`sidebar-scenario-${idB}`).click({ timeout: HEADER_TIMEOUT });
+      await expect(page).toHaveURL(new RegExp(`scenario=${idB}`));
+      // Several poll intervals (800 ms): a poll under B's id would 404 and raise the failure card.
+      await page.waitForTimeout(3_000);
+      await expect(page.getByTestId("solve-progress-error")).toHaveCount(0);
+      await expect(page.getByTestId("scenario-chip-solving")).toHaveCount(0);
+    } finally {
+      await page.unrouteAll({ behavior: "ignoreErrors" });
+      await page.request.delete(`/api/scenarios/${idA}`);
+      await page.request.delete(`/api/scenarios/${idB}`);
+    }
+  });
+
   test("on failure: the error card focuses Adjust, Adjust opens Optimization Parameters, Close dismisses and re-enables the trigger", async ({ page }) => {
     test.setTimeout(90_000);
     await registerAndGoHome(page);

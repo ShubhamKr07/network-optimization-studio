@@ -46,6 +46,8 @@ export function createWriteQueue(opts: WriteQueueOpts): WriteQueue {
   const latestRev = new Map<AutosaveField, number>();
   const undoStack: { field: AutosaveField; previous: unknown }[] = [];
   let rev = 0;
+  // MPR-11 SF3 — bumped by reset(): a write that was in flight across a reset is discarded, never retained or surfaced.
+  let generation = 0;
   let sending: { field: AutosaveField; payload: unknown } | null = null;
   let timer: ReturnType<typeof setTimeout> | null = null;
   let draining = false;
@@ -72,10 +74,12 @@ export function createWriteQueue(opts: WriteQueueOpts): WriteQueue {
         const edit = pending.get(field)!;
         pending.delete(field);
         sending = { field, payload: edit.payload };
+        const gen = generation;
         let scenario: Scenario;
         try {
           scenario = await opts.write(field, edit.payload);
         } catch (err) {
+          if (gen !== generation) continue; // reset() discarded this write; its failure is not news
           if (!pending.has(field)) pending.set(field, edit); // retain; a newer coalesced edit wins
           setStatus("error", err);
           settle(true, err);
@@ -137,6 +141,7 @@ export function createWriteQueue(opts: WriteQueueOpts): WriteQueue {
 
     reset() {
       if (timer) { clearTimeout(timer); timer = null; }
+      generation += 1;
       pending.clear();
       undoStack.length = 0;
       for (const f of ORDER) latestRev.set(f, ++rev); // any in-flight ack is now stale

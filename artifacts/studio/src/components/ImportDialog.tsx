@@ -30,6 +30,8 @@ interface ImportDialogProps {
    *  QFX-2a — xlsx: the first sheet is converted to CSV text in the browser and sent exactly like a CSV upload. */
   format?: DownloadFormat;
   onApplied?: (scenario: Scenario) => void;
+  /** MPR-11 SF3 — preview/apply read the SAVED row, so the host lands pending autosave writes first. */
+  beforeRequest?: () => Promise<void>;
   /** B7 (JADE Ch.9 Workspace Bundle, spec §10) — opt-in gate for the shared
    * A3 `FilterMenu`/`useTableFilters`, wired into the Errors and Changes
    * preview grids as TWO SEPARATE tables — each shows/hides its own
@@ -61,7 +63,7 @@ function parseJsonDocument(text: string): ImportDocument | null {
 
 const rowLabel = (rowIndex: number | undefined) => (rowIndex === undefined ? undefined : `row ${rowIndex + 1}`);
 
-export function ImportDialog({ open, onOpenChange, scenarioId, entity, format = "csv", onApplied, enableFilters = false }: ImportDialogProps) {
+export function ImportDialog({ open, onOpenChange, scenarioId, entity, format = "csv", onApplied, beforeRequest, enableFilters = false }: ImportDialogProps) {
   const selection = useRef(0);
   const [fileName, setFileName] = useState<string | null>(null);
   const [request, setRequest] = useState<ImportRequest | null>(null);
@@ -128,6 +130,12 @@ export function ImportDialog({ open, onOpenChange, scenarioId, entity, format = 
     }
   }
 
+  // MPR-11 SF3 — flush first; a failed flush stops the request and says why.
+  function afterPendingSaves(go: () => void) {
+    if (!beforeRequest) return go();
+    beforeRequest().then(go, err => setFileError(describeWriteError(err)));
+  }
+
   function submit(next: ImportRequest) {
     // SCU-2.P2.2 (B2.6; review #10) — the limit is on the WIRE body, so measure
     // the serialized request (with mode, the larger of preview/apply), never file.size.
@@ -137,12 +145,12 @@ export function ImportDialog({ open, onOpenChange, scenarioId, entity, format = 
     }
     setFileError(null);
     setRequest(next);
-    previewMutation.mutate({ scenarioId, data: next });
+    afterPendingSaves(() => previewMutation.mutate({ scenarioId, data: next }));
   }
 
   function handleConfirm() {
     if (!request) return;
-    applyMutation.mutate(
+    afterPendingSaves(() => applyMutation.mutate(
       { scenarioId, data: { ...request, mode } },
       {
         onSuccess: (result) => {
@@ -156,7 +164,7 @@ export function ImportDialog({ open, onOpenChange, scenarioId, entity, format = 
           handleOpenChange(false);
         },
       }
-    );
+    ));
   }
 
   const preview = previewMutation.data;

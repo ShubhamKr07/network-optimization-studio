@@ -377,4 +377,27 @@ describe("ImportDialog — XLSX (QFX-2a: first sheet -> CSV text, unchanged CSV 
     expect(await screen.findByTestId("import-file-error")).toHaveTextContent("The first sheet is empty.");
     expect(fetchMock).not.toHaveBeenCalled();
   });
+
+describe("ImportDialog — pending autosave lands first (MPR-11 SF3)", () => {
+  it("does not request the preview until beforeRequest resolves", async () => {
+    mockFetchRoutes({ errors: [], changes: [], warnings: [] });
+    let release: () => void = () => undefined;
+    const beforeRequest = vi.fn(() => new Promise<void>(r => { release = r; }));
+    renderDialog({ beforeRequest });
+    await uploadFile();
+    await new Promise(r => setTimeout(r, 20));
+    expect(beforeRequest).toHaveBeenCalledTimes(1);
+    expect(fetchMock).not.toHaveBeenCalled();
+    release();
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+  });
+
+  it("a failed flush stops the request and shows the sentence", async () => {
+    mockFetchRoutes({ errors: [], changes: [], warnings: [] });
+    renderDialog({ beforeRequest: () => Promise.reject(Object.assign(new Error("x"), { status: 422, data: { error: "P must be between 1 and 33." } })) });
+    await uploadFile();
+    await waitFor(() => expect(screen.getByText("P must be between 1 and 33.")).toBeInTheDocument());
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+});
 });

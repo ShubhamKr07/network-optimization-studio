@@ -13,11 +13,11 @@ global.fetch = fetchMock as unknown as typeof fetch;
 const scenario = { id: 1, name: "S", modelId: "super-model", inputs: { products: [] } };
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
 
-function renderDialog(isEmpty: boolean) {
+function renderDialog(isEmpty: boolean, beforeRequest?: () => Promise<void>) {
   const onApplied = vi.fn(), onOpenChange = vi.fn();
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })}>
-      <SuperNetworkImportDialog open onOpenChange={onOpenChange} scenarioId={1} isEmpty={isEmpty} onApplied={onApplied} />
+      <SuperNetworkImportDialog open onOpenChange={onOpenChange} scenarioId={1} isEmpty={isEmpty} onApplied={onApplied} beforeRequest={beforeRequest} />
     </QueryClientProvider>,
   );
   return { onApplied, onOpenChange };
@@ -47,6 +47,17 @@ describe("SuperNetworkImportDialog", () => {
     release();
     await waitFor(() => expect(onApplied).toHaveBeenCalledWith(scenario));
     expect(onOpenChange).toHaveBeenCalledWith(false);
+  });
+
+  it("waits for pending autosave writes before posting (MPR-11 SF3)", async () => {
+    let release!: () => void;
+    const { onApplied } = renderDialog(false, () => new Promise<void>(r => { release = r; }));
+    await upload("{}");
+    await userEvent.click(screen.getByTestId("super-import-confirm"));
+    await new Promise(r => setTimeout(r, 20));
+    expect(calls()).toHaveLength(0);
+    release();
+    await waitFor(() => expect(onApplied).toHaveBeenCalled());
   });
 
   it("accepts an upper-case .CSV file name", async () => {

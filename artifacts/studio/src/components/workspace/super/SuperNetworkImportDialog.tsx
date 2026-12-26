@@ -6,6 +6,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, Di
 import { Button } from "@/components/ui/button";
 import { toast } from "@/hooks/use-toast";
 import { describeImportError } from "@/components/ImportDialog";
+import { describeWriteError } from "@/lib/describeWriteError";
 import { describeIssue, parseCsvFiles, parseJsonText, parseXlsx, readFileAs, type ParseResult, type Sources } from "@/lib/superFiles";
 
 const SUPER_LIMIT_MESSAGE = `File is larger than the ${SUPER_NETWORK_MAX_BYTES / (1024 * 1024)} MB network import limit.`;
@@ -31,10 +32,12 @@ export interface SuperNetworkImportDialogProps {
   /** All seven tables empty: Replace needs no overwrite confirmation. */
   isEmpty: boolean;
   onApplied: (scenario: Scenario) => void;
+  /** MPR-11 SF3 — a merge reads the SAVED row, so pending autosave writes land before the request. */
+  beforeRequest?: () => Promise<void>;
 }
 
 /** JSON / CSV / XLSX import of a whole network document, parsed in the browser (POST /network/import; the body IS the document). */
-export function SuperNetworkImportDialog({ open, onOpenChange, scenarioId, isEmpty, onApplied }: SuperNetworkImportDialogProps) {
+export function SuperNetworkImportDialog({ open, onOpenChange, scenarioId, isEmpty, onApplied, beforeRequest }: SuperNetworkImportDialogProps) {
   const [parsed, setParsed] = useState<{ doc: Record<string, unknown>; kind: Kind; sources: Sources } | null>(null);
   const [fileErrors, setFileErrors] = useState<string[]>([]);
   const selection = useRef(0); // a slower read from an older selection must not overwrite a newer one
@@ -87,7 +90,7 @@ export function SuperNetworkImportDialog({ open, onOpenChange, scenarioId, isEmp
   function handleConfirm() {
     if (!parsed) return;
     if (mode === "replace" && !isEmpty && !confirmingOverwrite) return setConfirmingOverwrite(true);
-    importMutation.mutate(
+    const send = () => importMutation.mutate(
       { scenarioId, data: parsed.doc, params: { mode } },
       {
         onSuccess: ({ scenario }) => {
@@ -97,6 +100,8 @@ export function SuperNetworkImportDialog({ open, onOpenChange, scenarioId, isEmp
         },
       },
     );
+    if (!beforeRequest) return send();
+    beforeRequest().then(send, err => setFileErrors([describeWriteError(err)]));
   }
 
   return (

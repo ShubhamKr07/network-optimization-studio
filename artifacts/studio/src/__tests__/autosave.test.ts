@@ -184,6 +184,30 @@ describe("createWriteQueue (DU-6.1, spec §5.6)", () => {
     expect(q.status).toBe("saved");
   });
 
+  it("reset() during an in-flight write that then FAILS does not re-queue it or flip status to error (MPR-11 SF3)", async () => {
+    const { q, opts, calls } = harness();
+    q.enqueue({ field: "inputs", payload: { a: 1 } });
+    await vi.advanceTimersByTimeAsync(1000);
+    q.reset();
+    calls[0].reject(new Error("boom"));
+    await tick();
+    expect(q.status).not.toBe("error");
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(opts.write).toHaveBeenCalledTimes(1);
+    expect(q.state.error).toBeNull();
+  });
+
+  it("an edit enqueued after reset still saves when the pre-reset write fails (MPR-11 SF3)", async () => {
+    const { q, opts, calls } = harness();
+    q.enqueue({ field: "inputs", payload: { a: 1 } });
+    await vi.advanceTimersByTimeAsync(1000);
+    q.reset();
+    q.enqueue({ field: "inputs", payload: { a: 2 } });
+    calls[0].reject(new Error("boom"));
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(opts.write).toHaveBeenLastCalledWith("inputs", { a: 2 });
+  });
+
   it("flush({keepalive}) fires copies of in-flight + pending edits and leaves the queue unchanged", async () => {
     const { q, opts } = harness();
     q.enqueue({ field: "inputs", payload: { a: 1 } });

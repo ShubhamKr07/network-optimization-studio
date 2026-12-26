@@ -47,7 +47,7 @@ export function useEntityFileMenus({
   onImportApplied,
   enableFilters,
 }: EntityFileMenusOptions): EntityFileMenus {
-  const { download, disabledReasonFor, inputDisabledReason } = useExport();
+  const { download, disabledReasonFor, inputDisabledReason, beforeDownload } = useExport();
   const [importFormat, setImportFormat] = useState<DownloadFormat | null>(null);
   const panel = <ExpectedFieldsPanel entity={entity} modelId={modelId} />;
 
@@ -87,6 +87,7 @@ export function useEntityFileMenus({
       entity={entity}
       format={importFormat}
       onApplied={onImportApplied}
+      beforeRequest={beforeDownload}
       enableFilters={enableFilters}
     />
   );

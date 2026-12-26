@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render as rtlRender, screen, fireEvent } from "@testing-library/react";
+import { render as rtlRender, screen, fireEvent, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { UnitProvider } from "@/contexts/UnitContext";
 
@@ -24,7 +24,7 @@ vi.mock("wouter", () => ({
   useLocation: () => ["/chapter-3", vi.fn()],
 }));
 
-const mockQueryClient = { invalidateQueries: vi.fn() };
+const mockQueryClient = { invalidateQueries: vi.fn(), setQueryData: vi.fn(), removeQueries: vi.fn() };
 vi.mock("@tanstack/react-query", () => ({
   useQueryClient: vi.fn(() => mockQueryClient),
 }));
@@ -58,6 +58,7 @@ const dataset = {
 
 const mockUpdateScenario = { mutate: vi.fn(), mutateAsync: vi.fn(), isPending: false };
 const mockSolveScenario = { mutate: vi.fn(), mutateAsync: vi.fn(), isPending: false };
+const mockDeleteScenario = { mutate: vi.fn(), mutateAsync: vi.fn(), isPending: false };
 
 vi.mock("@workspace/api-client-react", () => ({
   useListScenarios: vi.fn(),
@@ -71,7 +72,7 @@ vi.mock("@workspace/api-client-react", () => ({
   useSolveScenario: vi.fn(() => mockSolveScenario),
   useCreateScenario: vi.fn(() => ({ mutate: vi.fn(), mutateAsync: vi.fn(), isPending: false })),
   useCloneScenario: vi.fn(() => ({ mutate: vi.fn(), mutateAsync: vi.fn(), isPending: false })),
-  useDeleteScenario: vi.fn(() => ({ mutate: vi.fn(), mutateAsync: vi.fn(), isPending: false })),
+  useDeleteScenario: vi.fn(() => mockDeleteScenario),
   useResetScenarioToBaseline: vi.fn(() => ({ mutate: vi.fn(), mutateAsync: vi.fn(), isPending: false })),
   useGetSolveJob: vi.fn(() => ({ data: undefined })),
   // Bundle 6 T2 fix — Input Map now auto-opens on mount (one-shot seed), so
@@ -100,6 +101,8 @@ vi.mock("@workspace/api-client-react", () => ({
       },
     ],
   })),
+  // MPR-11 N3 — the kept-working success path reads the refreshed row through the plain getter.
+  getScenario: vi.fn(),
   getGetScenarioQueryKey: vi.fn((id: number) => ["scenarios", id]),
   getListScenariosQueryKey: vi.fn(() => ["scenarios"]),
   getGetSolveJobQueryKey: vi.fn((scenarioId: number, jobId: number) => ["solve-jobs", scenarioId, jobId]),
@@ -112,7 +115,10 @@ vi.mock("@workspace/api-client-react", () => ({
 
 import { toast } from "@/hooks/use-toast";
 import { Workspace } from "@/pages/Workspace";
-import { useGetScenario, useListScenarios, useGetSolveJob } from "@workspace/api-client-react";
+import { useGetScenario, useListScenarios, useGetSolveJob, getScenario as fetchScenario } from "@workspace/api-client-react";
+import { useSearch } from "wouter";
+const mockFetchScenario = vi.mocked(fetchScenario);
+const mockUseSearch = vi.mocked(useSearch);
 
 const mockUseGetScenario = vi.mocked(useGetScenario);
 const mockUseListScenarios = vi.mocked(useListScenarios);
@@ -129,6 +135,7 @@ function renderWorkspace() {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  mockUseSearch.mockReturnValue("?scenario=1");
   mockUseGetSolveJob.mockReturnValue({ data: undefined } as unknown as ReturnType<typeof useGetSolveJob>);
 });
 
@@ -380,5 +387,135 @@ describe("Workspace header — P bound, no-plan recovery, draft blocking (MPR-10
     fireEvent.change(screen.getByTestId("input-time-limit"), { target: { value: "60" } });
     expect(screen.getByTestId("button-run-optimizer")).toBeEnabled();
     expect(screen.getByTestId("run-pointer")).toBeInTheDocument();
+  });
+});
+
+
+// MPR-11 SF1 / N2 / N3 — a solve belongs to the scenario that started it.
+describe("Workspace — solve tied to its scenario (MPR-11)", () => {
+  const scenarioA = { ...unsolvedScenario };
+  const scenarioB = { ...unsolvedScenario, id: 2, name: "Other scenario" };
+  const jobFor = (status: string) => ({ id: 77, status, error: null, errorCode: null, errorMessage: null, resultSummary: null, queuedAt: "2026-01-01T00:00:00Z", startedAt: "2026-01-01T00:00:01Z", finishedAt: status === "running" ? null : "2026-01-01T00:00:04Z" });
+  // The route filters by scenarioId: job 77 belongs to scenario 1, any other scenario 404s.
+  // Stable references (a fresh object per render would re-run the poll effect forever).
+  const serverPoll = (status: string) => {
+    const ok = { data: jobFor(status) }, notFound = { data: undefined, isError: true }, idle = { data: undefined };
+    mockUseGetSolveJob.mockImplementation(((sid: number, jid: number) => (jid ? (sid === 1 ? ok : notFound) : idle)) as never);
+  };
+  const rerenderView = (v: ReturnType<typeof renderWorkspace>) => v.rerender(<Workspace modelId="p-median-us" userEmail="student@example.com" />);
+  const switchToB = (v: ReturnType<typeof renderWorkspace>) => {
+    mockUseSearch.mockReturnValue("?scenario=2");
+    mockUseGetScenario.mockReturnValue({ data: scenarioB } as never);
+    mockUseListScenarios.mockReturnValue({ data: [scenarioA, scenarioB] } as never);
+    mockFetchScenario.mockResolvedValue({ ...scenarioA, resultRunId: 77, solvedAt: "2026-01-01T00:00:04Z" } as never);
+    rerenderView(v);
+  };
+  function keepWorking() {
+    mockUseListScenarios.mockReturnValue({ data: [scenarioA, scenarioB] } as never);
+    mockUseGetScenario.mockReturnValue({ data: scenarioA } as never);
+    mockSolveScenario.mutate.mockImplementation((_v: unknown, opts: { onSuccess: (j: { jobId: number }) => void }) => opts.onSuccess({ jobId: 77 }));
+    serverPoll("running");
+    const v = renderWorkspace();
+    fireEvent.click(screen.getByTestId("button-run-optimizer"));
+    fireEvent.click(screen.getByTestId("solve-progress-keep-working"));
+    return v;
+  }
+
+  it("SF1: Keep working, then switching scenario, polls the ORIGINAL scenario and shows no failure card or chip on B", () => {
+    const v = keepWorking();
+    expect(screen.getByTestId("scenario-chip-solving")).toBeInTheDocument();
+    switchToB(v);
+    expect(mockUseGetSolveJob).toHaveBeenLastCalledWith(1, 77, expect.anything());
+    expect(screen.queryByTestId("solve-progress-error")).toBeNull();
+    expect(screen.queryByTestId("scenario-chip-solving")).toBeNull();
+    expect(screen.getByTestId("button-run-optimizer")).toBeDisabled(); // one solve at a time
+  });
+
+  it("SF1: A's success after the switch refreshes A (not B) and does not open B's Output Map", async () => {
+    const v = keepWorking();
+    switchToB(v);
+    serverPoll("succeeded");
+    mockQueryClient.invalidateQueries.mockClear();
+    rerenderView(v);
+    const keys = () => mockQueryClient.invalidateQueries.mock.calls.map(c => JSON.stringify((c[0] as { queryKey: unknown }).queryKey));
+    await waitFor(() => expect(keys()).toContain(JSON.stringify(["scenarios", 1])));
+    expect(keys()).not.toContain(JSON.stringify(["scenarios", 2]));
+    expect(screen.queryByTestId("solve-progress-error")).toBeNull();
+    expect(screen.queryByTestId("output-map-tab")).toBeNull();
+  });
+
+  it("SF1: save-this-run is disabled while a solve is running", () => {
+    const result = { status: "optimal" as const, objective: 1, runTimeSec: 0.1, quality: "Proven optimal", edges: [], metrics: {}, details: {}, solverUsed: "CBC", infeasibilityReason: null };
+    mockSolveScenario.mutate.mockImplementation((_v: unknown, opts: { onSuccess: (j: { jobId: number }) => void }) => opts.onSuccess({ jobId: 7 }));
+    mockUseGetSolveJob.mockImplementation(((_s: number, jobId: number) => (jobId ? { data: { id: 7, status: "succeeded" } } : { data: undefined })) as never);
+    mockScenario(unsolvedScenario);
+    const v = renderWorkspace();
+    for (const objective of [1, 2]) {
+      fireEvent.click(screen.getByTestId("button-run-optimizer"));
+      mockScenario({ ...unsolvedScenario, result: { ...result, objective }, stale: false } as never);
+      rerenderView(v);
+    }
+    mockSolveScenario.mutate.mockImplementation(() => undefined); // third solve: enqueued, still running
+    mockUseGetSolveJob.mockReturnValue({ data: undefined } as never);
+    fireEvent.click(screen.getByTestId("button-run-optimizer"));
+    fireEvent.click(screen.getByTestId("solve-progress-keep-working"));
+    fireEvent.click(screen.getByTestId("button-result-back"));
+    expect(screen.getByTestId("button-save-as-scenario")).toBeDisabled();
+  });
+
+  it("SF1: deleting the solving scenario ends the poll quietly (no failure card)", async () => {
+    const v = keepWorking();
+    mockDeleteScenario.mutate.mockImplementation((_v: unknown, opts: { onSuccess: () => void }) => opts.onSuccess());
+    // the row is gone, so the server 404s the job too
+    const notFound = { data: undefined, isError: true }, idle = { data: undefined };
+    mockUseGetSolveJob.mockImplementation(((_s: number, jid: number) => (jid ? notFound : idle)) as never);
+    await userEvent.click(screen.getByTestId("button-scenario-menu-1"));
+    await userEvent.click(screen.getByTestId("button-delete-scenario-1"));
+    fireEvent.click(screen.getByTestId("button-confirm-delete-1"));
+    mockUseListScenarios.mockReturnValue({ data: [scenarioB] } as never);
+    switchToB(v);
+    expect(screen.queryByTestId("solve-progress-error")).toBeNull();
+    expect(screen.getByTestId("button-run-optimizer")).toBeEnabled();
+  });
+
+  const noPlan = { status: "infeasible" as const, objective: 0, runTimeSec: 0.1, quality: "Infeasible", terminationReason: "infeasible", achievedGap: null, solutionStatus: "infeasible", edges: [], metrics: {}, details: { openWarehouseIds: [] }, solverUsed: "CBC", infeasibilityReason: "Model is infeasible" };
+  it("N2: a stale scenario never derives the no-plan cause from the edited P", () => {
+    mockScenario({ ...unsolvedScenario, inputs: { ...pmedianInputs, p: 5, warehouseOverrides: [] }, result: noPlan, solvedAt: "2026-01-01T00:00:01Z", resultRunId: 9, stale: true } as never);
+    renderWorkspace();
+    fireEvent.click(screen.getByTestId("sidebar-output-output-map"));
+    expect(screen.getByTestId("result-card-cause")).not.toHaveTextContent("P is 5");
+    expect(screen.getByTestId("result-card-cause")).toHaveTextContent("These settings can't all be met");
+  });
+
+  it("N3: a solve superseded by edits during Keep working shows a notice and does not open the Output Map", async () => {
+    const v = keepWorking();
+    mockFetchScenario.mockResolvedValue({ ...scenarioA, resultRunId: 5 } as never); // the job's run was never published
+    serverPoll("succeeded");
+    rerenderView(v);
+    await waitFor(() => expect(vi.mocked(toast)).toHaveBeenCalledWith(expect.objectContaining({
+      title: "Your edits arrived during the solve, so this run was discarded. Run again to see results with your changes.",
+    })));
+    expect(screen.queryByTestId("output-map-tab")).toBeNull();
+  });
+
+  it("N3: a published kept-working solve still opens the Output Map", async () => {
+    const v = keepWorking();
+    mockFetchScenario.mockResolvedValue({ ...scenarioA, resultRunId: 77, solvedAt: "2026-01-01T00:00:04Z" } as never);
+    serverPoll("succeeded");
+    rerenderView(v);
+    await waitFor(() => expect(mockFetchScenario).toHaveBeenCalledWith(1));
+    expect(vi.mocked(toast)).not.toHaveBeenCalledWith(expect.objectContaining({ title: expect.stringContaining("discarded") }));
+  });
+});
+
+// MPR-11 N1 — source-reading guard: the autosave diff effect must refuse inputs while a past run is on screen.
+describe("Workspace autosave diff effect (MPR-11 N1)", () => {
+  it("does not enqueue whole-input writes while browsing history", async () => {
+    const { readFileSync } = await import("node:fs");
+    const { join } = await import("node:path");
+    const src = readFileSync(join(__dirname, "../pages/Workspace.tsx"), "utf8");
+    const effect = src.slice(src.indexOf("const q = queueFor(currentScenario.id);\n    const record"), src.indexOf("edit(\"inputs\", buildWholeInputPayload()"));
+    expect(effect.length).toBeGreaterThan(100); // non-vacuity: found the effect body
+    expect(effect).toContain("!browsingHistoryRef.current");
   });
 });
