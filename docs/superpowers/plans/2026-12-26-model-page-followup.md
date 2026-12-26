@@ -850,3 +850,13 @@ FAIL (module missing). (cmdk filters on item `value`; give each `CommandItem` `v
 **Type consistency.** `runDisabledReason`/`RunReasonKind`/`RunStatusStrip` (MPF-1) are used only in MPF-1. `OlderRunBanner.onSaveAsScenario` (MPF-2) is consumed in MPF-2 only. `nextMarkerIndex`/`Arrow`/`RovingMarkerFocus`/`markerName` (MPF-3) match across the test, the component and `NetworkMap`. `compareEligibility` and `MetricLabel` (MPF-4) match the tests. `orderStarters`/`OrderedStarter` (MPF-5) match. `rowLabel` (MPF-6) is consumed by the five tabs in MPF-6 and not redefined in MPF-7; `belowToolbar`, `EntityPicker`, `PickerOption`, `pickerOptions` (MPF-7) match their tests. Shared e2e file `e2e/mpf-p2-fixes.spec.ts` is created in MPF-1 and appended to by MPF-2…7 (sequential, so no merge conflict).
 
 **Risks.** (1) MPF-3 is the one task where real-browser behaviour can differ from jsdom: Leaflet's own `keyboard` handler and `Marker` focus order are exercised only in Playwright (Step 7); do not accept the task on jsdom alone. (2) MPF-2 changes a 30-spec testid family's enabled state; Playwright treats `aria-disabled` as disabled, which is verified in Step 4 rather than assumed. (3) MPF-7 touches five forms that each have an e2e spec using `.fill()` on the old inputs; those rewrites are in-task. (4) The e2e gate is load-sensitive: the MPR-11 gate never produced an exit line on a machine at load above 100; MPF-8 Step 1 is a precondition, not a courtesy.
+
+## Owner decisions on the open questions (Lavish review, 2026-12-26) — binding
+
+Plan APPROVED for execution on 2026-12-26 (Codex adversarial review already folded above).
+
+- **D-1 (F13):** keep Enter = details card (actions inside); the right-click action menu stays on Shift+F10 / the Menu key. No change to `bindEventHandlers`.
+- **D-2 (F18):** generic per-view starter wording approved: "Explain what {view} shows and how I should read it." **Owner addition:** frame a response structure for the model to follow. The question sent to WatBot (studio-side only, no API change) appends a short structure request, e.g. "Answer in three short parts: what this view shows, how to read it, and one thing to try next." Keep it to the starter text the student sees in the chat; do not change the server prompt or the WatBot corpus. MPF-5 adds a unit test pinning the appended structure for every generated starter.
+- **D-3 (F14):** `nav` + labelled lists (no ARIA tree).
+- **D-4 (F7):** Results entries before the first run are muted-but-readable with a tooltip; clicking opens "No results yet".
+- **D-5 (F17):** Super keeps the centred add-row dialog; only its pickers change to `EntityPicker`.
