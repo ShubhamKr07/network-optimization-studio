@@ -168,4 +168,11 @@ describe("MPR-8a: Super Model result tabs (committed real P=3 solve)", () => {
     expect(screen.getByTestId("service-levels-summary")).toHaveTextContent("Average plant → warehouse: 957 mi");
     expect(screen.getByTestId("service-levels-farthest")).toHaveTextContent("1,315 mi");
   });
+
+  it("Service levels: 'distance bands' carries the same term tooltip as the other models", () => {
+    grids.current = ["openWarehouses", "costSummary", "flows", "assignments", "serviceStats"];
+    renderSolved();
+    fireEvent.click(screen.getByTestId("sidebar-output-service-stats"));
+    expect(screen.getByTestId("term-distance-band")).toHaveTextContent("distance bands");
+  });
 });

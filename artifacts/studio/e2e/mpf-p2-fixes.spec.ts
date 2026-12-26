@@ -136,7 +136,7 @@ test.describe("MPF-2 — sidebar and header", () => {
   });
 
   for (const chapter of CHAPTERS) {
-    test(`F16: ${chapter.modelId} title is whole at 1024 and 1440 with a two-run stepper`, async ({ page }) => {
+    test(`F16: ${chapter.modelId} title is whole at 1440, 1024 and 768 with a two-run stepper`, async ({ page }) => {
       test.setTimeout(90_000);
       await registerAndGoHome(page);
       const id = await createModelScenario(page, chapter.modelId);
@@ -168,8 +168,8 @@ test.describe("MPF-2 — sidebar and header", () => {
         await page.getByTestId("button-run-optimizer").click();
         await expect(page.getByTestId("text-result-history-position")).toHaveText("Run 2 of 2", { timeout: 30_000 });
         const h1 = page.getByTestId("workspace-chapter-title");
-        for (const width of [1440, 1024]) {
-          await page.setViewportSize({ width, height: 900 });
+        for (const width of [1440, 1024, 768]) {
+          await page.setViewportSize({ width, height: width === 768 ? 1024 : 900 });
           await expect(h1).toBeVisible();
           const whole = await h1.evaluate(el => el.scrollHeight <= el.clientHeight + 1 && el.scrollWidth <= el.clientWidth + 1);
           expect(whole, `${chapter.title} at ${width}px`).toBe(true);

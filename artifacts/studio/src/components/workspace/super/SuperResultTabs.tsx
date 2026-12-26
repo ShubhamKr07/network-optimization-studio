@@ -9,6 +9,7 @@ import { formatDistance, formatQuantity } from "@/components/data-table/formatCe
 import type { ColumnDef } from "@/components/data-table/types";
 import { HEADER } from "@/components/data-table/vocabulary";
 import { resolveCell } from "@/components/workspace/tabs/FlowsTab";
+import { Term } from "@/components/workspace/ResultCard";
 import { useExport } from "@/contexts/ExportContext";
 import { useDisplayUnit } from "@/contexts/UnitContext";
 import type { EntityIdentity } from "@/lib/entityIdentity";
@@ -202,7 +203,7 @@ export function SuperServiceLevelsTab({ result, distanceUnit, locationById }: Ta
           disabledReason={disabledReasonFor("serviceStats")}
         />
       </div>
-      <p className="px-2 pt-2 text-xs text-muted-foreground">Share of demand within each distance of the warehouse that serves it</p>
+      <p className="px-2 pt-2 text-xs text-muted-foreground">Share of demand within each of these <Term term="Distance band">distance bands</Term> of the warehouse that serves it</p>
       <div className="space-y-2 p-4">
         {within.map(w => {
           const pct = Math.round(w.percent);

@@ -2885,7 +2885,7 @@ describe("Workspace — header grid layout (Bundle 6 T2)", () => {
     const grid = screen.getByTestId("workspace-chapter-summary").closest('[class*="grid-cols"]') as HTMLElement;
     expect(grid).not.toBeNull();
     expect(grid.className).toContain("grid-cols-1");
-    expect(grid.className).toContain("md:grid-cols-[minmax(14rem,1fr)_auto]");
+    expect(grid.className).toContain("lg:grid-cols-[minmax(14rem,1fr)_auto]");
   });
 
   it("the settings gear and Run Optimizer share the right-hand grid track (Save is only offered on an older run, MPR-4b)", () => {
@@ -2982,7 +2982,7 @@ describe("Workspace — header grid layout (Bundle 6 T2)", () => {
 
       const grid = screen.getByTestId("workspace-chapter-summary").closest('[class*="grid-cols-1"]') as HTMLElement;
       expect(grid).not.toBeNull();
-      expect(grid.className).toContain("md:grid-cols-[minmax(14rem,1fr)_auto]");
+      expect(grid.className).toContain("lg:grid-cols-[minmax(14rem,1fr)_auto]");
     } finally {
       Object.defineProperty(window, "innerWidth", { writable: true, configurable: true, value: originalWidth });
     }

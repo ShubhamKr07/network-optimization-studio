@@ -4652,7 +4652,7 @@ export function Workspace({ modelId, userEmail, writeLimitBytes = MAX_IMPORT_BYT
       <header className="scnd-band flex-shrink-0">
         {/* Responsive grid (resolution #2): two tracks at md+ (summary | controls),
             collapses to one stacked column below md so nothing overflows 375px. */}
-        <div className="grid grid-cols-1 md:grid-cols-[minmax(14rem,1fr)_auto] items-center gap-2 md:gap-4 px-4 py-1.5 min-h-14">
+        <div className="grid grid-cols-1 lg:grid-cols-[minmax(14rem,1fr)_auto] items-center gap-2 lg:gap-4 px-4 py-1.5 min-h-14">
           {/* Left — back + chapter/summary */}
           <div className="flex items-center gap-2 min-w-0">
             <button onClick={() => void afterFlush(() => navigate("/"))} data-testid="button-page-back" title="Back to models"
