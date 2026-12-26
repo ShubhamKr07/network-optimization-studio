@@ -132,6 +132,7 @@ vi.mock("@workspace/api-client-react", () => ({
 
 import { Workspace } from "@/pages/Workspace";
 import { useGetSolveJob, useGetScenario, useListScenarios } from "@workspace/api-client-react";
+import { pickEntity } from "@/__tests__/helpers/pickEntity";
 
 const mockUseGetSolveJob = vi.mocked(useGetSolveJob);
 const mockUseGetScenario = vi.mocked(useGetScenario);
@@ -281,8 +282,8 @@ describe("Workspace — analytics: distance override set (POSTHOG-6)", () => {
     renderWorkspace();
     fireEvent.click(screen.getByTestId("sidebar-input-distances"));
     fireEvent.click(screen.getByTestId("button-add-distance-row"));
-    fireEvent.change(screen.getByTestId("input-new-distance-from"), { target: { value: "CHI" } });
-    fireEvent.change(screen.getByTestId("input-new-distance-to"), { target: { value: "C1" } });
+    await pickEntity("input-new-distance-from", "CHI");
+    await pickEntity("input-new-distance-to", "C1");
     fireEvent.change(screen.getByTestId("input-new-distance-value"), { target: { value: "500" } });
     fireEvent.click(screen.getByTestId("button-add-distance-confirm"));
 

@@ -7,6 +7,9 @@ global.ResizeObserver = class ResizeObserver {
   disconnect() {}
 };
 
+// cmdk (EntityPicker) calls scrollIntoView on the active item — jsdom doesn't implement it.
+Element.prototype.scrollIntoView ??= function () {};
+
 // Some Node versions (24+) ship an experimental global `localStorage` that
 // is disabled unless `--localstorage-file` is passed; combined with
 // vitest-environment-jsdom (which merges jsdom's `window` onto `globalThis`

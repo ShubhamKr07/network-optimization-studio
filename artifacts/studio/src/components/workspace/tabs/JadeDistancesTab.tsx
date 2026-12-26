@@ -4,6 +4,7 @@ import type { Scenario } from "@workspace/api-client-react";
 import { useGetReferenceDistances, getGetReferenceDistancesQueryKey } from "@workspace/api-client-react";
 import type { CanonicalUnit } from "@workspace/units";
 import { Input } from "@/components/ui/input";
+import { EntityPicker, pickerOptions } from "@/components/data-table/EntityPicker";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import { DataTable } from "@/components/data-table/DataTable";
@@ -603,10 +604,10 @@ export function JadeDistancesTab({
   }
 
   const addRowUi = addingRow ? (
-    <div className="flex items-start gap-1.5 mt-2 flex-wrap" data-testid="add-jadedistance-row-form">
+    <div className="mb-2 flex items-start gap-1.5 flex-wrap" data-testid="add-jadedistance-row-form">
       <select
         value={newLeg}
-        onChange={e => setNewLeg(e.target.value as JadeLeg)}
+        onChange={e => { setNewLeg(e.target.value as JadeLeg); setNewFrom(""); setNewTo(""); }}
         className="h-7 text-xs border rounded pl-1"
         disabled={readOnly}
         title={readOnly ? READ_ONLY_TITLE : undefined}
@@ -615,23 +616,25 @@ export function JadeDistancesTab({
         <option value="plant_to_warehouse">Plant → Warehouse</option>
         <option value="warehouse_to_customer">Warehouse → Customer</option>
       </select>
-      <Input
-        placeholder="From ID"
+      <EntityPicker
         value={newFrom}
-        onChange={e => setNewFrom(e.target.value)}
-        className="h-7 text-xs w-36"
+        onChange={setNewFrom}
+        options={pickerOptions(fromRoleId(newLeg), resolvedLocation, resolvedDisplayId)}
+        placeholder="Choose from"
+        ariaLabel="From"
         disabled={readOnly}
         title={readOnly ? READ_ONLY_TITLE : undefined}
-        data-testid="input-new-jadedistance-from"
+        testId="input-new-jadedistance-from"
       />
-      <Input
-        placeholder="To ID"
+      <EntityPicker
         value={newTo}
-        onChange={e => setNewTo(e.target.value)}
-        className="h-7 text-xs w-36"
+        onChange={setNewTo}
+        options={pickerOptions(toRoleId(newLeg), resolvedLocation, resolvedDisplayId)}
+        placeholder="Choose to"
+        ariaLabel="To"
         disabled={readOnly}
         title={readOnly ? READ_ONLY_TITLE : undefined}
-        data-testid="input-new-jadedistance-to"
+        testId="input-new-jadedistance-to"
       />
       <Input
         type="text"
@@ -701,6 +704,14 @@ export function JadeDistancesTab({
       }}
       toolbar={{ upload: files.upload, download: files.download, add: addButton }}
       tableId="jade-distances"
+      belowToolbar={<>
+        {addRowUi}
+        {addError && (
+          <p className="text-[11px] text-destructive mb-2" data-testid="text-add-jadedistance-error">
+            {addError}
+          </p>
+        )}
+      </>}
       countNoun="distances"
       rowLabel={r => `${nameOf(r.fromId)} to ${nameOf(r.toId)}`}
       search={r => `${searchText(r.fromId)} ${searchText(r.toId)}`}
@@ -737,12 +748,6 @@ export function JadeDistancesTab({
         </p>
       )}
       {referenceCapable ? <div className="flex min-h-0 flex-1 flex-col" data-testid="jadedistances-reference-section">{table}</div> : table}
-      {addRowUi}
-      {addError && (
-        <p className="text-[11px] text-destructive mt-1" data-testid="text-add-jadedistance-error">
-          {addError}
-        </p>
-      )}
       {files.dialog}
     </div>
   );

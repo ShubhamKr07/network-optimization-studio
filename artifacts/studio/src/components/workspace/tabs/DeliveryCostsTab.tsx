@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import type { Scenario } from "@workspace/api-client-react";
 import { useGetReferenceCosts, getGetReferenceCostsQueryKey } from "@workspace/api-client-react";
 import { Input } from "@/components/ui/input";
+import { EntityPicker, pickerOptions } from "@/components/data-table/EntityPicker";
 import { DataTable } from "@/components/data-table/DataTable";
 import type { ColumnDef } from "@/components/data-table/types";
 import { DeleteRowButton, READ_ONLY_TITLE } from "@/components/data-table/entityCells";
@@ -373,24 +374,26 @@ export function DeliveryCostsTab({
   const columns = deliveryCostColumns({ locationById, readOnly, commitOverride, clearOverride });
 
   const addRowUi = addingRow ? (
-    <div className="flex items-start gap-1.5 mt-2" data-testid="add-deliverycost-row-form">
-      <Input
-        placeholder="From ID (warehouse)"
+    <div className="mb-2 flex items-start gap-1.5" data-testid="add-deliverycost-row-form">
+      <EntityPicker
         value={newFrom}
-        onChange={e => setNewFrom(e.target.value)}
-        className="h-7 text-xs w-36"
+        onChange={setNewFrom}
+        options={pickerOptions(new Set(referencePairs.map(p => p.fromId)), id => locationById?.[id], id => id)}
+        placeholder="Choose warehouse"
+        ariaLabel="From (warehouse)"
         disabled={readOnly}
         title={readOnly ? READ_ONLY_TITLE : undefined}
-        data-testid="input-new-deliverycost-from"
+        testId="input-new-deliverycost-from"
       />
-      <Input
-        placeholder="To ID (customer)"
+      <EntityPicker
         value={newTo}
-        onChange={e => setNewTo(e.target.value)}
-        className="h-7 text-xs w-36"
+        onChange={setNewTo}
+        options={pickerOptions(new Set(referencePairs.map(p => p.toId)), id => locationById?.[id], id => id)}
+        placeholder="Choose customer"
+        ariaLabel="To (customer)"
         disabled={readOnly}
         title={readOnly ? READ_ONLY_TITLE : undefined}
-        data-testid="input-new-deliverycost-to"
+        testId="input-new-deliverycost-to"
       />
       <Input
         type="text"
@@ -472,13 +475,15 @@ export function DeliveryCostsTab({
         loading={referenceQuery.isLoading}
         emptyState={emptyState}
         renderToolbarAction={renderMultiplier}
+        belowToolbar={<>
+          {addRowUi}
+          {addError && (
+            <p className="text-[11px] text-destructive mb-2" data-testid="text-add-deliverycost-error">
+              {addError}
+            </p>
+          )}
+        </>}
       />
-      {addRowUi}
-      {addError && (
-        <p className="text-[11px] text-destructive mt-1" data-testid="text-add-deliverycost-error">
-          {addError}
-        </p>
-      )}
       {files.dialog}
     </div>
   );

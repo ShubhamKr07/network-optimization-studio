@@ -19,6 +19,7 @@ import { UnitProvider, useDisplayUnit } from "@/contexts/UnitContext";
 import { makeExportProviderValue } from "@/__tests__/helpers/renderWithExportProvider";
 import { ExportProvider } from "@/contexts/ExportContext";
 import { chooseInputDownload, chooseUpload, filterText } from "@/__tests__/helpers/inputTable";
+import { pickEntity } from "@/__tests__/helpers/pickEntity";
 
 // Bundle 6.1, T2 — the two previously-separate sections (read-only reference
 // table + editable overrides table) are now ONE merged, Customers-tab-styled
@@ -802,8 +803,8 @@ describe("DistancesTab — add row (unchanged form, separate from the merged tab
       />,
     );
     await userEvent.click(screen.getByTestId("button-add-distance-row"));
-    await userEvent.type(screen.getByTestId("input-new-distance-from"), "WH02");
-    await userEvent.type(screen.getByTestId("input-new-distance-to"), "C002");
+    await pickEntity("input-new-distance-from", "WH02");
+    await pickEntity("input-new-distance-to", "C002");
     await userEvent.type(screen.getByTestId("input-new-distance-value"), "77");
     await userEvent.click(screen.getByTestId("button-add-distance-confirm"));
 
@@ -821,7 +822,7 @@ describe("DistancesTab — add row (unchanged form, separate from the merged tab
       />,
     );
     await userEvent.click(screen.getByTestId("button-add-distance-row"));
-    await userEvent.type(screen.getByTestId("input-new-distance-to"), "C002");
+    await pickEntity("input-new-distance-to", "C002");
     await userEvent.type(screen.getByTestId("input-new-distance-value"), "77");
     await userEvent.click(screen.getByTestId("button-add-distance-confirm"));
 
@@ -840,8 +841,8 @@ describe("DistancesTab — add row (unchanged form, separate from the merged tab
       />,
     );
     await userEvent.click(screen.getByTestId("button-add-distance-row"));
-    await userEvent.type(screen.getByTestId("input-new-distance-from"), "WH01");
-    await userEvent.type(screen.getByTestId("input-new-distance-to"), "C001");
+    await pickEntity("input-new-distance-from", "WH01");
+    await pickEntity("input-new-distance-to", "C001");
     await userEvent.type(screen.getByTestId("input-new-distance-value"), "77");
     await userEvent.click(screen.getByTestId("button-add-distance-confirm"));
 
@@ -1410,7 +1411,7 @@ describe("DistancesTab — chen-bands-units Task 12: display-unit draft contract
     expect(onChange).toHaveBeenCalledWith([{ fromId: "WH01", toId: "C001", distance: 20, estimated: undefined }]);
   });
 
-  it("the add-row form converts too — asserts the stored CANONICAL value, not the typed text", () => {
+  it("the add-row form converts too — asserts the stored CANONICAL value, not the typed text", async () => {
     const onChange = vi.fn();
     renderWithToggle(
       <DistancesTab
@@ -1423,8 +1424,8 @@ describe("DistancesTab — chen-bands-units Task 12: display-unit draft contract
     );
     fireEvent.click(screen.getByTestId("toggle-unit-mi"));
     fireEvent.click(screen.getByTestId("button-add-distance-row"));
-    fireEvent.change(screen.getByTestId("input-new-distance-from"), { target: { value: "WH01" } });
-    fireEvent.change(screen.getByTestId("input-new-distance-to"), { target: { value: "C001" } });
+    await pickEntity("input-new-distance-from", "WH01");
+    await pickEntity("input-new-distance-to", "C001");
     fireEvent.change(screen.getByTestId("input-new-distance-value"), { target: { value: "500" } });
     fireEvent.click(screen.getByTestId("button-add-distance-confirm"));
     expect(onChange).toHaveBeenCalledWith([{ fromId: "WH01", toId: "C001", distance: 804.672 }]);

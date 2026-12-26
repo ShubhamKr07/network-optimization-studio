@@ -120,6 +120,7 @@ export function DataTable<T>({
   focus,
   loading,
   footer,
+  belowToolbar,
   countNoun,
   renderToolbarAction,
   tableId,
@@ -429,6 +430,7 @@ export function DataTable<T>({
           </div>
         </div>
       )}
+      {belowToolbar}
       {body}
       {footer}
     </div>

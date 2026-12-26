@@ -9,6 +9,7 @@ import { UnitProvider, useDisplayUnit } from "@/contexts/UnitContext";
 import { makeExportProviderValue } from "@/__tests__/helpers/renderWithExportProvider";
 import { ExportProvider } from "@/contexts/ExportContext";
 import { chooseInputDownload, chooseUpload, filterText } from "@/__tests__/helpers/inputTable";
+import { pickEntity } from "@/__tests__/helpers/pickEntity";
 
 // chen-bands-units, Task 12 — every render now needs a UnitProvider ancestor
 // (useDistanceDraft/useDisplayUnit throw without one). Rather than touching
@@ -255,8 +256,8 @@ describe("LegDistancesTab — add row", () => {
       />,
     );
     await userEvent.click(screen.getByTestId("button-add-legdistance-row"));
-    await userEvent.type(screen.getByTestId("input-new-legdistance-from"), "kalgoorlie");
-    await userEvent.type(screen.getByTestId("input-new-legdistance-to"), "cunnamulla");
+    await pickEntity("input-new-legdistance-from", "kalgoorlie");
+    await pickEntity("input-new-legdistance-to", "cunnamulla");
     await userEvent.type(screen.getByTestId("input-new-legdistance-value"), "1464.5");
     await userEvent.click(screen.getByTestId("button-add-legdistance-confirm"));
 
@@ -275,8 +276,8 @@ describe("LegDistancesTab — add row", () => {
       />,
     );
     await userEvent.click(screen.getByTestId("button-add-legdistance-row"));
-    await userEvent.type(screen.getByTestId("input-new-legdistance-from"), "kalgoorlie");
-    await userEvent.type(screen.getByTestId("input-new-legdistance-to"), "sydney");
+    await pickEntity("input-new-legdistance-from", "kalgoorlie");
+    await pickEntity("input-new-legdistance-to", "sydney");
     await userEvent.type(screen.getByTestId("input-new-legdistance-value"), "99");
     await userEvent.click(screen.getByTestId("button-add-legdistance-confirm"));
 
@@ -296,8 +297,8 @@ describe("LegDistancesTab — add row", () => {
       />,
     );
     await userEvent.click(screen.getByTestId("button-add-legdistance-row"));
-    await userEvent.type(screen.getByTestId("input-new-legdistance-from"), "kalgoorlie");
-    await userEvent.type(screen.getByTestId("input-new-legdistance-to"), "daggar-hills");
+    await pickEntity("input-new-legdistance-from", "kalgoorlie");
+    await pickEntity("input-new-legdistance-to", "daggar-hills");
     await userEvent.type(screen.getByTestId("input-new-legdistance-value"), "77");
     await userEvent.click(screen.getByTestId("button-add-legdistance-confirm"));
 
@@ -317,7 +318,7 @@ describe("LegDistancesTab — add row", () => {
       />,
     );
     await userEvent.click(screen.getByTestId("button-add-legdistance-row"));
-    await userEvent.type(screen.getByTestId("input-new-legdistance-to"), "cunnamulla");
+    await pickEntity("input-new-legdistance-to", "cunnamulla");
     await userEvent.type(screen.getByTestId("input-new-legdistance-value"), "77");
     await userEvent.click(screen.getByTestId("button-add-legdistance-confirm"));
 
@@ -653,7 +654,7 @@ describe("LegDistancesTab — chen-bands-units Task 12: display-unit draft contr
     expect(onChange).toHaveBeenCalledWith([{ fromId: "kalgoorlie", toId: "daggar-hills", distance: 20 }]);
   });
 
-  it("the add-row form converts too — asserts the stored CANONICAL value, not the typed text", () => {
+  it("the add-row form converts too — asserts the stored CANONICAL value, not the typed text", async () => {
     const onChange = vi.fn();
     renderWithToggle(
       <LegDistancesTab
@@ -667,8 +668,8 @@ describe("LegDistancesTab — chen-bands-units Task 12: display-unit draft contr
     );
     fireEvent.click(screen.getByTestId("toggle-unit-mi"));
     fireEvent.click(screen.getByTestId("button-add-legdistance-row"));
-    fireEvent.change(screen.getByTestId("input-new-legdistance-from"), { target: { value: "kalgoorlie" } });
-    fireEvent.change(screen.getByTestId("input-new-legdistance-to"), { target: { value: "daggar-hills" } });
+    await pickEntity("input-new-legdistance-from", "kalgoorlie");
+    await pickEntity("input-new-legdistance-to", "daggar-hills");
     fireEvent.change(screen.getByTestId("input-new-legdistance-value"), { target: { value: "500" } });
     fireEvent.click(screen.getByTestId("button-add-legdistance-confirm"));
     expect(onChange).toHaveBeenCalledWith([{ fromId: "kalgoorlie", toId: "daggar-hills", distance: 804.672 }]);

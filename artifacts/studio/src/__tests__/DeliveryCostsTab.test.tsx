@@ -30,6 +30,7 @@ vi.mock("@workspace/api-client-react", () => ({
 
 import { DeliveryCostsTab } from "@/components/workspace/tabs/DeliveryCostsTab";
 import { filterText } from "@/__tests__/helpers/inputTable";
+import { pickEntity } from "@/__tests__/helpers/pickEntity";
 
 interface Pair {
   fromId: string;
@@ -168,12 +169,13 @@ describe("DeliveryCostsTab", () => {
   });
 
   it("adds an override for a typed pair", async () => {
+    mockReferenceCosts([{ fromId: "W1", fromCode: "W1", toId: "C1", toCode: "C1", cost: 12.5 }, { fromId: "W5", fromCode: "W5", toId: "C9", toCode: "C9", cost: 12.5 }]);
     const onChange = vi.fn();
-    render(<DeliveryCostsTab laneCostOverrides={[]} onChange={onChange} />);
+    render(<DeliveryCostsTab laneCostOverrides={[]} onChange={onChange} modelId="delivery-teaching-us" />);
 
     await userEvent.click(screen.getByTestId("button-add-deliverycost-row"));
-    await userEvent.type(screen.getByTestId("input-new-deliverycost-from"), "W5");
-    await userEvent.type(screen.getByTestId("input-new-deliverycost-to"), "C9");
+    await pickEntity("input-new-deliverycost-from", "W5");
+    await pickEntity("input-new-deliverycost-to", "C9");
     await userEvent.type(screen.getByTestId("input-new-deliverycost-value"), "42");
     await userEvent.click(screen.getByTestId("button-add-deliverycost-confirm"));
 
@@ -181,13 +183,14 @@ describe("DeliveryCostsTab", () => {
   });
 
   it("rejects a duplicate (fromId,toId) at add time", async () => {
+    mockReferenceCosts([{ fromId: "W1", fromCode: "W1", toId: "C1", toCode: "C1", cost: 12.5 }, { fromId: "W5", fromCode: "W5", toId: "C9", toCode: "C9", cost: 12.5 }]);
     const onChange = vi.fn();
     const overrides = [{ fromId: "W5", toId: "C9", cost: 42 }];
-    render(<DeliveryCostsTab laneCostOverrides={overrides} onChange={onChange} />);
+    render(<DeliveryCostsTab laneCostOverrides={overrides} onChange={onChange} modelId="delivery-teaching-us" />);
 
     await userEvent.click(screen.getByTestId("button-add-deliverycost-row"));
-    await userEvent.type(screen.getByTestId("input-new-deliverycost-from"), "W5");
-    await userEvent.type(screen.getByTestId("input-new-deliverycost-to"), "C9");
+    await pickEntity("input-new-deliverycost-from", "W5");
+    await pickEntity("input-new-deliverycost-to", "C9");
     await userEvent.type(screen.getByTestId("input-new-deliverycost-value"), "1");
     await userEvent.click(screen.getByTestId("button-add-deliverycost-confirm"));
 
@@ -196,14 +199,15 @@ describe("DeliveryCostsTab", () => {
   });
 
   it("accepts a zero cost", async () => {
+    mockReferenceCosts([{ fromId: "W1", fromCode: "W1", toId: "C1", toCode: "C1", cost: 12.5 }, { fromId: "W5", fromCode: "W5", toId: "C9", toCode: "C9", cost: 12.5 }]);
     // The dataset ships 33 zero-cost self-lanes (a warehouse co-located
     // with a customer) — zero must be accepted, not rejected as falsy/blank.
     const onChange = vi.fn();
-    render(<DeliveryCostsTab laneCostOverrides={[]} onChange={onChange} />);
+    render(<DeliveryCostsTab laneCostOverrides={[]} onChange={onChange} modelId="delivery-teaching-us" />);
 
     await userEvent.click(screen.getByTestId("button-add-deliverycost-row"));
-    await userEvent.type(screen.getByTestId("input-new-deliverycost-from"), "W1");
-    await userEvent.type(screen.getByTestId("input-new-deliverycost-to"), "C1");
+    await pickEntity("input-new-deliverycost-from", "W1");
+    await pickEntity("input-new-deliverycost-to", "C1");
     await userEvent.type(screen.getByTestId("input-new-deliverycost-value"), "0");
     await userEvent.click(screen.getByTestId("button-add-deliverycost-confirm"));
 
@@ -212,12 +216,13 @@ describe("DeliveryCostsTab", () => {
   });
 
   it("rejects a negative cost", async () => {
+    mockReferenceCosts([{ fromId: "W1", fromCode: "W1", toId: "C1", toCode: "C1", cost: 12.5 }, { fromId: "W5", fromCode: "W5", toId: "C9", toCode: "C9", cost: 12.5 }]);
     const onChange = vi.fn();
-    render(<DeliveryCostsTab laneCostOverrides={[]} onChange={onChange} />);
+    render(<DeliveryCostsTab laneCostOverrides={[]} onChange={onChange} modelId="delivery-teaching-us" />);
 
     await userEvent.click(screen.getByTestId("button-add-deliverycost-row"));
-    await userEvent.type(screen.getByTestId("input-new-deliverycost-from"), "W1");
-    await userEvent.type(screen.getByTestId("input-new-deliverycost-to"), "C1");
+    await pickEntity("input-new-deliverycost-from", "W1");
+    await pickEntity("input-new-deliverycost-to", "C1");
     await userEvent.type(screen.getByTestId("input-new-deliverycost-value"), "-5");
     await userEvent.click(screen.getByTestId("button-add-deliverycost-confirm"));
 
@@ -225,38 +230,16 @@ describe("DeliveryCostsTab", () => {
     expect(screen.getByTestId("text-add-deliverycost-error")).toBeInTheDocument();
   });
 
-  // I-1 (whole-branch review) — the server precheck 422 never names the
-  // offending id to the student, and this model has no allowlisted precheck
-  // query to catch it later; handleAddRow must reject an unknown id inline,
-  // naming it, using the already-fetched base matrix.
-  it("rejects an add-row with an unknown warehouse id, naming it inline", async () => {
+  // MPF-7 — the pickers only offer ids from the base matrix, so an unknown id can no longer be typed
+  // (handleAddRow's unknown-id checks stay as the backstop for a stale matrix).
+  it("offers only warehouses and customers present in the base cost matrix", async () => {
     mockReferenceCosts([{ fromId: "W1", fromCode: "W1", toId: "C1", toCode: "C1", cost: 12.5 }]);
-    const onChange = vi.fn();
-    render(<DeliveryCostsTab laneCostOverrides={[]} onChange={onChange} modelId="delivery-teaching-us" />);
+    render(<DeliveryCostsTab laneCostOverrides={[]} onChange={vi.fn()} modelId="delivery-teaching-us" />);
 
     await userEvent.click(screen.getByTestId("button-add-deliverycost-row"));
-    await userEvent.type(screen.getByTestId("input-new-deliverycost-from"), "W999");
-    await userEvent.type(screen.getByTestId("input-new-deliverycost-to"), "C1");
-    await userEvent.type(screen.getByTestId("input-new-deliverycost-value"), "5");
-    await userEvent.click(screen.getByTestId("button-add-deliverycost-confirm"));
-
-    expect(onChange).not.toHaveBeenCalled();
-    expect(screen.getByTestId("text-add-deliverycost-error")).toHaveTextContent("W999");
-  });
-
-  it("rejects an add-row with an unknown customer id, naming it inline", async () => {
-    mockReferenceCosts([{ fromId: "W1", fromCode: "W1", toId: "C1", toCode: "C1", cost: 12.5 }]);
-    const onChange = vi.fn();
-    render(<DeliveryCostsTab laneCostOverrides={[]} onChange={onChange} modelId="delivery-teaching-us" />);
-
-    await userEvent.click(screen.getByTestId("button-add-deliverycost-row"));
-    await userEvent.type(screen.getByTestId("input-new-deliverycost-from"), "W1");
-    await userEvent.type(screen.getByTestId("input-new-deliverycost-to"), "C999");
-    await userEvent.type(screen.getByTestId("input-new-deliverycost-value"), "5");
-    await userEvent.click(screen.getByTestId("button-add-deliverycost-confirm"));
-
-    expect(onChange).not.toHaveBeenCalled();
-    expect(screen.getByTestId("text-add-deliverycost-error")).toHaveTextContent("C999");
+    await userEvent.click(screen.getByTestId("input-new-deliverycost-from"));
+    expect(screen.getAllByRole("option")).toHaveLength(1);
+    expect(screen.getByRole("option", { name: /W1/ })).toBeInTheDocument();
   });
 
   it("still adds a valid lane once the base matrix has loaded", async () => {
@@ -265,8 +248,8 @@ describe("DeliveryCostsTab", () => {
     render(<DeliveryCostsTab laneCostOverrides={[]} onChange={onChange} modelId="delivery-teaching-us" />);
 
     await userEvent.click(screen.getByTestId("button-add-deliverycost-row"));
-    await userEvent.type(screen.getByTestId("input-new-deliverycost-from"), "W1");
-    await userEvent.type(screen.getByTestId("input-new-deliverycost-to"), "C1");
+    await pickEntity("input-new-deliverycost-from", "W1");
+    await pickEntity("input-new-deliverycost-to", "C1");
     await userEvent.type(screen.getByTestId("input-new-deliverycost-value"), "5");
     await userEvent.click(screen.getByTestId("button-add-deliverycost-confirm"));
 

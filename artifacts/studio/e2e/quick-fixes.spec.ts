@@ -14,6 +14,7 @@ import { fileURLToPath } from "node:url";
 import { test, expect, type Page } from "./fixtures";
 import { downloadVia } from "./helpers/download";
 import { waitForAutosave } from "./helpers/autosave";
+import { pickEntity } from "./helpers/entityPicker";
 
 test.use({ actionTimeout: 15_000 });
 
@@ -306,8 +307,8 @@ test.describe("QFX quick fixes", () => {
       await page.getByTestId("super-plantProducts-add").click({ timeout: HEADER_TIMEOUT });
       const dialog2 = page.getByTestId("super-add-dialog");
       await expect(dialog2.getByText("Cost per unit")).toBeVisible({ timeout: HEADER_TIMEOUT });
-      await dialog2.getByTestId("super-add-plantId").selectOption("plant-1");
-      await dialog2.getByTestId("super-add-productId").selectOption("product-2");
+      await pickEntity(page, "super-add-plantId", "plant-1");
+      await pickEntity(page, "super-add-productId", "product-2");
       await dialog2.getByTestId("super-add-capacity").fill("1234");
       await dialog2.getByTestId("super-add-costPerUnit").fill("2.5");
       await dialog2.getByTestId("super-add-confirm").click({ timeout: HEADER_TIMEOUT });

@@ -256,6 +256,7 @@ const mockPatchBands = vi.mocked(patchBands);
 const mockPatchInbound = vi.mocked(patchInbound);
 import { getScenario as fetchScenario, useGetSolveJob, useCreateWatBotConversation, useGetWatBotStatus, getWatBotConversation, useListScenarios, usePrecheckScenario, useGetReferenceCosts, useGetScenario, useListModels, useGetDataset, getGetScenarioQueryKey, getListScenariosQueryKey } from "@workspace/api-client-react";
 import { useSearch } from "wouter";
+import { pickEntity } from "@/__tests__/helpers/pickEntity";
 
 const mockUseGetSolveJob = vi.mocked(useGetSolveJob);
 const mockUseListModels = vi.mocked(useListModels);
@@ -742,8 +743,8 @@ describe("Workspace — Distances tab (B5.1)", () => {
     renderWorkspace();
     fireEvent.click(screen.getByTestId("sidebar-input-distances"));
     fireEvent.click(screen.getByTestId("button-add-distance-row"));
-    fireEvent.change(screen.getByTestId("input-new-distance-from"), { target: { value: "CHI" } });
-    fireEvent.change(screen.getByTestId("input-new-distance-to"), { target: { value: "C1" } });
+    await pickEntity("input-new-distance-from", "CHI");
+    await pickEntity("input-new-distance-to", "C1");
     fireEvent.change(screen.getByTestId("input-new-distance-value"), { target: { value: "250" } });
     fireEvent.click(screen.getByTestId("button-add-distance-confirm"));
 
@@ -759,12 +760,12 @@ describe("Workspace — Distances tab (B5.1)", () => {
     });
   });
 
-  it("the grid's known-ids existence check is sourced from the loaded dataset (CHI/C1 resolve, no warning)", () => {
+  it("the grid's known-ids existence check is sourced from the loaded dataset (CHI/C1 resolve, no warning)", async () => {
     renderWorkspace();
     fireEvent.click(screen.getByTestId("sidebar-input-distances"));
     fireEvent.click(screen.getByTestId("button-add-distance-row"));
-    fireEvent.change(screen.getByTestId("input-new-distance-from"), { target: { value: "CHI" } });
-    fireEvent.change(screen.getByTestId("input-new-distance-to"), { target: { value: "C1" } });
+    await pickEntity("input-new-distance-from", "CHI");
+    await pickEntity("input-new-distance-to", "C1");
     fireEvent.change(screen.getByTestId("input-new-distance-value"), { target: { value: "250" } });
     fireEvent.click(screen.getByTestId("button-add-distance-confirm"));
 
@@ -1206,8 +1207,8 @@ describe("Workspace — transport-coal Mines/Stations/Lane costs tabs (Task 30)"
     renderTransportWorkspace();
     fireEvent.click(screen.getByTestId("sidebar-input-laneCosts"));
     fireEvent.click(screen.getByTestId("button-add-lanecost-row"));
-    fireEvent.change(screen.getByTestId("input-new-lanecost-from"), { target: { value: "CHI" } });
-    fireEvent.change(screen.getByTestId("input-new-lanecost-to"), { target: { value: "C1" } });
+    await pickEntity("input-new-lanecost-from", "CHI");
+    await pickEntity("input-new-lanecost-to", "C1");
     fireEvent.change(screen.getByTestId("input-new-lanecost-value"), { target: { value: "250" } });
     fireEvent.click(screen.getByTestId("button-add-lanecost-confirm"));
 
@@ -1399,11 +1400,16 @@ describe("Workspace — delivery-teaching-us Delivery Costs tab (Task 11)", () =
   });
 
   it("adding a delivery cost override and saving PATCHes the new entry into inputs.laneCostOverrides", async () => {
+    vi.mocked(useGetReferenceCosts).mockReturnValue({
+      data: { pairs: [{ fromId: "W1", fromCode: "W1", toId: "C1", toCode: "C1", cost: 10 }], distanceUnit: "mi" },
+      isLoading: false,
+      isError: false,
+    } as unknown as ReturnType<typeof useGetReferenceCosts>);
     renderDeliveryWorkspace();
     fireEvent.click(screen.getByTestId("sidebar-input-deliveryCosts"));
     fireEvent.click(screen.getByTestId("button-add-deliverycost-row"));
-    fireEvent.change(screen.getByTestId("input-new-deliverycost-from"), { target: { value: "W1" } });
-    fireEvent.change(screen.getByTestId("input-new-deliverycost-to"), { target: { value: "C1" } });
+    await pickEntity("input-new-deliverycost-from", "W1");
+    await pickEntity("input-new-deliverycost-to", "C1");
     fireEvent.change(screen.getByTestId("input-new-deliverycost-value"), { target: { value: "250" } });
     fireEvent.click(screen.getByTestId("button-add-deliverycost-confirm"));
 
@@ -1417,6 +1423,7 @@ describe("Workspace — delivery-teaching-us Delivery Costs tab (Task 11)", () =
         }),
       },
     });
+    vi.mocked(useGetReferenceCosts).mockReturnValue({ data: undefined } as unknown as ReturnType<typeof useGetReferenceCosts>);
   });
 
   // whole-branch review, Important 2 — the merge (16021ec) hand-resolved a

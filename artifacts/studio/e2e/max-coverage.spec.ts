@@ -52,6 +52,7 @@ import { chooseMenuItem, closePopover, fillTableFilter, readGroupedNumber } from
 // `objective: "coverage"` rationale (CH4OS).
 import { maxCoverageInputs } from "./helpers/maxCoverageInputs";
 import { waitForAutosave } from "./helpers/autosave";
+import { pickEntity } from "./helpers/entityPicker";
 
 const HEADER_TIMEOUT = 10_000;
 // ch4-2s-9 — widened from 120_000: a real CBC solve of this 26-warehouse/
@@ -317,8 +318,8 @@ test.describe("Chapter 4 — Al's Athletics Max Coverage", () => {
       await page.getByTestId("sidebar-input-distances").click();
       await expect(page.getByTestId("distances-tab-toolbar")).toBeVisible({ timeout: HEADER_TIMEOUT });
       await page.getByTestId("button-add-distance-row").click();
-      await page.getByTestId("input-new-distance-from").fill(otherOpenWh);
-      await page.getByTestId("input-new-distance-to").fill(targetCustomer);
+      await pickEntity(page, "input-new-distance-from", otherOpenWh);
+      await pickEntity(page, "input-new-distance-to", targetCustomer);
       await page.getByTestId("input-new-distance-value").fill("1");
       // `button-add-distance-confirm`'s own handler commits the value
       // draft synchronously before reading it (DistancesTab.tsx's

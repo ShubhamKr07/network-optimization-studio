@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { EntityPicker, pickerOptions, type PickerOption } from "@/components/data-table/EntityPicker";
 import type { SuperInputsLike, SuperTable } from "@/lib/superNetwork";
 import type { Row } from "./superTables";
 import { SUPER_ADD_FORMS, superAddDefaults, superAddFields, superAddOptions, validateSuperAdd } from "./superAddForms";
@@ -19,8 +20,16 @@ export function SuperAddRowDialog({ table, network, onAdd, onCancel }: SuperAddR
   const [values, setValues] = useState(() => superAddDefaults(table, network));
   const [touched, setTouched] = useState<ReadonlySet<string>>(() => new Set());
   const check = validateSuperAdd(table, values, network);
+  const touch = (key: string) => setTouched(t => new Set(t).add(key));
+  // MPF-7 — city/state from the draft's own rows (Super ids are already the display ids); products show their name.
+  const place = new Map([...network.plants, ...network.warehouses, ...network.customers].map(r => [String(r.id), r as { city?: string; state?: string }]));
+  const productName = new Map(network.products.map(r => [String(r.id), typeof r.name === "string" ? r.name : ""]));
+  const optionsFor = (key: string, ids: readonly string[]): PickerOption[] =>
+    key === "productId"
+      ? ids.map(id => (productName.get(id) ? { id, primary: productName.get(id)!, secondary: id } : { id, primary: id }))
+      : pickerOptions(ids, id => place.get(id), id => id);
   const set = (key: string, v: string) => {
-    setTouched(t => new Set(t).add(key));
+    touch(key);
     setValues(prev => {
       const next = { ...prev, [key]: v };
       // To depends on From: drop a To the new From cannot reach.
@@ -46,10 +55,23 @@ export function SuperAddRowDialog({ table, network, onAdd, onCancel }: SuperAddR
               <div key={f.key} className="space-y-1">
                 <label htmlFor={id} className="block text-xs font-medium">{f.label}{f.required ? " *" : ""}</label>
                 {opts ? (
+                  f.spec.kind === "select" ? (
+                    <EntityPicker
+                      value={values[f.key] ?? ""}
+                      onChange={v => set(f.key, v)}
+                      onClose={() => touch(f.key)}
+                      options={optionsFor(f.key, opts)}
+                      placeholder="Select…"
+                      ariaLabel={f.label}
+                      testId={id}
+                      invalid={!!err}
+                      describedBy={err ? `${id}-error` : undefined}
+                    />
+                  ) : (
                   <select {...common} className="w-full h-8 border rounded pl-2 text-sm" onChange={e => set(f.key, e.target.value)}>
-                    {f.spec.kind === "select" && <option value="">Select…</option>}
-                    {opts.map(o => <option key={o} value={o}>{f.spec.kind === "status" ? o.replace("_", " ") : o}</option>)}
+                    {opts.map(o => <option key={o} value={o}>{o.replace("_", " ")}</option>)}
                   </select>
+                  )
                 ) : (
                   <Input {...common} className="h-8" inputMode={f.spec.kind === "number" ? "decimal" : undefined} onChange={e => set(f.key, e.target.value)} />
                 )}

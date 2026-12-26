@@ -3,6 +3,7 @@ import { AlertTriangle } from "lucide-react";
 import type { Scenario } from "@workspace/api-client-react";
 import type { CanonicalUnit } from "@workspace/units";
 import { Input } from "@/components/ui/input";
+import { EntityPicker, pickerOptions } from "@/components/data-table/EntityPicker";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { DataTable } from "@/components/data-table/DataTable";
@@ -275,24 +276,26 @@ export function LegDistancesTab({
   });
 
   const addRowUi = addingRow ? (
-    <div className="flex items-start gap-1.5 mt-2" data-testid="add-legdistance-row-form">
-      <Input
-        placeholder="From ID (mine or refinery)"
+    <div className="mb-2 flex items-start gap-1.5" data-testid="add-legdistance-row-form">
+      <EntityPicker
         value={newFrom}
-        onChange={e => setNewFrom(e.target.value)}
-        className="h-7 text-xs w-44"
+        onChange={setNewFrom}
+        options={pickerOptions([...mineIds, ...refineryIds], resolvedLocation, resolvedDisplayId)}
+        placeholder="Choose mine or refinery"
+        ariaLabel="From (mine or refinery)"
         disabled={readOnly}
         title={readOnly ? READ_ONLY_TITLE : undefined}
-        data-testid="input-new-legdistance-from"
+        testId="input-new-legdistance-from"
       />
-      <Input
-        placeholder="To ID (refinery or customer)"
+      <EntityPicker
         value={newTo}
-        onChange={e => setNewTo(e.target.value)}
-        className="h-7 text-xs w-44"
+        onChange={setNewTo}
+        options={pickerOptions([...refineryIds, ...customerIds], resolvedLocation, resolvedDisplayId)}
+        placeholder="Choose refinery or customer"
+        ariaLabel="To (refinery or customer)"
         disabled={readOnly}
         title={readOnly ? READ_ONLY_TITLE : undefined}
-        data-testid="input-new-legdistance-to"
+        testId="input-new-legdistance-to"
       />
       <Input
         type="text"
@@ -366,6 +369,14 @@ export function LegDistancesTab({
         }}
         toolbar={{ upload: files.upload, download: files.download, add: addButton }}
         tableId="leg-distances"
+        belowToolbar={<>
+          {addRowUi}
+          {addError && (
+            <p className="text-[11px] text-destructive mb-2" data-testid="text-add-legdistance-error">
+              {addError}
+            </p>
+          )}
+        </>}
         countNoun="distances"
         rowLabel={o => `${nameOf(o.fromId)} to ${nameOf(o.toId)}`}
         search={o => `${resolvedDisplayId(o.fromId)} ${resolvedDisplayId(o.toId)} ${resolvedLocation(o.fromId)?.city ?? ""} ${resolvedLocation(o.toId)?.city ?? ""}`}
@@ -395,12 +406,6 @@ export function LegDistancesTab({
           focusEntityId ? { token: focusEntityId, matches: o => o.fromId === focusEntityId || o.toId === focusEntityId } : null
         }
       />
-      {addRowUi}
-      {addError && (
-        <p className="text-[11px] text-destructive mt-1" data-testid="text-add-legdistance-error">
-          {addError}
-        </p>
-      )}
       {files.dialog}
     </div>
   );

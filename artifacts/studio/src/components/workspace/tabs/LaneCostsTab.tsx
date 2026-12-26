@@ -3,6 +3,7 @@ import { AlertTriangle } from "lucide-react";
 import type { Scenario } from "@workspace/api-client-react";
 import type { CanonicalUnit } from "@workspace/units";
 import { Input } from "@/components/ui/input";
+import { EntityPicker, pickerOptions } from "@/components/data-table/EntityPicker";
 import { Button } from "@/components/ui/button";
 import { DataTable } from "@/components/data-table/DataTable";
 import type { ColumnDef } from "@/components/data-table/types";
@@ -278,24 +279,26 @@ export function LaneCostsTab({
   });
 
   const addRowUi = addingRow ? (
-    <div className="flex items-start gap-1.5 mt-2" data-testid="add-lanecost-row-form">
-      <Input
-        placeholder="From ID (mine)"
+    <div className="mb-2 flex items-start gap-1.5" data-testid="add-lanecost-row-form">
+      <EntityPicker
         value={newFrom}
-        onChange={e => setNewFrom(e.target.value)}
-        className="h-7 text-xs w-36"
+        onChange={setNewFrom}
+        options={pickerOptions(mineIds, resolvedLocation, resolvedDisplayId)}
+        placeholder="Choose mine"
+        ariaLabel="From (mine)"
         disabled={readOnly}
         title={readOnly ? READ_ONLY_TITLE : undefined}
-        data-testid="input-new-lanecost-from"
+        testId="input-new-lanecost-from"
       />
-      <Input
-        placeholder="To ID (station)"
+      <EntityPicker
         value={newTo}
-        onChange={e => setNewTo(e.target.value)}
-        className="h-7 text-xs w-36"
+        onChange={setNewTo}
+        options={pickerOptions(stationIds, resolvedLocation, resolvedDisplayId)}
+        placeholder="Choose station"
+        ariaLabel="To (station)"
         disabled={readOnly}
         title={readOnly ? READ_ONLY_TITLE : undefined}
-        data-testid="input-new-lanecost-to"
+        testId="input-new-lanecost-to"
       />
       <Input
         type="text"
@@ -365,6 +368,14 @@ export function LaneCostsTab({
         }}
         toolbar={{ upload: files.upload, download: files.download, add: addButton }}
         tableId="lane-costs"
+        belowToolbar={<>
+          {addRowUi}
+          {addError && (
+            <p className="text-[11px] text-destructive mb-2" data-testid="text-add-lanecost-error">
+              {addError}
+            </p>
+          )}
+        </>}
         countNoun="lane costs"
         rowLabel={o => `${nameOf(o.fromId)} to ${nameOf(o.toId)}`}
         search={o => `${resolvedDisplayId(o.fromId)} ${resolvedDisplayId(o.toId)} ${resolvedLocation(o.fromId)?.city ?? ""} ${resolvedLocation(o.toId)?.city ?? ""}`}
@@ -375,12 +386,6 @@ export function LaneCostsTab({
           focusEntityId ? { token: focusEntityId, matches: o => o.fromId === focusEntityId || o.toId === focusEntityId } : null
         }
       />
-      {addRowUi}
-      {addError && (
-        <p className="text-[11px] text-destructive mt-1" data-testid="text-add-lanecost-error">
-          {addError}
-        </p>
-      )}
       {files.dialog}
     </div>
   );

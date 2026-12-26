@@ -4,6 +4,7 @@ import type { Scenario } from "@workspace/api-client-react";
 import { useGetReferenceDistances, getGetReferenceDistancesQueryKey } from "@workspace/api-client-react";
 import type { CanonicalUnit } from "@workspace/units";
 import { Input } from "@/components/ui/input";
+import { EntityPicker, pickerOptions } from "@/components/data-table/EntityPicker";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import { DataTable } from "@/components/data-table/DataTable";
@@ -525,24 +526,26 @@ export function DistancesTab({
   }
 
   const addRowUi = addingRow ? (
-    <div className="flex items-start gap-1.5 mt-2" data-testid="add-distance-row-form">
-      <Input
-        placeholder="From ID (warehouse)"
+    <div className="mb-2 flex items-start gap-1.5" data-testid="add-distance-row-form">
+      <EntityPicker
         value={newFrom}
-        onChange={e => setNewFrom(e.target.value)}
-        className="h-7 text-xs w-36"
+        onChange={setNewFrom}
+        options={pickerOptions(warehouseIds, resolvedLocation, resolvedDisplayId)}
+        placeholder="Choose warehouse"
+        ariaLabel="From (warehouse)"
         disabled={readOnly}
         title={readOnly ? READ_ONLY_TITLE : undefined}
-        data-testid="input-new-distance-from"
+        testId="input-new-distance-from"
       />
-      <Input
-        placeholder="To ID (customer)"
+      <EntityPicker
         value={newTo}
-        onChange={e => setNewTo(e.target.value)}
-        className="h-7 text-xs w-36"
+        onChange={setNewTo}
+        options={pickerOptions(customerIds, resolvedLocation, resolvedDisplayId)}
+        placeholder="Choose customer"
+        ariaLabel="To (customer)"
         disabled={readOnly}
         title={readOnly ? READ_ONLY_TITLE : undefined}
-        data-testid="input-new-distance-to"
+        testId="input-new-distance-to"
       />
       <Input
         type="text"
@@ -612,6 +615,14 @@ export function DistancesTab({
         empty: "distances-tab-empty",
       }}
       toolbar={{ upload: files.upload, download: files.download, add: addButton }}
+      belowToolbar={<>
+        {addRowUi}
+        {addError && (
+          <p className="text-[11px] text-destructive mb-2" data-testid="text-add-distance-error">
+            {addError}
+          </p>
+        )}
+      </>}
       tableId="distances"
       countNoun="distances"
       rowLabel={r => `${nameOf(r.fromId)} to ${nameOf(r.toId)}`}
@@ -644,12 +655,6 @@ export function DistancesTab({
       )}
       {/* Compat wrapper: present exactly when the model has a base×base matrix. */}
       {referenceCapable ? <div className="flex min-h-0 flex-1 flex-col" data-testid="distances-reference-section">{table}</div> : table}
-      {addRowUi}
-      {addError && (
-        <p className="text-[11px] text-destructive mt-1" data-testid="text-add-distance-error">
-          {addError}
-        </p>
-      )}
       {files.dialog}
     </div>
   );

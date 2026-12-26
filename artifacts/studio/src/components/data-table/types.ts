@@ -136,6 +136,8 @@ export interface DataTableProps<T> {
   focus?: DataTableFocus<T> | null;
   /** While true a skeleton replaces the body; it wins over `emptyState` and rows. */
   loading?: boolean;
+  /** MPF-7 — rendered directly under the toolbar row, above the table: the inline add form. */
+  belowToolbar?: ReactNode;
   /** Rendered inside the root after the pager (e.g. CostSummary's bands note). */
   footer?: ReactNode;
   /** Plural noun for the toolbar count: "4 plants" unfiltered, "1 of 4 plants" filtered. Without it: "N of M". */

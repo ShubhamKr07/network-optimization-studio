@@ -180,3 +180,14 @@ describe("MPF-6: override inputs have distinct accessible names", () => {
     expect(new Set(names).size).toBe(names.length);
   });
 });
+
+describe("MPF-7 add form placement and pickers", () => {
+  it("opens directly under the toolbar with named pickers, not typed-id inputs", () => {
+    renderTab();
+    fireEvent.click(screen.getByTestId("button-add-deliverycost-row"));
+    const form = screen.getByTestId("add-deliverycost-row-form");
+    expect(screen.getByTestId("delivery-costs-tab-toolbar").nextElementSibling).toBe(form);
+    expect(within(form).getAllByRole("combobox")).toHaveLength(2);
+    expect(within(form).queryByPlaceholderText(/(From|To) ID/)).toBeNull();
+  });
+});

@@ -911,3 +911,13 @@ describe("DataTable — rowLabel (MPF-6 N1)", () => {
     expect(screen.getByTestId("probe")).toHaveTextContent("Override for WH1");
   });
 });
+
+describe("MPF-7 belowToolbar slot", () => {
+  it("renders directly after the toolbar and before the table", () => {
+    renderTable({ testIds: { toolbar: "tb", table: "tbl" }, belowToolbar: <div data-testid="below-slot" /> });
+    const below = screen.getByTestId("below-slot");
+    expect(screen.getByTestId("tb").compareDocumentPosition(below) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(below.compareDocumentPosition(screen.getByTestId("tbl")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.getByTestId("tb").nextElementSibling).toBe(below);
+  });
+});

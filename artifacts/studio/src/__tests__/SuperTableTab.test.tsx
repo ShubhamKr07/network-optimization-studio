@@ -6,6 +6,7 @@ import * as XLSX from "xlsx";
 import { SuperTableTab } from "@/components/workspace/super/SuperTableTab";
 import { SuperDistancesTab } from "@/components/workspace/super/SuperDistancesTab";
 import type { SuperInputsLike } from "@/lib/superNetwork";
+import { pickEntity } from "@/__tests__/helpers/pickEntity";
 
 const options = { productIds: ["k1", "k2"], plantIds: ["p1"], customerIds: ["c1"] };
 const rows = [
@@ -87,13 +88,13 @@ describe("SuperTableTab", () => {
     expect(screen.getByTestId("super-plantProducts-add")).toHaveTextContent("Add capability");
     expect(screen.queryByText("+ Add row")).toBeNull();
   });
-  it("Add appends the form's row to the draft (onChange) and closes", () => {
+  it("Add appends the form's row to the draft (onChange) and closes", async () => {
     const onChange = vi.fn();
     render(<SuperTableTab network={NET} table="demand" rows={[]} onChange={onChange} readOnly={false} options={options} />);
     fireEvent.click(screen.getByTestId("super-demand-add"));
     expect(screen.getByRole("dialog", { name: "Add demand" })).toBeInTheDocument();
-    fireEvent.change(screen.getByTestId("super-add-customerId"), { target: { value: "c1" } });
-    fireEvent.change(screen.getByTestId("super-add-productId"), { target: { value: "k2" } });
+    await pickEntity("super-add-customerId", "c1");
+    await pickEntity("super-add-productId", "k2");
     fireEvent.change(screen.getByTestId("super-add-demand"), { target: { value: "0" } });
     fireEvent.click(screen.getByTestId("super-add-confirm"));
     expect(onChange).toHaveBeenCalledWith([{ customerId: "c1", productId: "k2", demand: 0 }]);
@@ -104,12 +105,12 @@ describe("SuperTableTab", () => {
     expect(screen.getByTestId("super-plantProducts-add")).toBeDisabled();
     expect(screen.getByTestId("super-plantProducts-add-reason")).toHaveTextContent("Add a plant and a product first.");
   });
-  it("the tab's own rows (not network[table]) drive the duplicate check", () => {
+  it("the tab's own rows (not network[table]) drive the duplicate check", async () => {
     // NET.plantProducts is empty; the on-screen rows already hold p1/k1.
     render(<SuperTableTab network={NET} table="plantProducts" rows={rows} onChange={vi.fn()} readOnly={false} options={options} />);
     fireEvent.click(screen.getByTestId("super-plantProducts-add"));
-    fireEvent.change(screen.getByTestId("super-add-plantId"), { target: { value: "p1" } });
-    fireEvent.change(screen.getByTestId("super-add-productId"), { target: { value: "k1" } });
+    await pickEntity("super-add-plantId", "p1");
+    await pickEntity("super-add-productId", "k1");
     expect(screen.getByTestId("super-add-form-error")).toHaveTextContent("Plant p1 already has a row for product k1.");
   });
   it("Distances tab: the override table's Add opens 'Add distance override'", () => {

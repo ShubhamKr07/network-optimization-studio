@@ -9,6 +9,7 @@ import { UnitProvider, useDisplayUnit } from "@/contexts/UnitContext";
 import { makeExportProviderValue } from "@/__tests__/helpers/renderWithExportProvider";
 import { ExportProvider } from "@/contexts/ExportContext";
 import { chooseInputDownload, chooseUpload, filterText } from "@/__tests__/helpers/inputTable";
+import { pickEntity } from "@/__tests__/helpers/pickEntity";
 
 // chen-bands-units, Task 12 — every render now needs a UnitProvider ancestor.
 // Shadow `render` (RTL's `wrapper` option + a default `canonicalUnit="mi"`,
@@ -198,8 +199,8 @@ describe("LaneCostsTab — add row", () => {
       />,
     );
     await userEvent.click(screen.getByTestId("button-add-lanecost-row"));
-    await userEvent.type(screen.getByTestId("input-new-lanecost-from"), "MN02");
-    await userEvent.type(screen.getByTestId("input-new-lanecost-to"), "ST002");
+    await pickEntity("input-new-lanecost-from", "MN02");
+    await pickEntity("input-new-lanecost-to", "ST002");
     await userEvent.type(screen.getByTestId("input-new-lanecost-value"), "77");
     await userEvent.click(screen.getByTestId("button-add-lanecost-confirm"));
 
@@ -217,7 +218,7 @@ describe("LaneCostsTab — add row", () => {
       />,
     );
     await userEvent.click(screen.getByTestId("button-add-lanecost-row"));
-    await userEvent.type(screen.getByTestId("input-new-lanecost-to"), "ST002");
+    await pickEntity("input-new-lanecost-to", "ST002");
     await userEvent.type(screen.getByTestId("input-new-lanecost-value"), "77");
     await userEvent.click(screen.getByTestId("button-add-lanecost-confirm"));
 
@@ -236,8 +237,8 @@ describe("LaneCostsTab — add row", () => {
       />,
     );
     await userEvent.click(screen.getByTestId("button-add-lanecost-row"));
-    await userEvent.type(screen.getByTestId("input-new-lanecost-from"), "MN01");
-    await userEvent.type(screen.getByTestId("input-new-lanecost-to"), "ST001");
+    await pickEntity("input-new-lanecost-from", "MN01");
+    await pickEntity("input-new-lanecost-to", "ST001");
     await userEvent.type(screen.getByTestId("input-new-lanecost-value"), "77");
     await userEvent.click(screen.getByTestId("button-add-lanecost-confirm"));
 
@@ -622,7 +623,7 @@ describe("LaneCostsTab — chen-bands-units Task 12: display-unit draft contract
     expect(onChange).toHaveBeenCalledWith([{ fromId: "MN01", toId: "ST001", cost: 20 }]);
   });
 
-  it("the add-row form converts too — asserts the stored CANONICAL value, not the typed text", () => {
+  it("the add-row form converts too — asserts the stored CANONICAL value, not the typed text", async () => {
     const onChange = vi.fn();
     renderWithToggle(
       <LaneCostsTab
@@ -635,8 +636,8 @@ describe("LaneCostsTab — chen-bands-units Task 12: display-unit draft contract
     );
     fireEvent.click(screen.getByTestId("toggle-unit-mi"));
     fireEvent.click(screen.getByTestId("button-add-lanecost-row"));
-    fireEvent.change(screen.getByTestId("input-new-lanecost-from"), { target: { value: "MN01" } });
-    fireEvent.change(screen.getByTestId("input-new-lanecost-to"), { target: { value: "ST001" } });
+    await pickEntity("input-new-lanecost-from", "MN01");
+    await pickEntity("input-new-lanecost-to", "ST001");
     fireEvent.change(screen.getByTestId("input-new-lanecost-value"), { target: { value: "500" } });
     fireEvent.click(screen.getByTestId("button-add-lanecost-confirm"));
     expect(onChange).toHaveBeenCalledWith([{ fromId: "MN01", toId: "ST001", cost: 804.672 }]);

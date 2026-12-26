@@ -44,6 +44,7 @@ import { test, expect, type Page } from "./fixtures";
 import { readSolvedAt } from "./helpers/solvedAt";
 import { closePopover, fillTableFilter, grouped, readGroupedNumber } from "./helpers/inputTable";
 import { waitForAutosave } from "./helpers/autosave";
+import { pickEntity } from "./helpers/entityPicker";
 import { openDisplaySettings } from "./helpers/displaySettings";
 
 const HEADER_TIMEOUT = 10_000;
@@ -430,8 +431,8 @@ test.describe("chen-bands-units QA — distance-edit commit correctness", () => 
 
       // ── Incomplete draft never commits ──────────────────────────────────
       await page.getByTestId("button-add-distance-row").click();
-      await page.getByTestId("input-new-distance-from").fill("ALN");
-      await page.getByTestId("input-new-distance-to").fill("C4");
+      await pickEntity(page, "input-new-distance-from", "ALN");
+      await pickEntity(page, "input-new-distance-to", "C4");
       await page.getByTestId("input-new-distance-value").fill("5.");
       await page.getByTestId("button-add-distance-confirm").click();
       // Row was not added — the incomplete draft never reached `onCommit`, so

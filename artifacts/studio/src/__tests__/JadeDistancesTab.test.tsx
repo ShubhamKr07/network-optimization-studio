@@ -19,6 +19,7 @@ import { UnitProvider, useDisplayUnit } from "@/contexts/UnitContext";
 import { makeExportProviderValue } from "@/__tests__/helpers/renderWithExportProvider";
 import { ExportProvider } from "@/contexts/ExportContext";
 import { chooseInputDownload, chooseUpload } from "@/__tests__/helpers/inputTable";
+import { pickEntity } from "@/__tests__/helpers/pickEntity";
 
 // jade-T15 — Chapter 9 JADE's Distances tab: single `distances.json` covering
 // BOTH legs (plant->warehouse, warehouse->customer), a visible Leg column,
@@ -759,8 +760,8 @@ describe("JadeDistancesTab — add row (explicit Leg select, since leg is not in
     fireEvent.change(screen.getByTestId("select-new-jadedistance-leg"), {
       target: { value: "warehouse_to_customer" },
     });
-    await userEvent.type(screen.getByTestId("input-new-jadedistance-from"), "wh-3");
-    await userEvent.type(screen.getByTestId("input-new-jadedistance-to"), "customer-3");
+    await pickEntity("input-new-jadedistance-from", "wh-3");
+    await pickEntity("input-new-jadedistance-to", "customer-3");
     await userEvent.type(screen.getByTestId("input-new-jadedistance-value"), "77");
     await userEvent.click(screen.getByTestId("button-add-jadedistance-confirm"));
 
@@ -782,7 +783,8 @@ describe("JadeDistancesTab — add row (explicit Leg select, since leg is not in
       />,
     );
     await userEvent.click(screen.getByTestId("button-add-jadedistance-row"));
-    await userEvent.type(screen.getByTestId("input-new-jadedistance-to"), "customer-3");
+    await userEvent.selectOptions(screen.getByTestId("select-new-jadedistance-leg"), "warehouse_to_customer");
+    await pickEntity("input-new-jadedistance-to", "customer-3");
     await userEvent.type(screen.getByTestId("input-new-jadedistance-value"), "77");
     await userEvent.click(screen.getByTestId("button-add-jadedistance-confirm"));
 
@@ -805,8 +807,8 @@ describe("JadeDistancesTab — add row (explicit Leg select, since leg is not in
     fireEvent.change(screen.getByTestId("select-new-jadedistance-leg"), {
       target: { value: "plant_to_warehouse" },
     });
-    await userEvent.type(screen.getByTestId("input-new-jadedistance-from"), "plant-1");
-    await userEvent.type(screen.getByTestId("input-new-jadedistance-to"), "wh-1");
+    await pickEntity("input-new-jadedistance-from", "plant-1");
+    await pickEntity("input-new-jadedistance-to", "wh-1");
     await userEvent.type(screen.getByTestId("input-new-jadedistance-value"), "77");
     await userEvent.click(screen.getByTestId("button-add-jadedistance-confirm"));
 
@@ -1253,7 +1255,7 @@ describe("JadeDistancesTab — chen-bands-units Task 12: display-unit draft cont
     ]);
   });
 
-  it("the add-row form converts too — asserts the stored CANONICAL value, not the typed text", () => {
+  it("the add-row form converts too — asserts the stored CANONICAL value, not the typed text", async () => {
     const onChange = vi.fn();
     renderWithToggle(
       <JadeDistancesTab
@@ -1270,8 +1272,8 @@ describe("JadeDistancesTab — chen-bands-units Task 12: display-unit draft cont
     fireEvent.change(screen.getByTestId("select-new-jadedistance-leg"), {
       target: { value: "plant_to_warehouse" },
     });
-    fireEvent.change(screen.getByTestId("input-new-jadedistance-from"), { target: { value: "plant-1" } });
-    fireEvent.change(screen.getByTestId("input-new-jadedistance-to"), { target: { value: "wh-1" } });
+    await pickEntity("input-new-jadedistance-from", "plant-1");
+    await pickEntity("input-new-jadedistance-to", "wh-1");
     fireEvent.change(screen.getByTestId("input-new-jadedistance-value"), { target: { value: "500" } });
     fireEvent.click(screen.getByTestId("button-add-jadedistance-confirm"));
     expect(onChange).toHaveBeenCalledWith([{ leg: "plant_to_warehouse", fromId: "plant-1", toId: "wh-1", distance: 804.672 }]);
