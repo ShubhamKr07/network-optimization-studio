@@ -89,16 +89,6 @@ describe("SidebarTree", () => {
     expect(inactive.className).not.toContain("var(--surface-selected)");
   });
 
-  it("greys out and disables outputs when there is no solved run", async () => {
-    const props = baseProps();
-    render(<SidebarTree {...props} hasAnyRun={false} />);
-    const output = screen.getByTestId("sidebar-output-open-warehouses");
-    expect(output).toBeDisabled();
-    expect(output).toHaveAttribute("aria-disabled", "true");
-    await userEvent.click(output);
-    expect(props.onOpenOutput).not.toHaveBeenCalled();
-  });
-
   it("enables outputs and opens them on click once a solved run exists", async () => {
     const props = baseProps();
     render(<SidebarTree {...props} hasAnyRun={true} />);
@@ -287,10 +277,10 @@ describe("SidebarTree — collapsed rail", () => {
     expect(screen.getByTestId("sidebar-input-warehouses").querySelector("svg")).not.toBeNull();
   });
 
-  it("still disables unsolved outputs in the collapsed rail", () => {
+  it("still marks unsolved outputs aria-disabled in the collapsed rail", () => {
     render(<SidebarTree {...baseProps()} collapsed={true} hasAnyRun={false} />);
     const output = screen.getByTestId("sidebar-output-flows");
-    expect(output).toBeDisabled();
+    expect(output).not.toBeDisabled();
     expect(output).toHaveAttribute("aria-disabled", "true");
   });
 
@@ -513,12 +503,6 @@ describe("SidebarTree — MPR-5 state and navigation", () => {
     expect(screen.getByTestId("sidebar-scenario-2")).toHaveAttribute("title", "Best 3-4 DCs");
   });
 
-  it("the active row's menu is always visible; an inactive row's is revealed on hover/focus", () => {
-    render(<SidebarTree {...expanded()} />);
-    expect(screen.getByTestId("button-scenario-menu-1").className).not.toContain("opacity-0");
-    expect(screen.getByTestId("button-scenario-menu-2").className).toContain("opacity-0");
-  });
-
   it("tags the Results heading when the result is stale, and keeps entries enabled", () => {
     render(<SidebarTree {...expanded()} hasAnyRun stale />);
     expect(screen.getByTestId("sidebar-results-stale-tag")).toHaveTextContent("inputs changed");
@@ -554,28 +538,51 @@ describe("SidebarTree — single tab stop with roving focus (F22)", () => {
     expect(entries.filter(e => e.tabIndex === 0)).toEqual([screen.getByTestId("sidebar-scenario-1")]);
   });
 
-  it("scenario row menus are not tab stops (Shift+F10 opens them)", () => {
-    render(<SidebarTree {...expandedProps()} />);
-    expect(screen.getByTestId("button-scenario-menu-1")).toHaveAttribute("tabindex", "-1");
+  it("F14: the scenario menu button is always visible and is a tab stop only on the roving row", () => {
+    render(<SidebarTree {...baseProps()} collapsed={false} activeScenarioId={1} />);
+    const kebab1 = screen.getByTestId("button-scenario-menu-1");
+    const kebab2 = screen.getByTestId("button-scenario-menu-2");
+    expect(kebab1.className).not.toMatch(/opacity-0/);
+    expect(kebab2.className).not.toMatch(/opacity-0/);
+    expect(kebab1).toHaveAttribute("tabindex", "0");
+    expect(kebab2).toHaveAttribute("tabindex", "-1");
   });
 
-  it("ArrowDown walks from scenarios into Inputs and Results; focus moves the tab stop; disabled results are skipped", async () => {
+  it("F14: the nav and every section list are named", () => {
+    render(<SidebarTree {...baseProps()} collapsed={false} />);
+    expect(screen.getByRole("navigation", { name: "Scenarios, inputs and results" })).toBeInTheDocument();
+    for (const name of ["Scenarios", "Inputs", "Results"]) expect(screen.getByRole("list", { name })).toBeInTheDocument();
+  });
+
+  it("F7: a Results entry before the first run is aria-disabled but still clickable, with a reason", async () => {
+    const props = baseProps();
+    render(<SidebarTree {...props} hasAnyRun={false} />);
+    const output = screen.getByTestId("sidebar-output-open-warehouses");
+    expect(output).toHaveAttribute("aria-disabled", "true");
+    expect(output).not.toBeDisabled(); // native disabled swallowed the click, so NoResultsNotice was unreachable
+    expect(output).toHaveAttribute("title", expect.stringContaining("No results yet"));
+    expect(output.className).not.toMatch(/muted-foreground\/40/);
+    await userEvent.click(output);
+    expect(props.onOpenOutput).toHaveBeenCalledTimes(1);
+  });
+
+  it("ArrowDown walks from scenarios into Inputs and Results; focus moves the tab stop; pre-run results are reachable", async () => {
     const { rerender } = render(<SidebarTree {...expandedProps()} hasAnyRun={false} />);
     screen.getByTestId("sidebar-scenario-1").focus();
     await userEvent.keyboard("{ArrowDown}{ArrowDown}");
     expect(screen.getByTestId("sidebar-input-warehouses")).toHaveFocus();
     expect(screen.getByTestId("sidebar-input-warehouses")).toHaveAttribute("tabindex", "0");
     expect(screen.getByTestId("sidebar-scenario-1")).toHaveAttribute("tabindex", "-1");
-    await userEvent.keyboard("{ArrowDown}{ArrowDown}"); // customers, then (results disabled) stays put
+    await userEvent.keyboard("{ArrowDown}"); // customers
     expect(screen.getByTestId("sidebar-input-customers")).toHaveFocus();
-    rerender(<SidebarTree {...expandedProps()} />);
-    await userEvent.keyboard("{ArrowDown}");
+    await userEvent.keyboard("{ArrowDown}"); // F7: aria-disabled Results entries stay in the walk
     expect(screen.getByTestId("sidebar-output-open-warehouses")).toHaveFocus();
-    await userEvent.keyboard("{ArrowUp}");
-    expect(screen.getByTestId("sidebar-input-customers")).toHaveFocus();
+    rerender(<SidebarTree {...expandedProps()} />);
+    await userEvent.keyboard("{ArrowUp}{ArrowDown}");
+    expect(screen.getByTestId("sidebar-output-open-warehouses")).toHaveFocus();
   });
 
-  it("tabbing through the sidebar costs the hamburger, New scenario and ONE roving stop", async () => {
+  it("tabbing through the sidebar costs the hamburger, New scenario, ONE roving stop and its menu button", async () => {
     render(<SidebarTree {...expandedProps()} />);
     const stops: string[] = [];
     for (let i = 0; i < 6; i++) {
@@ -584,7 +591,7 @@ describe("SidebarTree — single tab stop with roving focus (F22)", () => {
       if (!t || !screen.getByTestId("sidebar-tree").contains(document.activeElement)) break;
       stops.push(t);
     }
-    expect(stops).toEqual(["button-toggle-sidebar", "button-create-scenario", "sidebar-scenario-1"]);
+    expect(stops).toEqual(["button-toggle-sidebar", "button-create-scenario", "sidebar-scenario-1", "button-scenario-menu-1"]);
   });
 
   it("the rail keeps one tab stop too, and its scenario buttons are the roving group", () => {

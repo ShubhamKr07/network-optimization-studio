@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render as rtlRender, screen, fireEvent, waitFor } from "@testing-library/react";
+import { render as rtlRender, screen, fireEvent, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { UnitProvider } from "@/contexts/UnitContext";
 import { toast as mockToast } from "@/hooks/use-toast";
@@ -249,7 +249,8 @@ describe("Workspace header — settings, chip, shortcuts (MPR-4b)", () => {
     expect(screen.getByRole("group", { name: "Runs of this scenario" })).toHaveAttribute("title", expect.stringContaining("this session"));
     fireEvent.click(screen.getByTestId("button-result-back"));
     expect(screen.getByTestId("text-result-history-latest")).toHaveTextContent("earlier run");
-    expect(screen.getByTestId("button-save-as-scenario")).toHaveTextContent("Save this run as a new scenario");
+    expect(within(screen.getByTestId("older-run-banner")).getByTestId("button-save-as-scenario")).toHaveTextContent("Save this run as a new scenario");
+    expect(within(screen.getByRole("group", { name: "Runs of this scenario" })).queryByTestId("button-save-as-scenario")).toBeNull();
   });
 
   it("a refetch that returns a NEW object for the same result is not a second run (MPR-10c F5)", () => {

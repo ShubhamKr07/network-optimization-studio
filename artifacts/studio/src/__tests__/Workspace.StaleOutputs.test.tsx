@@ -159,8 +159,7 @@ describe("Workspace — stale-state consumption (A3.2, reworked by MPR-5 / O3)",
     mockScenario(unsolvedScenario);
     renderWorkspace();
     const output = screen.getByTestId("sidebar-output-output-map");
-    expect(output).toBeDisabled();
-    expect(output).toHaveAttribute("aria-disabled", "true");
+    expect(output).toHaveAttribute("aria-disabled", "true"); // MPF-2 F7: aria-disabled, still clickable (opens "No results yet")
   });
 
   it("does NOT grey the sidebar Results section when result != null but stale === true (O3: stale results stay viewable)", () => {

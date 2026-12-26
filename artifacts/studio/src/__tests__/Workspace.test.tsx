@@ -2816,7 +2816,7 @@ describe("Workspace — header chapter/summary (B2.1-T3, items 4/5; Bundle 6 T2 
     renderWorkspace();
     const title = screen.getByTestId("workspace-chapter-title");
     expect(title).toHaveTextContent("AL's Athletics");
-    expect(title.className).toContain("truncate");
+    expect(title.className).toContain("line-clamp-2"); // MPF-2 F16: wraps to two lines, never ellipsised on one
     const subtitle = screen.getByTestId("workspace-chapter-subtitle");
     expect(subtitle).toHaveTextContent("Facility-location: choose which warehouses");
     expect(subtitle).toHaveAttribute("title", expect.stringContaining("Facility-location"));
@@ -2878,7 +2878,7 @@ describe("Workspace — header grid layout (Bundle 6 T2)", () => {
     const grid = screen.getByTestId("workspace-chapter-summary").closest('[class*="grid-cols"]') as HTMLElement;
     expect(grid).not.toBeNull();
     expect(grid.className).toContain("grid-cols-1");
-    expect(grid.className).toContain("md:grid-cols-[minmax(0,1fr)_auto]");
+    expect(grid.className).toContain("md:grid-cols-[minmax(14rem,1fr)_auto]");
   });
 
   it("the settings gear and Run Optimizer share the right-hand grid track (Save is only offered on an older run, MPR-4b)", () => {
@@ -2970,12 +2970,12 @@ describe("Workspace — header grid layout (Bundle 6 T2)", () => {
       expect(screen.queryByTestId("button-logout")).not.toBeInTheDocument();
 
       const summary = screen.getByTestId("workspace-chapter-summary");
-      expect(screen.getByTestId("workspace-chapter-title").className).toContain("truncate");
+      expect(screen.getByTestId("workspace-chapter-title").className).toContain("line-clamp-2");
       expect(summary.className).toContain("min-w-0");
 
       const grid = screen.getByTestId("workspace-chapter-summary").closest('[class*="grid-cols-1"]') as HTMLElement;
       expect(grid).not.toBeNull();
-      expect(grid.className).toContain("md:grid-cols-[minmax(0,1fr)_auto]");
+      expect(grid.className).toContain("md:grid-cols-[minmax(14rem,1fr)_auto]");
     } finally {
       Object.defineProperty(window, "innerWidth", { writable: true, configurable: true, value: originalWidth });
     }

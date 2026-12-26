@@ -54,3 +54,19 @@ describe("NoResultsNotice — disabled reason (MPF-1, F8)", () => {
     expect(screen.queryByTestId("no-results-reason")).toBeNull();
   });
 });
+
+describe("OlderRunBanner save-as-scenario (F16)", () => {
+  it("renders Save this run as a new scenario, disabled when saveDisabled", async () => {
+    const onSave = vi.fn();
+    const { rerender } = render(<OlderRunBanner run={1} total={2} onGoLatest={vi.fn()} onSaveAsScenario={onSave} />);
+    await userEvent.click(screen.getByTestId("button-save-as-scenario"));
+    expect(onSave).toHaveBeenCalledTimes(1);
+    rerender(<OlderRunBanner run={1} total={2} onGoLatest={vi.fn()} onSaveAsScenario={onSave} saveDisabled />);
+    expect(screen.getByTestId("button-save-as-scenario")).toBeDisabled();
+  });
+  it("omits the button without a handler", () => {
+    render(<OlderRunBanner run={1} total={2} onGoLatest={vi.fn()} />);
+    expect(screen.queryByTestId("button-save-as-scenario")).toBeNull();
+  });
+});
+

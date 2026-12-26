@@ -5,8 +5,17 @@
  * and the scenario chip's Solving button reopens the progress overlay. The job responses are
  * controlled (synthetic enqueue + held poll), as in solve-overlay-contract.spec.ts, so the solve
  * is guaranteed still running when asserted; real CBC timing belongs to pytest.
+ *
+ * MPF-2 (F7/F14/F16): Results entries are reachable before a run (NoResultsNotice), the scenario menu
+ * is a visible tab stop, and the header title is whole (wrapped at most to two lines) for all 8 chapters
+ * with a two-run stepper visible. Solved results are seeded from e2e/fixtures/solved, never solved.
  */
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { test, expect, type Page } from "./fixtures";
+import { CHAPTERS } from "../src/lib/chapters";
+import { SOLVED_MODEL_INPUTS, SUPER_SAMPLE_PATH } from "./helpers/solvedModelInputs";
 
 test.use({ actionTimeout: 10_000 });
 
@@ -64,6 +73,90 @@ test.describe("MPF-1 — Run status and background solve", () => {
 
         await page.getByTestId("scenario-chip-solving").click();
         await expect(page.getByTestId("solve-progress-overlay")).toBeVisible();
+      } finally {
+        await page.unrouteAll({ behavior: "ignoreErrors" });
+        await page.request.delete(`/api/scenarios/${id}`);
+      }
+    });
+  }
+});
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const loadFixture = (modelId: string) => JSON.parse(fs.readFileSync(path.join(here, "fixtures/solved", `${modelId}.json`), "utf8"));
+
+async function createModelScenario(page: Page, modelId: string): Promise<string> {
+  const create = await page.request.post("/api/scenarios", { data: { name: `E2E MPF-2 ${modelId}`, modelId, inputs: SOLVED_MODEL_INPUTS[modelId] } });
+  expect(create.status(), await create.text()).toBe(201);
+  const id = String((await create.json()).id);
+  if (modelId === "super-model") {
+    const imp = await page.request.post(`/api/scenarios/${id}/network/import?mode=replace`, { data: JSON.parse(fs.readFileSync(SUPER_SAMPLE_PATH, "utf8")) });
+    expect(imp.status(), await imp.text()).toBe(200);
+  }
+  return id;
+}
+
+test.describe("MPF-2 — sidebar and header", () => {
+  test("F7 and F14: a pre-run Results entry opens NoResultsNotice; Tab from the scenario row reaches its visible menu", async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await registerAndGoHome(page);
+    const id = await createScenario(page);
+    try {
+      await page.goto(`/chapter-3?scenario=${id}`);
+      await expect(page.getByTestId("workspace-page")).toBeVisible({ timeout: 10_000 });
+      const output = page.getByTestId("sidebar-output-output-map");
+      await expect(output).toHaveAttribute("aria-disabled", "true");
+      await output.click({ force: true }); // Playwright treats aria-disabled as not-enabled; a student can still click it (F7)
+      await expect(page.getByTestId("no-results-notice")).toBeVisible();
+
+      const menu = page.getByTestId(`button-scenario-menu-${id}`);
+      await expect(menu).toBeVisible();
+      await page.getByTestId(`sidebar-scenario-${id}`).focus();
+      await page.keyboard.press("Tab");
+      await expect(menu).toBeFocused();
+    } finally {
+      await page.request.delete(`/api/scenarios/${id}`);
+    }
+  });
+
+  for (const chapter of CHAPTERS) {
+    test(`F16: ${chapter.modelId} title is whole at 1024 and 1440 with a two-run stepper`, async ({ page }) => {
+      test.setTimeout(90_000);
+      await registerAndGoHome(page);
+      const id = await createModelScenario(page, chapter.modelId);
+      const state = { n: 0, served0: 0 };
+      try {
+        await page.route(`**/api/scenarios/${id}/solve`, route =>
+          route.request().method() === "POST" ? route.fulfill({ status: 202, contentType: "application/json", body: JSON.stringify({ jobId: 987002 }) }) : route.fallback());
+        await page.route(`**/api/scenarios/${id}/solve-jobs/*`, route => {
+          const now = Date.now();
+          return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({
+            id: 987002, status: "succeeded", error: null, errorCode: null, errorMessage: null, resultSummary: null,
+            queuedAt: new Date(now - 2000).toISOString(), startedAt: new Date(now - 1500).toISOString(), finishedAt: new Date(now).toISOString() }) });
+        });
+        const base = loadFixture(chapter.modelId);
+        const seeds = [0, 1].map(i => ({ result: { ...base, objective: (base.objective ?? 0) + i }, solvedAt: new Date(Date.now() + i * 60_000).toISOString() }));
+        await page.route(`**/api/scenarios/${id}`, async route => {
+          if (route.request().method() !== "GET") return route.fallback();
+          const body = await (await route.fetch()).json();
+          if (state.n === 0) state.served0++;
+          await route.fulfill({ json: { ...body, ...seeds[state.n], stale: false } });
+        });
+        await page.setViewportSize({ width: 1440, height: 900 });
+        await page.goto(`${chapter.path}?scenario=${id}`);
+        await expect(page.getByTestId("workspace-page")).toBeVisible({ timeout: 15_000 });
+        // Flip to the second run only after the first seed was actually served, or a slow page load reads the second as its first.
+        await expect.poll(() => state.served0, { timeout: 15_000 }).toBeGreaterThan(0);
+        await expect(page.getByTestId("scenario-chip-name")).toBeVisible();
+        state.n = 1;
+        await page.getByTestId("button-run-optimizer").click();
+        await expect(page.getByTestId("text-result-history-position")).toHaveText("Run 2 of 2", { timeout: 30_000 });
+        const h1 = page.getByTestId("workspace-chapter-title");
+        for (const width of [1440, 1024]) {
+          await page.setViewportSize({ width, height: 900 });
+          await expect(h1).toBeVisible();
+          const whole = await h1.evaluate(el => el.scrollHeight <= el.clientHeight + 1 && el.scrollWidth <= el.clientWidth + 1);
+          expect(whole, `${chapter.title} at ${width}px`).toBe(true);
+        }
       } finally {
         await page.unrouteAll({ behavior: "ignoreErrors" });
         await page.request.delete(`/api/scenarios/${id}`);

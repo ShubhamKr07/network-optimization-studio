@@ -3550,7 +3550,8 @@ export function Workspace({ modelId, userEmail, writeLimitBytes = MAX_IMPORT_BYT
       <div className="flex min-h-0 flex-1 flex-col gap-3">
         {showStale && <StaleOutputBanner p={lastSolveP} onRunOptimizer={runOptimizer} />}
         {isBrowsingHistoryNow && (
-          <OlderRunBanner run={resultHistoryState.index + 1} total={resultHistoryState.items.length} onGoLatest={goToLatestRun} />
+          <OlderRunBanner run={resultHistoryState.index + 1} total={resultHistoryState.items.length} onGoLatest={goToLatestRun}
+            onSaveAsScenario={handleSaveAsScenario} saveDisabled={createScenario.isPending || solvePhase !== "idle"} />
         )}
         <div className="min-h-0 flex-1">{content}</div>
       </div>
@@ -4651,7 +4652,7 @@ export function Workspace({ modelId, userEmail, writeLimitBytes = MAX_IMPORT_BYT
       <header className="scnd-band flex-shrink-0">
         {/* Responsive grid (resolution #2): two tracks at md+ (summary | controls),
             collapses to one stacked column below md so nothing overflows 375px. */}
-        <div className="grid grid-cols-1 md:grid-cols-[minmax(0,1fr)_auto] items-center gap-2 md:gap-4 px-4 py-1.5 min-h-14">
+        <div className="grid grid-cols-1 md:grid-cols-[minmax(14rem,1fr)_auto] items-center gap-2 md:gap-4 px-4 py-1.5 min-h-14">
           {/* Left — back + chapter/summary */}
           <div className="flex items-center gap-2 min-w-0">
             <button onClick={() => void afterFlush(() => navigate("/"))} data-testid="button-page-back" title="Back to models"
@@ -4665,7 +4666,7 @@ export function Workspace({ modelId, userEmail, writeLimitBytes = MAX_IMPORT_BYT
                 <div data-testid="workspace-chapter-summary" className="min-w-0">
                   <div className="flex items-baseline gap-1.5 min-w-0">
                     <span className="scnd-kicker shrink-0">{activeChapter.chapter}</span>
-                    <h1 data-testid="workspace-chapter-title" className="scnd-display truncate text-[color:var(--surface-band-fg)]">{activeChapter.title}</h1>
+                    <h1 data-testid="workspace-chapter-title" className="scnd-display line-clamp-2 break-words text-[color:var(--surface-band-fg)]">{activeChapter.title}</h1>
                   </div>
                   <div data-testid="workspace-chapter-subtitle" className="truncate text-[13px] text-[color:var(--ink-300)]" title={activeChapter.description}>{activeChapter.description}</div>
                 </div>
@@ -4695,12 +4696,6 @@ export function Workspace({ modelId, userEmail, writeLimitBytes = MAX_IMPORT_BYT
                   <ChevronRight className="w-4 h-4" />
                 </button>
                 </>)}
-                {canGoForwardResult && (
-                  <button type="button" data-testid="button-save-as-scenario" onClick={handleSaveAsScenario} disabled={createScenario.isPending || solvePhase !== "idle"}
-                    className="text-xs border border-[color:var(--ink-500)] text-[color:var(--ink-300)] rounded px-2 py-1 hover:bg-white/10 hover:text-[color:var(--surface-band-fg)]">
-                    Save this run as a new scenario
-                  </button>
-                )}
               </div>
             )}
             <button type="button" data-testid="button-undo" onClick={handleUndo}

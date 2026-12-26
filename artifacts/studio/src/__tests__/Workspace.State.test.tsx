@@ -199,7 +199,7 @@ describe("Workspace — MPR-5 state and navigation", () => {
   it("disables results until the scenario has any run", () => {
     mockScenarios([{ ...baseScenario, result: null, stale: false }]);
     renderWorkspace();
-    expect(screen.getByTestId("sidebar-output-output-map")).toBeDisabled();
+    expect(screen.getByTestId("sidebar-output-output-map")).toHaveAttribute("aria-disabled", "true"); // MPF-2 F7
   });
 
   it("flags a name that disagrees with P (F8) and its Rename action starts the sidebar rename", () => {

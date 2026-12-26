@@ -42,7 +42,10 @@ export function NoResultsNotice({ onRunOptimizer, disabledReason }: { onRunOptim
 }
 
 // Shown on every result view while the stepper is parked on an earlier run (spec §3.2).
-export function OlderRunBanner({ run, total, onGoLatest }: { run: number; total: number; onGoLatest: () => void }) {
+export function OlderRunBanner({ run, total, onGoLatest, onSaveAsScenario, saveDisabled }: {
+  run: number; total: number; onGoLatest: () => void;
+  onSaveAsScenario?: () => void; saveDisabled?: boolean;
+}) {
   return (
     <div
       role="status"
@@ -55,6 +58,11 @@ export function OlderRunBanner({ run, total, onGoLatest }: { run: number; total:
       <Button size="sm" variant="outline" onClick={onGoLatest} data-testid="button-go-latest-run">
         Go to latest run
       </Button>
+      {onSaveAsScenario && (
+        <Button size="sm" variant="outline" data-testid="button-save-as-scenario" onClick={onSaveAsScenario} disabled={saveDisabled}>
+          Save this run as a new scenario
+        </Button>
+      )}
     </div>
   );
 }

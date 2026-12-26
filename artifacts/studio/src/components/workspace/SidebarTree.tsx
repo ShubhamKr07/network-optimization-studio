@@ -101,7 +101,8 @@ function entryClass({
     // The rail list scrolls (MPR-10b); see the module note above.
     ? "w-full min-h-11 flex items-center justify-center py-1.5 border-l-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
     : "w-full min-h-11 flex items-center text-left px-3 py-1.5 border-l-2";
-  if (disabled) return `${base} border-transparent text-muted-foreground/40 cursor-not-allowed`;
+  // F7 — a pre-run Results entry is muted but readable and still clickable (it opens "No results yet").
+  if (disabled) return `${base} border-transparent text-muted-foreground cursor-pointer hover:bg-muted/60`;
   return active
     ? `${base} bg-[color:var(--surface-selected)] text-[color:var(--primary-hover)] font-medium border-[color:var(--focus-ring)]`
     : `${base} border-transparent text-muted-foreground hover:bg-muted/60 hover:text-foreground`;
@@ -139,8 +140,8 @@ function EntryRow({
       <button
         type="button"
         data-testid={`sidebar-${kind}-${entry.id}`}
-        disabled={disabled}
         aria-disabled={disabled}
+        title={disabled ? "No results yet. Open it to see how to get them." : undefined}
         aria-current={active}
         data-roving
         data-roving-key={`${kind[0]}:${entry.id}`}
@@ -242,7 +243,7 @@ export function SidebarTree({
   const validKeys = new Set<string>([
     ...scenarios.map(s => `s:${s.id}`),
     ...inputs.map(e => `i:${e.id}`),
-    ...(hasAnyRun ? outputs.map(e => `o:${e.id}`) : []),
+    ...outputs.map(e => `o:${e.id}`),
   ]);
   const tabStopKey =
     rovingKey && validKeys.has(rovingKey)
@@ -267,7 +268,7 @@ export function SidebarTree({
   }, [activeScenarioId, collapsed, scenarios.length]);
 
   const scenarioList = (
-    <ul>
+    <ul aria-label="Scenarios">
       {scenarios.map(s => (
         <ScenarioRow
           key={s.id}
@@ -297,6 +298,7 @@ export function SidebarTree({
     <nav
       id="workspace-sidebar"
       data-testid="sidebar-tree"
+      aria-label="Scenarios, inputs and results"
       data-collapsed={collapsed}
       onKeyDown={onNavKeyDown}
       onFocus={e => { const k = (e.target as HTMLElement).dataset.rovingKey; if (k) setRovingKey(k); }}
@@ -396,7 +398,7 @@ export function SidebarTree({
 
       <div className={collapsed ? "min-h-0 flex-1 overflow-y-auto overflow-x-hidden" : "contents"} data-testid="sidebar-entries-scroll">
       <SidebarSection title="Inputs" testid="sidebar-section-inputs" collapsed={collapsed}>
-        <ul>
+        <ul aria-label="Inputs">
           {inputs.map(entry => (
             <EntryRow
               key={entry.id}
@@ -422,7 +424,7 @@ export function SidebarTree({
           </span>
         ) : undefined}
       >
-        <ul>
+        <ul aria-label="Results">
           {outputs.map(entry => (
             <EntryRow
               key={entry.id}
@@ -651,11 +653,10 @@ function ScenarioRow({
               type="button"
               data-testid={`button-scenario-menu-${scenario.id}`}
               aria-label={`Actions for ${scenario.name}`}
-              // F22 — reached with Shift+F10 / ContextMenu on the row, not a tab stop of its own.
-              tabIndex={-1}
-              className={`flex h-11 w-11 flex-shrink-0 items-center justify-center rounded text-muted-foreground hover:text-foreground focus-visible:opacity-100 ${
-                isActive || menuOpen ? "" : "opacity-0 group-hover:opacity-100"
-              }`}
+              title="Rename, duplicate or delete"
+              // F14 — always visible; a tab stop only on the roving row (F22 keeps one stop per sidebar).
+              tabIndex={roving && tabStop ? 0 : -1}
+              className="flex h-11 w-11 flex-shrink-0 items-center justify-center rounded text-muted-foreground hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
             >
               <MoreHorizontal className="w-3.5 h-3.5" />
             </button>
