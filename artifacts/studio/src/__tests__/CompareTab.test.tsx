@@ -7,6 +7,7 @@ import * as clientCsv from "@/lib/clientCsv";
 import * as useToast from "@/hooks/use-toast";
 import { chooseDownload } from "@/__tests__/helpers/downloadMenu";
 import type { Scenario, SolveResult } from "@workspace/api-client-react";
+import { COMPARE_NEEDS_TWO } from "@/lib/compareGate";
 import { UnitProvider } from "@/contexts/UnitContext";
 import { ExportProvider } from "@/contexts/ExportContext";
 import { makeExportProviderValue } from "@/__tests__/helpers/renderWithExportProvider";
@@ -1147,8 +1148,20 @@ describe("CompareTab — pinned current, diffs, deltas, reused (MPR-6)", () => {
 
   it("MPR-10b F12: a lone scenario gets a how-to-add prompt instead of a one-column table", () => {
     renderTab({ scenarios: [current], modelId: "p-median-us" });
-    expect(screen.getByTestId("compare-single-empty")).toHaveTextContent("Compare needs a second scenario");
+    expect(screen.getByTestId("compare-locked-notice")).toHaveTextContent(COMPARE_NEEDS_TWO);
+    expect(screen.getByTestId("compare-locked-notice")).toHaveTextContent("Duplicate");
     expect(screen.queryByTestId("cost-summary-compare-table")).not.toBeInTheDocument();
+  });
+
+  it("MUX-2: two scenarios but only one solved is still locked; the notice takes focus (N14) and Tab leaves it quickly", async () => {
+    renderTab({ scenarios: [current, unsolved], modelId: "p-median-us" });
+    const notice = screen.getByTestId("compare-locked-notice");
+    expect(notice).toHaveTextContent(COMPARE_NEEDS_TWO);
+    expect(notice).toHaveAttribute("role", "status");
+    expect(notice).toHaveAttribute("tabindex", "-1");
+    expect(notice).toHaveFocus();
+    await userEvent.tab();
+    expect(notice).not.toHaveFocus();
   });
 
   it("MPR-10b F12: two bandless scenarios show no band-mismatch footnote", () => {

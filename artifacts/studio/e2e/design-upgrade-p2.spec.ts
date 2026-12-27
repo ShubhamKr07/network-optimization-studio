@@ -613,8 +613,8 @@ test.describe("DU-2.9 — Phase 2 real-browser QA", () => {
       const id = await createScenario(page, modelId, inputs, `E2E DU-2.9 ${modelId}`);
       const siblingId = await createScenario(page, modelId, SOLVED_MODEL_INPUTS[modelId], `E2E DU-2.9 sibling ${modelId}`);
       try {
-        await seedSolvedResult(page, id, fixture);
-        await seedSolvedResult(page, siblingId, fixture);
+        await seedSolvedResult(page, id, fixture, { inList: true });
+        await seedSolvedResult(page, siblingId, fixture, { inList: true });
         await openWorkspace(page, chapter.path, id);
 
         const inputEntries = await page.locator('[data-testid^="sidebar-input-"]').evaluateAll(els => els.map(e => e.getAttribute("data-testid")!));

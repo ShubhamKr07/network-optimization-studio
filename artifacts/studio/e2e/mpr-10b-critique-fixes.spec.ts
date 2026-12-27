@@ -138,13 +138,16 @@ test("F12: Compare with a single scenario says how to add another", async ({ pag
   await page.setViewportSize({ width: 1440, height: 900 });
   const id = await setup(page, "f12");
   await open(page, id, "sidebar-output-compare");
-  const empty = page.getByTestId("compare-single-empty");
+  const empty = page.getByTestId("compare-locked-notice");
   await expect(empty).toBeVisible({ timeout: T });
   await expect(empty).toContainText("Duplicate");
   await expect(page.getByTestId("cost-summary-compare-bands-note")).toHaveCount(0);
-  // a second scenario replaces the prompt with the picker
+  // a second scenario that is SOLVED replaces the notice with the picker (an unsolved one would not: MUX-2)
   const second = await page.request.post("/api/scenarios", { data: { name: "E2E f12 second", modelId: "p-median-us", inputs: SOLVED_MODEL_INPUTS["p-median-us"] } });
   expect(second.status()).toBe(201);
+  const secondId = String((await second.json()).id);
+  await seedSolvedResult(page, id, fixture("p-median-us"), { inList: true });
+  await seedSolvedResult(page, secondId, fixture("p-median-us"), { inList: true });
   await page.reload();
   await page.getByTestId("sidebar-output-compare").click({ timeout: T });
   await expect(page.getByTestId("compare-picker")).toBeVisible({ timeout: T });
@@ -167,7 +170,8 @@ test("rail: a short window scrolls the icon rail and the focused entry stays in 
   const entries = scroller.locator("[data-roving]");
   await entries.first().focus();
   const n = await entries.count();
-  await expect(entries.nth(n - 1)).toBeEnabled({ timeout: T }); // the seeded result has arrived
+  // the seeded result has arrived: Cost summary loses its pre-run reason (toBeEnabled would be vacuous, and Compare keeps its own reason with one scenario)
+  await expect(page.getByTestId("sidebar-output-cost-summary")).not.toHaveAttribute("aria-describedby", /sidebar-reason-/, { timeout: T });
   for (let i = 0; i < n; i++) await page.keyboard.press("ArrowDown");
   const last = entries.nth(n - 1);
   await expect(last).toBeFocused();

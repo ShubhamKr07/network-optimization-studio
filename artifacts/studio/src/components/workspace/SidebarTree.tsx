@@ -28,6 +28,8 @@ interface SidebarTreeProps {
    * "inputs changed" tag on the Results heading.
    */
   hasAnyRun: boolean;
+  /** MUX-2: entry id -> why it cannot be used yet. Muted, described and still focusable/clickable (like the pre-run Results). */
+  outputReasons?: Record<string, string>;
   stale?: boolean;
   /** Tablet widths: expanding overlays the content instead of pushing it (F35). */
   overlay?: boolean;
@@ -117,6 +119,7 @@ function EntryRow({
   collapsed,
   active,
   disabled,
+  reason,
   onOpen,
   tabStop,
 }: {
@@ -125,6 +128,8 @@ function EntryRow({
   collapsed: boolean;
   active: boolean;
   disabled: boolean;
+  /** Why the entry is muted (title + sr-only description); only set when `disabled`. */
+  reason?: string;
   onOpen: (entry: SidebarEntry) => void;
   /** F22 — roving tabindex: is this the sidebar's single tab stop. */
   tabStop: boolean;
@@ -143,7 +148,7 @@ function EntryRow({
       <button
         type="button"
         data-testid={`sidebar-${kind}-${entry.id}`}
-        title={disabled ? NO_RESULTS_REASON : undefined}
+        title={disabled ? reason : undefined}
         aria-describedby={disabled ? reasonId : undefined}
         aria-current={active}
         data-roving
@@ -155,7 +160,7 @@ function EntryRow({
         <Icon className={`w-3.5 h-3.5 flex-shrink-0 ${collapsed ? "" : "mr-2"}`} aria-hidden="true" />
         <span className={collapsed ? labelPillClass : "truncate"} style={collapsed && pillPos ? pillPos : undefined}>{entry.label}</span>
       </button>
-      {disabled && <span id={reasonId} className="sr-only">{NO_RESULTS_REASON}</span>}
+      {disabled && <span id={reasonId} className="sr-only">{reason}</span>}
     </li>
   );
 }
@@ -172,6 +177,7 @@ export function SidebarTree({
   inputs,
   outputs,
   hasAnyRun,
+  outputReasons,
   stale = false,
   overlay = false,
   renameSignal,
@@ -436,7 +442,8 @@ export function SidebarTree({
               kind="output"
               collapsed={collapsed}
               active={entry.id === activeEntityId}
-              disabled={!hasAnyRun}
+              disabled={!hasAnyRun || !!outputReasons?.[entry.id]}
+              reason={[!hasAnyRun && NO_RESULTS_REASON, outputReasons?.[entry.id]].filter(Boolean).join(" ")}
               tabStop={`o:${entry.id}` === tabStopKey}
               onOpen={onOpenOutput}
             />

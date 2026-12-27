@@ -127,6 +127,7 @@ export function DataTable<T>({
   tableId,
   search,
   searchNoun,
+  hideSearch,
   defaultSort,
 }: DataTableProps<T>) {
   const actionSlot = useContext(ToolbarActionSlot);
@@ -230,7 +231,7 @@ export function DataTable<T>({
   const noMatch = rows.length > 0 && filteredRows.length === 0;
   // SCU-2.P3.7 (spec B2.2 exception) — no filterable column, no filter menu.
   const showFilter = rows.length > FILTER_ROW_THRESHOLD && descriptors.length > 0;
-  const showSearch = rows.length > FILTER_ROW_THRESHOLD;
+  const showSearch = !hideSearch && rows.length > FILTER_ROW_THRESHOLD;
   const noun = searchNoun ?? countNoun ?? "rows";
 
   const renderTable = (

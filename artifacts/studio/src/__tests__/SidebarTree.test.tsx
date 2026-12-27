@@ -637,3 +637,32 @@ describe("SidebarTree scenario list cap (MPR-10c F6)", () => {
     expect((spy.mock.contexts[0] as HTMLElement).getAttribute("data-testid")).toBe("sidebar-scenario-11");
   });
 });
+
+describe("SidebarTree: output reasons (MUX-2)", () => {
+  it("a reasoned output is muted, described, keyboard-reachable, not aria-disabled, and still opens", async () => {
+    const props = baseProps();
+    render(<SidebarTree {...props} hasAnyRun={true} outputReasons={{ flows: "Needs two." }} />);
+    const el = screen.getByTestId("sidebar-output-flows");
+    expect(el).toHaveAttribute("title", "Needs two.");
+    expect(el).not.toHaveAttribute("aria-disabled");
+    expect(el).not.toBeDisabled();
+    const id = el.getAttribute("aria-describedby")!;
+    expect(document.getElementById(id)).toHaveClass("sr-only");
+    expect(document.getElementById(id)).toHaveTextContent("Needs two.");
+    expect(screen.getByTestId("sidebar-output-open-warehouses")).not.toHaveAttribute("title");
+    await userEvent.click(el);
+    expect(props.onOpenOutput).toHaveBeenCalledWith(props.outputs[1]);
+  });
+
+  it("is reachable by arrow keys", async () => {
+    render(<SidebarTree {...baseProps()} hasAnyRun={true} outputReasons={{ flows: "Needs two." }} />);
+    screen.getByTestId("sidebar-output-open-warehouses").focus();
+    await userEvent.keyboard("{ArrowDown}");
+    expect(screen.getByTestId("sidebar-output-flows")).toHaveFocus();
+  });
+
+  it("joins the pre-run reason with the entry reason", () => {
+    render(<SidebarTree {...baseProps()} hasAnyRun={false} outputReasons={{ flows: "Needs two." }} />);
+    expect(screen.getByTestId("sidebar-output-flows").getAttribute("title")).toMatch(/^No results yet\..* Needs two\.$/);
+  });
+});

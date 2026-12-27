@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { AskChip } from "@/components/workspace/watbot/AskChip";
 import type { GetDatasetParams, Scenario, SolveResult } from "@workspace/api-client-react";
 import { getGetDatasetQueryKey, useGetDataset, useListModels } from "@workspace/api-client-react";
@@ -15,6 +15,7 @@ import { buildCompareCsv, buildCompareJson } from "@/lib/compareCsv";
 import { downloadAs } from "@/lib/clientCsv";
 import { toast } from "@/hooks/use-toast";
 import { describeWriteError } from "@/lib/describeWriteError";
+import { COMPARE_NEEDS_TWO, solvedCount } from "@/lib/compareGate";
 import { MetricLabel } from "@/components/workspace/ResultCard";
 import { DataTable } from "@/components/data-table/DataTable";
 import { DownloadMenu } from "@/components/data-table/DownloadMenu";
@@ -176,6 +177,10 @@ export function CompareTab({ scenarioId, modelId, scenarios = [], isBrowsingHist
     </div>
   );
 
+  const noticeRef = useRef<HTMLDivElement>(null);
+  const locked = !isBrowsingHistory && solvedCount(sameModelScenarios, modelId ?? "") < 2;
+  useEffect(() => { if (locked) noticeRef.current?.focus(); }, [locked]);
+
   const bar = (download: ReactNode) => (
     <div className="flex items-center justify-between gap-2 p-2 border-b flex-shrink-0" data-testid="compare-bar">
       <span className="text-sm font-medium">Compare scenarios</span>
@@ -183,13 +188,20 @@ export function CompareTab({ scenarioId, modelId, scenarios = [], isBrowsingHist
     </div>
   );
 
-  // MPR-10b (F12): with no second scenario there is nothing to compare; say how to get one.
-  if (!isBrowsingHistory && sameModelScenarios.length < 2) {
+  // MUX-2 (D-8, N14): fewer than two SOLVED scenarios -> nothing to compare; say how to get one.
+  // The notice takes focus on open so a keyboard user lands on it, not on the page top.
+  if (locked) {
     return (
       <div className="flex min-h-0 flex-1 flex-col" data-testid="compare-tab">
         {bar(null)}
-        <div className="m-4 max-w-prose rounded-md border border-dashed p-4 text-sm" data-testid="compare-single-empty">
-          <p className="font-medium">Compare needs a second scenario.</p>
+        <div
+          ref={noticeRef}
+          tabIndex={-1}
+          role="status"
+          className="m-4 max-w-prose rounded-md border border-dashed p-4 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          data-testid="compare-locked-notice"
+        >
+          <p className="font-medium">{COMPARE_NEEDS_TWO}</p>
           <p className="mt-1 text-muted-foreground">
             Duplicate this scenario from its ⋯ menu in the sidebar (or use New scenario), change an input, and solve it.
             Both runs then appear here side by side.
@@ -485,6 +497,7 @@ export function CompareTab({ scenarioId, modelId, scenarios = [], isBrowsingHist
           columns={compareColumns(compareScenarios, scenarioId)}
           tableId="cost-summary-compare"
           countNoun="metrics"
+          hideSearch
           footer={
             // F12: only when two or more columns carry bands that disagree; a lone column or a bandless model has no mismatch.
             !sharedBands && compareScenarios.length >= 2 && results.some(r => bandBoundaries(r).length > 0) && (

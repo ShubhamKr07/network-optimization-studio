@@ -921,3 +921,13 @@ describe("MPF-7 belowToolbar slot", () => {
     expect(screen.getByTestId("tb").nextElementSibling).toBe(below);
   });
 });
+
+describe("DataTable: hideSearch (MUX-2)", () => {
+  it("renders the search box above the threshold by default and never with hideSearch", () => {
+    const { unmount } = renderTable({ rows: makeRows(11) });
+    expect(document.querySelector("input[type=search]")).not.toBeNull();
+    unmount();
+    renderTable({ rows: makeRows(11), hideSearch: true });
+    expect(document.querySelector("input[type=search]")).toBeNull();
+  });
+});

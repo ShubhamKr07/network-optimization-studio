@@ -184,7 +184,8 @@ describe("Workspace — MPR-5 state and navigation", () => {
     mockScenarios([{ ...baseScenario, result: solvedResult, stale: true }]);
     renderWorkspace();
     fireEvent.click(screen.getByTestId("sidebar-output-compare"));
-    expect(screen.getByRole("status")).toHaveTextContent("Your inputs changed after this result.");
+    // MUX-2: the locked Compare notice is also role="status" (one solved scenario), so address the banner by testid.
+    expect(screen.getByTestId("stale-output-banner")).toHaveTextContent("Your inputs changed after this result.");
     expect(screen.getByTestId("compare-tab")).toBeInTheDocument();
   });
 

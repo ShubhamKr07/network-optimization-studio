@@ -47,6 +47,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { ToastAction } from "@/components/ui/toast";
+import { compareLockReason, solvedCount } from "@/lib/compareGate";
 import { SidebarTree, type SidebarEntry } from "@/components/workspace/SidebarTree";
 import { AskChip, WatBotAskContext } from "@/components/workspace/watbot/AskChip";
 import { WatBotPanel } from "@/components/workspace/watbot/WatBotPanel";
@@ -1671,6 +1672,8 @@ export function Workspace({ modelId, userEmail, writeLimitBytes = MAX_IMPORT_BYT
   // O3 / MPR-5 — a stale result stays viewable under a banner, so the sidebar gate and the result
   // views' blank-out gate are "has ANY run"; `hasFreshSolvedRun` only decides whether the banner shows.
   const hasAnyRun = currentScenario?.result != null;
+  // MUX-2 (D-8): Compare stays listed but muted until two scenarios of this model have a stored result.
+  const compareReason = compareLockReason(solvedCount(scenarios ?? [], modelId));
   // F8 — the P the scenario's name claims, when it disagrees with its real P.
   const scenarioP = activeModelManifest?.capabilities?.supportsP ? (pFromInputs(currentScenario?.inputs as Record<string, unknown> | null) ?? null) : null;
   const nameClaimsP = currentScenario ? nameMismatchP(currentScenario.name, scenarioP) : null;
@@ -4788,6 +4791,7 @@ export function Workspace({ modelId, userEmail, writeLimitBytes = MAX_IMPORT_BYT
               (activeModelManifest?.capabilities?.outputGrids ?? []).includes(OUTPUT_ENTITY_TO_CAPABILITY[e.id]),
           )}
           hasAnyRun={hasAnyRun}
+          outputReasons={compareReason ? { compare: compareReason } : undefined}
           stale={hasAnyRun && !hasFreshSolvedRun}
           overlay={isRail}
           renameSignal={renameSignal}
