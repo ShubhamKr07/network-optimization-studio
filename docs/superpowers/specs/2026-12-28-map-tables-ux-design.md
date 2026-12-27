@@ -27,11 +27,19 @@ Out of scope: any solver (`solve.py`) logic change, new models, the P3 backlog, 
 | D-2 | **Add entity:** the dialog offers BOTH city/ZIP search (fills coordinates) AND a "Pick on map" button. | MUX-7 |
 | D-3 | **Distance method:** every model except `delivery-teaching-us` (OQ-1, owner: excluded, with a note saying why) gets the toggle with options Textbook (the book matrix, the DEFAULT, so `e2e_accuracy.py` stays untouched), Road distances and Haversine. | MUX-9, 10, 11, 12 |
 | D-4 | **Road distances:** fetched ONCE per model base network through OpenRouteService and cached server-side in a new table shared by all users; pairs from scenario-added entities are fetched on demand and cached. `ORS_API_KEY` on `nos-api` is an owner action. | MUX-11, 12 |
-| D-5 | **Overrides:** the Override column and the add-override forms are REMOVED from distance tables. The table is read-only for the chosen method. Overrides arrive only through Import (a file). Saved overrides are kept, still applied, and shown as overrides. | MUX-8 |
+| D-5 | **Overrides:** the Override column and the add-override forms are REMOVED from distance tables. The table is read-only for the chosen method. Overrides arrive only through Import (a file), except the inline form for unroutable road pairs (D-18). Saved overrides are kept, still applied, and shown as overrides. | MUX-8 |
 | D-6 | **WatBot launcher:** opening it shows the CURRENT docked panel (narrows the page; a sheet on tablet), not an in-map card. The Ask chips (result sentence, Compare table, first-run screen) stay and still open the docked panel. This supersedes only the ENTRY POINT of MPR decision O6; the panel itself, the tablet sheet and the starters are unchanged. | MUX-3 |
 | D-7 | **TWO pushes** (OQ-9, owner). Push 1: UI, P3s, F19, Textbook/Haversine, read-only tables; no schema change, no ORS. Push 2: road cache table, endpoints, Road UI and the Super move, after the manual schema push and `ORS_API_KEY`. Each push has its own merge, review, approvals and deploy record. | P1–P12 |
 | D-16 | **Super moves onto the shared road cache** (the per-scenario cache is rejected); existing per-scenario data is kept readable (§7.4b). | MUX-11, MUX-12 |
 | D-17 | **Names unique per student per model** (OQ-12). | MUX-14 |
+| D-18 | **Unroutable road pairs (OQ-2):** the solve is BLOCKED and the pairs are listed, and the student is prompted to enter the missing distances in a small inline form that lists ONLY those pairs, one input each. Saved values are stored as overrides for that scenario; the main Distances table stays read-only. **A narrow, deliberate exception to D-5 (no manual entry), chosen explicitly by the owner.** Push 2. | MUX-11, MUX-12 |
+| D-19 | **Clear overrides (OQ-3):** the Import menu gets "Clear Overrides", with a confirmation that says how many will be cleared. | MUX-8 |
+| D-20 | **Search scope (OQ-4):** city/ZIP search for US models only; Brazil and Australia show a short note that search is not available there and to use Pick on map. | MUX-7 |
+| D-21 | **Not-proven-optimal warning (OQ-5):** a one-line warning stays visible outside Solver details (S-11 confirmed). | MUX-4 |
+| D-22 | **Glyph roles (OQ-6):** warehouse glyph for mines and refineries, customer glyph for stations; the fixed gold mine keeps its star. | MUX-6 |
+| D-23 | **Super distance table (OQ-7):** Super's distance Add form is removed; import only, like every other distance table. | MUX-8 |
+| D-24 | **Band toggles (OQ-10):** switching a distance band off hides its lane lines AND fades the customers served in that band. | MUX-5 |
+| D-25 | **Help text on sortable headings (OQ-11):** no new info button in a sortable header; term help text goes UNDER the table. MPF-9's existing header `term` buttons stay as they are (see §15, Decision notes). | MUX-17 |
 | D-8 | The Compare search box is removed and the sidebar entry is gated (requests 8 and 9). | MUX-2 |
 | D-9 | F24 reverses MPR O13: plain wording replaces "(reused)" in the runtime cell and the Compare CSV `reused` row; also "No incumbent" and "Branching and bounding". | MUX-13 |
 | D-10 | F30: auto-suffix duplicate scenario names on create, duplicate and rename, with a note; unique per student per model (D-17). | MUX-14 |
@@ -57,7 +65,7 @@ D-5 supersedes MPF decision O18 (typed-id-free add-override forms) for the four 
 | S-8 | **Compare unlock rule:** the entry unlocks when two scenarios of the active model have a stored `result` (not `null`), whether or not they are stale. Stale and no-plan scenarios are explained inside the Compare view by `compareEligibility` (`CompareTab.tsx:112`); locking the entry on them would hide that explanation. |
 | S-9 | **Add-entity types come from the model:** Plant, Warehouse and Customer appear only where the model has that role (table in §6.3). Delivery keeps no add (`fixedGeography`, `InputMapTab.tsx:673-690`). |
 | S-10 | **Customer glyph size:** the customer glyph keeps the demand scale but never renders under 14 px, because a 12 px glyph (today's `FIXED_CUSTOMER_RADIUS = 6`, `EntityMarkers.tsx:74`) is not legible. |
-| S-11 | **Non-optimal result stays visible.** When quality is not "Proven optimal", a one-line quality warning stays outside "Solver details". Hiding "stopped early" inside a collapsed section would let a student read an unproven plan as final. Owner to confirm (OQ-5). |
+| S-11 | **(Owner confirmed, D-21.) Non-optimal result stays visible.** When quality is not "Proven optimal", a one-line quality warning stays outside "Solver details". Hiding "stopped early" inside a collapsed section would let a student read an unproven plan as final. Owner to confirm (OQ-5). |
 
 ## 4. Output Map summary (request 1)
 
@@ -82,7 +90,7 @@ The "Overall avg distance" line (`output-map-overall-avg`) moves into Solver det
 
 - **Collapsed legend** is a filled pill in the app's primary token (`--primary`, `index.css:209` light, `:367` dark) labelled "Legend". `MapLegend.tsx:317-330` is today a bordered card with an uppercase title; the collapsed state becomes a pill with `text-primary-foreground`. Contrast is checked in both themes in MUX-18.
 - **Distance bands leave the Legend.** `renderBandSection` (`MapLegend.tsx:252`) and the `showRouteGroup` block (`:250`, `:371`) are deleted from the Legend and rebuilt as `DistanceBandBar`, rendered INSIDE `NetworkMap` (so the PNG export, which captures `mapRef`, still carries the key to the lane colours).
-- **The bar** spans the map width, sits above Leaflet's attribution line (the OpenStreetMap attribution must stay visible, `NetworkMap.tsx:770`), and is always visible when the result has lanes. Each band swatch is a toggle button (`aria-pressed`) that shows or hides the lanes in that band; two-echelon models get a second row for the inbound bands (the `inboundBands` section today). The existing lane-colour control (Band/Leg/Plain, `OutputMapTab.tsx:545-556`) and the Lanes checkbox stay in the top-left toggles panel.
+- **The bar** spans the map width, sits above Leaflet's attribution line (the OpenStreetMap attribution must stay visible, `NetworkMap.tsx:770`), and is always visible when the result has lanes. Each band swatch is a toggle button (`aria-pressed`) that shows or hides the lanes in that band AND fades or restores the customers served in that band (D-24; "served in the band" is read from the result's assignments, the same data the bands classify); two-echelon models get a second row for the inbound bands (the `inboundBands` section today). The existing lane-colour control (Band/Leg/Plain, `OutputMapTab.tsx:545-556`) and the Lanes checkbox stay in the top-left toggles panel.
 - The band labels still come from `bandRangeLabel`/`bandTextFor` (one units authority, DU-2.2); bands remain a reporting lens, so hiding a band never changes a result (root Gotcha).
 
 ## 6. Add entities (request 3)
@@ -95,7 +103,7 @@ Four map variants each render a "Add on map:" label and two or three `ToggleChip
 - Choosing a type opens the existing create dialog for that type (`CreateEntityDialog` table source for the seven models; `SuperEntityDialog` for Super). Both dialogs gain ONE shared `LocationSearchField` (a combobox: type a city or a five-digit ZIP, pick a result, latitude and longitude fill) and a "Pick on map" button.
 - **Pick on map:** the dialog hides, the map shows the existing armed status bar ("Click a map location, Esc to cancel", `armed-status-bar`), the next click returns to the dialog with the coordinates set. A keyboard-only student uses the search field or the typed latitude/longitude fields, which stay.
 - **ZIP data:** a ZIP centroid file generated from the US Census 2023 ZCTA gazetteer (public domain, the same source family as the city file), loaded lazily the first time the search field takes focus. Size is not yet measured; MUX-7 Step 1 measures it and sets the budget (≤ 400 KB gzip, else server lookup).
-- **Non-US models** (`p-median-brazil`, `two-echelon-gold-au`) get no city/ZIP search, because the gazetteer is US-only; they keep "Pick on map" and typed coordinates (OQ-4).
+- **Non-US models** (`p-median-brazil`, `two-echelon-gold-au`) get no city/ZIP search, because the gazetteer is US-only. The dialog shows a short note in place of the search field: "City and ZIP search is not available for this model. Use Pick on map, or type the latitude and longitude." They keep "Pick on map" and typed coordinates (D-20).
 
 ### 6.3 Types per model
 
@@ -166,8 +174,14 @@ Today Super stores `inputs.roadDistances = { fetchedAt, profile, coords, pairs }
   The first says how many students are affected and how many pairs adoption can copy; the second must return no rows before the push (queue check).
 
 
+### 7.4c Unroutable pairs: block, list, and a narrow entry form (D-18)
+- When Road is selected and some required pairs are cached as "no route", a solve is BLOCKED by precheck with a readable sentence ("No road route exists for N pairs. Enter a distance for each below, or choose another method.") and the response lists the pairs.
+- The Road panel shows an inline form that lists ONLY those pairs: From, To (city names with the id as the quiet second line), and one distance input each, in the student's display unit (converted to the model's canonical unit with the one units authority, never hand-rolled). Each value must be a positive number; the form refuses empty, zero and negative values with a message under the field.
+- Saving writes one override row per pair into the scenario's own `distanceOverrides` (or `laneCostOverrides` for transport-coal) through the normal scenario update, so ownership filtering is the existing one (a non-owned scenario is 404). The main Distances table stays read-only and shows these rows with Source "Entered override" (a new value of `DistanceSource`, used only for rows created by this form). "Clear Overrides" removes them too, which re-blocks the solve for those pairs.
+- This is the ONE place a student types a distance. It is a narrow exception to D-5 that the owner chose explicitly; it does not reintroduce the Override column or the Add forms. Push 2.
+
 ### 7.5 Tables (request 4, override removal)
-Distance tables become read-only. The columns are From, To, Distance and Source. Source reads "Textbook", "Road", "Haversine", "Imported override" or "Estimated" (a stand-in under Textbook). The Override column header (`HEADER.override`, `components/data-table/vocabulary.ts:8`), `DistanceOverrideCell` and its Jade analogue, the `+ Add distance override` buttons and inline forms (`DistancesTab.tsx:590-600`, `JadeDistancesTab.tsx:677-687`, `LegDistancesTab.tsx:338-348`, `LaneCostsTab.tsx:341-351`) and their `input-new-*` fields go. Saved overrides still apply and show "Imported override". Import and Export stay.
+Distance tables become read-only. The columns are From, To, Distance and Source. Source reads "Textbook", "Road", "Haversine", "Imported override" or "Estimated" (a stand-in under Textbook). The Override column header (`HEADER.override`, `components/data-table/vocabulary.ts:8`), `DistanceOverrideCell` and its Jade analogue, the `+ Add distance override` buttons and inline forms (`DistancesTab.tsx:590-600`, `JadeDistancesTab.tsx:677-687`, `LegDistancesTab.tsx:338-348`, `LaneCostsTab.tsx:341-351`) and their `input-new-*` fields go. Saved overrides still apply and show "Imported override". Import and Export stay, and the Import menu gains "Clear Overrides" (D-19): it asks "Clear N distance overrides from this scenario?" (N counted from the scenario's saved rows) and, on confirm, writes an empty override list through the normal scenario update. Super's Add form is removed too (D-23).
 
 Under a non-Textbook method, saved rows flagged `estimated: true` (Textbook-era stand-ins) are ignored for solving and display the method's value; imported rows (no `estimated`) win over every method.
 
@@ -239,12 +253,13 @@ Source: the MPF re-critique (30/40: P1 1, P2 8, P3 22), summarised in my own wor
 | F33 | Super's Reset costs is stranded and its subtitle truncates | MUX-13 |
 | N11 | 11 px text on 200+ elements | MUX-15 (12 px floor, whole-tree guard) |
 | N12 | 14–20 px targets (checkboxes, term triggers, sort, delete) | MUX-15 (24 px floor, whole-tree guard) |
-| F19 gap | No term tooltips on JADE per-product demand columns or Super tables | MUX-17 |
+| F19 gap | No term help on JADE per-product demand columns or Super tables | MUX-17 (help text under the table, D-25) |
 
 N11 and N12 also bind the new controls of this bundle (launcher, Legend pill, Add Entities, band swatches, summary toggle).
 
 **Decision notes.**
 - **S-12 (F30, server):** the suffix is computed in the same transaction as the write, under a per-user-and-model advisory lock, at all three write sites (create, clone, rename); the response's `name` carries the result and the studio shows the note by comparing it with what was typed. No OpenAPI change.
+- **Correction and D-25 (F19):** the repository ALREADY has `ColumnDef.term` (`components/data-table/types.ts:29`), and `DataTable` already renders an info `Term` button beside the heading for it (`DataTable.tsx:276`), used by nine columns today (MPF-9). My earlier text said MUX-17 would add that option; it does not. By the owner's rule (D-25) no NEW header button is added in this bundle. The nine existing buttons are KEPT unchanged: removing them is outside the request and would regress MPF-9; this is the one place the rule and existing behaviour differ, recorded for the owner (§ report). New term help for the JADE per-product and Super tables goes in a note under each table.
 - **S-13 (F24):** `reused` stays a boolean on the result contract (`openapi.yaml:2640,2749`). The old label strings exist only in the studio (`lib/solveRunTime.ts`, `CompareTab.tsx`, one test), so the reversal is a client change; the CSV `reused` row keeps its column key and carries `yes`/`no`.
 - **S-14 (F21 versus the table standard):** the standard (§4.5, `vocabulary.ts:1`) is about table headers, which stay sentence case. Buttons become Title Case. No existing rule is overridden; the only text that changes is button labels that today are sentence case ("Try again", "Keep working", "Change settings", "Show full summary", "Ask WatBot").
 
@@ -255,15 +270,9 @@ N11 and N12 also bind the new controls of this bundle (launcher, Legend pill, Ad
 4. **Identity and the queue:** `SOLVER_CONTRACT_IDENTITY` and `RECOVERY_CONTRACT_IDENTITY` hash only `solve.py`, `cbc_termination.py`, `resultEnvelope.ts` and `solverProcessMessage.ts` (`jobRunner.ts:82-108`). Neither push edits those four files, and a test pins both identities unchanged. The snapshot SHAPE does change (MUX-9 adds `resolved`; MUX-11 changes Super road), so a job queued by the old code and recovered by the new code is handled as `resolved: null` (textbook) and Super's legacy blob; each push still requires an empty `queued`/`running` set at deploy time.
 5. **A 400-glyph map** can look busy at 1024 px. QA reviews density and the minimum glyph size.
 
-## 14. Open questions (short; OQ-1, OQ-9 and OQ-12 are answered above and removed)
+## 14. Open questions
+
+None. OQ-1 to OQ-12 are all answered by the owner (D-3, D-7, D-17 and D-18 to D-25). The table header below is kept so the numbering of later sections does not move.
 
 | ID | Question | Recommended default if unanswered |
 |---|---|---|
-| OQ-2 | A road pair ORS cannot route: block the solve and list the pairs (the student imports an override), or fall back to Haversine for that pair, labelled "no road route"? | Block and list (no silent mixing of methods). |
-| OQ-3 | With the add forms gone, a saved override can only be replaced by re-importing. Add a "Clear overrides" item to the Import menu? | Yes, one item. |
-| OQ-4 | City/ZIP search is US-only. Brazil and Australia get "Pick on map" and typed coordinates only. Acceptable? | Yes. |
-| OQ-5 | Keep a one-line "not proven optimal" warning visible outside Solver details (S-11)? | Yes. |
-| OQ-6 | Mines, refineries and stations reuse the warehouse and customer glyphs; the fixed mine keeps its star. Or give each its own glyph? | Reuse. |
-| OQ-7 | Super: remove its distance-override Add form too (D-5 reads as "all distance tables")? (Its road cache already moves, D-16.) | Remove the form. |
-| OQ-11 | F19 gap: a term tooltip on a sortable header needs a second control beside the sort button (MPF D9 refused it). MUX-17 adds `ColumnDef.term` rendering a sibling info button. Acceptable? | Yes. |
-| OQ-10 | Band-bar toggles hide lanes in that band (assumed). Should they also dim the matching customers? | Lanes only. |
