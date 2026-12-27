@@ -220,7 +220,7 @@ export function customerColumns(c: CustomerColumnCtx, added: boolean): ColumnDef
               <span
                 title={
                   collision ??
-                  `${missing} warehouse${missing === 1 ? " lacks" : "s lack"} a distance to this customer — see the Distances tab, or download/upload a template.`
+                  `${missing} warehouse${missing === 1 ? " lacks" : "s lack"} a distance to this customer — see the Distances tab, or export or import a template.`
                 }
                 data-testid={`warning-precheck-added-customer-${r.id}`}
                 className="inline-flex items-center gap-0.5 text-2xs text-warning bg-warning-bg border border-warning-border rounded px-1"

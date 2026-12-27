@@ -724,7 +724,7 @@ export function JadeDistancesTab({
         includes: (r: MergedRow) => r.leg === leg,
       }))}
       emptyState={
-        <p className="text-sm text-muted-foreground">No distance overrides yet — use "+ Add distance override" above, or upload a CSV/JSON file.</p>
+        <p className="text-sm text-muted-foreground">No distance overrides yet — use "+ Add distance override" above, or import a CSV/JSON file.</p>
       }
       // Jump-to-it (today's behaviour): clear filters, page to the first
       // matching row of the unfiltered list, scroll it into view. A jump requested

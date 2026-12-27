@@ -76,9 +76,9 @@ export function SuperDataMenu({ network, tableFiles }: { network: SuperNetworkAc
         {tableFiles && t && (
           <div className="pb-1">
             <div className="px-2 py-1 text-2xs uppercase tracking-wide text-muted-foreground">This table</div>
-            <FormatRow label="Upload" disabledReason={tableFiles.uploadDisabledReason} onPick={close(tableFiles.onUpload)}
+            <FormatRow label="Import" disabledReason={tableFiles.uploadDisabledReason} onPick={close(tableFiles.onUpload)}
               ids={{ csv: `super-${t}-upload-csv`, json: `super-${t}-upload-json`, xlsx: `super-${t}-upload-xlsx` }} />
-            <FormatRow label="Download" onPick={close(tableFiles.onDownload)}
+            <FormatRow label="Export" onPick={close(tableFiles.onDownload)}
               ids={{ csv: `super-${t}-download-csv`, json: `super-${t}-download-json`, xlsx: `super-${t}-download-xlsx` }} />
           </div>
         )}

@@ -39,7 +39,7 @@ export function downloadTextFile(filename: string, text: string, mimeType: strin
  *  branch still runs synchronously inside the call (before any await), exactly as before. */
 export async function downloadAs(base: string, format: DownloadFormat, data: string | object): Promise<void> {
   if (format === "xlsx") {
-    if (typeof data !== "string") throw new Error("XLSX downloads are built from CSV text");
+    if (typeof data !== "string") throw new Error("XLSX exports are built from CSV text");
     const { csvTextToXlsxBlob } = await import("@/lib/xlsxFile");
     return downloadBlob(`${base}.xlsx`, csvTextToXlsxBlob(data, base), XLSX_MIME);
   }

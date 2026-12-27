@@ -1087,7 +1087,7 @@ describe("OutputMapTab — chrome (OMQ-3)", () => {
 
   it("Download and Copy are icon-only with accessible names", () => {
     render(<OutputMapTab dataset={dataset} warehouseStatuses={[]} result={result} bands={[]} modelId="p-median-us" />);
-    for (const [id, name] of [["button-download-map-png", "Download PNG"], ["button-copy-map-clipboard", "Copy to clipboard"]]) {
+    for (const [id, name] of [["button-download-map-png", "Export PNG"], ["button-copy-map-clipboard", "Copy to clipboard"]]) {
       const b = screen.getByTestId(id);
       expect(b).toHaveAccessibleName(name);
       expect(b).toHaveAttribute("title", name);

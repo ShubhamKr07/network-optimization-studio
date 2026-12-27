@@ -631,7 +631,7 @@ export function DistancesTab({
       search={r => `${resolvedDisplayId(r.fromId)} ${resolvedDisplayId(r.toId)} ${resolvedLocation(r.fromId)?.city ?? ""} ${resolvedLocation(r.toId)?.city ?? ""}`}
       loading={referenceCapable && referenceQuery.isLoading}
       emptyState={
-        <p className="text-sm text-muted-foreground">No distance overrides yet — use "+ Add distance override" above, or upload a CSV/JSON file.</p>
+        <p className="text-sm text-muted-foreground">No distance overrides yet — use "+ Add distance override" above, or import a CSV/JSON file.</p>
       }
       // Phase 3.2 Task 4 — the precheck toast's "jump to it": clear filters,
       // go to the target's page, scroll it into view. A jump requested before the

@@ -62,7 +62,7 @@ describe("SuperReadinessPanel", () => {
     vi.mocked(downloadBlob).mockClear();
     render(<SuperReadinessPanel isEmpty onImport={vi.fn()} />);
     fireEvent.click(screen.getByTestId("super-download-template-xlsx"));
-    await waitFor(() => expect(vi.mocked(toast)).toHaveBeenCalledWith(expect.objectContaining({ title: "Download failed" })));
+    await waitFor(() => expect(vi.mocked(toast)).toHaveBeenCalledWith(expect.objectContaining({ title: "Export failed" })));
     expect(vi.mocked(downloadBlob)).not.toHaveBeenCalled();
     vi.unstubAllGlobals();
   });

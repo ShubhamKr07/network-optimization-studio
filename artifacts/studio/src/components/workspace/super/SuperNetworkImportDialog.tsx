@@ -109,7 +109,7 @@ export function SuperNetworkImportDialog({ open, onOpenChange, scenarioId, isEmp
       <DialogContent className="sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>Import network</DialogTitle>
-          <DialogDescription>Upload a JSON, XLSX or CSV network document to replace or merge into this scenario.</DialogDescription>
+          <DialogDescription>Import a JSON, XLSX or CSV network document to replace or merge into this scenario.</DialogDescription>
         </DialogHeader>
         <div className="space-y-3 py-2 text-sm">
           <input type="file" multiple accept=".json,.xlsx,.csv,application/json,text/csv" aria-label="Network file" data-testid="super-import-file" onChange={handleFiles} />

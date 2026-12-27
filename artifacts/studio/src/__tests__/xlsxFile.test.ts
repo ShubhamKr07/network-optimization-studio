@@ -79,6 +79,6 @@ describe("downloadAs xlsx (QFX-2a)", () => {
     expect(XLSX.utils.sheet_to_csv(wb.Sheets.assignments!)).toBe("a,b\n1,x");
   });
   it("refuses a non-CSV payload", async () => {
-    await expect(downloadAs("x", "xlsx", { rows: [] })).rejects.toThrow("XLSX downloads are built from CSV text");
+    await expect(downloadAs("x", "xlsx", { rows: [] })).rejects.toThrow("XLSX exports are built from CSV text");
   });
 });

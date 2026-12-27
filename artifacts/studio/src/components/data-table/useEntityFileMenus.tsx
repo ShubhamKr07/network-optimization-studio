@@ -55,7 +55,7 @@ export function useEntityFileMenus({
     // DownloadMenu is the shared "one trigger, CSV + JSON items" control (P3);
     // here its chosen format opens the import dialog instead of downloading.
     <DownloadMenu
-      label="Upload"
+      label="Import"
       testId={`button-import-${t}`}
       itemTestIds={{ csv: `button-import-${t}-csv`, json: `button-import-${t}-json`, xlsx: `button-import-${t}-xlsx` }}
       onDownload={setImportFormat}

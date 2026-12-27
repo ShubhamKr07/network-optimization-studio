@@ -103,7 +103,7 @@ export function mineColumns(c: MineColumnCtx, added: boolean): ColumnDef<MineTab
               <span
                 title={
                   collision ??
-                  `Missing lane costs to ${missing} station${missing === 1 ? "" : "s"} — see the Lane costs tab, or download/upload a template.`
+                  `Missing lane costs to ${missing} station${missing === 1 ? "" : "s"} — see the Lane costs tab, or export or import a template.`
                 }
                 data-testid={`warning-precheck-added-mine-${r.id}`}
                 className="inline-flex items-center gap-0.5 text-2xs text-warning bg-warning-bg border border-warning-border rounded px-1"

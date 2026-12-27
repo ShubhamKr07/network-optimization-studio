@@ -50,7 +50,7 @@ export function SuperTableUploadDialog({ table, format, rows, onApply, onClose }
     <Dialog open onOpenChange={open => !open && onClose()}>
       <DialogContent className="sm:max-w-lg" data-testid="super-upload-dialog">
         <DialogHeader>
-          <DialogTitle>Upload {file} ({format.toUpperCase()})</DialogTitle>
+          <DialogTitle>Import {file} ({format.toUpperCase()})</DialogTitle>
           <DialogDescription>Changes apply to the scenario and save automatically.</DialogDescription>
         </DialogHeader>
         <div className="space-y-3 py-2 text-sm">

@@ -145,7 +145,7 @@ export function warehouseColumns(c: WarehouseColumnCtx, added: boolean): ColumnD
               <span
                 title={
                   collision ??
-                  `Missing distances to ${missing} customer${missing === 1 ? "" : "s"} — see the Distances tab, or download/upload a template.`
+                  `Missing distances to ${missing} customer${missing === 1 ? "" : "s"} — see the Distances tab, or export or import a template.`
                 }
                 data-testid={`warning-precheck-added-warehouse-${r.id}`}
                 className="inline-flex items-center gap-0.5 text-2xs text-warning bg-warning-bg border border-warning-border rounded px-1"

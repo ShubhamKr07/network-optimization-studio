@@ -40,8 +40,8 @@ beforeEach(() => downloadEntityExport.mockReset());
 describe("useEntityFileMenus (SCU-2.P4.1)", () => {
   it("emits the literal Upload/Download testids and keeps today's export ids on the items", () => {
     render(<Harness entity="legDistances" testIdEntity="legdistances" scenarioId={7} />, { wrapper: AllProviders });
-    expect(screen.getByTestId("button-import-legdistances")).toHaveTextContent("Upload");
-    expect(screen.getByTestId("button-download-legdistances")).toHaveTextContent("Download");
+    expect(screen.getByTestId("button-import-legdistances")).toHaveTextContent("Import");
+    expect(screen.getByTestId("button-download-legdistances")).toHaveTextContent("Export");
     fireEvent.click(screen.getByTestId("button-download-legdistances"));
     expect(screen.getByTestId("button-export-legdistances-csv")).toHaveTextContent("CSV");
     expect(screen.getByTestId("button-export-legdistances-json")).toHaveTextContent("JSON");

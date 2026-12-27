@@ -397,7 +397,7 @@ export function LegDistancesTab({
         }))}
         emptyState={
           <p className="text-sm text-muted-foreground">
-            No leg distance overrides yet — use "+ Add distance override" above, or upload a CSV/JSON file.
+            No leg distance overrides yet — use "+ Add distance override" above, or import a CSV/JSON file.
           </p>
         }
         // The precheck toast's "jump to it" (was a DOM scroll only): now also

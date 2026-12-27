@@ -281,7 +281,7 @@ export function OutputMapTab({
     try {
       const outcome = await copyMapToClipboard(mapRef.current);
       toast({
-        title: outcome === "copied" ? "Map copied to clipboard" : "Clipboard unavailable — downloaded as PNG instead",
+        title: outcome === "copied" ? "Map copied to clipboard" : "Clipboard unavailable — exported as PNG instead",
       });
     } catch (err) {
       // Both the clipboard write AND its own download fallback failed
@@ -301,7 +301,7 @@ export function OutputMapTab({
       await downloadMapAsPng(mapRef.current);
     } catch (err) {
       toast({
-        title: "Download failed",
+        title: "Export failed",
         description: err instanceof Error ? err.message : "Could not capture the map.",
         variant: "destructive",
       });
@@ -313,8 +313,8 @@ export function OutputMapTab({
       <button
         type="button"
         data-testid="button-download-map-png"
-        aria-label="Download PNG"
-        title="Download PNG"
+        aria-label="Export PNG"
+        title="Export PNG"
         className={ICON_BUTTON}
         onClick={handleDownload}
       >

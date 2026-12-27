@@ -172,7 +172,7 @@ for (const theme of ["light", "dark"] as const) {
       } finally { await cleanup(page, id); }
     });
 
-    test("Download captures the map only: the bounds live in the result card, outside the captured node, and a PNG still downloads", async ({ page }) => {
+    test("Export PNG captures the map only: the bounds live in the result card, outside the captured node, and a PNG still downloads", async ({ page }) => {
       let id: string | null = null;
       try {
         id = await openOutputMap(page, "p-median-us", loadFixture("p-median-us"));
@@ -274,7 +274,7 @@ for (const theme of ["light", "dark"] as const) {
         await expect(page.getByRole("button", { name: "About this result" })).toHaveCount(0);
 
         // Accessible names, no visible text, caption absent.
-        await expect(page.getByRole("button", { name: "Download PNG" })).toHaveCount(1);
+        await expect(page.getByRole("button", { name: "Export PNG" })).toHaveCount(1);
         await expect(page.getByRole("button", { name: "Copy to clipboard" })).toHaveCount(1);
         for (const tid of ["button-download-map-png", "button-copy-map-clipboard"]) {
           expect(((await page.getByTestId(tid).innerText()) ?? "").trim(), `${tid} is icon-only`).toBe("");

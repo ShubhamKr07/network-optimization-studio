@@ -103,7 +103,7 @@ export function stationColumns(c: StationColumnCtx, added: boolean): ColumnDef<S
               <span
                 title={
                   collision ??
-                  `${missing} mine${missing === 1 ? " lacks" : "s lack"} a lane cost to this station — see the Lane costs tab, or download/upload a template.`
+                  `${missing} mine${missing === 1 ? " lacks" : "s lack"} a lane cost to this station — see the Lane costs tab, or export or import a template.`
                 }
                 data-testid={`warning-precheck-added-station-${r.id}`}
                 className="inline-flex items-center gap-0.5 text-2xs text-warning bg-warning-bg border border-warning-border rounded px-1"

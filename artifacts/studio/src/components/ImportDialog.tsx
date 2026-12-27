@@ -314,7 +314,7 @@ export function ImportDialog({ open, onOpenChange, scenarioId, entity, format = 
 
               {mode === "all_or_nothing" && preview.errors.length > 0 && (
                 <p className="text-2xs text-destructive">
-                  This file has errors — switch to partial mode to apply the valid rows, or fix the file and re-upload.
+                  This file has errors — switch to partial mode to apply the valid rows, or fix the file and re-import.
                 </p>
               )}
 

@@ -21,7 +21,7 @@ export interface DownloadMenuProps {
   onDownload: (format: DownloadFormat) => void;
   /** Non-null disables the trigger; shown as its title. */
   disabledReason?: string;
-  /** SCU-2.P4.1 — trigger text. Default "Download"; the input tables' Upload ▾ passes "Upload". */
+  /** SCU-2.P4.1 — trigger text. Default "Export"; the input tables' Import ▾ passes "Import". */
   label?: string;
   /** SCU-2.P4.1 — rendered under the items (the input tables' expected-fields panel). */
   children?: ReactNode;
@@ -33,7 +33,7 @@ const ITEMS: Array<{ format: DownloadFormat; label: string }> = [
   { format: "xlsx", label: "XLSX" },
 ];
 
-export function DownloadMenu({ testId, itemTestIds, onDownload, disabledReason, label = "Download", children }: DownloadMenuProps) {
+export function DownloadMenu({ testId, itemTestIds, onDownload, disabledReason, label = "Export", children }: DownloadMenuProps) {
   const [open, setOpen] = useState(false);
   return (
     <Popover open={open} onOpenChange={setOpen}>

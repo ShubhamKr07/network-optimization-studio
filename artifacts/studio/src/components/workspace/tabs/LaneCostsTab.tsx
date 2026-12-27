@@ -380,7 +380,7 @@ export function LaneCostsTab({
         rowLabel={o => `${nameOf(o.fromId)} to ${nameOf(o.toId)}`}
         search={o => `${resolvedDisplayId(o.fromId)} ${resolvedDisplayId(o.toId)} ${resolvedLocation(o.fromId)?.city ?? ""} ${resolvedLocation(o.toId)?.city ?? ""}`}
         emptyState={
-          <p className="text-sm text-muted-foreground">No lane cost overrides yet — use "+ Add lane cost override" above, or upload a CSV/JSON file.</p>
+          <p className="text-sm text-muted-foreground">No lane cost overrides yet — use "+ Add lane cost override" above, or import a CSV/JSON file.</p>
         }
         focus={
           focusEntityId ? { token: focusEntityId, matches: o => o.fromId === focusEntityId || o.toId === focusEntityId } : null

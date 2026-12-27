@@ -778,7 +778,7 @@ test.describe("DU-5.4 — Phase 5 real-browser QA (dark mode)", () => {
     }
   });
 
-  test("dark 'Download PNG' / 'Copy to clipboard': the exported map keeps the dark tile and the dark marker colours", async ({ page, context }, testInfo) => {
+  test("dark 'Export PNG' / 'Copy to clipboard': the exported map keeps the dark tile and the dark marker colours", async ({ page, context }, testInfo) => {
     test.setTimeout(150_000);
     await context.grantPermissions(["clipboard-read", "clipboard-write"]);
     await scheme(page, "dark");

@@ -8,7 +8,7 @@ const fromJson = (url: string, base: string, format: "csv" | "xlsx") => async ()
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     await downloadSuperFile(base, format, await res.json());
   } catch {
-    toast({ title: "Download failed", description: "Could not build the file.", variant: "destructive" });
+    toast({ title: "Export failed", description: "Could not build the file.", variant: "destructive" });
   }
 };
 
