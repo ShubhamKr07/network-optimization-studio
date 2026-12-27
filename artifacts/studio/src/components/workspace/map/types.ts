@@ -119,19 +119,6 @@ export type MapEntity =
   | { kind: "cs"; entity: MapCustomer }
   | { kind: "pl"; entity: MapPlant };
 
-// R1 (Bundle 2, Task T4 Step 1): every model's demand bubbles are green now
-// — the old p-median-us-only branch is gone. `modelId` stays as a parameter
-// (rather than deleting it and every call site) purely so this doesn't
-// force an unrelated signature-cleanup across EntityMarkers/MapLegend; it's
-// unused. `DemandTone`/"blue" stay exported too — customerBubbleSvg's own
-// default param and its existing tests still reference the blue tone as a
-// selectable style, even though no live caller resolves to it anymore.
-export type DemandTone = "green" | "blue";
-
-export function demandTone(_modelId?: string): DemandTone {
-  return "green";
-}
-
 // T4 (Bundle 2, Step 0) — role/editor configuration. `MapEntity.kind`
 // ("wh"/"cs") only ever means "renders as a triangle marker" vs "renders as
 // a demand bubble" — a RENDERING role, not a per-model entity name.

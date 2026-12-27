@@ -719,10 +719,10 @@ async function laneOpacities(page: Page): Promise<number[]> {
 }
 type Icon = { kind: "wh" | "mine" | "plant" | "other"; opacity: number; ringed: boolean; x: number; y: number; reachable: boolean };
 async function iconStates(page: Page): Promise<Icon[]> {
-  return page.locator(`${OUT} .leaflet-marker-icon`).evaluateAll(els =>
+  return page.locator(`${OUT} .leaflet-marker-icon:not(.cs-marker)`).evaluateAll(els =>
     els.map(el => {
       const svg = el.querySelector("svg")!;
-      const kind = svg.querySelector('polygon[points="12,2 22,20 2,20"]') ? "wh" : svg.querySelector('path[d^="M12 2L14.2"]') ? "mine" : svg.querySelector('polygon[fill="var(--map-plant)"]') ? "plant" : "other";
+      const kind = svg.querySelector('path[d^="M1 9 L12 4"]') ? "wh" : svg.querySelector('path[d^="M12 2L14.2"]') ? "mine" : svg.querySelector('polygon[fill="var(--map-plant)"]') ? "plant" : "other";
       const r = el.getBoundingClientRect();
       // A pointer-reachable point on the icon: centre first, then a grid across its box (a plant icon can cover part of a warehouse icon).
       let x = r.x + r.width / 2, y = r.y + r.height / 2, reachable = false;
@@ -746,15 +746,15 @@ async function popupCircle(page: Page, cs: Circle[]): Promise<Circle> {
   expect(mid.length, "reachable circles in the middle of the map").toBeGreaterThan(0);
   return mid.reduce((a, b) => (b.y > a.y ? b : a));
 }
-/** Customer circles (SVG paths in the overlay pane, dataset order) that a pointer reaches. */
+/** Customer glyph markers (`.cs-marker` in the marker pane, dataset order) that a pointer reaches. */
 async function reachableCircles(page: Page): Promise<{ all: number; reachable: Circle[] }> {
-  return page.locator(`${OUT} .leaflet-overlay-pane path.leaflet-interactive`).evaluateAll(els => ({
+  return page.locator(`${OUT} .leaflet-marker-pane .cs-marker`).evaluateAll(els => ({
     all: els.length,
     reachable: els.flatMap((el, idx) => {
       const r = el.getBoundingClientRect();
       const x = r.x + r.width / 2, y = r.y + r.height / 2;
       const hit = document.elementFromPoint(x, y);
-      return hit === el && x > 0 && y > 0 && x < window.innerWidth && y < window.innerHeight ? [{ idx, x, y }] : [];
+      return !!hit && el.contains(hit) && x > 0 && y > 0 && x < window.innerWidth && y < window.innerHeight ? [{ idx, x, y }] : [];
     }),
   }));
 }

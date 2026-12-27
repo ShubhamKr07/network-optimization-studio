@@ -106,14 +106,14 @@ function routePathCount(container: HTMLElement): number {
 }
 
 function warehouseMarkerCount(container: HTMLElement): number {
-  return container.querySelectorAll(".leaflet-marker-pane .leaflet-marker-icon").length;
+  return container.querySelectorAll(".leaflet-marker-pane .leaflet-marker-icon:not(.cs-marker)").length;
 }
 
 function customerMarkerCount(container: HTMLElement): number {
   // Customer CircleMarkers render as SVG <path class="leaflet-interactive">
   // inside the default overlay pane — a distinct DOM area from both the
   // marker pane (warehouses) and the named routePane (lanes).
-  return container.querySelectorAll(".leaflet-overlay-pane path.leaflet-interactive").length;
+  return container.querySelectorAll(".leaflet-marker-pane .cs-marker").length;
 }
 
 describe("OutputMapTab — layer toggles", () => {
@@ -501,7 +501,7 @@ describe("OutputMapTab — distance-band bar (MUX-5)", () => {
     fireEvent.click(overflow);
     expect(overflow).toHaveAttribute("aria-pressed", "false");
     expect(routePathCount(container)).toBe(1);
-    const opac = () => Array.from(container.querySelectorAll(".leaflet-overlay-pane path.leaflet-interactive")).map((p) => p.getAttribute("fill-opacity"));
+    const opac = () => Array.from(container.querySelectorAll(".leaflet-marker-pane .cs-marker")).map((p) => p.querySelector("path")?.getAttribute("fill-opacity"));
     expect(opac()).toEqual(["0.8", "0.15"]);
     fireEvent.click(overflow);
     expect(routePathCount(container)).toBe(2);
@@ -902,7 +902,7 @@ describe("OutputMapTab — Plants layer toggle (jade-B1 #2)", () => {
       <OutputMapTab dataset={dataset} warehouseStatuses={[]} result={result} bands={[250, 500, 750]} plants={plants} />,
     );
     expect(screen.getByTestId("checkbox-toggle-plants")).toHaveAttribute("aria-checked", "true");
-    const markers = container.querySelectorAll(".leaflet-marker-pane .leaflet-marker-icon");
+    const markers = container.querySelectorAll(".leaflet-marker-pane .leaflet-marker-icon:not(.cs-marker)");
     const plantMarker = Array.from(markers).find((m) => m.innerHTML.includes("<rect"));
     expect(plantMarker).toBeDefined();
   });
@@ -912,7 +912,7 @@ describe("OutputMapTab — Plants layer toggle (jade-B1 #2)", () => {
       <OutputMapTab dataset={dataset} warehouseStatuses={[]} result={result} bands={[250, 500, 750]} plants={plants} />,
     );
     fireEvent.click(screen.getByTestId("checkbox-toggle-plants"));
-    const markers = container.querySelectorAll(".leaflet-marker-pane .leaflet-marker-icon");
+    const markers = container.querySelectorAll(".leaflet-marker-pane .leaflet-marker-icon:not(.cs-marker)");
     const plantMarker = Array.from(markers).find((m) => m.innerHTML.includes("<rect"));
     expect(plantMarker).toBeUndefined();
     // Warehouse marker (a <polygon>) still renders — only the plant layer toggled.
@@ -1059,7 +1059,7 @@ describe("OutputMapTab — result narrative (SCU-1.9)", () => {
         identityById={{ W1: { city: "Boston", state: "MA", displayId: "W1" } }}
       />,
     );
-    const marker = container.querySelector(".leaflet-marker-pane .leaflet-marker-icon") as HTMLElement;
+    const marker = container.querySelector(".leaflet-marker-pane .leaflet-marker-icon:not(.cs-marker)") as HTMLElement;
     fireEvent.click(marker);
     expect(openInfo()).toHaveTextContent(/^Boston, MA serves 2 customers \u2014 100 units of demand, about 500 miles on average/);
     fireEvent.click(marker);
@@ -1092,7 +1092,7 @@ describe("OutputMapTab — result narrative (SCU-1.9)", () => {
         plants={role === "plant" ? [{ id: "S1", city: "Src", state: "SS", lat: 35, lng: -95 }] : []}
         identityById={{ W1: { city: "Testville", state: "TS", displayId: "W1" }, S1: { city: "Src", state: "SS", displayId: "S1" } }} />,
     );
-    const wh = Array.from(container.querySelectorAll<HTMLElement>(".leaflet-marker-pane .leaflet-marker-icon"))[role === "mine" ? 1 : 0];
+    const wh = Array.from(container.querySelectorAll<HTMLElement>(".leaflet-marker-pane .leaflet-marker-icon:not(.cs-marker)"))[role === "mine" ? 1 : 0];
     fireEvent.click(wh);
     const text = openInfo().textContent ?? "";
     expect(text).toContain(`Testville, TS serves 1 customer \u2014 100 ${unitText}`);
@@ -1140,7 +1140,7 @@ describe("OutputMapTab — popup product names (DU-3.F1)", () => {
     const { container } = render(
       <OutputMapTab dataset={jadeRouteDataset} warehouseStatuses={[]} result={jadeRouteResult} bands={[500, 1000]} plants={jadeRouteDataset.plants} />,
     );
-    fireEvent.click(container.querySelectorAll<HTMLElement>(".leaflet-overlay-pane path.leaflet-interactive")[0]);
+    fireEvent.click(container.querySelectorAll<HTMLElement>(".leaflet-marker-pane .cs-marker")[0]);
     const text = container.querySelector(".leaflet-popup-content")!.textContent!;
     expect(text).toContain("Steel via Whiteville, TX");
     expect(text).not.toContain("steel via");

@@ -222,7 +222,7 @@ test.describe("Bundle 2 — transport-coal", () => {
       // asserted is never emitted by this code path at all anymore.
       const stationMarker = page.locator('[data-testid="input-map-tab"] .leaflet-marker-icon.cs-marker').first();
       await expect(stationMarker).toBeVisible();
-      const fillAttr = await stationMarker.locator("svg circle").first().getAttribute("fill");
+      const fillAttr = await stationMarker.locator("svg path").first().getAttribute("fill");
       expect(fillAttr).toContain("--map-customer");
 
       await saveAndWait(page);

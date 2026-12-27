@@ -2,7 +2,7 @@ import { describe, it, expect, vi } from "vitest";
 import type { ComponentProps } from "react";
 import { render, fireEvent, within } from "@testing-library/react";
 import { MapContainer, TileLayer } from "react-leaflet";
-import { EntityMarkers, warehouseTriangleSvg, customerBubbleSvg, plantSquareSvg, markerEnvelope, warehouseTypeLabel, customerTypeLabel } from "@/components/workspace/map/EntityMarkers";
+import { EntityMarkers, markerEnvelope, warehouseTypeLabel, customerTypeLabel } from "@/components/workspace/map/EntityMarkers";
 import type { MapWarehouse, MapCustomer, MapPlant } from "@/components/workspace/map/types";
 
 // T5 (workspace-fixups-2, item 4) — capture every <Tooltip> child so its
@@ -88,66 +88,6 @@ const pl = (over: Partial<MapPlant> = {}): MapPlant => ({
   lng: -82.67,
   isAdded: false,
   ...over,
-});
-
-describe("SVG-string icon builders", () => {
-  it("warehouseTriangleSvg returns a string (never a React element) for every marker style", () => {
-    for (const marker of ["outline", "filled", "dashed"] as const) {
-      const svg = warehouseTriangleSvg(marker);
-      expect(typeof svg).toBe("string");
-      expect(svg).toContain("<svg");
-    }
-  });
-
-  it("customerBubbleSvg returns a string", () => {
-    const svg = customerBubbleSvg(6);
-    expect(typeof svg).toBe("string");
-    expect(svg).toContain("<circle");
-  });
-
-  // jade-T12 (Chapter 9 JADE), updated for the T3 factory-silhouette icon.
-  it("plantSquareSvg returns a string (never a React element) rendering a filled factory silhouette on --map-plant", () => {
-    const svg = plantSquareSvg();
-    expect(typeof svg).toBe("string");
-    expect(svg).toContain("<svg");
-    // No longer a bare stroked square: a factory body (saw-tooth roofline
-    // polygon) plus window panes, not a plain <rect>.
-    expect(svg).toContain("<polygon");
-    expect(svg).toContain("<rect");
-    expect(svg).toContain("var(--map-plant)");
-    expect(svg).not.toContain("var(--map-warehouse)");
-    // Marker sizing/bounds/legend geometry envelope is unchanged.
-    expect(svg).toContain('width="20" height="20" viewBox="0 0 24 24"');
-  });
-
-  // Bundle 3 (T10) regression: warehouse triangles now key off the
-  // book-cover --map-* tokens (index.css), not the old R3-era --accent-700.
-  // Assert the generated markup uses the unwrapped `var(--token)` form —
-  // these are already complete colors, so re-wrapping one in `hsl(...)`
-  // would be an invalid nested color (SVG silently falls back to black/none
-  // instead of erroring).
-  it("warehouseTriangleSvg uses --map-warehouse/--map-warehouse-open/--map-inactive unwrapped, per marker style", () => {
-    expect(warehouseTriangleSvg("outline")).toContain("var(--map-warehouse)");
-    expect(warehouseTriangleSvg("filled")).toContain("var(--map-warehouse-open)");
-    expect(warehouseTriangleSvg("dashed")).toContain("var(--map-inactive)");
-    for (const marker of ["outline", "filled", "dashed"] as const) {
-      const svg = warehouseTriangleSvg(marker);
-      expect(svg).not.toContain("hsl(var(--map-warehouse))");
-      expect(svg).not.toContain("hsl(var(--map-warehouse-open))");
-      expect(svg).not.toContain("hsl(var(--map-inactive))");
-    }
-  });
-
-  it("customerBubbleSvg always uses var(--map-customer)/var(--map-customer-stroke) unwrapped, regardless of tone", () => {
-    for (const svg of [customerBubbleSvg(6), customerBubbleSvg(6, "green"), customerBubbleSvg(6, "blue")]) {
-      expect(svg).toContain("var(--map-customer)");
-      expect(svg).toContain("var(--map-customer-stroke)");
-      expect(svg).not.toContain("--accent-300");
-      expect(svg).not.toContain("--accent-600");
-      expect(svg).not.toContain("--demand-300");
-      expect(svg).not.toContain("--demand-600");
-    }
-  });
 });
 
 describe("EntityMarkers", () => {

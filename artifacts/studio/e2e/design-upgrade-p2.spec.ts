@@ -793,13 +793,13 @@ test.describe("DU-2.9 — Phase 2 real-browser QA", () => {
           // distance-objective narratives carry no money at all
           expect(narrativeText.match(/\$[\d.,]+[KMB]?/g) ?? [], "no money in a distance narrative").toEqual([]);
         }
-        const outPane = '[data-testid="output-map-tab"] .leaflet-marker-pane .leaflet-marker-icon';
-        // transport-coal's sites are not triangles (mines/stations use their own icons): all site icons are candidates and only a `Mine ·` tooltip counts.
-        const whOut = modelId === "transport-coal" ? page.locator(outPane) : page.locator(`${outPane}:has(svg polygon[points="12,2 22,20 2,20"])`);
+        const outPane = '[data-testid="output-map-tab"] .leaflet-marker-pane .leaflet-marker-icon:not(.cs-marker)';
+        // transport-coal's sites are not warehouse glyphs (mines/stations use their own icons): all site icons are candidates and only a `Mine ·` tooltip counts.
+        const whOut = modelId === "transport-coal" ? page.locator(outPane) : page.locator(`${outPane}:has(svg path[d^="M1 9 L12 4"])`);
         await hoverKind(page, "output-map-tab", whOut, kinds.wh);
         if (kinds.hasPlants) await hoverKind(page, "output-map-tab", page.locator(`${outPane}:has(svg polygon[fill="var(--map-plant)"])`), "Plant");
-        // customers are overlay circle paths shared with the route lines: route tooltips are skipped, a customer one must match.
-        await hoverKind(page, "output-map-tab", page.locator('[data-testid="output-map-tab"] .leaflet-overlay-pane path.leaflet-interactive'), kinds.cs);
+        // customers are `.cs-marker` house glyphs in the marker pane (MUX-6).
+        await hoverKind(page, "output-map-tab", page.locator('[data-testid="output-map-tab"] .leaflet-marker-pane .cs-marker'), kinds.cs);
         if (modelId === "p-median-us") await shot(page, "tooltip-output-map-p-median-us.png");
         // map details card: name + ID are separate nodes, no City row
         expect(await bandTextHits(page)).toEqual([]);

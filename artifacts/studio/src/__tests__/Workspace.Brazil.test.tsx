@@ -155,7 +155,7 @@ function routePathCount(container: HTMLElement): number {
 }
 
 function warehouseMarkerCount(container: HTMLElement): number {
-  return container.querySelectorAll(".leaflet-marker-pane .leaflet-marker-icon").length;
+  return container.querySelectorAll(".leaflet-marker-pane .leaflet-marker-icon:not(.cs-marker)").length;
 }
 
 beforeEach(() => {

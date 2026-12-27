@@ -1,6 +1,6 @@
 import { useMemo, useState, useEffect, useRef } from "react";
 import { RovingMarkerFocus } from "@/components/workspace/map/RovingMarkerFocus";
-import { MapContainer, TileLayer, CircleMarker, Polyline, Tooltip, Marker, Pane, useMap, useMapEvents } from "react-leaflet";
+import { MapContainer, TileLayer, Polyline, Tooltip, Marker, Pane, useMap, useMapEvents } from "react-leaflet";
 import L from "leaflet";
 import markerIcon from "leaflet/dist/images/marker-icon.png";
 import markerIcon2x from "leaflet/dist/images/marker-icon-2x.png";
@@ -18,7 +18,9 @@ import { useToastClearance } from "@/lib/useToastClearance";
 import { MapLegend } from "@/components/workspace/map/MapLegend";
 import { DistanceBandBar, bandKey } from "@/components/workspace/map/DistanceBandBar";
 import { InvalidateOnResize } from "@/components/workspace/map/InvalidateOnResize";
-import { memoIcon, plantSquareSvg, markerName } from "@/components/workspace/map/EntityMarkers";
+import { memoIcon, markerName } from "@/components/workspace/map/EntityMarkers";
+import { factoryGlyph, customerGlyph, customerGlyphBox, warehouseShape, CUSTOMER_GLYPH_MIN_PX } from "@/components/workspace/map/markerGlyphs";
+import { OUTPUT_CUSTOMER_PAINT } from "@/components/workspace/map/MapLegend";
 import { formatCityState } from "@/lib/formatLocation";
 import { EntityName } from "@/components/EntityName";
 import { formatDistanceDisplay } from "@/lib/formatDistanceDisplay";
@@ -58,7 +60,7 @@ L.Icon.Default.mergeOptions({
   shadowUrl: markerShadow,
 });
 
-const createTriangleIcon = memoIcon((
+const createWarehouseIcon = memoIcon((
   status: "potential" | "forced_open" | "inactive" | "open",
   highlighted = false,
   dimmed = false,
@@ -100,7 +102,7 @@ const createTriangleIcon = memoIcon((
     ${ringCircle}
     ${multiSelectRing}
     ${extraCircle}
-    <polygon points="12,2 22,20 2,20" fill="${fill}" stroke="${stroke}" stroke-width="${strokeWidth}" ${dash} />
+    ${warehouseShape({ fill, stroke, strokeWidth: Number(strokeWidth), dashed: dash !== "" })}
   </svg>`;
 
   return L.divIcon({
@@ -111,7 +113,7 @@ const createTriangleIcon = memoIcon((
   });
 });
 
-// Sibling of createTriangleIcon — identical status/ring/multiSelect/opacity/
+// Sibling of createWarehouseIcon — identical status/ring/multiSelect/opacity/
 // size logic, only the shape differs: a 5-point star instead of a triangle.
 // Used to render the single non-overridable mine in two-echelon-gold-au
 // (WarehouseCandidate.kind === "mine"); every other model's rows have
@@ -173,17 +175,29 @@ const createStarIcon = memoIcon((
 });
 
 // jade-B1 (#2) — Output Map plant marker: reuses the input-map square symbol
-// (EntityMarkers.plantSquareSvg) rather than a hand-drawn copy, so it can
+// (markerGlyphs.factoryGlyph) rather than a hand-drawn copy, so it can
 // never visually drift from the Input Map's own plant icon. A plant has no
 // status/selection vocabulary of its own (see EntityMarkers.tsx's own
-// comment), so — unlike createTriangleIcon/createStarIcon — this takes no
+// comment), so — unlike createWarehouseIcon/createStarIcon — this takes no
 // status/highlight arguments; it's a fixed icon.
 const createPlantIcon = memoIcon((dimmed = false): L.DivIcon => {
   return L.divIcon({
-    html: dimmed ? plantSquareSvg().replace("<svg ", '<svg opacity="0.25" ') : plantSquareSvg(),
+    html: dimmed ? factoryGlyph().replace("<svg ", '<svg opacity="0.25" ') : factoryGlyph(),
     className: "",
     iconSize: [20, 20],
     iconAnchor: [10, 10],
+  });
+});
+
+// MUX-6 — an Output Map customer is a house glyph Marker (was a CircleMarker path), so it joins
+// RovingMarkerFocus' single tab stop and carries a title. Every visual input is an argument (memoIcon key).
+const createCustomerIcon = memoIcon((sizePx: number, fill: string, stroke: string, strokeWidth: number, dimmed: boolean): L.DivIcon => {
+  const box = customerGlyphBox(sizePx);
+  return L.divIcon({
+    html: customerGlyph(sizePx, fill, false, { ...OUTPUT_CUSTOMER_PAINT, stroke, strokeWidth, fillOpacity: dimmed ? 0.15 : OUTPUT_CUSTOMER_PAINT.fillOpacity }),
+    className: "cs-marker",
+    iconSize: [box, box],
+    iconAnchor: [box / 2, box / 2],
   });
 });
 
@@ -712,6 +726,15 @@ export function NetworkMap({
   };
 
   // Determine if a customer is "in focus" based on the active selection mode
+  const selectCustomer = (id: string, multi: boolean) => {
+    if (multi) {
+      onToggleCustomerMultiSelect(id);
+      return;
+    }
+    setSelectedWarehouseId(null);
+    setSelectedCustomerId((prev) => (prev === id ? null : id));
+  };
+
   const isCustomerFocused = (customerId: string) => {
     if (hasWarehouseFilter) return warehouseCustomerIds!.has(customerId);
     if (hasCustomerSelection) return customerId === selectedCustomerId;
@@ -910,31 +933,33 @@ export function NetworkMap({
               : "var(--map-customer)";
 
           return (
-            <CircleMarker
+            <Marker
               key={c.id}
-              center={[c.lat, c.lng]}
-              radius={scaleDemand(c.demand)}
-              pathOptions={{
+              position={[c.lat, c.lng]}
+              title={markerName(customerTypeLabel(modelId), c)}
+              icon={createCustomerIcon(
+                // scaleDemand is 3-8 px of radius; spread it over 14-26 px of glyph so the S-10 floor does not flatten the small half
+                Math.round(CUSTOMER_GLYPH_MIN_PX + ((scaleDemand(c.demand) - 3) / 5) * 12),
                 fillColor,
-                fillOpacity: dimmed ? 0.15 : 0.8,
-                color: multiSelectedCustomerIds.includes(c.id)
+                multiSelectedCustomerIds.includes(c.id)
                   ? "var(--map-ring-multiselect)"
-                  : isCustomerSelected
+                  : isCustomerSelected || isWarehouseHighlighted
                     ? getBandColor(assignmentBand)
-                    : isWarehouseHighlighted
-                      ? getBandColor(assignmentBand)
-                      : "var(--map-customer-stroke)",
-                weight: multiSelectedCustomerIds.includes(c.id) ? 3 : isCustomerSelected ? 2.5 : isWarehouseHighlighted ? 1.5 : 1,
-              }}
+                    : "var(--map-customer-stroke)",
+                multiSelectedCustomerIds.includes(c.id) ? 3 : isCustomerSelected ? 2.5 : isWarehouseHighlighted ? 1.5 : 1,
+                dimmed,
+              )}
               eventHandlers={{
                 click: (e) => {
                   L.DomEvent.stopPropagation(e);
-                  if (e.originalEvent.shiftKey || e.originalEvent.ctrlKey || e.originalEvent.metaKey) {
-                    onToggleCustomerMultiSelect(c.id);
-                    return;
-                  }
-                  setSelectedWarehouseId(null);
-                  setSelectedCustomerId((prev) => (prev === c.id ? null : c.id));
+                  selectCustomer(c.id, e.originalEvent.shiftKey || e.originalEvent.ctrlKey || e.originalEvent.metaKey);
+                },
+                // Leaflet 1.9.4 gives a focused marker a `keypress`, never a `click`, on Enter/Space.
+                keypress: (e) => {
+                  const k = e.originalEvent.key;
+                  if (k !== "Enter" && k !== " ") return;
+                  e.originalEvent.preventDefault(); // Space would scroll the page
+                  selectCustomer(c.id, e.originalEvent.shiftKey || e.originalEvent.ctrlKey || e.originalEvent.metaKey);
                 },
               }}
             >
@@ -952,7 +977,7 @@ export function NetworkMap({
                   <span className="font-mono">{c.demand.toLocaleString()} {assignment ? `· ${rangeText(assignment.distance)}` : ""}</span>
                 </span>
               </Tooltip>}
-            </CircleMarker>
+            </Marker>
           );
         })}
 
@@ -973,9 +998,10 @@ export function NetworkMap({
               key={w.id}
               position={[w.lat, w.lng]}
               title={markerName(warehouseTypeLabel(w.kind, modelId), w)}
+              zIndexOffset={1000} // above every customer glyph (they are markers now, not overlay paths)
               icon={w.kind === "mine"
                 ? createStarIcon(status, isHighlighted, isDimmed, multiSelectedWarehouseIds.includes(w.id))
-                : createTriangleIcon(status, isHighlighted, isDimmed, multiSelectedWarehouseIds.includes(w.id))}
+                : createWarehouseIcon(status, isHighlighted, isDimmed, multiSelectedWarehouseIds.includes(w.id))}
               eventHandlers={
                 isOpen
                   ? {
@@ -1007,7 +1033,7 @@ export function NetworkMap({
             source, not a facility-location open/close decision). Gated only
             on the independent showPlantMarkers toggle. */}
         {showPlantMarkers && plants.map((p) => (
-          <Marker key={p.id} position={[p.lat, p.lng]} title={markerName("Plant", p)} icon={createPlantIcon(anySelection && !touchedIds.has(p.id))}>
+          <Marker key={p.id} position={[p.lat, p.lng]} zIndexOffset={1000} title={markerName("Plant", p)} icon={createPlantIcon(anySelection && !touchedIds.has(p.id))}>
             <Tooltip direction="top" offset={[0, -10]} opacity={1} className="nos-map-tooltip">
               <span className="font-semibold text-xs">
                 <EntityName type="Plant" name={formatCityState(p.city, p.state)} id={displayIdById[p.id] ?? p.id} />

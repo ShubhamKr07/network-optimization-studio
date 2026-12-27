@@ -107,8 +107,8 @@ async function solveAndWait(page: Page, id: string): Promise<void> {
 // The Output map (`NetworkMap.tsx`) renders warehouse/mine/plant/refinery
 // markers as `L.divIcon` SVGs with an EMPTY `className` (no `wh-marker`/
 // `cs-marker` class to key off, unlike the Input map's `EntityMarkers.tsx`)
-// and customers as `CircleMarker` SVG `<path>`s in the overlay pane, not the
-// marker pane. So role is identified by SHAPE (`<polygon>` vs `<path>` vs
+// and customers as `.cs-marker` glyph markers (MUX-6; they were CircleMarker paths
+// in the overlay pane). So warehouse/mine/plant role is identified by SHAPE (warehouse `<path>` vs star `<path>` vs
 // `<polygon fill="var(--map-plant)">`) rather than a CSS class, confirmed
 // directly against NetworkMap.tsx's `createTriangleIcon`/`createStarIcon`/
 // `createPlantIcon` (fixed literal SVG strings) before writing this.
@@ -196,7 +196,7 @@ function inputFixedMineMarker(page: Page): Locator {
 // string always produces; `:has()` returns the wrapping `.leaflet-marker-icon`
 // div itself (matching `allEntityBoxes`' own collection unit).
 function outputWarehouseTriangleMarkers(page: Page): Locator {
-  return page.locator('[data-testid="output-map-tab"] .leaflet-marker-pane .leaflet-marker-icon:has(svg polygon[points="12,2 22,20 2,20"])');
+  return page.locator('[data-testid="output-map-tab"] .leaflet-marker-pane .leaflet-marker-icon:has(svg path[d^="M1 9 L12 4"])');
 }
 function outputMineStarMarkers(page: Page): Locator {
   return page.locator('[data-testid="output-map-tab"] .leaflet-marker-pane .leaflet-marker-icon:has(svg path[d^="M12 2L14.2"])');
@@ -205,7 +205,7 @@ function outputPlantMarkers(page: Page): Locator {
   return page.locator('[data-testid="output-map-tab"] .leaflet-marker-pane .leaflet-marker-icon:has(svg polygon[fill="var(--map-plant)"])');
 }
 function outputCustomerMarkers(page: Page): Locator {
-  return page.locator('[data-testid="output-map-tab"] .leaflet-overlay-pane path.leaflet-interactive');
+  return page.locator('[data-testid="output-map-tab"] .leaflet-marker-pane .cs-marker');
 }
 
 // ══════════════════════════════════════════════════════════════════════

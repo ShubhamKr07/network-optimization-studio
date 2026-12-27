@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { makeQuintileRadius, QUINTILE_RADII, demandTone } from "@/components/workspace/map/types";
+import { makeQuintileRadius, QUINTILE_RADII } from "@/components/workspace/map/types";
 
 describe("makeQuintileRadius (R2 discrete quintile demand-bubble sizing)", () => {
   it("computes p20/p40/p60/p80 thresholds via linear interpolation between closest ranks (type-7)", () => {
@@ -73,21 +73,5 @@ describe("makeQuintileRadius (R2 discrete quintile demand-bubble sizing)", () =>
     for (let i = 1; i < scale.usedBuckets.length; i++) {
       expect(QUINTILE_RADII[scale.usedBuckets[i]]).toBeGreaterThan(QUINTILE_RADII[scale.usedBuckets[i - 1]]);
     }
-  });
-});
-
-describe("demandTone (R1 fast-follow — green demand for ALL models)", () => {
-  it("is green for p-median-us", () => {
-    expect(demandTone("p-median-us")).toBe("green");
-  });
-
-  it("is green for every other model too — the old p-median-us-only branch is gone", () => {
-    expect(demandTone("transport-coal")).toBe("green");
-    expect(demandTone("two-echelon-gold-au")).toBe("green");
-    expect(demandTone("p-median-brazil")).toBe("green");
-  });
-
-  it("is green even with no modelId argument at all", () => {
-    expect(demandTone()).toBe("green");
   });
 });

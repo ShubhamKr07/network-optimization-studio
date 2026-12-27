@@ -1,15 +1,38 @@
 import { describe, it, expect, afterEach } from "vitest";
 import { render, fireEvent } from "@testing-library/react";
-import { MapLegend } from "@/components/workspace/map/MapLegend";
-import { makeQuintileRadius, QUINTILE_RADII } from "@/components/workspace/map/types";
+import { MapLegend, legendGlyphPx, OUTPUT_POTENTIAL_STROKE, OUTPUT_CUSTOMER_PAINT } from "@/components/workspace/map/MapLegend";
+import { makeQuintileRadius } from "@/components/workspace/map/types";
+import { warehouseGlyph, factoryGlyph, customerGlyph, CUSTOMER_GLYPH_MIN_PX } from "@/components/workspace/map/markerGlyphs";
 import { UnitProvider } from "@/contexts/UnitContext";
 
-// Bundle 6.1 (T1) — matches MapLegend.tsx's own LEGEND_DEMAND_SCALE. Every
-// demand-bucket swatch renders at this uniform scale so it fits its 24px
-// (`w-6 h-6`) cell while preserving relative sizing across buckets.
-const LEGEND_DEMAND_SCALE = 0.55;
+// the serialised form a swatch has once the browser parsed it
+const html = (svg: string) => { const d = document.createElement("div"); d.innerHTML = svg; return d.innerHTML; };
+const innerOf = (c: HTMLElement, testid: string) => c.querySelector(`[data-testid="${testid}"]`)?.innerHTML;
 
 describe("MapLegend", () => {
+  // MUX-6 — a swatch IS the marker's builder output, so a legend can never drift from its marker.
+  it("input legend shows a Customer row with the house glyph even when size-by-demand is off, and hides it with the Customers layer", () => {
+    const { container, getByText } = render(<UnitProvider><MapLegend /></UnitProvider>);
+    expect(getByText("Customer")).toBeInTheDocument();
+    expect(innerOf(container, "legend-customer")).toBe(html(customerGlyph(CUSTOMER_GLYPH_MIN_PX)));
+    expect(container.querySelector('[data-testid^="legend-demand-bucket-"]')).toBeNull();
+    const off = render(<UnitProvider><MapLegend showCustomerLayer={false} /></UnitProvider>).container;
+    expect(off.querySelector('[data-testid="legend-customer"]')).toBeNull();
+  });
+
+  it("legend swatches are the same glyph strings the markers use (input and output)", () => {
+    const input = render(<UnitProvider><MapLegend showPlantLayer /></UnitProvider>).container;
+    expect(innerOf(input, "legend-status-active")).toBe(html(warehouseGlyph("outline")));
+    expect(innerOf(input, "legend-status-forced_open")).toBe(html(warehouseGlyph("filled")));
+    expect(innerOf(input, "legend-status-inactive")).toBe(html(warehouseGlyph("dashed")));
+    expect(innerOf(input, "legend-plant")).toBe(html(factoryGlyph()));
+    const output = render(<UnitProvider><MapLegend variant="output" hasPlants showPlantLayer /></UnitProvider>).container;
+    expect(innerOf(output, "legend-output-potential")).toBe(html(warehouseGlyph("outline", false, OUTPUT_POTENTIAL_STROKE)));
+    expect(innerOf(output, "legend-output-open")).toBe(html(warehouseGlyph("filled")));
+    expect(innerOf(output, "legend-output-customer")).toBe(html(customerGlyph(14, undefined, false, OUTPUT_CUSTOMER_PAINT)));
+    expect(innerOf(output, "legend-output-plant")).toBe(html(factoryGlyph()));
+  });
+
   it("MPR-6 (F30): the legend never dims; it collapses to its title bar instead", () => {
     const { getByTestId, queryByText } = render(<UnitProvider><MapLegend variant="output" /></UnitProvider>);
     expect(getByTestId("map-legend").className).not.toContain("opacity-15");
@@ -53,16 +76,14 @@ describe("MapLegend", () => {
     expect(getByText("Excluded")).toBeInTheDocument();
   });
 
-  it("renders one demand-bucket row per bucket actually occupied by the given customers, sized off the same quintile scale EntityMarkers uses (scaled by LEGEND_DEMAND_SCALE to fit the cell)", () => {
+  it("renders one demand-bucket row per bucket actually occupied by the given customers, sized off the same quintile scale EntityMarkers uses (glyph steps from the S-10 floor to fit the cell)", () => {
     const customers = [100, 500, 1000, 2000, 3000, 5000, 8000, 12000, 20000, 50000].map((demand) => ({ demand }));
     const scale = makeQuintileRadius(customers.map((c) => c.demand));
     // ch5-edit-8: sizeByDemand now defaults false, so this row-rendering
     // test opts in explicitly.
     const { container } = render(<UnitProvider><MapLegend customers={customers} sizeByDemand /></UnitProvider>);
     for (const bucket of scale.usedBuckets) {
-      const circle = container.querySelector(`[data-testid="legend-demand-bucket-${bucket}"] circle`);
-      expect(circle).not.toBeNull();
-      expect(Number(circle?.getAttribute("r"))).toBeCloseTo(QUINTILE_RADII[bucket] * LEGEND_DEMAND_SCALE);
+      expect(innerOf(container, `legend-demand-bucket-${bucket}`)).toBe(html(customerGlyph(legendGlyphPx(bucket))));
     }
   });
 
@@ -112,7 +133,7 @@ describe("MapLegend", () => {
 
     it("demand swatches use the same map-customer pair for every other modelId too (no more per-model tone branch)", () => {
       const customers = [1000, 5000, 20000].map((demand) => ({ demand }));
-      const { container } = render(<UnitProvider><MapLegend customers={customers} modelId="transport-coal" sizeByDemand /></UnitProvider>);
+      const { container } = render(<UnitProvider><MapLegend customers={customers} sizeByDemand /></UnitProvider>);
       const anySwatch = container.querySelector('[data-testid^="legend-demand-bucket-"] svg')!;
       expect(anySwatch.outerHTML).toContain("var(--map-customer)");
       expect(anySwatch.outerHTML).not.toContain("--demand-");
@@ -172,7 +193,7 @@ describe("MapLegend", () => {
       expect(grids.length).toBe(2);
     });
 
-    it("every status/demand swatch cell is a fixed w-6 h-6 (24px) — large enough for the 22px triangle/star, never the old clipping w-[14px]", () => {
+    it("every status/demand swatch cell is a fixed w-6/w-7 square — large enough for the 22px glyph/star, never the old clipping w-[14px]", () => {
       const customers = [1000, 5000, 20000].map((demand) => ({ demand }));
       const { container } = render(<UnitProvider><MapLegend customers={customers} sizeByDemand /></UnitProvider>);
       const cells = container.querySelectorAll(
@@ -180,8 +201,8 @@ describe("MapLegend", () => {
       );
       expect(cells.length).toBeGreaterThan(0);
       cells.forEach((cell) => {
-        expect(cell.className).toContain("w-6");
-        expect(cell.className).toContain("h-6");
+        expect(cell.className).toMatch(/\bw-([67])\b/);
+        expect(cell.className).toMatch(/\bh-([67])\b/);
       });
     });
 

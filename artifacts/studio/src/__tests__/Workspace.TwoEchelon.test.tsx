@@ -163,7 +163,7 @@ function routePathCount(container: HTMLElement): number {
 }
 
 function warehouseMarkerCount(container: HTMLElement): number {
-  return container.querySelectorAll(".leaflet-marker-pane .leaflet-marker-icon").length;
+  return container.querySelectorAll(".leaflet-marker-pane .leaflet-marker-icon:not(.cs-marker)").length;
 }
 
 beforeEach(() => {
@@ -359,7 +359,7 @@ describe("Workspace — two-echelon-gold-au Input Map (T7, Bundle 2)", () => {
     fireEvent.click(screen.getByTestId("sidebar-input-input-map"));
     // Mine (kalgoorlie) + 2 refineries (cunnamulla, daggar_hills) + 1
     // customer (sydney) = 4 markers, matching the fixture dataset.
-    expect(warehouseMarkerCount(container)).toBe(4);
+    expect(container.querySelectorAll(".leaflet-marker-pane .leaflet-marker-icon")).toHaveLength(4);
     const markers = container.querySelectorAll(".leaflet-marker-pane .leaflet-marker-icon");
     fireEvent.contextMenu(markers[0]); // kalgoorlie is first (mine, rendered before EntityMarkers)
     expect(screen.queryByTestId("map-action-menu")).not.toBeInTheDocument();

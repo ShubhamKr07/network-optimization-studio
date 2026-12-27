@@ -2,8 +2,8 @@ import { Fragment, useRef, useState } from "react";
 import { useToastClearance } from "@/lib/useToastClearance";
 import { ChevronDown, ChevronUp } from "lucide-react";
 import { warehouseStatusPresentation, type WhStatus } from "./statusPresentation";
-import { demandTone, makeQuintileRadius, QUINTILE_RADII } from "./types";
-import { warehouseTriangleSvg, customerBubbleSvg, plantSquareSvg } from "./EntityMarkers";
+import { makeQuintileRadius } from "./types";
+import { factoryGlyph, warehouseGlyph, customerGlyph, CUSTOMER_GLYPH_MIN_PX } from "./markerGlyphs";
 
 const NO_REF = { current: null };
 const STATUSES: WhStatus[] = ["active", "forced_open", "inactive"];
@@ -15,30 +15,21 @@ const STATUSES: WhStatus[] = ["active", "forced_open", "inactive"];
 // meaningful reference rows rather than one collapsed row.
 const FALLBACK_DEMANDS = [1000, 4000, 8000, 12000, 18000, 25000, 35000, 50000];
 
-// Bundle 6.1 (T1, resolution #1) — a uniform legend-only scale applied to
-// every demand-bucket radius so every swatch fits its 24px (`w-6 h-6`) cell
-// while preserving relative sizing across buckets: QUINTILE_RADII[4]=17
-// would render at raw scale as a 2*17+4=38px SVG (clipping the cell); at
-// LEGEND_DEMAND_SCALE=0.55 it's 2*(17*0.55)+4 ≈ 22.7px, fitting inside 24px.
-const LEGEND_DEMAND_SCALE = 0.55;
+// MUX-6 — legend glyphs step linearly from the S-10 floor to LEGEND_GLYPH_MAX_PX across the five buckets: the
+// real marker range (10-34 px) would overflow the swatch cell and the floor would collapse the small buckets.
+// Only the size argument differs from the marker; the builder is the same one.
+const LEGEND_GLYPH_MAX_PX = 24;
+export const legendGlyphPx = (bucket: number) => CUSTOMER_GLYPH_MIN_PX + (bucket * (LEGEND_GLYPH_MAX_PX - CUSTOMER_GLYPH_MIN_PX)) / 4;
 
 // Bundle 6.1 (T1, resolution #7) — Output-variant-only SVG builders, moved
 // here from NetworkMap.tsx's old inline legend so the shared legend can
 // never drift from what the map actually renders for a solved-result view.
 const MINE_STAR_SVG = `<svg width="22" height="22" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path d="M12 2L14.2 8.9L21.5 8.9L15.6 13.2L17.9 20.1L12 15.8L6.1 20.1L8.4 13.2L2.5 8.9L9.8 8.9Z" fill="none" stroke="var(--map-default-stroke)" stroke-width="2" /></svg>`;
 
-// Output "Potential" (un-opened candidate) marker: NetworkMap's
-// createTriangleIcon("potential") strokes it with --map-default-stroke (gray),
-// NOT --map-warehouse (dark ink) which warehouseTriangleSvg("outline") uses.
-// A dedicated SVG here keeps the legend swatch's hue matching the actual map
-// marker (the old inline NetworkMap legend used exactly this).
-const POTENTIAL_OUTPUT_SVG = `<svg width="22" height="22" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><polygon points="12,2 22,20 2,20" fill="none" stroke="var(--map-default-stroke)" stroke-width="2" /></svg>`;
-// Same --map-customer/--map-customer-stroke pair NetworkMap's own
-// CircleMarker + customerBubbleSvg use for a solved-result customer dot
-// (fill-opacity 0.8, stroke-width 1 — matches the unselected/unfocused
-// marker state) — NOT the un-tokenized bg-muted-foreground/border-input the
-// old inline legend used.
-const CUSTOMER_DOT_SVG = `<svg width="12" height="12" viewBox="0 0 12 12" xmlns="http://www.w3.org/2000/svg"><circle cx="6" cy="6" r="5" fill="var(--map-customer)" fill-opacity="0.8" stroke="var(--map-customer-stroke)" stroke-width="1" /></svg>`;
+// Output "Potential" candidates and customers are painted differently from the Input Map's (grey outline;
+// 0.8 fill / 1 px stroke); NetworkMap passes the same arguments to the same builders.
+export const OUTPUT_POTENTIAL_STROKE = "var(--map-default-stroke)";
+export const OUTPUT_CUSTOMER_PAINT = { fillOpacity: 0.8, strokeWidth: 1 };
 
 function formatDemand(n: number): string {
   return Math.round(n).toLocaleString();
@@ -78,9 +69,6 @@ export interface MapLegendProps {
    * excluded) — same population EntityMarkers computes its scale from.
    * Optional; falls back to a static demo population when omitted. */
   customers?: { demand: number }[];
-  /** R1: kept for backward-compatible call sites; demand swatches are green
-   * for every model now (see types.ts's demandTone). */
-  modelId?: string;
   /** T4 (Bundle 2) — capability gate seam (R3): the Candidate/Force open/
    * Inactive status row only makes sense for a model whose warehouse-role
    * entity actually has a status field (capabilities.supportsFacilityStatus).
@@ -132,7 +120,7 @@ export interface MapLegendProps {
 
 // Static overlay — status swatches + demand reference bubbles (Input) or
 // solved-result status/route swatches (Output). Reuses the same
-// warehouseTriangleSvg/customerBubbleSvg/makeQuintileRadius/getBandColor
+// markerGlyphs/makeQuintileRadius/getBandColor
 // EntityMarkers/NetworkMap use (rather than a second hand-drawn copy) so the
 // legend can never drift from what's actually rendered on the map. Styled
 // with the semantic bg-card/border-border/text-muted-foreground utilities
@@ -141,7 +129,6 @@ export function MapLegend({
   variant = "input",
   corner = "br",
   customers,
-  modelId = "p-median-us",
   showStatusLegend = true,
   showWarehouseLayer = true,
   showCustomerLayer = true,
@@ -156,7 +143,6 @@ export function MapLegend({
   useToastClearance(inFlow ? NO_REF : rootRef); // an in-flow legend sits in NetworkMap's stack, which handles clearance
   // MPR-6 — the legend can be collapsed to its title bar.
   const [collapsed, setCollapsed] = useState(() => variant === "output" && window.matchMedia?.("(max-width: 1180px)")?.matches === true);
-  const tone = demandTone(modelId);
   const demands = (customers ?? FALLBACK_DEMANDS.map((demand) => ({ demand }))).map((c) => c.demand);
   const scale = makeQuintileRadius(demands);
 
@@ -174,34 +160,38 @@ export function MapLegend({
           ? [{ key: "mine", testid: "legend-output-mine", svg: MINE_STAR_SVG, label: "Mine (fixed)" }]
           : []),
         ...(showWarehouseLayer
-          ? [{ key: "potential", testid: "legend-output-potential", svg: POTENTIAL_OUTPUT_SVG, label: "Candidate" }]
+          ? [{ key: "potential", testid: "legend-output-potential", svg: warehouseGlyph("outline", false, OUTPUT_POTENTIAL_STROKE), label: "Candidate" }]
           : []),
         ...(showWarehouseLayer
-          ? [{ key: "open", testid: "legend-output-open", svg: warehouseTriangleSvg("filled"), label: "Open" }]
+          ? [{ key: "open", testid: "legend-output-open", svg: warehouseGlyph("filled"), label: "Open" }]
           : []),
         ...(showCustomerLayer
-          ? [{ key: "customer", testid: "legend-output-customer", svg: CUSTOMER_DOT_SVG, label: "Customer" }]
+          ? [{ key: "customer", testid: "legend-output-customer", svg: customerGlyph(CUSTOMER_GLYPH_MIN_PX, undefined, false, OUTPUT_CUSTOMER_PAINT), label: "Customer" }]
           : []),
         // jade-B1 (#2) — Plants has its own independent layer toggle
         // (showPlantLayer), separate from showWarehouseLayer; gated by
         // hasPlants (data-driven, mirrors hasMine) so non-JADE output maps
         // never show this row.
         ...(hasPlants && showPlantLayer
-          ? [{ key: "plant", testid: "legend-output-plant", svg: plantSquareSvg(), label: "Plant" }]
+          ? [{ key: "plant", testid: "legend-output-plant", svg: factoryGlyph(), label: "Plant" }]
           : []),
       ]
     : [
         ...(showStatusLegend && showWarehouseLayer
           ? STATUSES.map((status) => {
               const { label, marker } = warehouseStatusPresentation[status];
-              return { key: status, testid: `legend-status-${status}`, svg: warehouseTriangleSvg(marker), label };
+              return { key: status, testid: `legend-status-${status}`, svg: warehouseGlyph(marker), label };
             })
           : []),
         // jade-T12 (Chapter 9 JADE) — additive: a plant has no status
         // vocabulary of its own (see PLANT_ROLE), so this is its own row,
         // not folded into the STATUSES map above.
         ...(showPlantLayer
-          ? [{ key: "plant", testid: "legend-plant", svg: plantSquareSvg(), label: "Plant" }]
+          ? [{ key: "plant", testid: "legend-plant", svg: factoryGlyph(), label: "Plant" }]
+          : []),
+        // MUX-6 — the customer glyph is always in the legend; the size rows below stay conditional.
+        ...(showCustomerLayer
+          ? [{ key: "customer", testid: "legend-customer", svg: customerGlyph(CUSTOMER_GLYPH_MIN_PX), label: "Customer" }]
           : []),
       ];
 
@@ -237,7 +227,7 @@ export function MapLegend({
           <div className="grid grid-cols-[auto_1fr] gap-x-2 gap-y-1 items-center">
             {statusItems.map((it) => (
               <Fragment key={it.key}>
-                {/* cell >= the 22px triangle/star SVG so it never clips/overlaps (resolution #1) */}
+                {/* cell >= the 22px glyph/star SVG so it never clips/overlaps (resolution #1) */}
                 <span
                   className="w-6 h-6 flex items-center justify-center"
                   data-testid={it.testid}
@@ -259,12 +249,12 @@ export function MapLegend({
                 never renders an empty bucket row. */}
             {scale.usedBuckets.map((bucket) => (
               <Fragment key={bucket}>
-                {/* uniform LEGEND_DEMAND_SCALE keeps relative sizing AND fits the 24px cell (resolution #1) */}
+                {/* legendGlyphPx keeps relative sizing AND fits the 28px cell */}
                 <span
-                  className="w-6 h-6 flex items-center justify-center"
+                  className="w-7 h-7 flex items-center justify-center"
                   data-testid={`legend-demand-bucket-${bucket}`}
                   // eslint-disable-next-line react/no-danger -- static, locally-built SVG string, no user input
-                  dangerouslySetInnerHTML={{ __html: customerBubbleSvg(QUINTILE_RADII[bucket] * LEGEND_DEMAND_SCALE, tone) }}
+                  dangerouslySetInnerHTML={{ __html: customerGlyph(legendGlyphPx(bucket)) }}
                 />
                 <span className="text-muted-foreground font-mono">{bucketLabel(bucket, scale.thresholds)}</span>
               </Fragment>

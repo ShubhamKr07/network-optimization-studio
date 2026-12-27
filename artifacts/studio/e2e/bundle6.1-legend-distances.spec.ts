@@ -147,7 +147,7 @@ test.describe("Bundle 6.1 — Map legend (Input size ramp, Output states, layer-
       await expect(bucketCells).toHaveCount(0);
 
       // Demand size ramp — a `legend-demand-bucket-*` per bucket the real
-      // customer population actually occupies, each an SVG circle (not a
+      // customer population actually occupies, each an SVG house glyph (not a
       // variable-sized wrapper div), each contained by its cell. Only
       // renders once "Size customers by demand" is turned on.
       const sizeByDemandToggle = page.getByTestId("toggle-layer-size-by-demand");
@@ -161,7 +161,7 @@ test.describe("Bundle 6.1 — Map legend (Input size ramp, Output states, layer-
         const testId = await bucketCells.nth(i).getAttribute("data-testid");
         expect(testId).not.toBeNull();
         await expect(bucketCells.nth(i).locator("svg")).toBeVisible();
-        await expect(bucketCells.nth(i).locator("svg circle")).toHaveCount(1);
+        await expect(bucketCells.nth(i).locator("svg path")).toHaveCount(1);
         await assertSwatchContained(page, testId!);
       }
     } finally {

@@ -34,7 +34,7 @@ export function RovingMarkerFocus(): null {
       const all = icons();
       if (!stop || !all.includes(stop)) stop = all[0] ?? null;
       all.forEach((el) => el.setAttribute("tabindex", el === stop ? "0" : "-1"));
-      // MPF-9 (F13): customer dots and lanes are focusable SVG paths (hundreds of them) with no keyboard action — out of the tab order.
+      // MPF-9 (F13): lanes are focusable SVG paths (hundreds of them) with no keyboard action — out of the tab order. MUX-6: customers are glyph markers now and join the roving walk above.
       container.querySelectorAll("path.leaflet-interactive:not([tabindex])").forEach((el) => el.setAttribute("tabindex", "-1"));
     };
     const onFocusIn = (e: FocusEvent) => {

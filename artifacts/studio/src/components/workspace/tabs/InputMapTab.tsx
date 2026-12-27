@@ -1193,7 +1193,7 @@ function TransportInputMap({
           />
         </MapContainer>
         {/* R1/R2 — green station bubbles + quintile sizing come for free from
-            types.ts's demandTone/makeQuintileRadius (shared, unmodified);
+            types.ts's makeQuintileRadius (shared, unmodified);
             showStatusLegend=false is R3's N/A gate for this model. T3
             (Bundle 2.2, A1/A2) — legend follows the live toolbar state. */}
         <MapLegend
@@ -1694,7 +1694,7 @@ function TwoEchelonInputMap({
           />
         </MapContainer>
         {/* R1/R2/R3 — green customer bubbles + quintile sizing + the status
-            legend all come for free from types.ts's demandTone/
+            legend all come for free from types.ts's
             makeQuintileRadius/MapLegend's default showStatusLegend=true —
             refineries DO carry a real status, unlike transport's mines. T3
             (Bundle 2.2, A1/A2) — legend follows the live toolbar state. */}

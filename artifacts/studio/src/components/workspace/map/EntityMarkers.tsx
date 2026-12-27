@@ -2,14 +2,15 @@ import { useMemo } from "react";
 import { Marker, Tooltip } from "react-leaflet";
 import L from "leaflet";
 import { warehouseStatusPresentation, type WhStatus } from "./statusPresentation";
-import { demandTone, makeQuintileRadius, type DemandTone, type MapWarehouse, type MapCustomer, type MapPlant, type MapEntity } from "./types";
+import { makeQuintileRadius, type MapWarehouse, type MapCustomer, type MapPlant, type MapEntity } from "./types";
 import { formatCityState } from "@/lib/formatLocation";
 import { EntityName } from "@/components/EntityName";
+import { factoryGlyph, warehouseGlyph, customerGlyph, customerGlyphBox, WAREHOUSE_PX, FACTORY_PX, SELECTED_PX } from "./markerGlyphs";
 
 // T5 (workspace-fixups-2, item 4) — marker-type label by role. A "wh"-kind
-// (triangle) row is Warehouse-shaped for every model except transport-coal
+// (warehouse-glyph) row is Warehouse-shaped for every model except transport-coal
 // (mines — the model's own vocabulary: its Warehouses input tab is literally
-// titled "Mines") and two-echelon-gold-au (refineries); a "cs"-kind (bubble)
+// titled "Mines") and two-echelon-gold-au (refineries); a "cs"-kind (house-glyph)
 // row is Customer-shaped for every model except transport-coal (stations).
 // This distinction genuinely requires `modelId` — EntityMarkers' own
 // MapWarehouse/MapCustomer rows carry no per-model discriminator (unlike
@@ -46,28 +47,6 @@ export interface EntityMarkersToggles {
   plants?: boolean;
 }
 
-/** jade-T12 — the OFF-state plant marker SVG, mirroring
- * `warehouseTriangleSvg`'s own exported-pure-string-builder convention (a
- * plant has no status vocabulary to key a marker style off — see
- * PLANT_ROLE/statusPresentation.ts's own comment — so this takes no
- * argument, unlike the triangle builder). A filled factory silhouette
- * (body + saw-tooth/zig-zag roofline + 3 window panes) keyed off the
- * dedicated `--map-plant` token (index.css) rather than the warehouse
- * supply-role token — a plant is a distinct third map-entity kind, not a
- * warehouse. Window panes reuse the already-defined `--surface-band-fg`
- * (off-white) as a cut-out color rather than introducing another new
- * custom property. Envelope (`width="20" height="20" viewBox="0 0 24 24"`)
- * is unchanged so marker sizing/bounds/legend geometry are unaffected. */
-export function plantSquareSvg(selected = false): string {
-  const size = selected ? SELECTED_ICON : 20;
-  return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">${selected ? SELECT_RING_24 : ""}<polygon points="2,22 2,10 6,4 6,10 10,4 10,10 14,4 14,10 18,4 18,10 22,4 22,22" fill="var(--map-plant)" /><rect x="5" y="14" width="3" height="4" fill="var(--surface-band-fg)" /><rect x="10.5" y="14" width="3" height="4" fill="var(--surface-band-fg)" /><rect x="16" y="14" width="3" height="4" fill="var(--surface-band-fg)" /></svg>`;
-}
-
-// DU-3.2 — selected 24-viewBox icons (warehouse, plant) render at 32px with the Output Map's
-// selection ring (NetworkMap.tsx), the same token and geometry.
-const SELECTED_ICON = 32;
-const SELECT_RING_24 = `<circle cx="12" cy="12" r="11" fill="none" stroke="var(--map-ring-select)" stroke-width="2" />`;
-
 /** A2 (Bundle 2.2) — the fixed OFF-state customer/station marker radius,
  * per the plan's Global Constraints (`FIXED_CUSTOMER_RADIUS = 6` px).
  * Exported so InputMapTab/MapLegend/tests share one literal. */
@@ -88,9 +67,7 @@ export interface EntityMarkersProps {
   draggableIds: Set<string>;
   /** DU-3.2 — `${kind}:${id}` of the selected marker; it gets the selection ring and a larger icon. */
   selectedKey?: string;
-  /** No longer used by `demandTone` (types.ts's demandTone is green for
-   * every model now, since R1's fast-follow) — but T5 (workspace-fixups-2,
-   * item 4) revives this for the marker Tooltip's `<Type>` label
+  /** T5 (workspace-fixups-2, item 4): used for the marker Tooltip's `<Type>` label
    * (warehouseTypeLabel/customerTypeLabel above), since a "wh"/"cs" rendering
    * role alone can't distinguish e.g. a transport-coal mine/station from a
    * plain warehouse/customer. **Required** (review Minor-5): a default like
@@ -113,34 +90,12 @@ export interface EntityMarkersProps {
 // inactive gray. All three are already COMPLETE colors (bare hex/HSL — see
 // index.css's raw-token block), so they're consumed unwrapped as
 // `var(--token)`, never re-wrapped in `hsl(...)`.
-export function warehouseTriangleSvg(marker: "outline" | "filled" | "dashed", selected = false): string {
-  const filled = marker === "filled";
-  const dashed = marker === "dashed";
-  const stroke = dashed ? "var(--map-inactive)" : filled ? "var(--map-warehouse-open)" : "var(--map-warehouse)";
-  const fill = filled ? "var(--map-warehouse-open)" : "none";
-  const dashAttr = dashed ? ' stroke-dasharray="4"' : "";
-  const size = selected ? SELECTED_ICON : 22;
-  return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">${selected ? SELECT_RING_24 : ""}<polygon points="12,2 22,20 2,20" fill="${fill}" stroke="${stroke}" stroke-width="2"${dashAttr} /></svg>`;
-}
+// MUX-6 — the glyph SVGs live in markerGlyphs.ts (shared with MapLegend and NetworkMap).
+// outline (Potential) / filled (Fixed-Open) / dashed (Inactive) are variants of the one warehouse glyph.
 
-/** DU-3.2 — a customer bubble's rendered icon size; +6 when selected so the ring fits. */
+/** DU-3.2 — a customer glyph's rendered icon size; +6 when selected so the ring fits. */
 export function customerIconSize(radiusPx: number, selected = false): number {
-  return Math.ceil(radiusPx * 2) + 4 + (selected ? 6 : 0);
-}
-
-// Bundle 3 (T10) — demand bubbles are always the map-customer green/stroke
-// pair now, regardless of `tone`: under book-cover, supply (ink warehouse
-// triangles) vs demand (green customer bubbles) is already visually
-// distinct, retiring the old --demand-*/--accent-* tone split. This is the
-// exact pair NetworkMap's own customer markers and MapLegend's demand-bubble
-// swatches use, so all three can never drift apart. `tone` stays a real
-// parameter (unused for color) so existing call sites (MapLegend.tsx) don't
-// need a signature change.
-export function customerBubbleSvg(radiusPx: number, _tone: DemandTone = "blue", selected = false): string {
-  const size = customerIconSize(radiusPx, selected);
-  const center = size / 2;
-  const ring = selected ? `<circle cx="${center}" cy="${center}" r="${radiusPx + 4}" fill="none" stroke="var(--map-ring-select)" stroke-width="2" />` : "";
-  return `<svg width="${size}" height="${size}" viewBox="0 0 ${size} ${size}" xmlns="http://www.w3.org/2000/svg">${ring}<circle cx="${center}" cy="${center}" r="${radiusPx}" fill="var(--map-customer)" fill-opacity="0.55" stroke="var(--map-customer-stroke)" stroke-width="1.5" /></svg>`;
+  return customerGlyphBox(radiusPx * 2, selected);
 }
 
 // A fresh divIcon per render makes react-leaflet's Marker call setIcon, which
@@ -168,9 +123,9 @@ const warehouseIcon = memoIcon(function warehouseIcon(status: WhStatus | undefin
   const marker = status ? warehouseStatusPresentation[status].marker : "outline";
   const statusClass = status ? ` status-${status}` : "";
   return L.divIcon({
-    html: warehouseTriangleSvg(marker, selected),
+    html: warehouseGlyph(marker, selected),
     className: `wh-marker${statusClass} marker-${marker}`,
-    iconSize: [selected ? SELECTED_ICON : 22, selected ? SELECTED_ICON : 22],
+    iconSize: [selected ? SELECTED_PX : WAREHOUSE_PX, selected ? SELECTED_PX : WAREHOUSE_PX],
     iconAnchor: [selected ? 16 : 11, selected ? 16 : 11],
   });
 });
@@ -179,19 +134,19 @@ const warehouseIcon = memoIcon(function warehouseIcon(status: WhStatus | undefin
 // vocabulary at all, unlike `warehouseIcon` above), so this is a fixed icon,
 // not a per-row-computed one.
 const plantIcon = memoIcon(function plantIcon(selected: boolean): L.DivIcon {
-  const size = selected ? SELECTED_ICON : 20;
+  const size = selected ? SELECTED_PX : FACTORY_PX;
   return L.divIcon({
-    html: plantSquareSvg(selected),
+    html: factoryGlyph(selected),
     className: "pl-marker",
     iconSize: [size, size],
     iconAnchor: [size / 2, size / 2],
   });
 });
 
-const customerIcon = memoIcon(function customerIcon(radius: number, excluded: boolean, tone: DemandTone, selected: boolean): L.DivIcon {
+const customerIcon = memoIcon(function customerIcon(radius: number, excluded: boolean, selected: boolean): L.DivIcon {
   const size = customerIconSize(radius, selected);
   return L.divIcon({
-    html: customerBubbleSvg(radius, tone, selected),
+    html: customerGlyph(radius * 2, undefined, selected),
     className: `cs-marker${excluded ? " cs-excluded" : ""}`,
     iconSize: [size, size],
     iconAnchor: [size / 2, size / 2],
@@ -219,7 +174,6 @@ export function EntityMarkers({
   selectedKey,
   modelId,
 }: EntityMarkersProps) {
-  const tone = demandTone(modelId);
   const scale = useMemo(() => makeQuintileRadius(customers.map((c) => c.demand)), [customers]);
   // T3 (Bundle 2.2, A2); default flipped ch5-edit-8 — default false keeps
   // fixed-radius markers for every existing `toggles` literal that doesn't
@@ -316,7 +270,7 @@ export function EntityMarkers({
             <Marker
               key={cs.id}
               position={[cs.lat, cs.lng]}
-              icon={customerIcon(radius, cs.excluded, tone, selectedKey === `cs:${cs.id}`)}
+              icon={customerIcon(radius, cs.excluded, selectedKey === `cs:${cs.id}`)}
               title={markerName(customerTypeLabel(modelId), cs)}
               draggable={draggableIds.has(cs.id)}
               eventHandlers={bindEventHandlers(entity)}
@@ -346,8 +300,8 @@ export function markerEnvelope(
   opts: { customers: MapCustomer[]; sizeByDemand?: boolean; selected?: boolean },
 ): number {
   const selected = opts.selected ?? false;
-  if (kind === "wh") return selected ? SELECTED_ICON : 22;
-  if (kind === "pl") return selected ? SELECTED_ICON : 20;
+  if (kind === "wh") return selected ? SELECTED_PX : WAREHOUSE_PX;
+  if (kind === "pl") return selected ? SELECTED_PX : FACTORY_PX;
   const radius = opts.sizeByDemand
     ? makeQuintileRadius(opts.customers.map((c) => c.demand)).radiusOf((entity as MapCustomer).demand)
     : FIXED_CUSTOMER_RADIUS;

@@ -182,8 +182,8 @@ async function solveAndObserveClock(page: Page, id: number): Promise<boolean> {
  * lands on that one customer.
  */
 async function pickIsolatedCustomerMarker(page: Page) {
-  const customerLoc = page.locator('[data-testid="output-map-tab"] .leaflet-overlay-pane path.leaflet-interactive');
-  const markerLoc = page.locator('[data-testid="output-map-tab"] .leaflet-marker-pane > div');
+  const customerLoc = page.locator('[data-testid="output-map-tab"] .leaflet-marker-pane .cs-marker');
+  const markerLoc = page.locator('[data-testid="output-map-tab"] .leaflet-marker-pane > div:not(.cs-marker)');
   const customerCount = await customerLoc.count();
   const markerCount = await markerLoc.count();
 
@@ -249,7 +249,7 @@ test.describe("JADE Ch.9 Workspace Bundle — QA", () => {
 
       const plantRectSelector = '[data-testid="output-map-tab"] .leaflet-marker-pane svg rect';
       // `<rect>` is unique to the plant marker's SVG builder (plantSquareSvg)
-      // — warehouse/mine markers use `<polygon>`/`<path>`, never `<rect>` —
+      // — warehouse/mine markers use `<path>`, never `<rect>` —
       // so this selector unambiguously counts plant markers only.
       const plantMarkerCount = await page.locator(plantRectSelector).count();
       expect(plantMarkerCount).toBeGreaterThan(0);
@@ -402,7 +402,7 @@ test.describe("JADE Ch.9 Workspace Bundle — QA", () => {
       await expect(popupContent).toBeVisible({ timeout: HEADER_TIMEOUT });
       await expect(popupContent).toContainText(/> [\d,.]+ (mi|km)/);
       await expect(popupContent).not.toContainText(/Band \d|Overflow/);
-      await expect(customerPath).toHaveAttribute("fill", "var(--band-overflow)");
+      await expect(customerPath.locator("svg path").first()).toHaveAttribute("fill", "var(--band-overflow)");
 
       // Zero solve/solve-job network calls fired anywhere in this whole
       // band-edit + navigate + recolor sequence.

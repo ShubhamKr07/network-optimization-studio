@@ -95,26 +95,26 @@ test.describe("Workspace UX bundle (R1-R9)", () => {
     // Chromium resolving the --accent-*/--muted-foreground custom
     // properties). This is the whole R3 bug: before the fix, fill/stroke
     // silently fell back to invalid values (black fill / no stroke).
-    const filledPolygon = page.locator(".wh-marker.status-forced_open polygon").first();
+    const filledPolygon = page.locator(".wh-marker.status-forced_open path").first();
     await expect(filledPolygon).toHaveCount(1);
     const filledFill = await filledPolygon.evaluate(el => getComputedStyle(el).fill);
     expect(filledFill).not.toBe("none");
     expect(filledFill).not.toBe("rgb(0, 0, 0)"); // the old invalid-fill fallback
 
-    const dashedPolygon = page.locator(".wh-marker.status-inactive polygon").first();
+    const dashedPolygon = page.locator(".wh-marker.status-inactive path").first();
     await expect(dashedPolygon).toHaveCount(1);
     const dashedStroke = await dashedPolygon.evaluate(el => getComputedStyle(el).stroke);
     expect(dashedStroke).not.toBe("none");
     await expect(dashedPolygon).toHaveAttribute("stroke-dasharray", "4");
 
-    const outlinePolygon = page.locator(".wh-marker.status-active polygon").first();
+    const outlinePolygon = page.locator(".wh-marker.status-active path").first();
     await expect(outlinePolygon).toHaveCount(1);
     const outlineStroke = await outlinePolygon.evaluate(el => getComputedStyle(el).stroke);
     expect(outlineStroke).not.toBe("none");
 
     // ── R1 — customer bubbles are green, distinct from blue warehouse
     // triangles (both on the SAME p-median-us map) ──────────────────────────
-    const customerFill = await page.locator(".cs-marker circle").first().evaluate(el => getComputedStyle(el).fill);
+    const customerFill = await page.locator(".cs-marker path").first().evaluate(el => getComputedStyle(el).fill);
     expect(customerFill).not.toBe(filledFill);
 
     // ── R2 — quintile stepping across the real 200-customer dataset (widths
@@ -221,7 +221,7 @@ test.describe("Workspace UX bundle (R1-R9)", () => {
     // absent ──────────────────────────────────────────────────────────────
     await page.getByTestId("sidebar-output-output-map").click();
     await expect(page.getByTestId("output-map-tab")).toBeVisible({ timeout: HEADER_TIMEOUT });
-    await expect(page.locator(".leaflet-marker-pane .leaflet-marker-icon")).toHaveCount(1, { timeout: HEADER_TIMEOUT });
+    await expect(page.locator(".leaflet-marker-pane .leaflet-marker-icon:not(.cs-marker)")).toHaveCount(1, { timeout: HEADER_TIMEOUT });
 
     // ── R6+R8 — Solution Summary compare, facility-location rows present
     // for p-median-us (supportsP) ───────────────────────────────────────────

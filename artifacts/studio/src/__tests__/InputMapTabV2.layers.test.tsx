@@ -302,11 +302,11 @@ describe("Input Map — A2 size customers by demand", () => {
     expect(screen.getByTestId("toggle-layer-size-by-demand")).not.toBeChecked();
   });
 
-  it("defaults OFF: every customer marker renders at the same FIXED_CUSTOMER_RADIUS (6px, svg width 16) regardless of demand", () => {
+  it("defaults OFF: every customer marker renders at the same FIXED_CUSTOMER_RADIUS (6px radius -> 14 px glyph floor (S-10), svg width 18) regardless of demand", () => {
     const { container } = renderPMedian();
     const widths = Array.from(container.querySelectorAll(".cs-marker svg")).map((svg) => Number(svg.getAttribute("width")));
     expect(widths.length).toBeGreaterThan(0);
-    for (const w of widths) expect(w).toBe(16); // Math.ceil(6*2)+4
+    for (const w of widths) expect(w).toBe(18); // max(6*2, 14 floor)+4
     expect(new Set(widths).size).toBe(1);
   });
 
@@ -314,7 +314,7 @@ describe("Input Map — A2 size customers by demand", () => {
     const { container } = renderTransport();
     const widths = Array.from(container.querySelectorAll(".cs-marker svg")).map((svg) => Number(svg.getAttribute("width")));
     expect(widths.length).toBeGreaterThan(0);
-    for (const w of widths) expect(w).toBe(16);
+    for (const w of widths) expect(w).toBe(18);
   });
 
   it("toggling ON checks the box and varies customer bubble size across a spread population", async () => {

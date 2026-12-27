@@ -548,9 +548,9 @@ test.describe("DU-5.4 — Phase 5 real-browser QA (dark mode)", () => {
         const fills = await page.evaluate(sel => {
           const q = (s: string) => Array.from(document.querySelectorAll(`${sel} ${s}`));
           return {
-            wh: q(".leaflet-marker-icon svg polygon").map(e => ({ fill: e.getAttribute("fill"), cf: getComputedStyle(e).fill, cs: getComputedStyle(e).stroke })),
+            wh: q(".leaflet-marker-icon:not(.cs-marker) svg :is(path, polygon)").map(e => ({ fill: e.getAttribute("fill"), cf: getComputedStyle(e).fill, cs: getComputedStyle(e).stroke })),
             pl: q(".leaflet-marker-icon svg rect").map(e => ({ fill: e.getAttribute("fill"), cf: getComputedStyle(e).fill })),
-            cu: q(".leaflet-overlay-pane path.leaflet-interactive").map(e => ({ fill: e.getAttribute("fill"), cf: getComputedStyle(e).fill, cs: getComputedStyle(e).stroke, ss: e.getAttribute("stroke") })),
+            cu: q(".leaflet-marker-pane .cs-marker path").map(e => ({ fill: e.getAttribute("fill"), cf: getComputedStyle(e).fill, cs: getComputedStyle(e).stroke, ss: e.getAttribute("stroke") })),
           };
         }, OUT);
         expect(fills.wh.length, "warehouse markers").toBeGreaterThan(0);
@@ -603,7 +603,7 @@ test.describe("DU-5.4 — Phase 5 real-browser QA (dark mode)", () => {
       expect(parseRgb(a.bg)).toEqual(card);
 
       // tooltip + arrow (hover a warehouse marker)
-      const wh = page.locator(`${OUT} .leaflet-marker-icon`).first();
+      const wh = page.locator(`${OUT} .leaflet-marker-icon:not(.cs-marker)`).first();
       await wh.scrollIntoViewIfNeeded();
       await wh.hover({ force: true, timeout: T });
       const tip = page.locator(`${OUT} .leaflet-tooltip`).last();
@@ -621,11 +621,11 @@ test.describe("DU-5.4 — Phase 5 real-browser QA (dark mode)", () => {
 
       // popup + close button (click a reachable customer circle)
       await page.mouse.move(2, 2);
-      const spot = await page.locator(`${OUT} .leaflet-overlay-pane path.leaflet-interactive`).evaluateAll(els => {
+      const spot = await page.locator(`${OUT} .leaflet-marker-pane .cs-marker`).evaluateAll(els => {
         const k = document.querySelector('[data-testid="output-map-tab"] .leaflet-container')!.getBoundingClientRect();
         for (const el of els) {
           const r = el.getBoundingClientRect(); const x = r.x + r.width / 2, y = r.y + r.height / 2;
-          if (x > k.x + k.width * 0.2 && x < k.x + k.width * 0.6 && y > k.y + 160 && y < k.y + k.height - 40 && document.elementFromPoint(x, y) === el) return { x, y };
+          if (x > k.x + k.width * 0.2 && x < k.x + k.width * 0.6 && y > k.y + 160 && y < k.y + k.height - 40 && el.contains(document.elementFromPoint(x, y))) return { x, y };
         }
         return null;
       });

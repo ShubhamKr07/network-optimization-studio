@@ -171,7 +171,7 @@ describe("Workspace — Output Map tab (real content, not the placeholder)", () 
 // T6/R7 — output map hides closed candidates, over the real Workspace
 // wiring (not just OutputMapTab.test.tsx's own component-level coverage).
 function warehouseMarkerCount(container: HTMLElement): number {
-  return container.querySelectorAll(".leaflet-marker-pane .leaflet-marker-icon").length;
+  return container.querySelectorAll(".leaflet-marker-pane .leaflet-marker-icon:not(.cs-marker)").length;
 }
 
 describe("Workspace — Output Map hides closed warehouses (T6/R7)", () => {

@@ -342,7 +342,7 @@ describe("NetworkMap marker names (MPF-3, O17)", () => {
         plants={[{ id: "plant-1", city: "Springfield", state: "IL", lat: 39.78, lng: -89.65 }]}
       /></UnitProvider>,
     );
-    const titles = Array.from(container.querySelectorAll(".leaflet-marker-icon")).map((el) => el.getAttribute("title"));
+    const titles = Array.from(container.querySelectorAll(".leaflet-marker-icon:not(.cs-marker)")).map((el) => el.getAttribute("title"));
     expect(titles).toContain("Warehouse Allentown, PA");
     expect(titles).toContain("Plant Springfield, IL");
   });
@@ -368,7 +368,7 @@ describe("NetworkMap multi-select", () => {
         onToggleCustomerMultiSelect={vi.fn()}
       /></UnitProvider>,
     );
-    const marker = document.querySelector(".leaflet-marker-icon") as HTMLElement;
+    const marker = document.querySelector(".leaflet-marker-icon:not(.cs-marker)") as HTMLElement;
     fireEvent.click(marker, { shiftKey: true });
     expect(onToggleWarehouseMultiSelect).toHaveBeenCalledWith("W1");
   });
@@ -419,12 +419,12 @@ describe("NetworkMap warehouse icon shape by kind", () => {
         onToggleCustomerMultiSelect={() => {}}
       /></UnitProvider>,
     );
-    const marker = container.querySelector(".leaflet-marker-icon");
-    expect(marker?.innerHTML).toContain("<path");
-    expect(marker?.innerHTML).not.toContain("<polygon");
+    const marker = container.querySelector(".leaflet-marker-icon:not(.cs-marker)");
+    expect(marker?.innerHTML).toContain("M12 2L14.2"); // the star path
+    expect(marker?.innerHTML).not.toContain("M1 9 L12 4"); // not the warehouse glyph
   });
 
-  it("renders a triangle icon (svg polygon) for a warehouse tagged kind: 'facility'", () => {
+  it("renders the warehouse glyph (MUX-6) for a warehouse tagged kind: 'facility'", () => {
     const facilityDataset = {
       warehouses: [{ id: "R1", city: "Cunnamulla", state: "QLD", lat: -28.07, lng: 145.68, kind: "facility" as const }],
       customers: [],
@@ -442,12 +442,12 @@ describe("NetworkMap warehouse icon shape by kind", () => {
         onToggleCustomerMultiSelect={() => {}}
       /></UnitProvider>,
     );
-    const marker = container.querySelector(".leaflet-marker-icon");
-    expect(marker?.innerHTML).toContain("<polygon");
-    expect(marker?.innerHTML).not.toContain("<path");
+    const marker = container.querySelector(".leaflet-marker-icon:not(.cs-marker)");
+    expect(marker?.innerHTML).toContain("M1 9 L12 4"); // MUX-6: the warehouse glyph, no longer a triangle
+    expect(marker?.innerHTML).not.toContain("M12 2L14.2");
   });
 
-  it("renders a triangle icon (svg polygon) for every other model, whose warehouses carry no kind at all", () => {
+  it("renders the warehouse glyph (MUX-6) for every other model, whose warehouses carry no kind at all", () => {
     // dataset.warehouses[0] has no `kind` field — matches every model except
     // two-echelon-gold-au. Must render identically to before this change.
     const { container } = render(
@@ -463,9 +463,9 @@ describe("NetworkMap warehouse icon shape by kind", () => {
         onToggleCustomerMultiSelect={() => {}}
       /></UnitProvider>,
     );
-    const marker = container.querySelector(".leaflet-marker-icon");
-    expect(marker?.innerHTML).toContain("<polygon");
-    expect(marker?.innerHTML).not.toContain("<path");
+    const marker = container.querySelector(".leaflet-marker-icon:not(.cs-marker)");
+    expect(marker?.innerHTML).toContain("M1 9 L12 4"); // MUX-6: the warehouse glyph, no longer a triangle
+    expect(marker?.innerHTML).not.toContain("M12 2L14.2");
   });
 
   // Regression: the legend had no entry explaining the star icon, and the
@@ -698,7 +698,7 @@ describe("NetworkMap hideClosedWarehouses", () => {
         hideClosedWarehouses
       /></UnitProvider>,
     );
-    expect(container.querySelectorAll(".leaflet-marker-pane .leaflet-marker-icon")).toHaveLength(1);
+    expect(container.querySelectorAll(".leaflet-marker-pane .leaflet-marker-icon:not(.cs-marker)")).toHaveLength(1);
     expect(container.textContent).not.toContain("Closed");
   });
 
@@ -716,7 +716,7 @@ describe("NetworkMap hideClosedWarehouses", () => {
         onToggleCustomerMultiSelect={() => {}}
       /></UnitProvider>,
     );
-    expect(container.querySelectorAll(".leaflet-marker-pane .leaflet-marker-icon")).toHaveLength(2);
+    expect(container.querySelectorAll(".leaflet-marker-pane .leaflet-marker-icon:not(.cs-marker)")).toHaveLength(2);
   });
 
   it("still renders the opened warehouse's route and the (unaffected) customer marker when hideClosedWarehouses is true", () => {
@@ -736,7 +736,7 @@ describe("NetworkMap hideClosedWarehouses", () => {
     );
     const routeHtml = container.querySelector(".leaflet-route-pane svg")?.innerHTML ?? "";
     expect((routeHtml.match(/<path/g) ?? []).length).toBe(1);
-    expect(container.querySelectorAll(".leaflet-overlay-pane path.leaflet-interactive")).toHaveLength(1);
+    expect(container.querySelectorAll(".leaflet-marker-pane .cs-marker")).toHaveLength(1);
   });
 
   // R7 (Bundle 2, Task T4) — a fixed mine (kind: "mine") is retained
@@ -780,7 +780,7 @@ describe("NetworkMap hideClosedWarehouses", () => {
     // filtered out entirely (its Tooltip content, mocked elsewhere in this
     // file via `tooltipChildren`, never even mounts for a filtered-out
     // marker, so a count of 1 is the real assertion here, not text content).
-    expect(container.querySelectorAll(".leaflet-marker-pane .leaflet-marker-icon")).toHaveLength(1);
+    expect(container.querySelectorAll(".leaflet-marker-pane .leaflet-marker-icon:not(.cs-marker)")).toHaveLength(1);
     expect(container.textContent).not.toContain("Closed");
   });
 });
@@ -1284,7 +1284,7 @@ describe("NetworkMap route hover tooltip (A4)", () => {
         distanceUnit="km"
       /></UnitProvider>,
     );
-    const customerMarker = container.querySelector(".leaflet-interactive");
+    const customerMarker = container.querySelector(".cs-marker");
     expect(customerMarker).not.toBeNull();
     fireEvent.click(customerMarker!);
     // Popup click path is unaffected by the new hover Tooltip — it still
@@ -1377,7 +1377,7 @@ describe("NetworkMap Output legend (Bundle 6.1 T1)", () => {
     // W1's rendered marker actually resolves to the "open" fill (getStatus:
     // result present + W1 in openWarehouseIds -> "open"), matching the
     // legend's single "Open" entry — not a distinct forced-open state.
-    const markerSvg = container.querySelector(".leaflet-marker-pane .leaflet-marker-icon")?.innerHTML ?? "";
+    const markerSvg = container.querySelector(".leaflet-marker-pane .leaflet-marker-icon:not(.cs-marker)")?.innerHTML ?? "";
     expect(markerSvg).toContain("var(--map-warehouse-open)");
   });
 
@@ -1645,16 +1645,17 @@ describe("NetworkMap all-site overflow consistency (jade-B1 #1)", () => {
         onToggleCustomerMultiSelect={() => {}}
       /></UnitProvider>,
     );
-    // showRoutes=false -> the customer CircleMarker is the only
+    // showRoutes=false -> the customer glyph marker is the only
     // .leaflet-interactive element (no route polylines to collide with).
-    const customerMarker = container.querySelector(".leaflet-overlay-pane .leaflet-interactive") as HTMLElement;
+    const customerMarker = container.querySelector(".leaflet-marker-pane .cs-marker") as HTMLElement;
     expect(customerMarker).not.toBeNull();
     fireEvent.click(customerMarker);
     // isCustomerSelected -> fillColor/color both resolve via
     // getBandColor(assignmentBand), which for this overflow distance is the
     // overflow color, not the (unused, 4-boundary) last-band color.
-    const overlayHtml = container.querySelector(".leaflet-overlay-pane")?.innerHTML ?? "";
-    expect(overlayHtml.toLowerCase()).toContain(getBandColor(-1).toLowerCase());
+    const glyph = container.querySelector(".leaflet-marker-pane .cs-marker path");
+    expect(glyph?.getAttribute("fill")?.toLowerCase()).toBe(getBandColor(-1).toLowerCase());
+    expect(glyph?.getAttribute("stroke")?.toLowerCase()).toBe(getBandColor(-1).toLowerCase());
   });
 
   it("shows the overflow color + overflow range in the click-triggered customer popup", () => {
@@ -1672,7 +1673,7 @@ describe("NetworkMap all-site overflow consistency (jade-B1 #1)", () => {
         onToggleCustomerMultiSelect={() => {}}
       /></UnitProvider>,
     );
-    const customerMarker = container.querySelector(".leaflet-overlay-pane .leaflet-interactive") as HTMLElement;
+    const customerMarker = container.querySelector(".leaflet-marker-pane .cs-marker") as HTMLElement;
     fireEvent.click(customerMarker);
     // CustomerPopup opens a REAL imperative L.popup() attached to the map's
     // own DOM (not a normal React child) — query the whole container, same
@@ -1716,7 +1717,7 @@ describe("NetworkMap all-site overflow consistency (jade-B1 #1)", () => {
 
   it("bands=[] + labelBands: popup shows the real range while colour classification stays on bands", () => {
     const { container } = renderLabelOnly(false);
-    fireEvent.click(container.querySelector(".leaflet-overlay-pane .leaflet-interactive") as HTMLElement);
+    fireEvent.click(container.querySelector(".leaflet-marker-pane .cs-marker") as HTMLElement);
     const popup = container.querySelector(".leaflet-popup-content");
     expect(popup?.textContent).toContain("> 2,000 mi");
     // colour comes from bands=[] (band 0), NOT the overflow colour that labelBands would imply
@@ -1890,7 +1891,7 @@ describe("NetworkMap plant markers (jade-B1 #2)", () => {
     // token, distinct from the warehouse triangle's `--map-warehouse`
     // family, so identity is asserted via token rather than "no polygon"
     // (both shapes legitimately use <polygon> now).
-    const markers = container.querySelectorAll(".leaflet-marker-pane .leaflet-marker-icon");
+    const markers = container.querySelectorAll(".leaflet-marker-pane .leaflet-marker-icon:not(.cs-marker)");
     expect(markers.length).toBe(2);
     const plantMarker = Array.from(markers).find((m) => m.innerHTML.includes("var(--map-plant)"));
     expect(plantMarker).toBeDefined();
@@ -1918,7 +1919,7 @@ describe("NetworkMap plant markers (jade-B1 #2)", () => {
         showPlantMarkers={false}
       /></UnitProvider>,
     );
-    const markers = container.querySelectorAll(".leaflet-marker-pane .leaflet-marker-icon");
+    const markers = container.querySelectorAll(".leaflet-marker-pane .leaflet-marker-icon:not(.cs-marker)");
     // Only the 1 warehouse marker — the plant marker is suppressed.
     expect(markers.length).toBe(1);
     // Both routes still draw (2 <path> elements) — plant_to_warehouse's
@@ -2228,8 +2229,8 @@ describe("NetworkMap output selection focus (DU-3.3)", () => {
         plants={plants} distanceUnit="mi" onWarehouseSelectionChange={onSel}
       /></UnitProvider>,
     );
-    const markers = () => Array.from(view.container.querySelectorAll<HTMLElement>(".leaflet-marker-pane .leaflet-marker-icon"));
-    const customers = () => Array.from(view.container.querySelectorAll<HTMLElement>(".leaflet-overlay-pane path.leaflet-interactive"));
+    const markers = () => Array.from(view.container.querySelectorAll<HTMLElement>(".leaflet-marker-pane .leaflet-marker-icon:not(.cs-marker)"));
+    const customers = () => Array.from(view.container.querySelectorAll<HTMLElement>(".leaflet-marker-pane .cs-marker"));
     return { ...view, markers, customers, mines };
   };
   // Marker order: [mines S1,S2,] W1, W2, [plants S1,S2].
@@ -2324,11 +2325,33 @@ describe("NetworkMap popup + legend (DU-3.4)", () => {
     const view = render(
       <UnitProvider><NetworkMap {...baseProps} dataset={dataset} result={jadeRouteResult} plants={dataset.plants} /></UnitProvider>,
     );
-    const customerMarkers = () => Array.from(view.container.querySelectorAll<HTMLElement>(".leaflet-overlay-pane path.leaflet-interactive"));
+    const customerMarkers = () => Array.from(view.container.querySelectorAll<HTMLElement>(".leaflet-marker-pane .cs-marker"));
     return { ...view, customerMarkers };
   };
   // Customer tooltips are the only ones with offset [0, -4] (route/warehouse/plant tooltips also name customers).
   const tooltipTexts = () => tooltipCalls.filter((c) => (c.props.offset as number[])?.[1] === -4).map((c) => render(<>{c.children}</>).container.textContent ?? "");
+
+  // MUX-6 (S-10, O17) — an Output Map customer is a glyph Marker: named, keyboard-reachable, one tab stop for the whole map.
+  it("customers are named glyph markers that join the single roving tab stop; Escape returns to the map", async () => {
+    const { container, customerMarkers } = mountJade();
+    await new Promise((r) => setTimeout(r, 0)); // RovingMarkerFocus syncs on a MutationObserver
+    const customers = customerMarkers();
+    expect(customers).toHaveLength(jadeRouteDataset.customers.length);
+    customers.forEach((el) => expect(el.getAttribute("title")).toMatch(/^Customer /));
+    expect(customers[0].querySelector("svg path")).not.toBeNull(); // the house glyph, not a circle
+    const stops = Array.from(container.querySelectorAll<HTMLElement>(".leaflet-marker-icon[tabindex]"));
+    expect(stops.length).toBeGreaterThan(customers.length); // warehouses and plants are in the same walk
+    expect(stops.filter((el) => el.tabIndex === 0)).toHaveLength(1);
+    customers[1].focus();
+    fireEvent.keyDown(customers[1], { key: "Escape" });
+    expect(document.activeElement).toBe(container.querySelector(".leaflet-container"));
+  });
+
+  it("Enter on a focused customer glyph selects it, like a click", () => {
+    const { container, customerMarkers } = mountJade();
+    fireEvent.keyPress(customerMarkers()[0], { key: "Enter", code: "Enter", charCode: 13 });
+    expect(container.querySelector(".leaflet-popup-content")).not.toBeNull();
+  });
 
   it("injection: customer, warehouse, product and plant names render escaped in the popup", () => {
     const evil = "<script>alert(1)</script>";
@@ -2446,7 +2469,7 @@ describe("NetworkMap band toggles (MUX-5, D-24)", () => {
     );
   const lanes = (c: HTMLElement) => (c.querySelector(".leaflet-route-pane svg")?.innerHTML.match(/<path/g) ?? []).length;
   const customerOpacities = (c: HTMLElement) =>
-    Array.from(c.querySelectorAll(".leaflet-overlay-pane path.leaflet-interactive")).map((p) => p.getAttribute("fill-opacity"));
+    Array.from(c.querySelectorAll(".leaflet-marker-pane .cs-marker")).map((p) => p.querySelector("path")?.getAttribute("fill-opacity"));
 
   it("with nothing hidden: both lanes, both customers at full strength", () => {
     const { container } = mount(new Set());
