@@ -73,41 +73,59 @@ describe("ResultCard", () => {
       <ResultCard
         narrative={{ text: "Open Boston, MA." }}
         facts={facts}
+        metrics={<span data-testid="the-metric">Weighted avg distance: 382.9 mi</span>}
         details={<span data-testid="the-bounds">Upper bound: 24.20 B</span>}
         askQuestion="Why these sites?"
       />
       </WatBotAskContext.Provider>,
     );
 
-  it("renders the lead sentence, 'Proven optimal' and the objective text", () => {
+  it("renders the lead sentence at 13 px and the objective text; quality/service/time live in Solver details", () => {
     renderCard();
-    expect(screen.getByTestId("output-map-narrative-summary")).toHaveTextContent("Open Boston, MA.");
-    expect(screen.getByTestId("result-card-quality")).toHaveTextContent("Proven optimal");
+    const lead = screen.getByTestId("output-map-narrative-summary");
+    expect(lead).toHaveTextContent("Open Boston, MA.");
+    expect(lead).toHaveClass("text-[13px]");
+    expect(lead).not.toHaveClass("text-[18px]");
     expect(screen.getByTestId("result-card-objective")).toHaveTextContent("24.20 B demand-mi");
+    const details = screen.getByTestId("solver-details");
+    for (const id of ["result-card-quality", "result-card-service", "result-card-time"]) {
+      expect(details).toContainElement(screen.getByTestId(id));
+    }
+    expect(screen.getByTestId("result-card-quality")).toHaveTextContent("Proven optimal");
     expect(screen.getByTestId("result-card-service")).toHaveTextContent("43% of demand within 200 mi");
   });
 
-  it("keeps the bounds inside a collapsed 'Solver details'", () => {
+  it("keeps the objective and the metrics slot outside a collapsed 'Solver details'", () => {
     renderCard();
     const details = screen.getByTestId("solver-details") as HTMLDetailsElement;
     expect(details.open).toBe(false);
     expect(details).toContainElement(screen.getByTestId("the-bounds"));
+    expect(details).not.toContainElement(screen.getByTestId("result-card-objective"));
+    expect(details).not.toContainElement(screen.getByTestId("output-map-metrics"));
+    expect(screen.getByTestId("output-map-metrics")).toContainElement(screen.getByTestId("the-metric"));
     expect(screen.getByTestId("solver-details-toggle")).toHaveTextContent("Solver details");
   });
 
-  it("MPR-10b F21: a short lead has no expand control; a long one is clamped to two lines until expanded", () => {
+  it("MUX-4: one chevron collapses and expands the summary sentence", () => {
     renderCard();
-    expect(screen.queryByTestId("result-card-expand")).not.toBeInTheDocument();
-    const long = "Open Baltimore, MD, Dallas, TX and Los Angeles, CA. A typical unit ships about 383 miles from the warehouse to the customer.";
-    render(<ResultCard narrative={{ text: long }} facts={facts} details={null} askQuestion="q" />);
-    const lead = screen.getByText(long);
-    expect(lead).toHaveClass("line-clamp-2");
-    const toggle = screen.getByTestId("result-card-expand");
-    expect(toggle).toHaveAttribute("aria-expanded", "false");
-    fireEvent.click(toggle);
+    const toggle = screen.getByTestId("result-card-summary-toggle");
     expect(toggle).toHaveAttribute("aria-expanded", "true");
-    expect(lead).not.toHaveClass("line-clamp-2");
-    expect(toggle).toHaveTextContent("Show less");
+    expect(screen.queryByTestId("result-card-expand")).not.toBeInTheDocument();
+    fireEvent.click(toggle);
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByTestId("output-map-narrative-summary")).not.toBeInTheDocument();
+    expect(screen.getByTestId("result-card-objective")).toBeInTheDocument();
+    fireEvent.click(toggle);
+    expect(screen.getByTestId("output-map-narrative-summary")).toBeInTheDocument();
+  });
+
+  it("S-11 / D-21: a non-proven result keeps a one-line warning outside Solver details; a proven one has none", () => {
+    renderCard();
+    expect(screen.queryByTestId("result-card-quality-warning")).not.toBeInTheDocument();
+    render(<ResultCard narrative={null} facts={{ ...facts, quality: "Gap 2.0%" }} metrics={null} details={null} askQuestion="q" />);
+    const warn = screen.getByTestId("result-card-quality-warning");
+    expect(warn).toHaveTextContent("Gap 2.0%");
+    expect(warn.closest('[data-testid="solver-details"]')).toBeNull();
   });
 
   it("the chip asks the question it was given", () => {
@@ -130,6 +148,7 @@ describe("ResultCard", () => {
       <ResultCard
         narrative={null}
         facts={{ ...facts, quality: "Gap 2.0%" }}
+        metrics={null}
         details={null}
         askQuestion="q"
       />,

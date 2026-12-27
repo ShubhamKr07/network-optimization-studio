@@ -356,6 +356,31 @@ export function OutputMapTab({
     ],
   };
 
+  // MUX-4 (spec §4): which lines are always visible is decided by the result's shape, never by modelId.
+  // Two or more legs: first and last leg; otherwise one weighted-average line, labelled for coverage results.
+  const legs = result?.metrics.avgDistanceByLeg ?? [];
+  const avgLine = (key: string, label: string, v: number) => (
+    <span key={key} data-testid={`output-map-leg-avg-${key}`}>
+      <span className="text-muted-foreground">{label}: </span>
+      <span className="font-medium font-mono">{showDistance(v)}</span>
+    </span>
+  );
+  const isCoverage = typeof (result?.details as { coveragePct?: unknown } | undefined)?.coveragePct === "number";
+  const metrics = result && showIncumbent && (
+    <span data-testid="output-map-metric-overlay" className="contents">
+      {legs.length >= 2
+        ? [legs[0], legs[legs.length - 1]].map(l => avgLine(l.leg, `${legLabel(l.leg)} avg distance`, l.avgDistance))
+        : (
+          <span>
+            <span className="text-muted-foreground">{isCoverage ? "Avg distance to customers" : "Weighted avg distance"}: </span>
+            <span className="font-medium font-mono">
+              {result.metrics.weightedAvgDistance != null ? showDistance(result.metrics.weightedAvgDistance) : "—"}
+            </span>
+          </span>
+        )}
+    </span>
+  );
+
   const solverDetails = (
     <>
     {/* OMQ-1 — solver bounds + gap, left (zoom control is off). */}
@@ -369,59 +394,32 @@ export function OutputMapTab({
         <div><span className="text-muted-foreground"><Term term="gap">Gap</Term>: </span><span className="font-medium font-mono" data-testid="output-map-bound-gap">{bounds.gap == null ? "—" : `${(bounds.gap * 100).toFixed(2)}%`}{bounds.provenOptimal && " (proven optimal)"}</span></div>
       </div>
     )}
-    {/* B2.1-T2 (item 2) — objective/weighted-avg-distance card, right; follows
-        the result-history stepper (`result` is `displayedResult`). */}
+    {result && showIncumbent && (
+      // MUX-4: the headline Objective is the card's rounded fact; the exact figure (the one the bounds are quoted in) sits here.
+      <div data-testid="output-map-objective-exact">
+        <span className="text-muted-foreground">Objective (exact): </span>
+        <span className="font-medium font-mono">{fmtObjective(result.objective)}</span>
+      </div>
+    )}
+    {result && !showIncumbent && (
+      // ch5-edit-12 — no incumbent to report (infeasible/no_solution/
+      // unbounded/error). Truthful text, not a 0/— number that reads
+      // as a real result — matches resultQualityText's own wording
+      // (CostSummaryTab's "Quality" row) so the two surfaces agree.
+      <div data-testid="output-map-no-incumbent">
+        <span className="text-muted-foreground">Objective: </span>
+        <span className="font-medium text-warning">{resultQualityText(result)}</span>
+      </div>
+    )}
     {result && (
-      <div
-        data-testid="output-map-metric-overlay"
-        className="leading-tight"
-      >
-        {showIncumbent ? (
-          <>
-            <div>
-              <span className="text-muted-foreground">Objective: </span>
-              <span className="font-medium font-mono">{fmtObjective(result.objective)}</span>
-            </div>
-            {/* jade-B1 (#3 three weighted-average distances, spec §4) — a
-                two-echelon result (>=2 avgDistanceByLeg entries) shows one
-                labelled line per leg PLUS an overall line; every other
-                (single-leg/no-leg) model keeps the single existing line.
-                Labels derive from the leg string itself via the same
-                legLabel() this file already uses for the leg-toggle
-                checkboxes above — never a hardcoded "Plant"/"Warehouse"
-                allowlist, so this generalizes to any two-echelon model. */}
-            {result.metrics.avgDistanceByLeg && result.metrics.avgDistanceByLeg.length >= 2 ? (
-              <>
-                {result.metrics.avgDistanceByLeg.map(l => (
-                  <div key={l.leg} data-testid={`output-map-leg-avg-${l.leg}`}>
-                    <span className="text-muted-foreground">{legLabel(l.leg)} avg distance: </span>
-                    <span className="font-medium font-mono">{showDistance(l.avgDistance)}</span>
-                  </div>
-                ))}
-                <div data-testid="output-map-overall-avg">
-                  <span className="text-muted-foreground">Overall avg distance: </span>
-                  <span className="font-medium font-mono">
-                    {result.metrics.weightedAvgDistance != null ? showDistance(result.metrics.weightedAvgDistance) : "—"}
-                  </span>
-                </div>
-              </>
-            ) : (
-              <div>
-                <span className="text-muted-foreground">Weighted avg distance: </span>
-                <span className="font-medium font-mono">
-                  {result.metrics.weightedAvgDistance != null ? showDistance(result.metrics.weightedAvgDistance) : "—"}
-                </span>
-              </div>
-            )}
-          </>
-        ) : (
-          // ch5-edit-12 — no incumbent to report (infeasible/no_solution/
-          // unbounded/error). Truthful text, not a 0/— number that reads
-          // as a real result — matches resultQualityText's own wording
-          // (CostSummaryTab's "Quality" row) so the two surfaces agree.
-          <div data-testid="output-map-no-incumbent">
-            <span className="text-muted-foreground">Objective: </span>
-            <span className="font-medium text-warning">{resultQualityText(result!)}</span>
+      <>
+        {/* MUX-4: the overall average sits in Solver details. */}
+        {showIncumbent && legs.length >= 2 && (
+          <div data-testid="output-map-overall-avg">
+            <span className="text-muted-foreground">Overall avg distance: </span>
+            <span className="font-medium font-mono">
+              {result.metrics.weightedAvgDistance != null ? showDistance(result.metrics.weightedAvgDistance) : "—"}
+            </span>
           </div>
         )}
         <div data-testid="output-map-solver"><span className="text-muted-foreground">Solver: </span><span className="font-medium">{result.solverUsed}</span></div>
@@ -440,7 +438,7 @@ export function OutputMapTab({
             <span className="text-muted-foreground"> (queued {timing.queuedSec.toFixed(1)}s · active {timing.activeSec.toFixed(1)}s)</span>
           </div>
         )}
-      </div>
+      </>
     )}
     </>
   );
@@ -451,6 +449,7 @@ export function OutputMapTab({
         <ResultCard
           narrative={narrative}
           facts={buildResultFacts(modelId ?? "", result, distanceUnit == null ? null : unit.effectiveUnit(distanceUnit))}
+          metrics={metrics}
           details={solverDetails}
           askQuestion="Why did the solver choose these sites?"
           noPlan={result && !showIncumbent ? { cause: noPlanCause ?? GENERIC_NO_PLAN_CAUSE, onChangeSettings } : null}

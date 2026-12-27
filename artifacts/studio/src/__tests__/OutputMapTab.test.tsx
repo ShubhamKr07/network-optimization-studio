@@ -605,7 +605,7 @@ describe("OutputMapTab — floating metric overlay (B2.1 item 2)", () => {
       />,
     );
     const overlay = screen.getByTestId("output-map-metric-overlay");
-    expect(overlay).toHaveTextContent("1,234,567");
+    expect(screen.getByTestId("result-card-objective")).toHaveTextContent("1.2 M demand-mi");
     expect(overlay).toHaveTextContent("412.35 mi");
   });
 
@@ -680,12 +680,12 @@ describe("OutputMapTab — no-incumbent overlay (ch5-edit-12)", () => {
         modelId="delivery-teaching-us"
       />,
     );
-    const overlay = screen.getByTestId("output-map-metric-overlay");
-    expect(screen.getByTestId("output-map-no-incumbent")).toBeInTheDocument();
-    expect(overlay).toHaveTextContent("No incumbent");
-    // The meaningless sentinel numbers must not appear at all.
-    expect(overlay.textContent).not.toContain("Weighted avg distance:");
-    expect(overlay.textContent).not.toContain("0.0 mi");
+    // MUX-4: no distance lines at all; the no-incumbent text sits in Solver details beside the no-plan cause.
+    expect(screen.queryByTestId("output-map-metric-overlay")).not.toBeInTheDocument();
+    expect(screen.getByTestId("output-map-no-incumbent")).toHaveTextContent("No incumbent");
+    const card = screen.getByTestId("result-card");
+    expect(card.textContent).not.toContain("Weighted avg distance:");
+    expect(card.textContent).not.toContain("0.0 mi");
   });
 
   it("p-median-us: same no-incumbent treatment for a second, unrelated model — proves the gate is capability-based, not modelId-keyed", () => {
@@ -698,11 +698,9 @@ describe("OutputMapTab — no-incumbent overlay (ch5-edit-12)", () => {
         modelId="p-median-us"
       />,
     );
-    const overlay = screen.getByTestId("output-map-metric-overlay");
-    expect(screen.getByTestId("output-map-no-incumbent")).toBeInTheDocument();
-    expect(overlay).toHaveTextContent("No incumbent");
-    expect(overlay.textContent).not.toContain("Weighted avg distance:");
-    expect(overlay.textContent).not.toContain("0.0 mi");
+    expect(screen.queryByTestId("output-map-metric-overlay")).not.toBeInTheDocument();
+    expect(screen.getByTestId("output-map-no-incumbent")).toHaveTextContent("No incumbent");
+    expect(screen.getByTestId("result-card").textContent).not.toContain("0.0 mi");
   });
 
   it("no_solution and unbounded outcomes get the same truthful 'No incumbent' treatment (not just infeasible)", () => {
@@ -734,8 +732,7 @@ describe("OutputMapTab — no-incumbent overlay (ch5-edit-12)", () => {
     );
     const overlay = screen.getByTestId("output-map-metric-overlay");
     expect(screen.queryByTestId("output-map-no-incumbent")).not.toBeInTheDocument();
-    expect(overlay).toHaveTextContent("Objective:");
-    expect(overlay).toHaveTextContent("1");
+    expect(screen.getByTestId("result-card-objective")).toHaveTextContent("Objective:");
     expect(overlay).toHaveTextContent("Weighted avg distance:");
     expect(overlay).toHaveTextContent("500 mi");
   });
@@ -752,7 +749,8 @@ describe("OutputMapTab — no-incumbent overlay (ch5-edit-12)", () => {
       />,
     );
     expect(screen.queryByTestId("output-map-no-incumbent")).not.toBeInTheDocument();
-    expect(screen.getByTestId("output-map-metric-overlay")).toHaveTextContent("Objective:");
+    expect(screen.getByTestId("result-card-objective")).toHaveTextContent("Objective:");
+    expect(screen.getByTestId("result-card-quality-warning")).toBeInTheDocument();
   });
 });
 
@@ -788,9 +786,12 @@ describe("OutputMapTab — three weighted-average distance lines (jade-B1 #3)", 
     expect(overlay).toHaveTextContent("1,500 mi");
     expect(overlay).toHaveTextContent("Warehouse → Customer avg distance:");
     expect(overlay).toHaveTextContent("900 mi");
-    // Overall line.
-    expect(overlay).toHaveTextContent("Overall avg distance:");
-    expect(overlay).toHaveTextContent("1,200 mi");
+    // MUX-4: the overall line moved into Solver details.
+    expect(overlay.textContent).not.toContain("Overall avg distance:");
+    const details = screen.getByTestId("solver-details");
+    expect(details).toContainElement(screen.getByTestId("output-map-overall-avg"));
+    expect(screen.getByTestId("output-map-overall-avg")).toHaveTextContent("1,200 mi");
+    expect(details).not.toContainElement(screen.getByTestId("output-map-leg-avg-plant_to_warehouse"));
     // The old single "Weighted avg distance:" line is replaced, not duplicated.
     expect(overlay.textContent).not.toContain("Weighted avg distance:");
   });
@@ -802,7 +803,16 @@ describe("OutputMapTab — three weighted-average distance lines (jade-B1 #3)", 
     const overlay = screen.getByTestId("output-map-metric-overlay");
     expect(overlay).toHaveTextContent("Weighted avg distance:");
     expect(overlay.textContent).not.toContain("Plant → Warehouse avg distance:");
-    expect(overlay.textContent).not.toContain("Overall avg distance:");
+    expect(screen.queryByTestId("output-map-overall-avg")).not.toBeInTheDocument();
+  });
+
+  it("MUX-4: a coverage result (details.coveragePct) labels the line 'Avg distance to customers'", () => {
+    render(
+      <OutputMapTab dataset={dataset} warehouseStatuses={[]} result={{ ...result, details: { ...result.details, coveragePct: 80 } }} bands={[250, 500, 750]} modelId="max-coverage-us" />,
+    );
+    const overlay = screen.getByTestId("output-map-metric-overlay");
+    expect(overlay).toHaveTextContent("Avg distance to customers:");
+    expect(overlay.textContent).not.toContain("Weighted avg distance:");
   });
 });
 

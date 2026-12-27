@@ -65,9 +65,9 @@ async function openOutputMap(page: Page, modelId: string, result: Record<string,
 
 const cleanup = (page: Page, id: string | null) => (id ? page.request.delete(`/api/scenarios/${id}`).catch(() => {}) : Promise.resolve());
 
-/** The metric box's Objective value, verbatim. */
+/** The exact Objective value (Solver details, same formatter as the bounds), verbatim. */
 const metricObjective = (page: Page): Locator =>
-  page.getByTestId("output-map-metric-overlay").locator('span:text-is("Objective: ") + span');
+  page.getByTestId("output-map-objective-exact").locator("span.font-mono");
 
 /** First number in a formatted objective ("29.87B", "70.42%", "1,234") as a plain float. */
 const firstNumber = (s: string): number => parseFloat((s.match(/[\d,]*\.?\d+/)?.[0] ?? "NaN").replace(/,/g, ""));
@@ -167,7 +167,7 @@ for (const theme of ["light", "dark"] as const) {
 
         const base = loadFixture("p-median-us");
         id = await openOutputMap(page, "p-median-us", { ...base, status: "infeasible", solutionStatus: "infeasible", terminationReason: "infeasible", objective: 0, solverIncumbentObjective: null, edges: [], details: {}, metrics: {} }, { lanes: false });
-        await expect(page.getByTestId("output-map-metric-overlay")).toBeVisible({ timeout: T });
+        await expect(page.getByTestId("output-map-no-incumbent")).toBeVisible({ timeout: T });
         await expect(page.getByTestId("output-map-bounds")).toHaveCount(0);
       } finally { await cleanup(page, id); }
     });

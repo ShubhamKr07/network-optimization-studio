@@ -70,21 +70,22 @@ for (const [width, height, ceiling] of [[1440, 900, 230], [1024, 768, 260]] as c
   });
 }
 
-test("F21: the lead sentence holds to two lines and expands on demand", async ({ page }) => {
+test("MUX-4: one chevron collapses and expands the 13 px lead sentence", async ({ page }) => {
   test.setTimeout(90_000);
   await page.setViewportSize({ width: 1024, height: 768 });
-  const id = await setup(page, "f21-expand");
+  const id = await setup(page, "mux4-toggle");
   await open(page, id, "sidebar-output-output-map");
   const lead = page.getByTestId("output-map-narrative-summary");
   await expect(lead).toBeVisible({ timeout: T });
-  const expand = page.getByTestId("result-card-expand");
-  await expect(expand).toBeVisible();
-  const collapsed = (await lead.boundingBox())!.height;
-  await expand.click();
-  await expect(expand).toHaveAttribute("aria-expanded", "true");
-  expect((await lead.boundingBox())!.height, "expanded text is taller than the two-line clamp").toBeGreaterThan(collapsed);
-  await expand.click();
-  expect(Math.abs((await lead.boundingBox())!.height - collapsed)).toBeLessThan(2);
+  expect(await lead.evaluate(el => getComputedStyle(el).fontSize)).toBe("13px");
+  const toggle = page.getByTestId("result-card-summary-toggle");
+  await expect(toggle).toHaveAttribute("aria-expanded", "true");
+  await toggle.click();
+  await expect(toggle).toHaveAttribute("aria-expanded", "false");
+  await expect(lead).toHaveCount(0);
+  await expect(page.getByTestId("result-card-objective")).toBeVisible();
+  await toggle.click();
+  await expect(lead).toBeVisible();
 });
 
 test("F11: sortable headers show a sort glyph; Open Warehouses opens by demand served, largest first", async ({ page }) => {

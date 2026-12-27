@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from "react";
 import { AskChip } from "@/components/workspace/watbot/AskChip";
-import { Check } from "lucide-react";
+import { Check, ChevronDown, ChevronUp } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import type { ResultFacts, ResultNarrative } from "@/lib/resultNarrative";
@@ -58,28 +58,35 @@ export function MetricLabel({ label }: { label: string }) {
   return TERMS[key] ? <Term term={key}>{label}</Term> : <>{label}</>;
 }
 
-const LONG_LEAD = 90;
-
 interface ResultCardProps {
   narrative: ResultNarrative | null;
   facts: ResultFacts;
-  /** Bounds, gap, solver and timing: rendered inside the collapsed "Solver details". */
+  /** Always visible under the summary: the average-distance lines (the Objective comes from `facts`). */
+  metrics: ReactNode;
+  /** Collapsed "Solver details": quality, service text, solve time, then solver, bounds, gap, timing, overall average. */
   details: ReactNode;
   askQuestion: string;
   /** MPR-10c (F2) — a result with no plan: the likely cause and the way back to the settings. */
   noPlan?: { cause: string; onChangeSettings?: () => void } | null;
 }
 
-export function ResultCard({ narrative, facts, details, askQuestion, noPlan }: ResultCardProps) {
+export function ResultCard({ narrative, facts, metrics, details, askQuestion, noPlan }: ResultCardProps) {
   const proven = facts.quality === "Proven optimal";
-  // MPR-10b (F21): the lead sentence holds to two lines until expanded; the
-  // control only appears for text long enough to overflow two lines.
-  const [expanded, setExpanded] = useState(false);
-  const longLead = (narrative?.text.length ?? 0) > LONG_LEAD;
+  // MUX-4 (D-1): the lead sentence is 13 px (the body-small floor) with one chevron that collapses it.
+  const [open, setOpen] = useState(true);
+  const Chevron = open ? ChevronUp : ChevronDown;
   return (
     <section aria-label="Result" data-testid="result-card" className="flex-shrink-0 rounded-md border bg-card px-4 py-2">
       {narrative && (
-        <p data-testid="output-map-narrative-summary" className={`font-serif text-[18px] leading-snug ${expanded ? "" : "line-clamp-2"}`}>{narrative.text}</p>
+        <div className="flex items-start gap-2">
+          <button type="button" data-testid="result-card-summary-toggle" aria-expanded={open} aria-label={open ? "Collapse summary" : "Expand summary"}
+            onClick={() => setOpen(o => !o)}
+            className="mt-0.5 rounded-sm text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+            <Chevron className="size-4" aria-hidden="true" />
+          </button>
+          {open ? <p data-testid="output-map-narrative-summary" className="font-serif text-[13px] leading-snug">{narrative.text}</p>
+            : <span className="text-[13px] text-muted-foreground">Summary</span>}
+        </div>
       )}
       {noPlan && (
         <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm" data-testid="result-card-no-plan">
@@ -88,23 +95,22 @@ export function ResultCard({ narrative, facts, details, askQuestion, noPlan }: R
         </div>
       )}
       <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm" data-testid="result-card-facts">
-        {!noPlan && <span className="inline-flex items-center gap-1 font-medium" data-testid="result-card-quality">
-          {proven ? <><Check className="size-4 text-success" aria-hidden="true" /><Term term="Proven optimal" /></> : facts.quality}
-        </span>}
         {facts.objectiveText && <span data-testid="result-card-objective"><Term term="Objective" />: <span className="font-mono">{facts.objectiveText}</span></span>}
-        {facts.serviceText && <span data-testid="result-card-service">{facts.serviceText}</span>}
-        <span className="text-muted-foreground" data-testid="result-card-time">{facts.timeText}</span>
-        {longLead && (
-          <button type="button" data-testid="result-card-expand" aria-expanded={expanded} onClick={() => setExpanded(e => !e)}
-            className="text-xs text-muted-foreground underline underline-offset-2 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-sm">
-            {expanded ? "Show less" : "Show full summary"}
-          </button>
-        )}
+        <div data-testid="output-map-metrics" className="contents">{metrics}</div>
+        {/* S-11 / D-21: an unproven plan must not hide inside the collapsed section. */}
+        {!noPlan && !proven && <span className="text-warning" data-testid="result-card-quality-warning">{facts.quality}: the solver did not prove this plan is the best possible.</span>}
         {!noPlan && <AskChip question={askQuestion} data-testid="button-ask-result" className="ml-auto">Ask why these sites</AskChip>}
       </div>
       <details className="mt-1 text-xs" data-testid="solver-details">
         <summary className="cursor-pointer select-none text-muted-foreground" data-testid="solver-details-toggle">Solver details</summary>
-        <div className="mt-2 flex flex-wrap items-start gap-4">{details}</div>
+        <div className="mt-2 flex flex-wrap items-start gap-4">
+          {!noPlan && <span className="inline-flex items-center gap-1 font-medium" data-testid="result-card-quality">
+            {proven ? <><Check className="size-4 text-success" aria-hidden="true" /><Term term="Proven optimal" /></> : facts.quality}
+          </span>}
+          {facts.serviceText && <span data-testid="result-card-service">{facts.serviceText}</span>}
+          <span className="text-muted-foreground" data-testid="result-card-time">{facts.timeText}</span>
+          {details}
+        </div>
       </details>
     </section>
   );

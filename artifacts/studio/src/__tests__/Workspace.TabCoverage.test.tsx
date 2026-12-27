@@ -477,7 +477,10 @@ describe("Workspace tab coverage — two-echelon-gold-au", () => {
         weightedAvgDistance: 687.6,
         utilizationByNode: [{ warehouseId: "daggar_hills", city: "Daggar Hills", utilization: 0.9 }],
         bandCoverage: [{ band: 500, percent: 100 }],
-        avgDistanceByLeg: { mine_to_refinery: 50, refinery_to_customer: 2381.79 },
+        avgDistanceByLeg: [
+          { leg: "mine_to_refinery", avgDistance: 50, totalFlow: 100 },
+          { leg: "refinery_to_customer", avgDistance: 2381.79, totalFlow: 80 },
+        ],
       },
       details: {},
       solverUsed: "CBC",
