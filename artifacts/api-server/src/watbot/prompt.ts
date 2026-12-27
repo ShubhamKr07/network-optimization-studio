@@ -99,8 +99,9 @@ export const TOOLS: Anthropic.Tool[] = [
   },
 ];
 
-// MPF-5 (D-2): sent only for a generic per-view starter, as a second system block after the cached SYSTEM_PROMPT.
-export const VIEW_GENERIC_STRUCTURE = "Structure this answer in three parts, each under a short heading: (1) What this view shows, (2) How to read it, (3) One thing to try next. Keep it brief; citations work as usual.";
+// MPF-5/MPF-10 (D-2): sent only for a generic per-view starter, in the uncached last user turn (like NO_CONTEXT),
+// so the cached prefix (tools, system, bundle) is byte-identical for generic and plain asks. Plain prose, per SYSTEM_PROMPT.
+export const VIEW_GENERIC_STRUCTURE = "Answer in three short paragraphs of plain prose, starting with the labels \"What it shows:\", \"How to read it:\" and \"Try next:\". No markdown and no headings. Citations work as usual.";
 
 export type HistoryTurn = { role: "student" | "tutor"; text: string };
 
@@ -142,11 +143,12 @@ export function buildRequest(input: {
     });
   });
   const ctx = hasScenario(input.contextSummary) ? `Student context: ${input.contextSummary}\n\n` : `${NO_CONTEXT}\n\n`;
-  messages.push({ role: "user", content: [{ type: "text", text: `${ctx}Student message: ${input.question}` }] });
+  const structure = input.viewStructure ? `${VIEW_GENERIC_STRUCTURE}\n\n` : "";
+  messages.push({ role: "user", content: [{ type: "text", text: `${ctx}${structure}Student message: ${input.question}` }] });
   return {
     model: input.model,
     max_tokens: MAX_TOKENS,
-    system: [{ type: "text", text: SYSTEM_PROMPT }, ...(input.viewStructure ? [{ type: "text" as const, text: VIEW_GENERIC_STRUCTURE }] : [])],
+    system: [{ type: "text", text: SYSTEM_PROMPT }],
     tools: TOOLS,
     tool_choice: { type: "auto" }, // rounds 2+; the engine forces round 1 and the round after an R3 rejection (FORCE_RECORD_TYPE)
     output_config: { effort: "low" },

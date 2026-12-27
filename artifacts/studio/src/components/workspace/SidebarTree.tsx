@@ -85,6 +85,8 @@ const labelPillClass =
   "group-hover/row:opacity-100 group-hover/row:translate-x-0 " +
   "group-focus-within/row:opacity-100 group-focus-within/row:translate-x-0";
 
+const NO_RESULTS_REASON = "No results yet. Open it to see how to get them.";
+
 function entryClass({
   collapsed,
   active,
@@ -128,6 +130,7 @@ function EntryRow({
   tabStop: boolean;
 }) {
   const Icon = iconForEntity(entry.id);
+  const reasonId = `sidebar-reason-${kind}-${entry.id}`;
   // Rail pill position: just right of the row, set when the row is hovered or focused (the pill is `fixed`).
   const [pillPos, setPillPos] = useState<{ top: number; left: number } | null>(null);
   const placePill = (el: HTMLElement) => {
@@ -140,8 +143,8 @@ function EntryRow({
       <button
         type="button"
         data-testid={`sidebar-${kind}-${entry.id}`}
-        aria-disabled={disabled}
-        title={disabled ? "No results yet. Open it to see how to get them." : undefined}
+        title={disabled ? NO_RESULTS_REASON : undefined}
+        aria-describedby={disabled ? reasonId : undefined}
         aria-current={active}
         data-roving
         data-roving-key={`${kind[0]}:${entry.id}`}
@@ -152,6 +155,7 @@ function EntryRow({
         <Icon className={`w-3.5 h-3.5 flex-shrink-0 ${collapsed ? "" : "mr-2"}`} aria-hidden="true" />
         <span className={collapsed ? labelPillClass : "truncate"} style={collapsed && pillPos ? pillPos : undefined}>{entry.label}</span>
       </button>
+      {disabled && <span id={reasonId} className="sr-only">{NO_RESULTS_REASON}</span>}
     </li>
   );
 }

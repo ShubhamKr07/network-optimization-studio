@@ -614,27 +614,35 @@ describe("watbot routes", () => {
     expect(list).toEqual([...WORKSPACE_TAB_IDS]);
   });
 
-  // MPF-5 (D-2): a generic per-view starter gets a hidden 3-part answer structure in the system prompt, for that request only.
-  it("starter: view-generic appends the 3-part structure to the system prompt; a normal ask does not", async () => {
+  // MPF-5/MPF-10 (D-2): the generic starter's 3-part structure rides the UNCACHED last user turn, never the cached system prefix.
+  it("starter: view-generic adds the structure only to the final user turn; system blocks are identical to a plain ask", async () => {
     const { VIEW_GENERIC_STRUCTURE } = await import("../watbot/prompt.js");
     const cookie = await registerAndGetCookie();
-    const systems: string[] = [];
+    const seen: { system: string; last: string }[] = [];
     const capture = () => {
       const inner = scriptedClient("What would change with p = 1?");
-      useClient({ messages: { stream(params, opts) { systems.push(JSON.stringify(params.system)); return inner.messages.stream(params, opts); } } });
+      useClient({ messages: { stream(params, opts) {
+        seen.push({ system: JSON.stringify(params.system), last: JSON.stringify(params.messages[params.messages.length - 1]) });
+        return inner.messages.stream(params, opts);
+      } } });
     };
     capture();
     const id = await newConversation(cookie);
     const generic = await request(app).post(`/api/watbot/conversations/${id}/messages`).set("Cookie", cookie)
       .send({ question: "Explain what Distances shows and how I should read it.", context: null, starter: "view-generic" });
     expect(generic.status).toBe(200);
+    const firstGeneric = seen[0]!;
+    seen.length = 0;
     capture();
     const plain = await request(app).post(`/api/watbot/conversations/${id}/messages`).set("Cookie", cookie)
       .send({ question: "Explain what Distances shows and how I should read it.", context: null });
     expect(plain.status).toBe(200);
+    const firstPlain = seen[0]!;
     const needle = JSON.stringify(VIEW_GENERIC_STRUCTURE).slice(1, -1);
-    expect(systems[0]).toContain(needle);
-    expect(systems[systems.length - 1]).not.toContain(needle);
+    expect(firstGeneric.system).toBe(firstPlain.system);
+    expect(firstGeneric.system).not.toContain(needle);
+    expect(firstGeneric.last).toContain(needle);
+    expect(firstPlain.last).not.toContain(needle);
     expect((await rows(id)).filter((r) => r.role === "student").map((r) => r.blocks[0]!.text)).toEqual(
       Array(2).fill("Explain what Distances shows and how I should read it."));
   });

@@ -145,7 +145,7 @@ test.describe("Tab coverage (Phase 3.2, Task 5)", () => {
       }
       // Output Map (and every other Outputs entry) stays disabled — this
       // scenario is never solved.
-      await expect(page.getByTestId("sidebar-output-output-map")).toBeDisabled();
+      await expect(page.getByTestId("sidebar-output-output-map")).toHaveAttribute("aria-describedby", /sidebar-reason-/);
 
       // A known base-dataset row (ALN — Allentown, PA) shows its real zip.
       await page.getByTestId("sidebar-input-warehouses").click();
@@ -198,7 +198,7 @@ test.describe("Tab coverage (Phase 3.2, Task 5)", () => {
       for (const entity of ["input-map", "mines", "stations", "laneCosts", "optimization-parameters"]) {
         await page.getByTestId(`sidebar-input-${entity}`).click();
       }
-      await expect(page.getByTestId("sidebar-output-output-map")).toBeDisabled();
+      await expect(page.getByTestId("sidebar-output-output-map")).toHaveAttribute("aria-describedby", /sidebar-reason-/);
 
       // A known base mine row (KY — Pikeville, KY) shows its real zip.
       await page.getByTestId("sidebar-input-mines").click();
@@ -249,7 +249,7 @@ test.describe("Tab coverage (Phase 3.2, Task 5)", () => {
       for (const entity of ["input-map", "refineries", "customers", "distances", "optimization-parameters"]) {
         await page.getByTestId(`sidebar-input-${entity}`).click();
       }
-      await expect(page.getByTestId("sidebar-output-output-map")).toBeDisabled();
+      await expect(page.getByTestId("sidebar-output-output-map")).toHaveAttribute("aria-describedby", /sidebar-reason-/);
 
       // A known base refinery row (daggar-hills) shows its real zip.
       await page.getByTestId("sidebar-input-refineries").click();

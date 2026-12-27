@@ -9,7 +9,8 @@ export function orderStarters(questions: StarterQ[], activeTab: string | null, v
   if (!activeTab) return questions.map(q => plain(q, null));
   const here = questions.filter(q => q.tab === activeTab).slice(0, 2);
   const rest = questions.filter(q => !here.includes(q));
-  const lead: OrderedStarter[] = here.length
+  // MPF-10 (D-2): never generate a generic starter on the Result map; only authored ones lead there.
+  const lead: OrderedStarter[] = here.length || activeTab === "output-map"
     ? here.map(q => plain(q, "this-view"))
     : [{ id: `view:${activeTab}`, text: `Explain what ${viewLabel ?? "this view"} shows and how I should read it.`, badge: "this-view", generic: true }];
   return [

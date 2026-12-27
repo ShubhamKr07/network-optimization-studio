@@ -238,7 +238,7 @@ describe("Workspace — p-median-brazil (A5.2)", () => {
 
   it("Outputs stay greyed out pre-solve, same as every other model", () => {
     renderWorkspace();
-    expect(screen.getByTestId("sidebar-output-output-map")).toHaveAttribute("aria-disabled", "true");
+    expect(screen.getByTestId("sidebar-output-output-map")).toHaveAttribute("aria-describedby", expect.stringContaining("sidebar-reason-"));
   });
 });
 

@@ -870,3 +870,10 @@ Plan APPROVED for execution on 2026-12-26 (Codex adversarial review already fold
   - MPF-5 becomes a **cross-layer task, one commit** (CLAUDE.md "a change crossing a layer boundary is ONE commit"): `lib/api-spec/openapi.yaml` (optional field on the ask request context, documented), Orval regen (generated code never hand-edited), the server-owned schema/route in `artifacts/api-server/src/routes/watbot.ts` (+ wherever the system prompt is built), and the studio starter click path. Role: backend-engineer (owns the API side) — may edit the studio side in the same commit.
   - Tests: server unit test that a `view-generic` request's system prompt contains the 3-part instruction and a normal request's does not; contract test that the field is optional and old clients still validate; WatBot drift guards (`watbotRoutes.test.ts` enum/schema guards, `watbotTutorManifest.test.ts`) stay green; studio RTL that clicking a generic starter sends the marker and an authored starter does not. No live LLM calls in tests.
   - **Deploy:** this bundle now changes `nos-api` too (WatBot route + contract). The push deploys both services; the API restart resets WatBot's in-memory monthly-cap flag. Update "What ships" accordingly.
+
+## Owner decisions after the whole-branch review (2026-12-27) — binding (MPF-10)
+
+- **D-2 map exclusion:** `orderStarters` never generates the generic starter on the Result map (`output-map`), regardless of authored starters. Only p-median-us and p-median-brazil author map starters; the other 6 models show only their untagged chapter starters there.
+- **D-2 cache-safe placement:** the structure instruction goes in the uncached final user turn (like `NO_CONTEXT`), not a `system` block, so the cached prefix is identical for generic and plain asks.
+- **D-2 format:** three short plain-prose paragraphs starting "What it shows:", "How to read it:", "Try next:"; no markdown, no headings.
+- **D-4 a11y:** pre-run Results entries are not `aria-disabled`; reason via `title` + `aria-describedby`.

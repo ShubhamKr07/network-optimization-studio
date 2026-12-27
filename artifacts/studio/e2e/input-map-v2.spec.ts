@@ -217,7 +217,7 @@ test.describe("Input Map v2 — money path (p-median-us)", () => {
       // indistinguishable from a vacuous one on inspection — so assert it.
       // (The same locator would be a false positive on any second solve; see
       // `bundle2-fastfollow.spec.ts`'s helper, which was rewritten off it.)
-      await expect(page.getByTestId("sidebar-output-output-map")).toBeDisabled();
+      await expect(page.getByTestId("sidebar-output-output-map")).toHaveAttribute("aria-describedby", /sidebar-reason-/);
       await page.getByTestId("button-run-optimizer").click();
       await expect(page.getByTestId("sidebar-output-output-map")).toBeEnabled({ timeout: SOLVE_TIMEOUT });
       // The overlay unmounts on success and PERSISTS (error card) on failure.

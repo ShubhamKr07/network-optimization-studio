@@ -277,11 +277,12 @@ describe("SidebarTree — collapsed rail", () => {
     expect(screen.getByTestId("sidebar-input-warehouses").querySelector("svg")).not.toBeNull();
   });
 
-  it("still marks unsolved outputs aria-disabled in the collapsed rail", () => {
+  it("keeps the reason on unsolved outputs in the collapsed rail without aria-disabled", () => {
     render(<SidebarTree {...baseProps()} collapsed={true} hasAnyRun={false} />);
     const output = screen.getByTestId("sidebar-output-flows");
     expect(output).not.toBeDisabled();
-    expect(output).toHaveAttribute("aria-disabled", "true");
+    expect(output).not.toHaveAttribute("aria-disabled");
+    expect(output).toHaveAttribute("aria-describedby", "sidebar-reason-output-flows");
   });
 
   it("never applies truncate to a collapsed entry button (it would clip the label pill)", () => {
@@ -554,11 +555,12 @@ describe("SidebarTree — single tab stop with roving focus (F22)", () => {
     for (const name of ["Scenarios", "Inputs", "Results"]) expect(screen.getByRole("list", { name })).toBeInTheDocument();
   });
 
-  it("F7: a Results entry before the first run is aria-disabled but still clickable, with a reason", async () => {
+  it("F7/D-4: a Results entry before the first run is not aria-disabled, is clickable, and carries its reason (title + describedby)", async () => {
     const props = baseProps();
     render(<SidebarTree {...props} hasAnyRun={false} />);
     const output = screen.getByTestId("sidebar-output-open-warehouses");
-    expect(output).toHaveAttribute("aria-disabled", "true");
+    expect(output).not.toHaveAttribute("aria-disabled");
+    expect(document.getElementById(output.getAttribute("aria-describedby")!)).toHaveTextContent("No results yet");
     expect(output).not.toBeDisabled(); // native disabled swallowed the click, so NoResultsNotice was unreachable
     expect(output).toHaveAttribute("title", expect.stringContaining("No results yet"));
     expect(output.className).not.toMatch(/muted-foreground\/40/);
@@ -575,7 +577,7 @@ describe("SidebarTree — single tab stop with roving focus (F22)", () => {
     expect(screen.getByTestId("sidebar-scenario-1")).toHaveAttribute("tabindex", "-1");
     await userEvent.keyboard("{ArrowDown}"); // customers
     expect(screen.getByTestId("sidebar-input-customers")).toHaveFocus();
-    await userEvent.keyboard("{ArrowDown}"); // F7: aria-disabled Results entries stay in the walk
+    await userEvent.keyboard("{ArrowDown}"); // F7: pre-run Results entries stay in the walk
     expect(screen.getByTestId("sidebar-output-open-warehouses")).toHaveFocus();
     rerender(<SidebarTree {...expandedProps()} />);
     await userEvent.keyboard("{ArrowUp}{ArrowDown}");

@@ -59,7 +59,8 @@ describe("Results entries before the first run (F7)", () => {
     const ids = Array.from(document.querySelectorAll('[data-testid^="sidebar-output-"]')).map(e => e.getAttribute("data-testid")!);
     expect(ids.length).toBeGreaterThan(1);
     for (const id of ids) {
-      expect(screen.getByTestId(id)).toHaveAttribute("aria-disabled", "true");
+      expect(screen.getByTestId(id)).not.toHaveAttribute("aria-disabled");
+      expect(screen.getByTestId(id)).toHaveAttribute("aria-describedby");
       fireEvent.click(screen.getByTestId(id));
       expect(screen.getByTestId("no-results-notice"), id).toBeInTheDocument();
     }

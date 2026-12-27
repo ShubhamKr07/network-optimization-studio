@@ -88,8 +88,8 @@ test.describe("Empty-first-run Workspace state", () => {
       await expect(page.getByTestId("create-first-scenario-cta")).toBeVisible();
       await expect(page.getByTestId("tab-content-loading")).toHaveCount(0);
     }
-    await expect(page.getByTestId("sidebar-output-output-map")).toBeDisabled();
-    await expect(page.getByTestId("sidebar-output-open-warehouses")).toBeDisabled();
+    await expect(page.getByTestId("sidebar-output-output-map")).toHaveAttribute("aria-describedby", /sidebar-reason-/);
+    await expect(page.getByTestId("sidebar-output-open-warehouses")).toHaveAttribute("aria-describedby", /sidebar-reason-/);
 
     // 6. Create-first-scenario flow: dialog opens and is actually rendered
     // (the historical bug class), confirming creates a real scenario and it

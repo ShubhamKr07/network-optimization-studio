@@ -1082,7 +1082,7 @@ test.describe("DU-5.4 — Phase 5 real-browser QA (dark mode)", () => {
     try {
       await openWorkspace(page, "p-median-us", id);
       const out = page.getByTestId("sidebar-output-output-map");
-      await expect(out).toBeDisabled({ timeout: T });
+      await expect(out).toHaveAttribute("aria-describedby", /sidebar-reason-/, { timeout: T });
       const c = await out.evaluate(el => { let op = 1; for (let e: Element | null = el; e; e = e.parentElement) op *= +getComputedStyle(e).opacity; return { fg: getComputedStyle(el).color, bg: getComputedStyle(document.querySelector('[data-testid="sidebar-tree"]')!).backgroundColor, op }; });
       expect(c.op, "disabled entry is dimmed, not invisible").toBeGreaterThan(0.3);
       expect(parseRgb(c.fg), "disabled entry text is not pure background").not.toEqual(parseRgb(c.bg));

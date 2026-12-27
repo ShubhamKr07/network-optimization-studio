@@ -9,8 +9,20 @@ const QS = [
   { id: "q3", text: "What is a facility-location model?", tab: null },
 ];
 
+// A model with no authored output-map starter (6 of the 8 models): chapter starters only, never a generic one (MPF-10, D-2).
+const QS_NO_MAP = [
+  { id: "q1", text: "What is P?", tab: "optimization-parameters" },
+  { id: "q3", text: "What is a facility-location model?", tab: null },
+];
+
 describe("orderStarters (MPF-5, F18)", () => {
-  it.each(TAB_IDS)("every view leads with a 'this view' starter: %s", tab => {
+  it("the Result map never gets a generated starter or view-generic marker when none is authored", () => {
+    const out = orderStarters(QS_NO_MAP, "output-map", "Result map");
+    expect(out.some(o => o.generic || o.id === "view:output-map")).toBe(false);
+    expect(out.map(o => o.id)).toEqual(["q3", "q1"]);
+    expect(orderStarters([], "output-map", "Result map")).toEqual([]);
+  });
+  it.each(TAB_IDS)("every view leads with a 'this view' starter (authored on the map): %s", tab => {
     const out = orderStarters(QS, tab, "Some view");
     expect(out[0].badge).toBe("this-view");
   });

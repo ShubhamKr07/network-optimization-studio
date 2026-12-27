@@ -159,7 +159,8 @@ describe("Workspace — stale-state consumption (A3.2, reworked by MPR-5 / O3)",
     mockScenario(unsolvedScenario);
     renderWorkspace();
     const output = screen.getByTestId("sidebar-output-output-map");
-    expect(output).toHaveAttribute("aria-disabled", "true"); // MPF-2 F7: aria-disabled, still clickable (opens "No results yet")
+    expect(output).not.toHaveAttribute("aria-disabled"); // MPF-10: still clickable (opens "No results yet"), reason via title + describedby
+    expect(output).toHaveAttribute("aria-describedby", expect.stringContaining("sidebar-reason-output-"));
   });
 
   it("does NOT grey the sidebar Results section when result != null but stale === true (O3: stale results stay viewable)", () => {
@@ -167,7 +168,7 @@ describe("Workspace — stale-state consumption (A3.2, reworked by MPR-5 / O3)",
     renderWorkspace();
     const output = screen.getByTestId("sidebar-output-output-map");
     expect(output).not.toBeDisabled();
-    expect(output).toHaveAttribute("aria-disabled", "false");
+    expect(output).not.toHaveAttribute("aria-describedby");
   });
 
   it("does NOT grey the sidebar Results section when result != null and stale === false", () => {
@@ -175,7 +176,7 @@ describe("Workspace — stale-state consumption (A3.2, reworked by MPR-5 / O3)",
     renderWorkspace();
     const output = screen.getByTestId("sidebar-output-output-map");
     expect(output).not.toBeDisabled();
-    expect(output).toHaveAttribute("aria-disabled", "false");
+    expect(output).not.toHaveAttribute("aria-describedby");
   });
 
   it("shows the real OutputMapTab content, with no stale banner, when the scenario is solved and fresh", () => {

@@ -121,8 +121,8 @@ test.describe("MPF-2 — sidebar and header", () => {
       await page.goto(`/chapter-3?scenario=${id}`);
       await expect(page.getByTestId("workspace-page")).toBeVisible({ timeout: 10_000 });
       const output = page.getByTestId("sidebar-output-output-map");
-      await expect(output).toHaveAttribute("aria-disabled", "true");
-      await output.click({ force: true }); // Playwright treats aria-disabled as not-enabled; a student can still click it (F7)
+      await expect(output).not.toHaveAttribute("aria-disabled");
+      await output.click();
       await expect(page.getByTestId("no-results-notice")).toBeVisible();
 
       const menu = page.getByTestId(`button-scenario-menu-${id}`);
