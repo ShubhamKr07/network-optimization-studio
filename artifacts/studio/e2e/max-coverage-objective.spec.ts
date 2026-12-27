@@ -156,11 +156,11 @@ test.describe("Chapter 4 — objective selector and sequential solve (CH4OS, see
       const mapAlert = page.getByTestId("floor-exceeds-max-alert");
       await expect(mapAlert).toContainText("Coverage floor 500,100,100 exceeds the maximum coverable demand 54,946,145.", { timeout: HEADER_TIMEOUT });
       await expect(mapAlert).toContainText("Lower the floor to at most 54,946,145.");
+      // MPF-9 (N3): every result tab shows the no-plan card; it carries the floor-exceeds-max explanation (Model 1 sites, max coverable demand).
       await page.getByTestId("sidebar-output-cost-summary").click();
-      await expect(page.getByTestId("floor-exceeds-max-alert")).toContainText("sites DAL, LA, PIT", { timeout: HEADER_TIMEOUT });
-      await expect(page.getByTestId("cost-summary-value-objective")).toHaveText("No incumbent");
-      await expect(page.getByTestId("cost-summary-max-coverable-demand")).toHaveText("54,946,145");
-      await expect(page.getByTestId("cost-summary-value-avg-distance-to-customers")).toHaveText("—");
+      await expect(page.getByTestId("no-plan-card")).toBeVisible({ timeout: HEADER_TIMEOUT });
+      await expect(page.getByTestId("no-plan-card").getByTestId("floor-exceeds-max-alert")).toContainText("sites DAL, LA, PIT", { timeout: HEADER_TIMEOUT });
+      await expect(page.getByTestId("floor-exceeds-max-alert")).toContainText("54,946,145");
 
       // ── Floor back to 0: the choice survives the boundary ───────────────
       await page.getByTestId("sidebar-input-optimization-parameters").click();

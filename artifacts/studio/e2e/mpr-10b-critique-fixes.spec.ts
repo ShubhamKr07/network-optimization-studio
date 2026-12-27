@@ -108,7 +108,7 @@ test("F11: sortable headers show a sort glyph; Open Warehouses opens by demand s
   await expect(warehouse).toHaveAttribute("aria-sort", "ascending");
   await expect(served).toHaveAttribute("aria-sort", "none");
   // the numeric header sorts numerically, ascending first from idle
-  await served.getByRole("button").click();
+  await served.getByRole("button", { name: /^Demand served/ }).click();
   await expect(served).toHaveAttribute("aria-sort", "ascending");
   const asc = await flows();
   expect(asc).toEqual([...asc].sort((a, b) => a - b));

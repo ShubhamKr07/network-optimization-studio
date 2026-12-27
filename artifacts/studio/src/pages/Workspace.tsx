@@ -72,7 +72,7 @@ import { InputMapTab, type TransportMapInputs, type TwoEchelonMapInputs, type Ja
 import { OutputMapTab, type SolveTiming } from "@/components/workspace/tabs/OutputMapTab";
 import { AssignmentsTab } from "@/components/workspace/tabs/AssignmentsTab";
 import { OpenWarehousesTab } from "@/components/workspace/tabs/OpenWarehousesTab";
-import { CostSummaryTab } from "@/components/workspace/tabs/CostSummaryTab";
+import { CostSummaryTab, formatDistance } from "@/components/workspace/tabs/CostSummaryTab";
 import { CompareTab } from "@/components/workspace/tabs/CompareTab";
 import { ServiceStatsTab } from "@/components/workspace/tabs/ServiceStatsTab";
 import { FlowsTab } from "@/components/workspace/tabs/FlowsTab";
@@ -116,6 +116,7 @@ import { resultQualityText, hasIncumbent, classifyResultOutcome } from "@/lib/re
 import { pProblem, GENERIC_NO_PLAN_CAUSE } from "@/lib/pPresets";
 import { failureText } from "@/lib/resultNarrative";
 import { NoPlanCard } from "@/components/workspace/NoPlanCard";
+import { FloorExceedsMaxAlert } from "@/components/workspace/FloorExceedsMaxAlert";
 import { openSiteIds } from "@/lib/openSites";
 import type { WarehouseOverride } from "@/components/tables/WarehouseTable";
 import type { CustomerOverride } from "@/components/tables/CustomerTable";
@@ -1605,7 +1606,8 @@ export function Workspace({ modelId, userEmail, writeLimitBytes = MAX_IMPORT_BYT
   // display preference AND the model's canonical unit, so it's the right
   // place to resolve "auto -> canonical" (a real `ExportUnit`, never a
   // fallback — stays `null` until `canonicalUnit` itself resolves).
-  const { effectiveUnit } = useDisplayUnit();
+  const unitApi = useDisplayUnit();
+  const { effectiveUnit } = unitApi;
 
   // Bundle 6 T2 (item 1) — default scenario when there's no `?scenario=` in
   // the URL: prefer the most-recently-solved scenario (greatest non-null
@@ -4399,7 +4401,11 @@ export function Workspace({ modelId, userEmail, writeLimitBytes = MAX_IMPORT_BYT
       const result = activeOutputResult;
       // MPF-9 (N3) — a run with no plan shows the same card on every result tab, never zeros.
       if (result && !hasIncumbent(classifyResultOutcome(result))) {
-        return <NoPlanCard headline={failureText(result)} cause={noPlanCause ?? GENERIC_NO_PLAN_CAUSE} onChangeSettings={adjustAndResolve} />;
+        return (
+          <NoPlanCard headline={failureText(result)} cause={noPlanCause ?? GENERIC_NO_PLAN_CAUSE} onChangeSettings={adjustAndResolve}>
+            <FloorExceedsMaxAlert result={result} formatDistance={v => formatDistance(v, canonicalUnit ?? undefined, unitApi)} className="mt-3" />
+          </NoPlanCard>
+        );
       }
       // JADE output "City, ST" labels — built from the SAME snapshot
       // (activeOutputInputs, never localInputs) each output grid already

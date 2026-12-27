@@ -392,6 +392,16 @@ describe("Workspace header — P bound, no-plan recovery, draft blocking (MPR-10
     },
   );
 
+  it("MPF-9c: the no-plan card on Cost Summary keeps the floor-exceeds-max explanation", () => {
+    const details = { openWarehouseIds: [], coverageFloorDemand: 500, maxCoverableDemand: 400, model1: { openWarehouseIds: ["DAL", "LA"], coveredDemand: 400, coveragePct: 80, weightedAvgDistance: 300, optimal: true } };
+    const result = { status: "infeasible" as const, objective: 0, runTimeSec: 0.1, quality: "Infeasible", terminationReason: "infeasible", achievedGap: null, solutionStatus: "infeasible", edges: [], metrics: {}, details, solverUsed: "CBC", infeasibilityReason: "Model is infeasible" };
+    mockScenario({ ...withP(5, { warehouseOverrides: [] }), result, solvedAt: "2026-01-01T00:00:01Z", resultRunId: 9 } as never);
+    renderWorkspace();
+    fireEvent.click(screen.getByTestId("sidebar-output-cost-summary"));
+    expect(screen.getByTestId("no-plan-card").querySelector("[data-testid=floor-exceeds-max-alert]")).toHaveTextContent("Coverage floor 500 exceeds the maximum coverable demand 400.");
+    expect(screen.getByTestId("floor-exceeds-max-alert")).toHaveTextContent("sites DAL, LA");
+  });
+
   it("F4: an invalid Max time draft blocks Run with its reason and hides the Ready pointer until corrected", () => {
     mockScenario(withP(1) as never);
     renderWorkspace();
