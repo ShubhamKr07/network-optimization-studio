@@ -212,14 +212,17 @@ test.describe("Input Map v2 — money path (p-median-us)", () => {
       //
       // CH4UX-7 — the ungate transition IS a durable per-run signal here,
       // but only because this scenario has never been solved: the row goes
-      // disabled -> enabled exactly once, on this run's result landing. That
+      // reason-described -> reason-free exactly once, on this run's result landing
+      // (MPF-10b: pre-run Results entries are no longer `aria-disabled`, so
+      // `toBeEnabled()` passes instantly; the wait is the pre-run reason
+      // `aria-describedby` disappearing). That
       // precondition was previously implicit, which made the assertion
       // indistinguishable from a vacuous one on inspection — so assert it.
       // (The same locator would be a false positive on any second solve; see
       // `bundle2-fastfollow.spec.ts`'s helper, which was rewritten off it.)
       await expect(page.getByTestId("sidebar-output-output-map")).toHaveAttribute("aria-describedby", /sidebar-reason-/);
       await page.getByTestId("button-run-optimizer").click();
-      await expect(page.getByTestId("sidebar-output-output-map")).toBeEnabled({ timeout: SOLVE_TIMEOUT });
+      await expect(page.getByTestId("sidebar-output-output-map")).not.toHaveAttribute("aria-describedby", /sidebar-reason-/, { timeout: SOLVE_TIMEOUT });
       // The overlay unmounts on success and PERSISTS (error card) on failure.
       await expect(page.getByTestId("solve-progress-overlay")).toHaveCount(0, { timeout: HEADER_TIMEOUT });
     } finally {

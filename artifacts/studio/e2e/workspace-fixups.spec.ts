@@ -132,7 +132,7 @@ async function solveAndWait(page: Page, id: string): Promise<void> {
   // assertion that the deleted `solve-dialog-error` check used to be.
   await expect(page.getByTestId("solve-progress-overlay")).toHaveCount(0, { timeout: HEADER_TIMEOUT });
   await expect(page.getByTestId("output-map-tab")).toBeVisible({ timeout: HEADER_TIMEOUT });
-  await expect(page.getByTestId("sidebar-output-customer-assignments")).toBeEnabled({ timeout: HEADER_TIMEOUT });
+  await expect(page.getByTestId("sidebar-output-customer-assignments")).not.toHaveAttribute("aria-describedby", /sidebar-reason-/, { timeout: HEADER_TIMEOUT });
 }
 
 /** Locates the factory-marker `<polygon>` produced by `plantSquareSvg()`

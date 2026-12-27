@@ -91,7 +91,7 @@ async function runOptimizerAndWait(page: Page, id: string): Promise<void> {
     .not.toBe(before);
   // The overlay unmounts on success and PERSISTS (error card) on failure.
   await expect(page.getByTestId("solve-progress-overlay")).toHaveCount(0, { timeout: HEADER_TIMEOUT });
-  await expect(page.getByTestId("sidebar-output-output-map")).toBeEnabled({ timeout: HEADER_TIMEOUT });
+  await expect(page.getByTestId("sidebar-output-output-map")).not.toHaveAttribute("aria-describedby", /sidebar-reason-/, { timeout: HEADER_TIMEOUT });
 }
 
 test.describe("Bundle 2 — p-median-brazil", () => {

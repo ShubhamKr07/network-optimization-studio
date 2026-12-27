@@ -98,7 +98,7 @@ async function createTwoEchelonScenario(page: Page): Promise<string> {
 async function solveAndWait(page: Page): Promise<void> {
   await page.getByTestId("button-run-optimizer").click();
   await expect(page.getByTestId("output-map-tab")).toBeVisible({ timeout: SOLVE_TIMEOUT });
-  await expect(page.getByTestId("sidebar-output-open-warehouses")).toBeEnabled({ timeout: HEADER_TIMEOUT });
+  await expect(page.getByTestId("sidebar-output-open-warehouses")).not.toHaveAttribute("aria-describedby", /sidebar-reason-/, { timeout: HEADER_TIMEOUT });
 }
 
 /** Extracts the `?scenario=<id>` query param Workspace.tsx navigates to

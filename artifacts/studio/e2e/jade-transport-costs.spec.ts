@@ -139,7 +139,7 @@ test.describe("Chapter 9 — editable transportation costs", () => {
     // MPR-5 (O3) — a stale result stays viewable: the stale signal is the "inputs changed" tag on the
     // Results heading, and the entries stay enabled (the banner shows above the content).
     await expect(page.getByTestId("sidebar-results-stale-tag")).toBeVisible({ timeout: HEADER_TIMEOUT });
-    await expect(page.getByTestId("sidebar-output-cost-summary")).toBeEnabled({ timeout: HEADER_TIMEOUT });
+    await expect(page.getByTestId("sidebar-output-cost-summary")).not.toHaveAttribute("aria-describedby", /sidebar-reason-/, { timeout: HEADER_TIMEOUT });
 
     await solve(page, baseline);
     await page.getByTestId("sidebar-output-cost-summary").click({ timeout: HEADER_TIMEOUT });

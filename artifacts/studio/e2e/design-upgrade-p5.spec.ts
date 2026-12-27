@@ -944,7 +944,7 @@ test.describe("DU-5.4 — Phase 5 real-browser QA (dark mode)", () => {
       try {
         await seedSolvedResult(page, id, loadFixture(modelId));
         await openWorkspace(page, modelId, id);
-        await expect(page.getByTestId("sidebar-output-output-map")).toBeEnabled({ timeout: T });
+        await expect(page.getByTestId("sidebar-output-output-map")).not.toHaveAttribute("aria-describedby", /sidebar-reason-/, { timeout: T });
         const entries = await page.locator('[data-testid^="sidebar-input-"], [data-testid^="sidebar-output-"]').evaluateAll(els => els.map(e => e.getAttribute("data-testid")!).filter(t => !/sidebar-(input|output)-$/.test(t)));
         expect(entries.length, "sidebar entries").toBeGreaterThan(4);
         const inputEntries = entries.filter(e => e.startsWith("sidebar-input-"));

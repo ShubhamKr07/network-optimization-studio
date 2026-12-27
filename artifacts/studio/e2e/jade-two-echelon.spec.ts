@@ -108,7 +108,7 @@ async function solveAndWait(page: Page, id: string): Promise<void> {
   // The overlay unmounts on success and PERSISTS (error card) on failure.
   await expect(page.getByTestId("solve-progress-overlay")).toHaveCount(0, { timeout: HEADER_TIMEOUT });
   await expect(page.getByTestId("output-map-tab")).toBeVisible({ timeout: HEADER_TIMEOUT });
-  await expect(page.getByTestId("sidebar-output-cost-summary")).toBeEnabled({ timeout: HEADER_TIMEOUT });
+  await expect(page.getByTestId("sidebar-output-cost-summary")).not.toHaveAttribute("aria-describedby", /sidebar-reason-/, { timeout: HEADER_TIMEOUT });
 }
 
 /** Reads the Solution Summary's Objective cell as a number.
