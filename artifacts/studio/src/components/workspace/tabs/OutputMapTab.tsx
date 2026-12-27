@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from "react";
+import { useMemo, useRef, useState, type ReactNode } from "react";
 import { Copy, Download } from "lucide-react";
 import { formatChenObjective, formatObjective, objectiveModeOfDetails } from "@/lib/formatObjective";
 import { formatDistanceDisplay } from "@/lib/formatDistanceDisplay";
@@ -65,6 +65,8 @@ interface EffectiveAddedCustomer extends EffectiveAddedWarehouse {
 }
 
 interface OutputMapTabProps {
+  /** MUX-3 — the WatBot launcher, top-right inside the map; the copy/export cluster sits to its left. */
+  mapCornerSlot?: ReactNode;
   // T5 (Bundle 2) — required for every model now: p-median-brazil got its
   // own GET /dataset endpoint (T3) and migrated off the BrazilMap branch
   // this prop's own optionality used to carve out (see this file's own
@@ -155,7 +157,7 @@ interface OutputMapTabProps {
 export function OutputMapTab({
   dataset, warehouseStatuses, result, bands, inboundBands, countryBounds,
   addedWarehouses = [], addedCustomers = [], hideClosedWarehouses = false, modelId,
-  plants = [], timing, displayIdById = {}, identityById = {}, previousResult = null, noPlanCause, onChangeSettings,
+  plants = [], mapCornerSlot, timing, displayIdById = {}, identityById = {}, previousResult = null, noPlanCause, onChangeSettings,
 }: OutputMapTabProps) {
   const unit = useDisplayUnit();
   // MPR-9b F5 — transport-coal's facilities are mines and its customers are stations.
@@ -582,7 +584,8 @@ export function OutputMapTab({
           </span>
         )}
       </div>
-        <div className="absolute right-2 top-2 z-20 rounded-md border border-border bg-card/95 p-1 shadow">{copyDownloadButtons}</div>
+        {mapCornerSlot && <div className="absolute right-2 top-2 z-20">{mapCornerSlot}</div>}
+        <div className="absolute right-12 top-2 z-20 rounded-md border border-border bg-card/95 p-1 shadow">{copyDownloadButtons}</div>
       </div>}
     </div>
   );

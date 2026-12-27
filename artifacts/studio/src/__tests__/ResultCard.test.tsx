@@ -114,7 +114,7 @@ describe("ResultCard", () => {
     const onAsk = vi.fn();
     renderCard(onAsk);
     fireEvent.click(screen.getByTestId("button-ask-result"));
-    expect(onAsk).toHaveBeenCalledWith("Why these sites?");
+    expect(onAsk).toHaveBeenCalledWith("Why these sites?", expect.any(HTMLElement));
   });
 
   it("a term is a focusable button that carries its one-line definition", async () => {

@@ -73,12 +73,11 @@ describe("WatBotPanel", () => {
     expect(screen.getAllByText("For this view")).toHaveLength(2);
   });
 
-  it("shows the WatBot icon beside the name, decorative, at 14 px (WQF-A6)", () => {
+  it("shows the single-colour WatBot glyph beside the name, decorative, at 14 px (MUX-3)", () => {
     renderPanel();
-    const icon = screen.getByRole("complementary", { name: "WatBot" }).querySelector("header img")!;
-    expect(icon).toHaveAttribute("alt", "");
-    expect(icon).toHaveAttribute("width", "14");
-    expect(icon.getAttribute("src")).toMatch(/watbot-icon\.svg|^data:image\/svg\+xml/);
+    const icon = screen.getByRole("complementary", { name: "WatBot" }).querySelector('header [data-testid="watbot-glyph"]')!;
+    expect(icon).toHaveAttribute("aria-hidden", "true");
+    expect(icon).toHaveClass("size-3.5");
     expect(icon.nextElementSibling).toHaveTextContent("WatBot");
   });
 

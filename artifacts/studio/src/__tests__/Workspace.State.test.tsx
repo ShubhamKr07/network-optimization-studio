@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { render as rtlRender, screen, fireEvent, waitFor } from "@testing-library/react";
+import { render as rtlRender, screen, fireEvent, waitFor, within } from "@testing-library/react";
 import { UnitProvider } from "@/contexts/UnitContext";
 
 // chen-bands-units, Part D — components rendered inside this tree now read the
@@ -245,7 +245,10 @@ describe("Workspace — MPR-5 state and navigation", () => {
     mockUseListScenarios.mockReturnValue({ data: [] } as unknown as ReturnType<typeof useListScenarios>);
     renderWorkspace();
     fireEvent.click(screen.getByTestId("button-first-run-ask-watbot"));
-    await waitFor(() => expect(screen.getByTestId("button-watbot")).toHaveAttribute("aria-pressed", "true"));
+    await waitFor(() => expect(screen.getByTestId("watbot-panel")).toBeInTheDocument());
+    // MUX-3: the Ask chip still opens the panel; closing returns focus to the chip, not a (header) button.
+    fireEvent.click(screen.getByRole("button", { name: "Close WatBot panel" }));
+    expect(screen.getByTestId("button-first-run-ask-watbot")).toHaveFocus();
   });
 
   it("F29: one h1 (the chapter title) and a <main> landmark that the skip link targets", () => {
@@ -284,5 +287,34 @@ describe("Workspace — MPR-5 state and navigation", () => {
       renderWorkspace();
       expect(screen.getByTestId("sidebar-tree")).toHaveAttribute("data-collapsed", collapsed);
     });
+  });
+});
+describe("Workspace — MUX-3 WatBot launcher placement", () => {
+  const launcherInside = (id: string) => within(screen.getByTestId(id)).queryByTestId("button-watbot");
+  it("is not in the header; it sits on the Input Map and Output Map only", () => {
+    mockScenarios([{ ...baseScenario, result: solvedResult, stale: false }]);
+    renderWorkspace();
+    expect(screen.getByTestId("button-watbot").closest("header")).toBeNull();   // Input Map (default view)
+    expect(launcherInside("input-map-tab")).not.toBeNull();
+    fireEvent.click(screen.getByTestId("sidebar-output-output-map"));
+    expect(launcherInside("output-map-tab")).not.toBeNull();
+    fireEvent.click(screen.getByTestId("sidebar-input-warehouses"));
+    expect(screen.queryByTestId("button-watbot")).toBeNull();
+    fireEvent.click(screen.getByTestId("sidebar-output-compare"));
+    expect(screen.queryByTestId("button-watbot")).toBeNull();
+  });
+
+  it("opens and closes the panel, aria-pressed follows, and closing on a map returns focus to the launcher", () => {
+    mockScenarios([{ ...baseScenario, result: null, stale: false }]);
+    renderWorkspace();
+    const btn = screen.getByTestId("button-watbot");
+    expect(btn).toHaveAttribute("aria-pressed", "false");
+    fireEvent.click(btn);
+    expect(screen.getByTestId("watbot-panel")).toBeInTheDocument();
+    expect(btn).toHaveAttribute("aria-pressed", "true");
+    fireEvent.click(screen.getByRole("button", { name: "Close WatBot panel" }));
+    expect(btn).toHaveFocus();
+    fireEvent.click(btn); fireEvent.click(btn);
+    expect(screen.queryByTestId("watbot-panel")).toBeNull();
   });
 });

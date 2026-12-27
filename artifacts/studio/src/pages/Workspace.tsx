@@ -54,7 +54,7 @@ import { WatBotPanel } from "@/components/workspace/watbot/WatBotPanel";
 import { useWatBotConversation } from "@/components/workspace/watbot/useWatBotConversation";
 import { WatBotMessages } from "@/components/workspace/watbot/WatBotMessages";
 import { WatBotHistory } from "@/components/workspace/watbot/WatBotHistory";
-import watbotIconUrl from "@/assets/watbot-icon.svg";
+import { WatBotLauncher } from "@/components/workspace/watbot/WatBotLauncher";
 import { SolveProgressOverlay, type SolvePhase } from "@/components/workspace/SolveProgressOverlay";
 import { WarehousesTab, type AddedWarehouse } from "@/components/workspace/tabs/WarehousesTab";
 import { CustomersTab, type AddedCustomer } from "@/components/workspace/tabs/CustomersTab";
@@ -3019,14 +3019,22 @@ export function Workspace({ modelId, userEmail, writeLimitBytes = MAX_IMPORT_BYT
   const { data: watbotStatus } = useGetWatBotStatus({ query: { queryKey: getGetWatBotStatusQueryKey(), refetchInterval: 60_000 } });
   // WatBot D11 — below 1280px the panel takes the sidebar's room: collapse it to the icon rail.
   const watbotButtonRef = useRef<HTMLButtonElement>(null);
-  const closeWatBot = () => { setWatBotOpen(false); watbotButtonRef.current?.focus(); };
+  // MUX-3: the launcher only exists on the maps, so a chip-opened panel on another view returns focus to that chip.
+  const lastTriggerRef = useRef<HTMLElement | null>(null);
+  const closeWatBot = () => {
+    setWatBotOpen(false);
+    const chip = lastTriggerRef.current;
+    (watbotButtonRef.current ?? (chip?.isConnected ? chip : null) ?? document.querySelector<HTMLElement>("main"))?.focus();
+  };
   const openWatBot = () => {
     setWatBotOpen((o) => !o);
     if (!watbotOpen && window.matchMedia?.(TABLET_QUERY)?.matches) setSidebarCollapsed(true);
   };
+  const watbotLauncher = <WatBotLauncher open={watbotOpen} unavailable={watbotStatus ? !watbotStatus.available : false} onToggle={openWatBot} buttonRef={watbotButtonRef} />;
   // MPR-7 (D18) — every inline AskChip (result card, Compare, first run) opens the panel and asks with the
   // current view as context; the server builds that context from PERSISTED inputs, so pending writes land first.
-  function askWatBot(question: string) {
+  function askWatBot(question: string, trigger?: HTMLElement) {
+    lastTriggerRef.current = trigger ?? null;
     setWatBotOpen(true);
     setWatBotHistoryOpen(false); setHistoryError(null); pickGen.current++;
     const ctx = { tab: activeView?.entity ?? null, scenarioId: currentScenario?.id ?? null };
@@ -3586,7 +3594,7 @@ export function Workspace({ modelId, userEmail, writeLimitBytes = MAX_IMPORT_BYT
       if (modelId === "super-model") {
         if (!localInputs) return <span className="text-muted-foreground" data-testid="tab-content-loading">Loading…</span>;
         return (
-          <InputMapTab mode="super" inputs={localInputs as SuperInputsLike} fitKey={superFitKey} readOnly={isBrowsingHistoryNow}
+          <InputMapTab mapCornerSlot={watbotLauncher} mode="super" inputs={localInputs as SuperInputsLike} fitKey={superFitKey} readOnly={isBrowsingHistoryNow}
             onInputsChange={next => { if (!isBrowsingHistoryNow) setLocalInputs(next); }}
             onRequestDelete={(table, id) => { if (!isBrowsingHistoryNow) setSuperDeleteTarget({ table, id }); }} />
         );
@@ -3595,6 +3603,7 @@ export function Workspace({ modelId, userEmail, writeLimitBytes = MAX_IMPORT_BYT
         if (!dataset || !localInputs) return <span className="text-muted-foreground" data-testid="tab-content-loading">Loading…</span>;
         return (
           <InputMapTab
+            mapCornerSlot={watbotLauncher}
             mode="twoEchelon"
             countryBounds={activeModelManifest?.countryBounds}
             mine={twoEchelonMapMine(dataset)}
@@ -3613,6 +3622,7 @@ export function Workspace({ modelId, userEmail, writeLimitBytes = MAX_IMPORT_BYT
         if (!dataset || !localInputs) return <span className="text-muted-foreground" data-testid="tab-content-loading">Loading…</span>;
         return (
           <InputMapTab
+            mapCornerSlot={watbotLauncher}
             mode="transport"
             countryBounds={activeModelManifest?.countryBounds}
             mines={transportMapMines(dataset, localInputs)}
@@ -3626,6 +3636,7 @@ export function Workspace({ modelId, userEmail, writeLimitBytes = MAX_IMPORT_BYT
         if (!dataset || !localInputs) return <span className="text-muted-foreground" data-testid="tab-content-loading">Loading…</span>;
         return (
           <InputMapTab
+            mapCornerSlot={watbotLauncher}
             mode="jade"
             countryBounds={activeModelManifest?.countryBounds}
             products={dataset.products ?? []}
@@ -3640,6 +3651,7 @@ export function Workspace({ modelId, userEmail, writeLimitBytes = MAX_IMPORT_BYT
       if (!dataset || !localInputs) return <span className="text-muted-foreground" data-testid="tab-content-loading">Loading…</span>;
       return (
         <InputMapTab
+          mapCornerSlot={watbotLauncher}
           mode="pmedian"
           countryBounds={activeModelManifest?.countryBounds}
           warehouses={pmedianMapWarehouses(dataset, localInputs)}
@@ -4303,6 +4315,7 @@ export function Workspace({ modelId, userEmail, writeLimitBytes = MAX_IMPORT_BYT
             : dataset;
       return (
         <OutputMapTab
+          mapCornerSlot={watbotLauncher}
           dataset={outputDataset}
           // B2.1-T2 — the metric overlay resolves its distance unit from the
           // model's manifest (useListModels), so the tab needs the active id.
@@ -4736,12 +4749,6 @@ export function Workspace({ modelId, userEmail, writeLimitBytes = MAX_IMPORT_BYT
             {/* chen-bands-units, Task 14 Step 7a — the model-page mount of the unit
                 toggle (AppShell owns the Landing-header mount, T10); MPR-4b moved it into the gear. */}
             <SettingsPopover />
-            <Button type="button" size="sm" variant={watbotOpen ? "secondary" : "outline"} aria-pressed={watbotOpen}
-              disabled={watbotStatus ? !watbotStatus.available && !watbotOpen : false}
-              ref={watbotButtonRef} onClick={openWatBot} data-testid="button-watbot">
-              <img src={watbotIconUrl} alt="" width={16} height={16} className="size-4" />
-              WatBot{watbotStatus && !watbotStatus.available && <span aria-label="unavailable" className="ml-1.5 inline-block size-2 rounded-full bg-warning" />}
-            </Button>
             {/* chen-bands-units, Part A (eighth-review #3) — disabled while
                 browsing an older history entry: POST /solve carries no
                 body and solves whatever is ALREADY PERSISTED, not the

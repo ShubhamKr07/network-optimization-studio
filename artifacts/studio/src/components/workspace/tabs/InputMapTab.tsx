@@ -131,7 +131,8 @@ export interface JadeMapInputs {
 // a cleanup pass once T5 gave p-median-brazil the real "pmedian" mode and
 // every other model landed its own full-v2 mode — no caller routes to
 // either dead mode anymore.
-export type InputMapTabProps =
+/** MUX-3 — `mapCornerSlot` (the WatBot launcher) is rendered top-right inside every map pane. */
+export type InputMapTabProps = (
   | {
       /** SM2-1 — Super Model: every row is scenario-owned; all logic lives in SuperInputMap. */
       mode: "super";
@@ -263,7 +264,8 @@ export type InputMapTabProps =
       customers: MapCustomer[];
       inputs: JadeMapInputs;
       onInputsChange: (next: JadeMapInputs) => void;
-    };
+    }
+) & { mapCornerSlot?: ReactNode };
 
 export function InputMapTab(props: InputMapTabProps): ReactNode {
   if (props.mode === "super") return <SuperInputMap {...props} />;
@@ -435,6 +437,7 @@ function PMedianInputMap({
   demandEditable = true,
   modelId,
   fixedGeography = false,
+  mapCornerSlot,
 }: Extract<InputMapTabProps, { mode: "pmedian" }>) {
   const supportsAddedCustomerExclusion = useSupportsAddedCustomerExclusion(modelId);
   const [toggles, setToggles] = useState<EntityMarkersToggles>({ warehouses: true, customers: true, showInactive: false, sizeByDemand: false });
@@ -699,6 +702,7 @@ function PMedianInputMap({
       </div>
 
       <div className="flex-1 min-h-0 relative" ref={wrapperRef}>
+        {mapCornerSlot && <div className="absolute right-2 top-2 z-20">{mapCornerSlot}</div>}
         <MapContainer key={mapKey} {...boundsProps} zoom={4} className="h-full w-full" scrollWheelZoom>
           <RovingMarkerFocus />
           <InvalidateOnResize />
@@ -943,6 +947,7 @@ function TransportInputMap({
   stations,
   inputs,
   onInputsChange,
+  mapCornerSlot,
 }: Extract<InputMapTabProps, { mode: "transport" }>) {
   const [toggles, setToggles] = useState<EntityMarkersToggles>({ warehouses: true, customers: true, showInactive: false, sizeByDemand: false });
   const [pinMode, setPinMode] = useState<{ key: "wh" | "cs" } | null>(null);
@@ -1167,6 +1172,7 @@ function TransportInputMap({
       </div>
 
       <div className="flex-1 min-h-0 relative" ref={wrapperRef}>
+        {mapCornerSlot && <div className="absolute right-2 top-2 z-20">{mapCornerSlot}</div>}
         <MapContainer key={mapKey} {...boundsProps} zoom={4} className="h-full w-full" scrollWheelZoom>
           <RovingMarkerFocus />
           <InvalidateOnResize />
@@ -1409,6 +1415,7 @@ function TwoEchelonInputMap({
   customers,
   inputs,
   onInputsChange,
+  mapCornerSlot,
 }: Extract<InputMapTabProps, { mode: "twoEchelon" }>) {
   // T8 (Bundle 2.2, A3) — unlike "pmedian" mode (shared by p-median-us AND
   // p-median-brazil, needs a caller-supplied `modelId`), this mode
@@ -1639,6 +1646,7 @@ function TwoEchelonInputMap({
       </div>
 
       <div className="flex-1 min-h-0 relative" ref={wrapperRef}>
+        {mapCornerSlot && <div className="absolute right-2 top-2 z-20">{mapCornerSlot}</div>}
         <MapContainer key={mapKey} {...boundsProps} zoom={4} className="h-full w-full" scrollWheelZoom>
           <RovingMarkerFocus />
           <InvalidateOnResize />
@@ -1948,6 +1956,7 @@ function JadeInputMap({
   customers,
   inputs,
   onInputsChange,
+  mapCornerSlot,
 }: Extract<InputMapTabProps, { mode: "jade" }>) {
   // jade-T12 — two-echelon-jade-us's manifest sets `supportsAddedCustomerExclusion:
   // true` (spec §5); an unambiguous literal lookup key (registry capability,
@@ -2200,6 +2209,7 @@ function JadeInputMap({
       </div>
 
       <div className="flex-1 min-h-0 relative" ref={wrapperRef}>
+        {mapCornerSlot && <div className="absolute right-2 top-2 z-20">{mapCornerSlot}</div>}
         <MapContainer key={mapKey} {...boundsProps} zoom={4} className="h-full w-full" scrollWheelZoom>
           <RovingMarkerFocus />
           <InvalidateOnResize />

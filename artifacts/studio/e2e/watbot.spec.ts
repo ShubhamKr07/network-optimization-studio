@@ -10,6 +10,7 @@
  * Target: E2E_BASE_URL (local two-server recipe in e2e/CLAUDE.md).
  */
 import { test, expect, type Page, type Locator } from "./fixtures";
+import { SOLVED_MODEL_INPUTS } from "./helpers/solvedModelInputs";
 
 const T = 10_000;
 
@@ -55,8 +56,16 @@ async function stubWatBot(page: Page, opts: { messagesBody?: string } = {}) {
   );
 }
 
+// MUX-3 (D-6): the launcher lives on the Input Map and Output Map, so the page needs a scenario (a fresh account lands on first-run).
+async function gotoMap(page: Page) {
+  const res = await page.request.post("/api/scenarios", { data: { name: `E2E watbot ${Date.now()}`, modelId: "p-median-us", inputs: SOLVED_MODEL_INPUTS["p-median-us"] } });
+  expect(res.status(), await res.text()).toBe(201);
+  await page.goto(`/chapter-3?scenario=${(await res.json()).id}`);
+}
+const MAP_CONTEXT = { tab: expect.any(String), scenarioId: expect.any(Number) };
+
 async function openPanel(page: Page) {
-  await page.goto("/chapter-3");
+  await gotoMap(page);
   await page.getByTestId("button-watbot").click({ timeout: T });
   const panel = page.getByTestId("watbot-panel");
   await expect(panel).toBeVisible({ timeout: T });
@@ -86,8 +95,8 @@ test("WatBot: open from toolbar, ask a fixed question, read a citation, report",
   const messages = panel.getByTestId("watbot-messages");
   await expect(messages.locator('[data-role="student"]')).toContainText("What decision is this model making", { timeout: T });
   await expect(messages.locator('[data-role="tutor"]')).toContainText("The objective weights each distance by demand", { timeout: T });
-  // Fresh account, no scenario: no context chip, so the client sends context: null.
-  expect(askRequests).toEqual([{ question: FIXED_Q, context: null }]);
+  // The context chip is on (a scenario is open), so the client sends the view and scenario.
+  expect(askRequests).toEqual([{ question: FIXED_Q, context: MAP_CONTEXT }]);
 
   await panel.getByRole("button", { name: "Source: Ch 3 · p.38" }).click({ timeout: T });
   await expect(page.getByRole("dialog", { name: "Source Ch 3 · p.38" })).toContainText("Minimize demand-weighted distance.", { timeout: T });
@@ -127,32 +136,30 @@ test("WatBot: unavailable state shows the toolbar dot", async ({ page }) => {
   await stubWatBot(page);
   const unavailable = { ...STATUS_OK, available: false };
   await page.route("**/api/watbot/status", (r) => r.fulfill({ json: unavailable }));
-  await page.goto("/chapter-3");
+  await gotoMap(page);
   await expect(page.getByTestId("button-watbot").getByLabel("unavailable")).toBeVisible({ timeout: T });
   await expect(page.getByTestId("button-watbot")).toBeDisabled();
 });
 
-// WQF-A6: the icon renders beside the name, 16 px in the toolbar and 14 px in the panel header.
-// Real browser only: jsdom loads no image and lays nothing out.
-test("WatBot: the icon renders beside the name in the toolbar and the panel header", async ({ page }) => {
+// MUX-3: the launcher is an icon-only 32 px button with the single-colour glyph centred (16 px); the panel header glyph is 14 px.
+// Real browser only: jsdom lays nothing out.
+test("WatBot: the glyph renders centred in the launcher and in the panel header", async ({ page }) => {
   test.setTimeout(60_000);
   await registerFreshAccount(page, "icon");
   await stubWatBot(page);
-  await page.goto("/chapter-3");
+  await gotoMap(page);
   const button = page.getByTestId("button-watbot");
-  await expect(button).toHaveAccessibleName("WatBot", { timeout: T }); // alt="" leaves the name to the text
-  const loaded = (img: Locator) => img.evaluate((el) => ((el as HTMLImageElement).complete ? (el as HTMLImageElement).naturalWidth : 0));
-  const toolbarIcon = button.locator('img[alt=""]');
-  await expect.poll(() => loaded(toolbarIcon), { timeout: T }).toBeGreaterThan(0);
-  const tb = (await toolbarIcon.boundingBox())!;
+  await expect(button).toHaveAccessibleName("WatBot", { timeout: T });
   const bb = (await button.boundingBox())!;
-  expect([Math.round(tb.width), Math.round(tb.height)]).toEqual([16, 16]);
-  expect(tb.x).toBeGreaterThanOrEqual(bb.x);
-  expect(Math.abs(tb.y + tb.height / 2 - (bb.y + bb.height / 2))).toBeLessThanOrEqual(1); // vertically centred beside the text
+  expect([Math.round(bb.width), Math.round(bb.height)]).toEqual([32, 32]);
+  const glyph = button.getByTestId("watbot-glyph");
+  const gb = (await glyph.boundingBox())!;
+  expect([Math.round(gb.width), Math.round(gb.height)]).toEqual([16, 16]);
+  expect(Math.abs(gb.x + gb.width / 2 - (bb.x + bb.width / 2))).toBeLessThanOrEqual(1);
+  expect(Math.abs(gb.y + gb.height / 2 - (bb.y + bb.height / 2))).toBeLessThanOrEqual(1);
+  expect(await glyph.evaluate((el) => getComputedStyle(el).maskImage + getComputedStyle(el).webkitMaskImage)).toContain("svg");
   await button.click({ timeout: T });
-  const headerIcon = page.getByTestId("watbot-panel").locator('header img[alt=""]');
-  await expect.poll(() => loaded(headerIcon), { timeout: T }).toBeGreaterThan(0);
-  const hb = (await headerIcon.boundingBox())!;
+  const hb = (await page.getByTestId("watbot-panel").locator('header [data-testid="watbot-glyph"]').boundingBox())!;
   expect([Math.round(hb.width), Math.round(hb.height)]).toEqual([14, 14]);
   await page.getByTestId("watbot-panel").locator("header").screenshot({ path: test.info().outputPath("watbot-icon-header.png") });
 });
@@ -230,7 +237,7 @@ test("WatBot: at narrow tablet width the model tree defaults to the rail, expand
   await page.setViewportSize({ width: 900, height: 900 });
   await registerFreshAccount(page, "narrow");
   await stubWatBot(page);
-  await page.goto("/chapter-3");
+  await gotoMap(page);
   await expect(page.getByTestId("sidebar-tree")).toHaveAttribute("data-collapsed", "true", { timeout: T });
   await page.getByTestId("button-toggle-sidebar").click({ timeout: T });
   await expect(page.getByTestId("sidebar-tree")).toHaveAttribute("data-collapsed", "false", { timeout: T });
@@ -246,7 +253,7 @@ test("WatBot: on desktop the panel docks as a 380 px column beside the content",
   await page.setViewportSize({ width: 1440, height: 900 });
   await registerFreshAccount(page, "dock");
   await stubWatBot(page);
-  await page.goto("/chapter-3");
+  await gotoMap(page);
   await page.getByTestId("button-watbot").click({ timeout: T });
   const panel = page.getByTestId("watbot-panel");
   await expect(panel).toHaveAttribute("data-layout", "dock", { timeout: T });
@@ -558,7 +565,7 @@ test("WatBot: a long citation popover stays inside the viewport and renders $\\c
 const CHIP = { name: "Source: Ch 3 · p.38" };
 const LONG_PAGE = `Page 38 opens here.\n\nMinimize demand-weighted distance.\n\n${"Filler line of made-up page text.\n".repeat(80)}Page 38 ends here.`;
 
-for (const theme of ["dark", "light"] as const) test(`WatBot A8: ${theme} theme: the highlight is perceivable and its text readable (WCAG contrast)${theme === "dark" ? ", icons load" : ""}`, async ({ page }) => {
+for (const theme of ["dark", "light"] as const) test(`WatBot A8: ${theme} theme: the highlight is perceivable and its text readable (WCAG contrast)${theme === "dark" ? ", glyphs render" : ""}`, async ({ page }) => {
   test.setTimeout(60_000);
   await page.emulateMedia({ colorScheme: theme });
   await registerFreshAccount(page, theme);
@@ -566,11 +573,8 @@ for (const theme of ["dark", "light"] as const) test(`WatBot A8: ${theme} theme:
   const panel = await openPanel(page);
   await expect(page.locator("html")).toHaveClass(theme === "dark" ? /dark/ : /^(?!.*dark)/, { timeout: T });
   if (theme === "dark") {
-    const loaded = (img: Locator) => img.evaluate((el) => ((el as HTMLImageElement).complete ? (el as HTMLImageElement).naturalWidth : 0));
-    const toolbarIcon = page.getByTestId("button-watbot").locator('img[alt=""]');
-    const headerIcon = panel.locator('header img[alt=""]');
-    await expect.poll(() => loaded(toolbarIcon), { timeout: T }).toBeGreaterThan(0);
-    await expect.poll(() => loaded(headerIcon), { timeout: T }).toBeGreaterThan(0);
+    await expect(page.getByTestId("button-watbot").getByTestId("watbot-glyph")).toBeVisible({ timeout: T });
+    await expect(panel.locator('header [data-testid="watbot-glyph"]')).toBeVisible({ timeout: T });
   }
   await panel.getByRole("button", { name: /What decision is this model making/ }).click({ timeout: T });
   await panel.getByRole("button", CHIP).click({ timeout: T });

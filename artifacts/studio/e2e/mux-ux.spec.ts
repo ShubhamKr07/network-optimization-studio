@@ -58,3 +58,44 @@ test.describe("MUX-2 Compare scenarios", () => {
     await expect(page.getByRole("searchbox")).toHaveCount(0);
   });
 });
+
+test.describe("MUX-3 WatBot launcher", () => {
+  test("sits top-right inside the map at 1440 and 1024, is absent off the maps, and the Ask chip still opens the docked panel", async ({ page }) => {
+    test.setTimeout(90_000);
+    await register(page, "mux3");
+    const id = await createScenario(page, "E2E mux3");
+    await seedSolvedResult(page, id, fixture, { inList: true });
+    // The ask endpoint is stubbed: no model call, no spend.
+    await page.route("**/api/watbot/status", (r) => r.fulfill({ json: { available: true, studentRemaining: 50, studentResetAt: null, projectCapReached: false } }));
+    await page.route(/\/api\/watbot\/conversations(\?.*)?$/, (r) => r.fulfill(r.request().method() === "POST"
+      ? { status: 201, json: { id: 79, modelId: "p-median-us", title: "New conversation", updatedAt: new Date().toISOString() } } : { json: [] }));
+    await page.route("**/api/watbot/conversations/79/messages", (r) => r.fulfill({ status: 200, headers: { "Content-Type": "text/event-stream" }, body: 'event: block\ndata: {"text":"Stubbed.","citations":[]}\n\nevent: done\ndata: {"messageId":903}\n\n' }));
+    for (const width of [1440, 1024]) {
+      await page.setViewportSize({ width, height: 900 });
+      await page.goto(`/chapter-3?scenario=${id}`);
+      await expect(page.getByTestId("workspace-page")).toBeVisible({ timeout: T });
+      for (const [view, tab] of [["sidebar-input-input-map", "input-map-tab"], ["sidebar-output-output-map", "output-map-tab"]] as const) {
+        await page.getByTestId(view).click();
+        const pane = (await page.getByTestId(tab).boundingBox())!;
+        const btn = page.getByTestId("button-watbot");
+        await expect(btn).toBeVisible({ timeout: T });
+        const b = (await btn.boundingBox())!;
+        expect(b.x + b.width, `${tab}@${width} right edge`).toBeLessThanOrEqual(pane.x + pane.width);
+        expect(b.y, `${tab}@${width} top`).toBeGreaterThanOrEqual(pane.y);
+        expect(b.x + b.width / 2, `${tab}@${width} right half`).toBeGreaterThan(pane.x + pane.width / 2);
+        expect(b.y + b.height / 2, `${tab}@${width} top half`).toBeLessThan(pane.y + pane.height / 2);
+      }
+      await page.getByTestId("sidebar-input-distances").click();
+      await expect(page.getByTestId("button-watbot")).toHaveCount(0);
+    }
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto(`/chapter-3?scenario=${id}`);
+    await page.getByTestId("sidebar-output-output-map").click();
+    const mapBefore = (await page.getByTestId("output-map-tab").boundingBox())!.width;
+    await page.getByTestId("button-ask-result").click({ timeout: T });
+    const panel = page.getByTestId("watbot-panel");
+    await expect(panel).toHaveAttribute("data-layout", "dock", { timeout: T });
+    await expect(page.getByTestId("button-watbot")).toHaveAttribute("aria-pressed", "true");
+    expect((await page.getByTestId("output-map-tab").boundingBox())!.width).toBeLessThan(mapBefore); // the page narrows
+  });
+});

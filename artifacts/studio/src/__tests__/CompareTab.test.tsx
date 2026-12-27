@@ -1227,8 +1227,8 @@ describe("CompareTab — pinned current, diffs, deltas, reused (MPR-6)", () => {
     expect(screen.queryByTestId("button-ask-compare")).not.toBeInTheDocument();
     fireEvent.click(within(screen.getByTestId("compare-toggle-2")).getByRole("checkbox"));
     fireEvent.click(screen.getByTestId("button-ask-compare"));
-    expect(onAsk).toHaveBeenCalledWith(expect.stringContaining("Baseline"));
-    expect(onAsk).toHaveBeenCalledWith(expect.stringContaining("Alt"));
+    expect(onAsk).toHaveBeenCalledWith(expect.stringContaining("Baseline"), expect.any(HTMLElement));
+    expect(onAsk).toHaveBeenCalledWith(expect.stringContaining("Alt"), expect.any(HTMLElement));
   });
 
   it("while browsing result history the toggles are disabled and a return-to-latest hint shows", () => {

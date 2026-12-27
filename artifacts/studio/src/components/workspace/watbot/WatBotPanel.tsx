@@ -4,7 +4,7 @@ import type { ModelTutor, WatBotStatus } from "@workspace/api-client-react";
 import type { WorkspaceView } from "@/lib/workspaceView";
 import { buildContextChip } from "./contextChip";
 import { WatBotStarters } from "./WatBotStarters";
-import watbotIconUrl from "@/assets/watbot-icon.svg";
+import { WatBotGlyph } from "./WatBotLauncher";
 
 export type AskOptions = { tab: string | null; includeContext: boolean; starter?: "view-generic" };
 const MAX_QUESTION_CHARS = 2000;
@@ -48,7 +48,7 @@ export function WatBotPanel(props: {
       onKeyDown={(e) => { if (e.key === "Escape" && !e.defaultPrevented) { e.stopPropagation(); props.onClose(); } }} data-layout={props.sheet ? "sheet" : "dock"}
       className={`flex flex-col border-l bg-background outline-none ${props.sheet ? "fixed inset-y-0 right-0 z-[75] w-[min(420px,100%)] shadow-xl" : "w-[380px] flex-shrink-0"}`} data-testid="watbot-panel">
       <header className="flex h-11 items-center gap-2 border-b pl-3.5 pr-2">
-        <img src={watbotIconUrl} alt="" width={14} height={14} className="size-3.5" />
+        <WatBotGlyph className="size-3.5" />
         <b className="font-serif text-sm">WatBot</b>
         {unavailable && <span className="rounded border border-warning-border bg-warning-bg px-2 text-[11px] font-semibold text-warning">Unavailable</span>}
         {(studentLimited || projectLimited) && <span className="rounded border border-warning-border bg-warning-bg px-2 text-[11px] font-semibold text-warning">Limit reached</span>}

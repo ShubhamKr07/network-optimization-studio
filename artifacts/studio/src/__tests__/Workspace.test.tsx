@@ -324,9 +324,8 @@ describe("Workspace — WatBot panel toggle", () => {
   it("button-watbot opens and closes the docked panel", () => {
     renderWorkspace();
     const btn = screen.getByTestId("button-watbot");
-    // WQF-A6: a decorative 16 px icon; the button's name stays "WatBot".
-    expect(btn.querySelector("img")).toHaveAttribute("alt", "");
-    expect(btn.querySelector("img")).toHaveAttribute("width", "16");
+    // MUX-3: icon-only launcher on the map (the glyph is decorative); the button's name stays "WatBot".
+    expect(btn).toHaveTextContent("");
     expect(screen.getByRole("button", { name: "WatBot" })).toBe(btn);
     expect(screen.queryByTestId("watbot-panel")).toBeNull();
     fireEvent.click(btn);
@@ -2009,6 +2008,7 @@ describe("Workspace — autosave flush callers (DU-6.2)", () => {
       renderWorkspace();
       editP();
       await waitFor(() => expect(mockPatchScenario).toHaveBeenCalledTimes(1));
+      fireEvent.click(screen.getByTestId("sidebar-input-input-map")); // MUX-3: the launcher lives on the map
       fireEvent.click(screen.getByTestId("button-watbot"));
       fireEvent.change(screen.getByRole("textbox", { name: "Ask WatBot" }), { target: { value: "Why?" } });
       fireEvent.click(screen.getByRole("button", { name: "Send question" }));

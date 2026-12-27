@@ -1123,7 +1123,7 @@ describe("OutputMapTab — result card (MPR-6)", () => {
     expect(card.compareDocumentPosition(map) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(screen.getByTestId("result-card-objective")).toBeInTheDocument();
     fireEvent.click(screen.getByTestId("button-ask-result"));
-    expect(onAsk).toHaveBeenCalledWith(expect.stringMatching(/sites/));
+    expect(onAsk).toHaveBeenCalledWith(expect.stringMatching(/sites/), expect.any(HTMLElement));
   });
 
   it("no card before a solve", () => {

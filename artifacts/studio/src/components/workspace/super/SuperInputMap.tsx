@@ -34,7 +34,7 @@ export function FitToPoints({ points, fitKey }: { points: [number, number][]; fi
   return null;
 }
 
-export function SuperInputMap({ inputs, fitKey, onInputsChange, onRequestDelete, readOnly }: Extract<InputMapTabProps, { mode: "super" }>): ReactNode {
+export function SuperInputMap({ inputs, fitKey, onInputsChange, onRequestDelete, readOnly, mapCornerSlot }: Extract<InputMapTabProps, { mode: "super" }>): ReactNode {
   const rows = useMemo(() => superMapRows(inputs), [inputs]);
   const [toggles, setToggles] = useState<EntityMarkersToggles>({ plants: true, warehouses: true, customers: true, showInactive: true, sizeByDemand: false });
   const points = useMemo<[number, number][]>(
@@ -105,6 +105,7 @@ export function SuperInputMap({ inputs, fitKey, onInputsChange, onRequestDelete,
         </div>
       )}
       <div className="flex-1 min-h-0 relative" ref={wrapperRef}>
+        {mapCornerSlot && <div className="absolute right-2 top-2 z-20">{mapCornerSlot}</div>}
         <MapContainer center={WORLD} zoom={2} className="h-full w-full" scrollWheelZoom>
           <RovingMarkerFocus />
           <InvalidateOnResize />
