@@ -6425,3 +6425,11 @@ Owner decision 2026-12-27: fix all nine from the MPF re-critique, verify with te
 - **Why:** MPF-10 dropped `aria-disabled` from pre-run sidebar Results entries (the reason is `aria-describedby` -> `sidebar-reason-<kind>-<id>`, rendered only pre-run). Playwright's `toBeEnabled()` honoured aria-disabled, so every `toBeEnabled()` on a `sidebar-output-*` entry passed instantly and no longer waited for a solve; `input-map-v2.spec.ts` used it as its only wait for a real CBC solve.
 - **Fix (spec-only):** those waits are now `.not.toHaveAttribute("aria-describedby", /sidebar-reason-/, { timeout })` in `input-map-v2` (:222), `workspace-fixups` (:135), `jade-two-echelon` (:111), `two-echelon` (:101), `bundle2-fastfollow` (:94), `jade-ch9-workspace-bundle` (:163), `jade-transport-costs` (:142), `design-upgrade-p4` (:314, :507), `design-upgrade-p5` (:947). `solve-overlay-contract.spec.ts:252` (an input entry, never reason-gated) is untouched.
 - **Flake registry:** api-server `routes.test.ts` max-coverage-us distanceBands PATCH case registered.
+
+### MPF deploy record (2026-12-27)
+
+- **Pushed:** `84b5f1fb..44eb761a` (21 commits: MPF-PLAN, MPR retro/deploy-record docs, MPF-1..MPF-10b) with owner approval, after the whole-branch review + its delta review (no blockers left), PRIV-1 scan clean and `pnpm deploy:preflight` (no schema change, no migrations, no new env vars). The first push attempt timed out (github.com unreachable from this machine for ~15 min); re-fetched before pushing, `origin/main` was still `84b5f1fb`.
+- **Deploys:** webhook (`new_commit`) started both at 12:37 UTC. `nos-api` `dep-dcogd129lscs73csifv0` live 12:38:58; `nos-studio` `dep-dcogd129lscs73csig8g` live 12:37:55. Both on `44eb761a`.
+- **Smoke:** `/`, `/chapter-3`, `/super-model`, `/api/healthz` 200; `/compare` 200 with `id="root"`; the served bundle contains `data-table-scroll-cue`, `no-plan-card`, `run-reason-import` and `view-generic`.
+- **Not verified in production:** the generic-starter 3-part plain-prose answer format (MPF-10) — every test stubs the model and no API key is configured locally. Owner to ask one generic starter question in production to confirm.
+- **Notes:** `nos-api` restart reset WatBot's in-memory monthly-cap flag. Known flaky under load: `autosave-real-browser` tab-close/navigation (passed 30/30 isolated), lane tooltip spec fixed in MPF-8.
