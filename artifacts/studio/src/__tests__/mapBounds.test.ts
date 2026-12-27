@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { getMapBoundsProps } from "@/lib/mapBounds";
+import { getMapBoundsProps, fitOptions } from "@/lib/mapBounds";
 
 describe("getMapBoundsProps", () => {
   it("derives maxBounds and center from a model's countryBounds", () => {
@@ -28,5 +28,17 @@ describe("getMapBoundsProps", () => {
   it("always returns minZoom 3", () => {
     expect(getMapBoundsProps({ sw: [0, 0], ne: [10, 10] }).minZoom).toBe(3);
     expect(getMapBoundsProps(undefined).minZoom).toBe(3);
+  });
+});
+
+describe("fitOptions (MUX-5, F32)", () => {
+  it("is 5 % of each axis, plus the reserved bottom height; none for a container not yet laid out", () => {
+    expect(fitOptions(1000, 600)).toEqual({ paddingTopLeft: [50, 30], paddingBottomRight: [50, 30] });
+    expect(fitOptions(1000, 600, 60)).toEqual({ paddingTopLeft: [50, 30], paddingBottomRight: [50, 90] });
+    expect(fitOptions(0, 0, 60)).toEqual({ padding: [0, 0] });
+    expect(fitOptions(10, 500)).toEqual({ padding: [0, 0] });
+  });
+  it("drops a reserve that would leave under 40 px of usable height", () => {
+    expect(fitOptions(1000, 200, 150).paddingBottomRight).toEqual([50, 10]);
   });
 });

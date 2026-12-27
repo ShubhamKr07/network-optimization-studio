@@ -2,7 +2,6 @@ import { describe, it, expect, afterEach } from "vitest";
 import { render, fireEvent } from "@testing-library/react";
 import { MapLegend } from "@/components/workspace/map/MapLegend";
 import { makeQuintileRadius, QUINTILE_RADII } from "@/components/workspace/map/types";
-import { getBandColor } from "@/lib/bandPalette";
 import { UnitProvider } from "@/contexts/UnitContext";
 
 // Bundle 6.1 (T1) — matches MapLegend.tsx's own LEGEND_DEMAND_SCALE. Every
@@ -209,18 +208,6 @@ describe("MapLegend", () => {
 
   // ── Bundle 6.1 (T1, resolution #7) — Output variant ─────────────────────
   describe("Output variant (Bundle 6.1 T1, resolution #7)", () => {
-    const solvedResult = {
-      status: "optimal" as const,
-      objective: 1,
-      runTimeSec: 0.1,
-      quality: "Optimal",
-      edges: [],
-      metrics: { weightedAvgDistance: 0, bandCoverage: [], utilizationByNode: [] },
-      details: { openWarehouseIds: [], assignments: [] },
-      solverUsed: "CBC (PuLP)",
-      infeasibilityReason: null,
-    };
-
     it("shows Candidate/Open/Customer, never a separate Forced Open entry", () => {
       const { getByText, queryByText } = render(<UnitProvider><MapLegend variant="output" /></UnitProvider>);
       expect(getByText("Candidate")).toBeInTheDocument();
@@ -267,105 +254,35 @@ describe("MapLegend", () => {
       expect(queryByText("Customer")).not.toBeInTheDocument();
     });
 
-    it("renders one route-band swatch per band, colored via getBandColor (clamps past the 5-entry palette) — 6 bands", () => {
-      const bands = [500, 1000, 1500, 2000, 2500, 3000];
-      const { container } = render(
-        <UnitProvider><MapLegend variant="output" result={solvedResult} showRoutes bands={bands} /></UnitProvider>,
-      );
-      const swatches = container.querySelectorAll('[data-testid^="legend-band-"]');
-      expect(swatches.length).toBe(6);
-      swatches.forEach((swatch, i) => {
-        const style = (swatch as HTMLElement).style;
-        expect(style.backgroundColor).toBeTruthy();
-        // jsdom normalizes var(...) CSS custom-property references through
-        // as-is; compare against the same getBandColor() source of truth
-        // NetworkMap's own polylines/legend swatches use.
-        expect((swatch as HTMLElement).getAttribute("style")).toContain(getBandColor(i));
-      });
-    });
-
-    it("labels each band swatch with its range (incl. the overflow row), not the old ordinal 'Band N'", () => {
-      const { getByText, queryByText } = render(
-        <UnitProvider><MapLegend variant="output" result={solvedResult} showRoutes bands={[200, 400, 800, 1600]} distanceUnit="mi" /></UnitProvider>,
-      );
-      expect(getByText("≤ 200 mi")).toBeInTheDocument();
-      expect(getByText("200–400 mi")).toBeInTheDocument();
-      expect(getByText("400–800 mi")).toBeInTheDocument();
-      expect(getByText("800–1,600 mi")).toBeInTheDocument();
-      expect(getByText("> 1,600 mi")).toBeInTheDocument();
-      expect(queryByText("Overflow")).not.toBeInTheDocument();
-      expect(queryByText("Band 1")).not.toBeInTheDocument();
-      expect(queryByText(/^Band /)).not.toBeInTheDocument();
-    });
-
-    // chen-bands-units, Part D "No fallback unit — reads": no `distanceUnit`
-    // passed means the canonical unit hasn't resolved — every band label
-    // shows a placeholder, never a guessed "mi".
-    it("shows a placeholder — never a value or a guessed 'mi' label — for every band swatch when no distanceUnit is resolved", () => {
-      const { getAllByText, queryByText } = render(
-        <UnitProvider><MapLegend variant="output" result={solvedResult} showRoutes bands={[200, 400]} /></UnitProvider>,
-      );
-      expect(queryByText(/mi$/)).not.toBeInTheDocument();
-      expect(queryByText("≤ 200 mi")).not.toBeInTheDocument();
-      expect(getAllByText("—")).toHaveLength(3); // 2 band rows + the overflow row
-    });
-
-    it("renders band labels in the given distanceUnit (e.g. km)", () => {
-      const { getByText } = render(
-        <UnitProvider><MapLegend variant="output" result={solvedResult} showRoutes bands={[200, 400]} distanceUnit="km" /></UnitProvider>,
-      );
-      expect(getByText("≤ 200 km")).toBeInTheDocument();
-      expect(getByText("200–400 km")).toBeInTheDocument();
-      expect(getByText("> 400 km")).toBeInTheDocument();
-    });
-
-    it("renders exactly one swatch per configured band — no trailing overflow row, since the map has no distinct overflow color (assignBand clamps into the last band's own color)", () => {
-      const bands = [200, 400, 800, 1600];
-      const { container } = render(
-        <UnitProvider><MapLegend variant="output" result={solvedResult} showRoutes bands={bands} /></UnitProvider>,
-      );
-      const swatches = container.querySelectorAll('[data-testid^="legend-band-"]');
-      expect(swatches.length).toBe(bands.length);
-    });
-
-    it("does not render the route-band group when showRoutes is false or there is no result", () => {
-      const { queryByText, rerender } = render(
-        <UnitProvider><MapLegend variant="output" result={solvedResult} showRoutes={false} bands={[500, 1000]} /></UnitProvider>,
-      );
-      expect(queryByText("Distance bands")).not.toBeInTheDocument();
-
-      rerender(<UnitProvider><MapLegend variant="output" result={null} showRoutes bands={[500, 1000]} /></UnitProvider>);
-      expect(queryByText("Distance bands")).not.toBeInTheDocument();
+    // MUX-5 — the band swatches moved to DistanceBandBar (DistanceBandBar.test.tsx).
+    it("never renders band swatches or lane dashes, expanded or collapsed", () => {
+      const { container, getByTestId } = render(<UnitProvider><MapLegend variant="output" /></UnitProvider>);
+      expect(container.querySelector('[data-testid^="legend-band-"], [data-testid^="legend-output-dash-"], [data-testid^="legend-dash-"]')).toBeNull();
+      expect(container.textContent).not.toMatch(/Distance bands|Customer-facing lanes|Inbound lanes/);
+      fireEvent.click(getByTestId("map-legend-toggle"));
+      expect(container.querySelector('[data-testid^="legend-band-"]')).toBeNull();
     });
   });
 });
 
-describe("MapLegend — inbound lanes section (DU-4.1)", () => {
-  const result = { status: "optimal", edges: [], metrics: {}, details: {} } as unknown as import("@workspace/api-client-react").SolveResult;
-
-  it("renders a single 'Distance bands' section when inboundBands is absent (today's legend)", () => {
-    const { getByText, queryByText, container } = render(
-      <UnitProvider><MapLegend variant="output" result={result} showRoutes bands={[200, 400]} distanceUnit="mi" /></UnitProvider>,
-    );
-    expect(getByText("Distance bands")).toBeInTheDocument();
-    expect(queryByText("Inbound lanes")).not.toBeInTheDocument();
-    expect(container.querySelectorAll('[data-testid^="legend-band-"]').length).toBe(2);
+describe("MapLegend pill (MUX-5)", () => {
+  it("the collapsed legend is a filled accent pill labelled 'Legend' with no card chrome", () => {
+    const { getByTestId } = render(<UnitProvider><MapLegend variant="output" /></UnitProvider>);
+    fireEvent.click(getByTestId("map-legend-toggle"));
+    const toggle = getByTestId("map-legend-toggle");
+    expect(toggle).toHaveTextContent("Legend");
+    expect(toggle.className).toContain("bg-primary");
+    expect(toggle.className).toContain("rounded-full");
+    expect(getByTestId("map-legend").className).not.toContain("bg-card");
   });
 
-  it("renders 'Customer-facing lanes' then 'Inbound lanes', each with its own ranges and overflow row", () => {
-    const { getByText, queryByText, container } = render(
-      <UnitProvider><MapLegend variant="output" result={result} showRoutes bands={[200, 400]} inboundBands={[500, 1500, 3000]} distanceUnit="mi" /></UnitProvider>,
-    );
-    expect(getByText("Customer-facing lanes")).toBeInTheDocument();
-    expect(getByText("Inbound lanes")).toBeInTheDocument();
-    expect(queryByText("Distance bands")).not.toBeInTheDocument();
-    expect(getByText("≤ 200 mi")).toBeInTheDocument();
-    expect(getByText("≤ 500 mi")).toBeInTheDocument();
-    expect(getByText("> 3,000 mi")).toBeInTheDocument();
-    // outbound testids are untouched; inbound ones live under their own prefix
-    expect(container.querySelectorAll('[data-testid^="legend-band-"]').length).toBe(2);
-    expect(container.querySelectorAll('[data-testid^="legend-inbound-band-"]').length).toBe(3);
-    expect(container.querySelector('[data-testid="legend-inbound-overflow-band"]')).not.toBeNull();
-    expect(container.querySelector('[data-testid="legend-overflow-band"]')).not.toBeNull();
+  it("inFlow drops the absolute corner positioning (NetworkMap stacks it above the band bar)", () => {
+    const { getByTestId } = render(<UnitProvider><MapLegend variant="output" inFlow /></UnitProvider>);
+    expect(getByTestId("map-legend").className).not.toMatch(/\babsolute\b/);
+  });
+
+  it("legend text is at least 12 px (no text-2xs)", () => {
+    const { container } = render(<UnitProvider><MapLegend variant="input" /></UnitProvider>);
+    expect(container.innerHTML).not.toContain("text-2xs");
   });
 });

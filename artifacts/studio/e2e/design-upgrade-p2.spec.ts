@@ -757,7 +757,7 @@ test.describe("DU-2.9 — Phase 2 real-browser QA", () => {
         await expect(page.getByTestId("output-map-tab")).toBeVisible({ timeout: T });
         const legendSwatches = page.locator('[data-testid^="legend-band-"]');
         expect(await legendSwatches.count(), "legend rows").toBeGreaterThan(0);
-        const legendTexts = (await legendSwatches.locator("xpath=../following-sibling::span[1]").allInnerTexts()).map(t => t.trim());
+        const legendTexts = (await legendSwatches.locator("xpath=following-sibling::span[1]").allInnerTexts()).map(t => t.trim());
         expect(legendTexts.length, "legend range texts").toBe(await legendSwatches.count());
         for (const t of legendTexts) expect(t, "legend row reads a range").toMatch(/^(≤ [\d,.]+ (mi|km)|[\d,.]+–[\d,.]+ (mi|km)|> [\d,.]+ (mi|km)|All distances)$/);
         // The Output Map does not use LayerCheckbox (mapControls.tsx): that set is ABSENT here. Its layer toggles are

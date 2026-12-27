@@ -483,6 +483,32 @@ describe("OutputMapTab — bounds box (OMQ-1)", () => {
   });
 });
 
+// MUX-5 (D-24) — the band bar lives inside the PNG-export node, and its toggles drive lanes + customers.
+describe("OutputMapTab — distance-band bar (MUX-5)", () => {
+  it("the bar is inside the node handed to the PNG exporter", async () => {
+    vi.mocked(copyMapToClipboard.downloadMapAsPng).mockResolvedValue(undefined);
+    render(<OutputMapTab dataset={dataset} warehouseStatuses={[]} result={result} bands={[250, 500, 750]} />);
+    fireEvent.click(screen.getByTestId("button-download-map-png"));
+    await waitFor(() => expect(copyMapToClipboard.downloadMapAsPng).toHaveBeenCalled());
+    const node = vi.mocked(copyMapToClipboard.downloadMapAsPng).mock.calls.at(-1)![0] as HTMLElement;
+    expect(node.contains(screen.getByTestId("distance-band-bar"))).toBe(true);
+  });
+
+  it("toggling the far band off removes its lane and fades its customer; toggling back restores both", () => {
+    const { container } = render(<OutputMapTab dataset={dataset} warehouseStatuses={[]} result={result} bands={[250, 500, 750]} modelId="p-median-us" />);
+    expect(routePathCount(container)).toBe(2);
+    const overflow = screen.getByRole("button", { name: /> 750/ }); // C2 (900) is in the overflow band
+    fireEvent.click(overflow);
+    expect(overflow).toHaveAttribute("aria-pressed", "false");
+    expect(routePathCount(container)).toBe(1);
+    const opac = () => Array.from(container.querySelectorAll(".leaflet-overlay-pane path.leaflet-interactive")).map((p) => p.getAttribute("fill-opacity"));
+    expect(opac()).toEqual(["0.8", "0.15"]);
+    fireEvent.click(overflow);
+    expect(routePathCount(container)).toBe(2);
+    expect(opac()).toEqual(["0.8", "0.8"]);
+  });
+});
+
 // jade-T15.6 — per-leg lane visibility toggles. Two-echelon models
 // (two-echelon-gold-au, two-echelon-jade-us) tag each edge with a `leg`;
 // this suite proves the toggle checkboxes are derived from the RESULT's

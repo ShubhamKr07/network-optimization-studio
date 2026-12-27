@@ -189,6 +189,14 @@ export function OutputMapTab({
     }
     return seen;
   }, [result]);
+  // MUX-5 (D-24) — distance-band toggles (keys from bandKey); owned here, applied inside NetworkMap.
+  const [hiddenBands, setHiddenBands] = useState<ReadonlySet<string>>(new Set());
+  const toggleBand = (key: string) =>
+    setHiddenBands((prev) => {
+      const next = new Set(prev);
+      if (!next.delete(key)) next.add(key);
+      return next;
+    });
   const [hiddenLegs, setHiddenLegs] = useState<Set<string>>(new Set());
   const showLegToggles = distinctLegs.length >= 2;
   // undefined (show every leg, NetworkMap's own "no filtering" default) when
@@ -485,6 +493,8 @@ export function OutputMapTab({
           modelId={modelId}
           displayIdById={displayIdById}
           onWarehouseSelectionChange={setSelectedWarehouseId}
+          hiddenBands={hiddenBands}
+          onToggleBand={toggleBand}
         />
         </div>
         <div

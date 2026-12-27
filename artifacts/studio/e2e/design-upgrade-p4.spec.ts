@@ -264,7 +264,7 @@ test.describe("DU-4.5 — Phase 4 real-browser QA", () => {
           expect(lanes.inbound).toEqual(exp.inbound);
           expect(lanes.outbound).toEqual(exp.outbound);
           beforeInbound = lanes.inbound;
-          const legend = page.getByTestId("map-legend");
+          const legend = page.getByTestId("distance-band-bar");
           await expect(legend).toContainText("Distance bands");
           await expect(legend).not.toContainText("Inbound lanes");
           await expect(page.locator('[data-testid^="legend-inbound-band-"]')).toHaveCount(0);
@@ -319,7 +319,7 @@ test.describe("DU-4.5 — Phase 4 real-browser QA", () => {
           expect(lanes.outbound).toEqual(expectedLaneStrokes(edges, customerBands, undefined).outbound);
           expect(lanes.inbound, "non-vacuity: at least one inbound lane changed band").not.toEqual(beforeInbound);
 
-          const legend = page.getByTestId("map-legend");
+          const legend = page.getByTestId("distance-band-bar");
           await expect(legend).toContainText("Customer-facing lanes");
           await expect(legend).toContainText("Inbound lanes");
           await expect(page.locator('[data-testid^="legend-band-"]')).toHaveCount(customerBands.length);
@@ -471,7 +471,7 @@ test.describe("DU-4.5 — Phase 4 real-browser QA", () => {
           await expect(page.getByTestId("inbound-bands-hint")).toBeVisible({ timeout: T });
           await expect(page.getByTestId("inbound-bands-reset")).toHaveCount(0);
           await openOutputMap(page);
-          const legend = page.getByTestId("map-legend");
+          const legend = page.getByTestId("distance-band-bar");
           await expect(legend).not.toContainText("Inbound lanes");
           await expect(page.locator('[data-testid^="legend-inbound-band-"]')).toHaveCount(0);
           const lanes = await readLaneClasses(page);
@@ -491,7 +491,7 @@ test.describe("DU-4.5 — Phase 4 real-browser QA", () => {
           await openParams(page);
           await expect(page.getByTestId("inbound-bands-reset")).toBeVisible({ timeout: T }); // key present, so no fallback hint
           await openOutputMap(page);
-          await expect(page.getByTestId("map-legend")).not.toContainText("Inbound lanes");
+          await expect(page.getByTestId("distance-band-bar")).not.toContainText("Inbound lanes");
           await expect(page.locator('[data-testid^="legend-inbound-band-"]')).toHaveCount(0);
         });
 
@@ -529,7 +529,7 @@ test.describe("DU-4.5 — Phase 4 real-browser QA", () => {
       expect((await chipValues(page, "band-")).length, "the single editor has chips").toBeGreaterThan(0);
 
       await openOutputMap(page);
-      const legend = page.getByTestId("map-legend");
+      const legend = page.getByTestId("distance-band-bar");
       await expect(legend).toContainText("Distance bands");
       await expect(legend).not.toContainText("Inbound lanes");
       expect(await page.locator('[data-testid*="legend-inbound"]').count()).toBe(0);

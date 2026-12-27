@@ -208,7 +208,8 @@ test.describe("DU-1.5 — Phase 1 real-browser QA", () => {
           expect((await textBelowFloor(page)).some(l => l.includes("du1-probe")), "detector must flag a 10px probe").toBe(true);
           await page.evaluate(() => document.querySelector('[data-testid="du1-probe"]')?.remove());
           // An ungenerated `text-2xs` class would fall back to inherited size and still pass the detector above.
-          await expect(page.locator("div.text-2xs", { hasText: /^Distance bands$/ })).toHaveCSS("font-size", "11px");
+          // MUX-5: the band key moved to the bottom bar and its text is 12 px (N11), not the old 11 px legend heading.
+          await expect(page.getByTestId("distance-band-bar").locator("span.text-xs", { hasText: /^Distance bands$/ })).toHaveCSS("font-size", "12px");
         }
         expect(await textBelowFloor(page)).toEqual([]);
 

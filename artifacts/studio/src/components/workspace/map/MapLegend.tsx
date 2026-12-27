@@ -1,14 +1,11 @@
-import { Fragment, useState } from "react";
+import { Fragment, useRef, useState } from "react";
+import { useToastClearance } from "@/lib/useToastClearance";
 import { ChevronDown, ChevronUp } from "lucide-react";
-import type { SolveResult } from "@workspace/api-client-react";
 import { warehouseStatusPresentation, type WhStatus } from "./statusPresentation";
 import { demandTone, makeQuintileRadius, QUINTILE_RADII } from "./types";
 import { warehouseTriangleSvg, customerBubbleSvg, plantSquareSvg } from "./EntityMarkers";
-import { getBandColor, getBandDash } from "@/lib/bandPalette";
-import { OVERFLOW_BAND } from "@/lib/bands";
-import { useDisplayUnit } from "@/contexts/UnitContext";
-import { bandRangeLabel, type CanonicalUnit } from "@workspace/units";
 
+const NO_REF = { current: null };
 const STATUSES: WhStatus[] = ["active", "forced_open", "inactive"];
 
 // Fallback demo population, used only when no real `customers` prop is
@@ -112,22 +109,6 @@ export interface MapLegendProps {
    * (ANDed with `showWarehouseLayer` — a mine is a warehouse-role marker).
    * Optional, default `false`. */
   hasMine?: boolean;
-  /** Bundle 6.1 (T1) — Output variant only: presence gates the distance-band
-   * route-swatch group (alongside `showRoutes`). Optional, default `null`. */
-  result?: SolveResult | null;
-  /** Bundle 6.1 (T1) — Output variant only: whether routes are currently
-   * shown on the map — ANDed with `result` for the route-swatch group.
-   * Optional, default `false`. */
-  showRoutes?: boolean;
-  /** Bundle 6.1 (T1) — Output variant only: the live distance-band cut
-   * points; one swatch per band, colored via `getBandColor(i)` (clamps past
-   * the 5-entry BAND_COLORS palette, matching the map itself — resolution
-   * #5). Optional, default `[]`. */
-  bands?: number[];
-  /** DU-4.1 — Output variant only: the inbound-lane band cut points. Absent =
-   * a single "Distance bands" section (today's exact legend); present = a
-   * second "Inbound lanes" section under a "Customer-facing lanes" one. */
-  inboundBands?: number[];
   /** Contextual hint line rendered under every group, e.g. selection-mode
    * instructions. Optional, default `null`. */
   hintText?: string | null;
@@ -138,14 +119,6 @@ export interface MapLegendProps {
    * into `showStatusLegend`'s status-vocabulary rows. Optional, default
    * `false` (every other model's call site is unaffected). */
   showPlantLayer?: boolean;
-  /** Output variant only — the active model's CANONICAL distance unit
-   * (mirrors the route hover tooltip's own unit, Bundle 2.2 item 12). Used to
-   * label each distance-band swatch with its range (bandRangeLabel)
-   * instead of the old ordinal "Band N". chen-bands-units, Part D "No
-   * fallback unit — reads": `undefined`/`null` means the canonical unit
-   * hasn't resolved yet — every band-swatch label shows a loading placeholder
-   * instead of ever guessing "mi". */
-  distanceUnit?: CanonicalUnit | null;
   /** jade-B1 (#2) — Output variant only: whether the dataset has plant
    * entities (two-echelon-jade-us). Gates the "Plant" status entry (ANDed
    * with `showPlantLayer`, the live Plants-layer-toggle state) — mirrors
@@ -153,6 +126,8 @@ export interface MapLegendProps {
    * since Plants has its own independent layer toggle. Optional, default
    * `false`. */
   hasPlants?: boolean;
+  /** MUX-5 — render in normal flow (the caller stacks it above the distance-band bar) instead of absolutely positioned. */
+  inFlow?: boolean;
 }
 
 // Static overlay — status swatches + demand reference bubbles (Input) or
@@ -172,25 +147,15 @@ export function MapLegend({
   showCustomerLayer = true,
   sizeByDemand = false,
   hasMine = false,
-  result = null,
-  showRoutes = false,
-  bands = [],
-  inboundBands,
   hintText = null,
   showPlantLayer = false,
-  distanceUnit,
   hasPlants = false,
+  inFlow = false,
 }: MapLegendProps = {}) {
-  const unit = useDisplayUnit();
+  const rootRef = useRef<HTMLDivElement>(null);
+  useToastClearance(inFlow ? NO_REF : rootRef); // an in-flow legend sits in NetworkMap's stack, which handles clearance
   // MPR-6 — the legend can be collapsed to its title bar.
   const [collapsed, setCollapsed] = useState(() => variant === "output" && window.matchMedia?.("(max-width: 1180px)")?.matches === true);
-  const canonicalResolved = distanceUnit != null;
-  const resolvedUnitLabel = canonicalResolved ? unit.effectiveUnit(distanceUnit) : null;
-  // DU-2.2 — every row is a range from the one units authority; bands are canonical, labels use display-unit boundaries.
-  const bandTextFor = (sectionBands: number[]) => {
-    const display = canonicalResolved ? sectionBands.map((b) => unit.toDisplay(b, distanceUnit)) : sectionBands;
-    return (i: number): string => (canonicalResolved ? bandRangeLabel(i, display, resolvedUnitLabel!) : "—");
-  };
   const tone = demandTone(modelId);
   const demands = (customers ?? FALLBACK_DEMANDS.map((demand) => ({ demand }))).map((c) => c.demand);
   const scale = makeQuintileRadius(demands);
@@ -245,75 +210,14 @@ export function MapLegend({
   // "size customers by demand" toggle at all, so there is never a varying
   // scale to show a legend for.
   const showDemandGroup = variant === "input" && showCustomerLayer && sizeByDemand;
-  // Route/distance-band swatches are OUTPUT-ONLY, and only meaningful once
-  // there's a result to color routes from.
-  const showRouteGroup = variant === "output" && !!result && showRoutes;
-
-  const renderBandSection = (title: string, sectionBands: number[], idp: string) => {
-    const bandText = bandTextFor(sectionBands);
-    return (
-        <div className="pt-1 border-t border-border" key={title}>
-          <div className="text-2xs uppercase tracking-wide text-muted-foreground mb-1">{title}</div>
-          <div className="grid grid-cols-[auto_1fr] gap-x-2 gap-y-1 items-center">
-            {/* Each swatch is labeled by its band's range (DU-2.2: "≤ X", "X–Y", "> Z" + unit)
-                rather than the old ordinal "Band N" — matches
-                NetworkMap.tsx's own `assignBand`/`getBandColor(i)` coloring
-                exactly (assignBandOrOverflow: a distance <= bands[i] gets
-                color i). The overflow row follows the band rows. */}
-            {sectionBands.map((_, i) => (
-              <Fragment key={i}>
-                {/* getBandColor clamps past BAND_COLORS' 5 entries — matches the map (resolution #5) */}
-                <span className="flex items-center gap-1">
-                  <span
-                    className="w-3 h-3 rounded-full"
-                    style={{ backgroundColor: getBandColor(i) }}
-                    data-testid={`legend-${idp}band-${i}`}
-                  />
-                  <svg width="18" height="6" aria-hidden="true" data-testid={`legend-${idp}dash-${i}`}>
-                    <line x1="0" y1="3" x2="18" y2="3" stroke={getBandColor(i)} strokeWidth="2.5"
-                      strokeDasharray={getBandDash(i)} />
-                  </svg>
-                </span>
-                <span className="text-muted-foreground font-mono text-2xs">
-                  {bandText(i)}
-                </span>
-              </Fragment>
-            ))}
-            {/* jade-B1 (#1 all-site overflow) — a distance beyond the
-                highest boundary gets its own distinct swatch, never folded
-                into the last band's color. Only shown alongside at least one
-                real band (an empty `bands` array means "Plain"/leg-color
-                mode — no bands to overflow past). testid deliberately does
-                NOT start with "legend-band-" so it can't collide with the
-                `[data-testid^="legend-band-"]` per-band-count selector
-                existing tests use. */}
-            {sectionBands.length > 0 && (
-              <Fragment>
-                <span className="flex items-center gap-1">
-                  <span
-                    className="w-3 h-3 rounded-full"
-                    style={{ backgroundColor: getBandColor(OVERFLOW_BAND) }}
-                    data-testid={`legend-${idp}overflow-band`}
-                  />
-                  <svg width="18" height="6" aria-hidden="true" data-testid={`legend-${idp}overflow-dash`}>
-                    <line x1="0" y1="3" x2="18" y2="3" stroke={getBandColor(OVERFLOW_BAND)} strokeWidth="2.5" strokeDasharray={getBandDash(OVERFLOW_BAND)} />
-                  </svg>
-                </span>
-                <span className="text-muted-foreground font-mono text-2xs">{bandText(OVERFLOW_BAND)}</span>
-              </Fragment>
-            )}
-          </div>
-        </div>
-    );
-  };
-
   return (
     <div
+      ref={rootRef}
       // pointer-events-none: the legend is a purely informational overlay —
       // without this its corner rect intercepts map clicks (swallowing a
       // "+ Add on map" pin drop near the corner). Only the collapse button
       // opts back in. MPR-6 (F30): it never dims under a tooltip.
-      className={`absolute bottom-4 ${corner === "br" ? "right-4" : "left-4"} bg-card border border-border rounded-md shadow p-2 z-10 text-xs pointer-events-none w-fit max-w-[260px] flex flex-col gap-2`}
+      className={`${inFlow ? "relative self-end" : `absolute bottom-4 ${corner === "br" ? "right-4" : "left-4"}`} ${collapsed ? "" : "bg-card border border-border rounded-md shadow p-2"} z-10 text-xs pointer-events-none w-fit max-w-[260px] flex flex-col items-start gap-2`}
       data-testid="map-legend"
     >
       <button
@@ -321,7 +225,7 @@ export function MapLegend({
         data-testid="map-legend-toggle"
         aria-expanded={!collapsed}
         onClick={() => setCollapsed(c => !c)}
-        className="pointer-events-auto flex items-center justify-between gap-2 text-2xs uppercase tracking-wide text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded"
+        className="pointer-events-auto inline-flex min-h-6 items-center gap-1.5 rounded-full bg-primary px-3 text-xs font-medium text-primary-foreground shadow hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1"
       >
         Legend
         {collapsed ? <ChevronUp className="size-3" aria-hidden="true" /> : <ChevronDown className="size-3" aria-hidden="true" />}
@@ -329,7 +233,7 @@ export function MapLegend({
       {!collapsed && (<>
       {showStatusGroup && (
         <div>
-          <div className="text-2xs uppercase tracking-wide text-muted-foreground mb-1">Sites</div>
+          <div className="text-xs uppercase tracking-wide text-muted-foreground mb-1">Sites</div>
           <div className="grid grid-cols-[auto_1fr] gap-x-2 gap-y-1 items-center">
             {statusItems.map((it) => (
               <Fragment key={it.key}>
@@ -348,7 +252,7 @@ export function MapLegend({
       )}
       {showDemandGroup && (
         <div>
-          <div className="text-2xs uppercase tracking-wide text-muted-foreground mb-1">Demand</div>
+          <div className="text-xs uppercase tracking-wide text-muted-foreground mb-1">Demand</div>
           <div className="grid grid-cols-[auto_1fr] gap-x-2 gap-y-1 items-center">
             {/* R2: only buckets a real customer actually occupies get a row — a
                 collapsed/degenerate population (e.g. every demand identical)
@@ -367,12 +271,6 @@ export function MapLegend({
             ))}
           </div>
         </div>
-      )}
-      {showRouteGroup && (
-        <>
-          {renderBandSection(inboundBands ? "Customer-facing lanes" : "Distance bands", bands, "")}
-          {inboundBands && renderBandSection("Inbound lanes", inboundBands, "inbound-")}
-        </>
       )}
       {hintText && <div className="text-[13px] text-muted-foreground pt-0.5">{hintText}</div>}
       </>)}

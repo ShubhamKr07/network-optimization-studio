@@ -987,8 +987,8 @@ describe("NetworkMap edge coloring by leg (M4.2)", () => {
     // getBandColor(0) as Band 1, which is unrelated to the polyline's leg.)
     expect(routeHtml).not.toContain("var(--map-warehouse-open)");
     expect(routeHtml).not.toContain("var(--danger)");
-    // Sanity: the full DOM still renders the band legend.
-    expect(fullHtml).toContain(getBandColor(0));
+    // MUX-5: the band key moved to the bar, which needs onToggleBand; none here.
+    expect(fullHtml).not.toContain("distance-band-bar");
   });
 });
 
@@ -1445,9 +1445,9 @@ describe("NetworkMap Output legend (Bundle 6.1 T1)", () => {
     expect(legend.textContent).not.toContain("Customer");
   });
 
-  it("renders exactly one route-band swatch per band, even past the 5-entry BAND_COLORS palette (6 bands)", () => {
+  it("MUX-5: the Legend no longer carries band swatches; the bottom bar renders one per band + overflow (6 bands), placeholder labels without a unit", () => {
     const sixBands = [500, 1000, 1500, 2000, 2500, 3000];
-    const { container } = render(
+    const { container, getByTestId } = render(
       <UnitProvider><NetworkMap
         dataset={legendDataset}
         warehouseStatuses={[{ warehouseId: "W1", status: "forced_open" }]}
@@ -1458,19 +1458,17 @@ describe("NetworkMap Output legend (Bundle 6.1 T1)", () => {
         multiSelectedCustomerIds={[]}
         onToggleWarehouseMultiSelect={() => {}}
         onToggleCustomerMultiSelect={() => {}}
+        onToggleBand={() => {}}
       /></UnitProvider>,
     );
-    const legend = container.querySelector('[data-testid="map-legend"]')!;
-    const swatches = legend.querySelectorAll('[data-testid^="legend-band-"]');
-    expect(swatches.length).toBe(6);
-    // chen-bands-units, Part D "No fallback unit — reads": this render
-    // doesn't pass `distanceUnit`, so the canonical unit is unresolved — the
-    // label shows a placeholder, never a guessed "mi" (intentional test
-    // change from the pre-existing "defaults to mi" expectation).
-    expect(legend.textContent).not.toContain("≤ 3000 mi");
-    expect(legend.textContent).not.toContain(" mi");
-    expect(legend.textContent).not.toMatch(/≤|>/);
-    expect(legend.textContent).toContain("Distance bands" + "—".repeat(7)); // 6 band rows + the overflow row
+    const legend = getByTestId("map-legend");
+    expect(legend.querySelectorAll('[data-testid^="legend-band-"]').length).toBe(0);
+    const bar = getByTestId("distance-band-bar");
+    expect(bar.querySelectorAll('[data-testid^="legend-band-"]').length).toBe(6);
+    expect(bar.textContent).not.toContain(" mi");
+    expect(bar.textContent).not.toMatch(/≤|>/);
+    expect(bar.textContent).toContain("—".repeat(7)); // 6 band rows + the overflow row
+    expect(container.querySelector('[data-testid="map-bottom-stack"]')?.contains(bar)).toBe(true);
   });
 });
 
@@ -2151,9 +2149,9 @@ describe("NetworkMap FitBounds runs only when the bounds change (ERR-2)", () => 
     expect(fitBounds.mock.calls.length).toBe(afterMount);
   });
 
-  it("MPR-6 (F33): fits the drawn markers (not the country box) with 28 px padding once the map has a size", async () => {
+  it("MPR-6 (F33): fits the drawn markers (not the country box) with 5 % padding (MUX-5, F32; was 28 px) once the map has a size", async () => {
     const L = (await import("leaflet")).default;
-    const size = vi.spyOn(L.Map.prototype, "getSize").mockReturnValue(L.point(800, 600));
+    const size = vi.spyOn(L.Map.prototype, "getSize").mockImplementation(() => L.point(800, 600)); // fresh Point: Leaflet mutates the one it is given
     const fitBounds = vi.spyOn(L.Map.prototype, "fitBounds").mockImplementation(function (this: import("leaflet").Map) { return this; });
     onTestFinished(() => { size.mockRestore(); fitBounds.mockRestore(); });
     render(
@@ -2166,7 +2164,7 @@ describe("NetworkMap FitBounds runs only when the bounds change (ERR-2)", () => 
       </UnitProvider>,
     );
     const [bounds, opts] = fitBounds.mock.calls.at(-1)!;
-    expect(opts).toEqual({ padding: [28, 28] });
+    expect(opts).toEqual({ paddingTopLeft: [40, 30], paddingBottomRight: [40, 30] }); // 5 % of 800 x 600, no bar to reserve
     // the target is the marker union itself: every dataset coordinate lies inside it
     const [[s0, w0], [n0, e0]] = bounds as [[number, number], [number, number]];
     for (const p of [...dataset.warehouses, ...dataset.customers]) {
@@ -2415,5 +2413,94 @@ describe("NetworkMap popup + legend (DU-3.4)", () => {
     expect(stop).not.toHaveBeenCalled();
     map.fire("zoomend");
     expect(stop).toHaveBeenCalled();
+  });
+});
+
+// ── MUX-5 (D-24) — band toggles hide lanes and fade the customers served in that band ──
+describe("NetworkMap band toggles (MUX-5, D-24)", () => {
+  const ds = {
+    warehouses: [{ id: "W1", city: "Testville", state: "TS", lat: 40, lng: -90 }],
+    customers: [
+      { id: "C1", city: "Near", state: "NR", lat: 40.2, lng: -90.2, demand: 5000 },
+      { id: "C2", city: "Far", state: "FR", lat: 42, lng: -92, demand: 5000 },
+    ],
+  };
+  const res = {
+    status: "optimal" as const, objective: 1, runTimeSec: 0.1, quality: "Optimal",
+    edges: [
+      { fromId: "W1", toId: "C1", flow: 5000, distance: 50 },   // band 0
+      { fromId: "W1", toId: "C2", flow: 5000, distance: 300 },  // band 1
+    ],
+    metrics: { weightedAvgDistance: 175, bandCoverage: [], utilizationByNode: [] },
+    details: { openWarehouseIds: ["W1"], assignments: [] },
+    solverUsed: "CBC (PuLP)", infeasibilityReason: null,
+  };
+  const mount = (hidden: Set<string>, onToggleBand?: (k: string) => void) =>
+    render(
+      <UnitProvider><NetworkMap
+        dataset={ds} warehouseStatuses={[]} result={res} showRoutes bands={[100, 500]} distanceUnit="mi"
+        multiSelectedWarehouseIds={[]} multiSelectedCustomerIds={[]}
+        onToggleWarehouseMultiSelect={() => {}} onToggleCustomerMultiSelect={() => {}}
+        hiddenBands={hidden} onToggleBand={onToggleBand}
+      /></UnitProvider>,
+    );
+  const lanes = (c: HTMLElement) => (c.querySelector(".leaflet-route-pane svg")?.innerHTML.match(/<path/g) ?? []).length;
+  const customerOpacities = (c: HTMLElement) =>
+    Array.from(c.querySelectorAll(".leaflet-overlay-pane path.leaflet-interactive")).map((p) => p.getAttribute("fill-opacity"));
+
+  it("with nothing hidden: both lanes, both customers at full strength", () => {
+    const { container } = mount(new Set());
+    expect(lanes(container)).toBe(2);
+    expect(customerOpacities(container)).toEqual(["0.8", "0.8"]);
+  });
+
+  it("hiding band 1 removes only that lane and fades only the customer it serves; restoring brings both back", () => {
+    const { container, rerender } = mount(new Set(["out:1"]));
+    expect(lanes(container)).toBe(1);
+    expect(customerOpacities(container)).toEqual(["0.8", "0.15"]);
+    rerender(
+      <UnitProvider><NetworkMap
+        dataset={ds} warehouseStatuses={[]} result={res} showRoutes bands={[100, 500]} distanceUnit="mi"
+        multiSelectedWarehouseIds={[]} multiSelectedCustomerIds={[]}
+        onToggleWarehouseMultiSelect={() => {}} onToggleCustomerMultiSelect={() => {}}
+        hiddenBands={new Set()}
+      /></UnitProvider>,
+    );
+    expect(lanes(container)).toBe(2);
+    expect(customerOpacities(container)).toEqual(["0.8", "0.8"]);
+  });
+
+  it("the bar's toggle reports the band key; no bar without onToggleBand", () => {
+    const onToggle = vi.fn();
+    const { getByRole, unmount } = mount(new Set(), onToggle);
+    fireEvent.click(getByRole("button", { name: /100–500/ }));
+    expect(onToggle).toHaveBeenCalledWith("out:1");
+    unmount();
+    const { queryByTestId } = mount(new Set());
+    expect(queryByTestId("distance-band-bar")).toBeNull();
+  });
+
+  it("the initial fit reserves the band bar's height (+36 px offset/gap) at the bottom so no marker sits under it", async () => {
+    const L = (await import("leaflet")).default;
+    const size = vi.spyOn(L.Map.prototype, "getSize").mockImplementation(() => L.point(800, 600));
+    const fitBounds = vi.spyOn(L.Map.prototype, "fitBounds").mockImplementation(function (this: import("leaflet").Map) { return this; });
+    const h = vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(function (this: HTMLElement) {
+      return this.dataset.testid === "distance-band-bar" ? 44 : 0;
+    });
+    onTestFinished(() => { size.mockRestore(); fitBounds.mockRestore(); h.mockRestore(); });
+    mount(new Set(), () => {});
+    expect(fitBounds.mock.calls.at(-1)![1]).toEqual({ paddingTopLeft: [40, 30], paddingBottomRight: [40, 30 + 44 + 36] });
+  });
+
+  it("F29: while mounted the toast viewport clears the bottom stack; removed on unmount", async () => {
+    const { TOAST_OFFSET_VAR } = await import("@/lib/useToastClearance");
+    const { unmount } = mount(new Set(), () => {});
+    expect(document.documentElement.style.getPropertyValue(TOAST_OFFSET_VAR)).toMatch(/^\d+px$/);
+    unmount();
+    expect(document.documentElement.style.getPropertyValue(TOAST_OFFSET_VAR)).toBe("");
+    // ...and the viewport actually reads that variable
+    const { ToastProvider, ToastViewport } = await import("@/components/ui/toast");
+    render(<ToastProvider><ToastViewport data-testid="vp" /></ToastProvider>);
+    expect(document.querySelector("ol")?.className).toContain(`var(${TOAST_OFFSET_VAR}`);
   });
 });

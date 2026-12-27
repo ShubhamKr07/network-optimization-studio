@@ -35,3 +35,14 @@ export function getMapBoundsProps(countryBounds: CountryBounds | undefined): Map
     minZoom: 3,
   };
 }
+
+/** MUX-5 (F32) — fitBounds options: 5 % of the container per axis, plus `reserveBottom` px at the
+ *  bottom so the band bar never covers a marker. A container not yet laid out (jsdom, or under 20 px)
+ *  would make the padded zoom NaN, so no padding there; a reserve that would leave under 40 px of
+ *  usable height is dropped. */
+export function fitOptions(width: number, height: number, reserveBottom = 0) {
+  if (width <= 20 || height <= 20) return { padding: [0, 0] as [number, number] };
+  const px = Math.round(width * 0.05), py = Math.round(height * 0.05);
+  const reserve = height - 2 * py - reserveBottom >= 40 ? reserveBottom : 0;
+  return { paddingTopLeft: [px, py] as [number, number], paddingBottomRight: [px, py + reserve] as [number, number] };
+}

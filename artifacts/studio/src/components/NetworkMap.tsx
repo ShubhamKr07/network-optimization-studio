@@ -1,4 +1,4 @@
-import { useMemo, useState, useEffect } from "react";
+import { useMemo, useState, useEffect, useRef } from "react";
 import { RovingMarkerFocus } from "@/components/workspace/map/RovingMarkerFocus";
 import { MapContainer, TileLayer, CircleMarker, Polyline, Tooltip, Marker, Pane, useMap, useMapEvents } from "react-leaflet";
 import L from "leaflet";
@@ -13,8 +13,10 @@ import { getLegColor, isInboundLeg } from "@/lib/legPalette";
 import { servingWarehouseIds } from "@/lib/warehouseFigures";
 import { productRoutesFor } from "@/lib/productRoutes";
 import { escapeHtml } from "@/lib/escapeHtml";
-import { getMapBoundsProps, type CountryBounds } from "@/lib/mapBounds";
+import { getMapBoundsProps, fitOptions, type CountryBounds } from "@/lib/mapBounds";
+import { useToastClearance } from "@/lib/useToastClearance";
 import { MapLegend } from "@/components/workspace/map/MapLegend";
+import { DistanceBandBar, bandKey } from "@/components/workspace/map/DistanceBandBar";
 import { InvalidateOnResize } from "@/components/workspace/map/InvalidateOnResize";
 import { memoIcon, plantSquareSvg, markerName } from "@/components/workspace/map/EntityMarkers";
 import { formatCityState } from "@/lib/formatLocation";
@@ -233,15 +235,14 @@ function padBounds([[minLat, minLng], [maxLat, maxLng]]: [LatLngTuple, LatLngTup
 // ERR-2: keyed on the four numbers, not the array — NetworkMap rebuilds that
 // array every render, so an identity dependency refit (and undid the user's
 // zoom) on ANY re-render.
-function FitBounds({ bounds }: { bounds: [[number, number], [number, number]] }) {
+function FitBounds({ bounds, reserveBottom }: { bounds: [[number, number], [number, number]]; reserveBottom: () => number }) {
   const map = useMap();
   const [[s, w], [n, e]] = bounds;
   useEffect(() => {
-    // MPR-6 (F33) — fit tight to the drawn markers, with a fixed pixel margin.
-    // (a container not yet laid out, or under 2 x 28 px, would make the padded zoom NaN)
+    // MPR-6 (F33) / MUX-5 (F32) — fit tight to the drawn markers with 5 % padding.
     const { x, y } = map.getSize();
-    map.fitBounds([[s, w], [n, e]], { padding: x > 56 && y > 56 ? [28, 28] : [0, 0] });
-  }, [map, s, w, n, e]);
+    map.fitBounds([[s, w], [n, e]], fitOptions(x, y, reserveBottom()));
+  }, [map, s, w, n, e]); // reserveBottom is read at fit time only; it must not refit on re-render
   return null;
 }
 
@@ -470,7 +471,14 @@ interface NetworkMapProps {
   // DU-3.3 — fires (from an effect) with the filtered warehouse id, or null,
   // so the Output Map tab's narrative can follow the selection.
   onWarehouseSelectionChange?: (id: string | null) => void;
+  // MUX-5 (D-24) — band toggles: keys from bandKey(). A hidden band's lanes are
+  // not drawn and the customers it serves are faded. The bar renders only when
+  // onToggleBand is given (so it is inside the element the PNG export captures).
+  hiddenBands?: ReadonlySet<string>;
+  onToggleBand?: (key: string) => void;
 }
+
+const NO_HIDDEN_BANDS: ReadonlySet<string> = new Set();
 
 export function NetworkMap({
   dataset, warehouseStatuses, result, showRoutes, bands, labelBands, inboundBands, countryBounds,
@@ -479,8 +487,11 @@ export function NetworkMap({
   showWarehouseMarkers = true, showCustomerMarkers = true,
   hideClosedWarehouses = false, distanceUnit, visibleLegs,
   plants = [], showPlantMarkers = true, modelId, displayIdById = {}, onWarehouseSelectionChange,
+  hiddenBands = NO_HIDDEN_BANDS, onToggleBand,
 }: NetworkMapProps) {
   const displayUnit = useDisplayUnit();
+  const bottomStackRef = useRef<HTMLDivElement>(null);
+  useToastClearance(bottomStackRef);
   // chen-bands-units, Part D "No fallback unit — reads" — resolved once here
   // and reused by both the route hover tooltip and the customer popup below,
   // so there is exactly one place that decides "unresolved" for this
@@ -732,6 +743,8 @@ export function NetworkMap({
     return { focusEdgeKeys: keys, touchedIds: ids };
   }, [result, selectedWarehouseId, selectedCustomerId]);
 
+  const separateInbound = !!inboundBands && inboundBands.length > 0 && JSON.stringify(inboundBands) !== JSON.stringify(bands);
+
   const hintText = (() => {
     if (hasWarehouseFilter) return "Click warehouse again or map background to reset";
     if (showRoutes && result) return "Click a warehouse ▲ to filter its customers · Click a customer dot to inspect its route";
@@ -753,7 +766,11 @@ export function NetworkMap({
       >
         <RovingMarkerFocus />
         {/* a zero-area box (every marker on one point) would zoom to the max; use the padded box then */}
-        <FitBounds bounds={rawBounds[0][0] < rawBounds[1][0] || rawBounds[0][1] < rawBounds[1][1] ? rawBounds : effectiveBounds} />
+        <FitBounds
+          bounds={rawBounds[0][0] < rawBounds[1][0] || rawBounds[0][1] < rawBounds[1][1] ? rawBounds : effectiveBounds}
+          // the bar's height + its 28 px bottom offset + the 8 px stack gap (bottom-7, gap-2): markers fit above it
+          reserveBottom={() => { const h = bottomStackRef.current?.querySelector<HTMLElement>('[data-testid="distance-band-bar"]')?.offsetHeight ?? 0; return h > 0 ? h + 36 : 0; }}
+        />
         <InvalidateOnResize />
         <MapClickDeselect onDeselect={handleDeselect} />
 
@@ -824,6 +841,7 @@ export function NetworkMap({
               // leg/plain mode bands is [] and so is inboundBands (OutputMapTab).
               const edgeBands = bandsForLeg(edge.leg, { distanceBands: bands, inboundDistanceBands: inboundBands });
               const bandIndex = assignBandOrOverflow(edge.distance, edgeBands);
+              if (edgeBands.length > 0 && hiddenBands.has(bandKey(separateInbound && isInboundEdge, bandIndex))) return null;
               const bandColor = getBandColor(bandIndex);
               // DU-1.2: pattern only when lanes are coloured by band; leg/plain
               // mode (bands = []) stays solid.
@@ -879,7 +897,9 @@ export function NetworkMap({
           // distinct overflow color/label, not the last band's.
           const assignmentBand = assignment ? assignBandOrOverflow(assignment.distance, bands) : 0;
           const focused = isCustomerFocused(c.id);
-          const dimmed = anySelection && !focused;
+          // D-24 — a customer served in a switched-off band fades like a dimmed one (still focusable + named).
+          const bandOff = bands.length > 0 && showRoutes && hiddenBands.has(bandKey(false, assignmentBand));
+          const dimmed = (anySelection && !focused) || bandOff;
           const isCustomerSelected = c.id === selectedCustomerId;
           const isWarehouseHighlighted = hasWarehouseFilter && focused;
 
@@ -997,21 +1017,30 @@ export function NetworkMap({
         ))}
       </MapContainer>
 
-      <MapLegend
-        variant="output"
-        corner="br"
-        hasMine={dataset.warehouses.some((w) => w.kind === "mine")}
-        showWarehouseLayer={showWarehouseMarkers}
-        showCustomerLayer={showCustomerMarkers}
-        result={result}
-        showRoutes={showRoutes}
-        bands={bands}
-        inboundBands={inboundBands && inboundBands.length > 0 && JSON.stringify(inboundBands) !== JSON.stringify(bands) ? inboundBands : undefined}
-        hintText={hintText}
-        distanceUnit={distanceUnit}
-        hasPlants={plants.length > 0}
-        showPlantLayer={showPlantMarkers}
-      />
+      {/* MUX-5 — bottom stack: legend pill above the distance-band bar; attribution (~18 px) stays clear. */}
+      <div ref={bottomStackRef} className="pointer-events-none absolute inset-x-2 bottom-7 z-10 flex flex-col items-end gap-2" data-testid="map-bottom-stack">
+        <MapLegend
+          variant="output"
+          inFlow
+          hasMine={dataset.warehouses.some((w) => w.kind === "mine")}
+          showWarehouseLayer={showWarehouseMarkers}
+          showCustomerLayer={showCustomerMarkers}
+          hintText={hintText}
+          hasPlants={plants.length > 0}
+          showPlantLayer={showPlantMarkers}
+        />
+        {showRoutes && result && bands.length > 0 && onToggleBand && (
+          <div className="self-stretch">
+            <DistanceBandBar
+              bands={bands}
+              inboundBands={separateInbound ? inboundBands : undefined}
+              distanceUnit={distanceUnit}
+              hidden={hiddenBands}
+              onToggle={onToggleBand}
+            />
+          </div>
+        )}
+      </div>
     </div>
   );
 }
