@@ -186,6 +186,7 @@ export function customerColumns(c: CustomerColumnCtx, added: boolean): ColumnDef
         {
           id: "demand",
           header: HEADER.demand,
+          term: "Demand",
           kind: "editNumber",
           unit: c.demandUnit,
           value: r => r.demand,

@@ -419,7 +419,7 @@ export function SidebarTree({
         testid="sidebar-section-outputs"
         collapsed={collapsed}
         action={stale && !collapsed ? (
-          <span data-testid="sidebar-results-stale-tag" className="rounded border border-warning/40 bg-warning/10 px-1 normal-case tracking-normal text-warning">
+          <span data-testid="sidebar-results-stale-tag" className="rounded border border-warning/40 bg-warning/10 px-1 normal-case tracking-normal text-warning-fg">
             inputs changed
           </span>
         ) : undefined}

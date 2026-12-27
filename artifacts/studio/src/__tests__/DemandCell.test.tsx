@@ -56,4 +56,19 @@ describe("DemandCell invalid input (MPR-10c F3)", () => {
     await userEvent.clear(input);
     expect(screen.getByRole("status")).toHaveTextContent(/last value/i);
   });
+
+  // MPF-9 (F3): the message outlives the blur, so the revert is never silent.
+  it("after blur, an emptied base cell says it was cleared and the base demand will be used", async () => {
+    const { input } = setup();
+    await userEvent.clear(input);
+    fireEvent.blur(input);
+    expect(screen.getByRole("status")).toHaveTextContent("Cleared, the base demand will be used");
+  });
+
+  it("after blur, an emptied added cell says the last value was kept", async () => {
+    const { input } = setup({ clearCommits: false });
+    await userEvent.clear(input);
+    fireEvent.blur(input);
+    expect(screen.getByRole("status")).toHaveTextContent("Kept the last value");
+  });
 });

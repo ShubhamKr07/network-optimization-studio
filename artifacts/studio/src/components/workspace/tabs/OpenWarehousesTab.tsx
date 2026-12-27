@@ -165,12 +165,13 @@ export function openWarehouseColumns(c: OpenWarehouseColumnCtx): ColumnDef<OpenW
         return <EntityIdCell entityId={r.warehouseId} displayId={displayId} location={location} />;
       },
     },
-    { id: "flow", header: HEADER.demandServed, unit: c.demandUnit, kind: "quantity", value: r => r.totalFlow, cell: r => formatQuantity(r.totalFlow) },
+    { id: "flow", header: HEADER.demandServed, term: "Demand served", unit: c.demandUnit, kind: "quantity", value: r => r.totalFlow, cell: r => formatQuantity(r.totalFlow) },
   ];
   if (c.showUtilization) {
     cols.push({
       id: "utilization",
       header: HEADER.utilization,
+      term: "Utilization",
       unit: "%",
       kind: "share",
       value: r => r.utilization,

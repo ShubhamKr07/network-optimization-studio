@@ -20,16 +20,28 @@ export const TERMS: Record<string, string> = {
   Quality: "Whether the solver proved this plan is the best possible, or stopped early with a close one.",
   Runtime: "How long the solver ran.",
   "% of demand within high service": "The share of all demand served from a site inside the high-service distance.",
+  "Warehouses to open (P)": "P is how many warehouses the plan opens. The solver picks the best P sites.",
+  "Optimization gap": "How close to the best possible plan the solver must get before it stops. 0 means keep going until it proves the best plan.",
+  "Max time": "The longest the solver may run. It stops at this time with the best plan it has found.",
+  "Demand served": "The total demand this site ships to the customers assigned to it.",
+  Utilization: "Demand served as a share of the site's capacity.",
+  Distance: "The distance between the customer and the warehouse that serves it.",
+  Flow: "How much demand moves from the warehouse to the customer.",
+  Capacity: "The most demand a warehouse can serve. Blank uses the uniform capacity.",
+  "Warehouse status": "Candidate: the solver may open it. Force open: it must be open. Excluded: it cannot be open.",
+  Demand: "How much this customer needs. The solver counts each customer's distance by its demand.",
+  Base: "The distance in the dataset's own matrix.",
+  Override: "A distance you set to replace the base distance for this pair.",
   "Distance band": "A range of distances from a site, such as 0 to 200 miles. Each bar is the share of demand served inside it.",
 };
 
 /** A dotted-underline word with a one-line definition on hover or keyboard focus. */
-export function Term({ term, children }: { term: string; children?: ReactNode }) {
+export function Term({ term, children, ariaLabel }: { term: string; children?: ReactNode; ariaLabel?: string }) {
   return (
     <TooltipProvider delayDuration={150}>
       <Tooltip>
         <TooltipTrigger asChild>
-          <button type="button" data-testid={`term-${term.toLowerCase().replace(/[^a-z]+/g, "-")}`}
+          <button type="button" aria-label={ariaLabel} data-testid={`term-${term.toLowerCase().replace(/[^a-z]+/g, "-")}`}
             className="underline decoration-dotted underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-sm">
             {children ?? term}
           </button>

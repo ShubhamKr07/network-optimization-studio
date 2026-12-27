@@ -416,3 +416,11 @@ describe("AssignmentsTab on DataTable — testid map (SCU-2.P3.2)", () => {
     }
   });
 });
+
+describe("AssignmentsTab — header terms (MPF-9, F19)", () => {
+  it("Distance and Flow headers carry a definition", () => {
+    render(<AssignmentsTab result={result} scenarioId={1} distanceUnit="mi" />);
+    expect(screen.getByTestId("term-distance")).toBeInTheDocument();
+    expect(screen.getByTestId("term-flow")).toBeInTheDocument();
+  });
+});

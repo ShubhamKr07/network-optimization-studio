@@ -375,6 +375,23 @@ describe("Workspace header — P bound, no-plan recovery, draft blocking (MPR-10
     expect(screen.getByTestId("optimization-parameters-tab")).toBeInTheDocument();
   });
 
+  // MPF-9 (N3): the same no-plan card on every result tab, never a table of zeros.
+  it.each(["cost-summary", "service-stats", "open-warehouses", "customer-assignments", "flows", "compare"])(
+    "N3: the %s tab shows the no-plan card with the cause and Change settings",
+    entity => {
+      const result = { status: "infeasible" as const, objective: 0, runTimeSec: 0.1, quality: "Infeasible", terminationReason: "infeasible", achievedGap: null, solutionStatus: "infeasible", edges: [], metrics: {}, details: { openWarehouseIds: [] }, solverUsed: "CBC", infeasibilityReason: "Model is infeasible" };
+      mockScenario({ ...withP(5, { warehouseOverrides: [] }), result, solvedAt: "2026-01-01T00:00:01Z", resultRunId: 9 } as never);
+      renderWorkspace();
+      const entry = screen.queryByTestId(`sidebar-output-${entity}`);
+      if (!entry) return; // this model's manifest does not list the grid
+      fireEvent.click(entry);
+      expect(screen.getByTestId("no-plan-card")).toHaveTextContent("No plan meets these settings");
+      expect(screen.getByTestId("no-plan-card-cause")).toHaveTextContent("P is 5, but only 1 candidate can open.");
+      fireEvent.click(screen.getByTestId("button-change-settings"));
+      expect(screen.getByTestId("optimization-parameters-tab")).toBeInTheDocument();
+    },
+  );
+
   it("F4: an invalid Max time draft blocks Run with its reason and hides the Ready pointer until corrected", () => {
     mockScenario(withP(1) as never);
     renderWorkspace();

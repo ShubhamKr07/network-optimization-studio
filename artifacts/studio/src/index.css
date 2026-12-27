@@ -99,6 +99,7 @@
   --color-success-border: var(--success-border);
   --color-warning: var(--warning);
   --color-warning-bg: var(--warning-bg);
+  --color-warning-fg: var(--warning-fg);
   --color-warning-border: var(--warning-border);
   --color-danger: var(--danger);
   --color-danger-bg: var(--danger-bg);
@@ -225,7 +226,7 @@
 
   /* status (full sets) — DU-1.3: text shades chosen for >= 4.5:1 on their own -bg */
   --success: #15803D; --success-bg: #F0FDF4; --success-border: #86EFAC;
-  --warning: #B45309; --warning-bg: #FFFBEB; --warning-border: #FCD34D;
+  --warning: #B45309; --warning-fg: #92400E; --warning-bg: #FFFBEB; --warning-border: #FCD34D;
   --danger: #B91C1C;  --danger-bg: #FEF2F2;  --danger-border: #FCA5A5;
   --info: #0369A1;    --info-bg: #F0F9FF;    --info-border: #7DD3FC;
   --utilization: #7DA436;
@@ -372,7 +373,7 @@
   --ring: 79 44% 50%;
 
   --success: #4ADE80; --success-bg: #052E16; --success-border: #166534;
-  --warning: #FBBF24; --warning-bg: #2A1E05; --warning-border: #92400E;
+  --warning: #FBBF24; --warning-fg: #FBBF24; --warning-bg: #2A1E05; --warning-border: #92400E;
   --danger: #F87171;  --danger-bg: #2C0B0B;  --danger-border: #991B1B;
   --info: #38BDF8;    --info-bg: #082030;    --info-border: #075985;
   --utilization: #93B747;

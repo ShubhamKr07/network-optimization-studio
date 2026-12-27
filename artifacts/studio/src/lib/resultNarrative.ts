@@ -73,7 +73,7 @@ function farthestEdge(edges: Edge[]): Edge | null {
   return far;
 }
 
-function failureText(result: SolveResult): string {
+export function failureText(result: SolveResult): string {
   const outcome = classifyResultOutcome(result);
   if (outcome === "infeasible") {
     const reason = result.infeasibilityReason?.trim().replace(/\.$/, "");

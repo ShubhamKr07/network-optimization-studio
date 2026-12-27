@@ -503,3 +503,206 @@ test.describe("MPF-7 — add-override forms use named pickers", () => {
     }
   });
 });
+
+/**
+ * MPF-9 (re-critique): N1 compact autosave error, F10 solve-stop note, F13 map tab stops, F20 scroll cue,
+ * N2 empty Super run reason, N3 no-plan card on every result tab, N13 stale-tag contrast.
+ */
+test.describe("MPF-9", () => {
+  for (const width of [1440, 1024]) {
+    test(`N1: a failed autosave is a compact chip; header height and scenario name are unchanged; sentence shown once (${width}px)`, async ({ page }) => {
+      test.setTimeout(60_000);
+      await page.setViewportSize({ width, height: 900 });
+      await registerAndGoHome(page);
+      const id = await createScenario(page);
+      try {
+        await page.goto(`/chapter-3?scenario=${id}`);
+        await expect(page.getByTestId("workspace-page")).toBeVisible({ timeout: 10_000 });
+        const header = page.locator("header.scnd-band");
+        const name = page.getByTestId("scenario-chip-name");
+        const measure = async () => ({
+          h: (await header.boundingBox())!.height,
+          nameW: (await name.boundingBox())!.width,
+          whole: await name.evaluate(el => el.scrollWidth <= el.clientWidth + 1),
+        });
+        const before = await measure();
+        const sentence = "Server rejected this change for testing.";
+        await page.route(`**/api/scenarios/${id}`, route =>
+          route.request().method() === "PATCH"
+            ? route.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ error: sentence }) })
+            : route.fallback());
+        await page.getByTestId("sidebar-input-optimization-parameters").click();
+        const thumb = page.getByTestId("slider-p-value").getByRole("slider");
+        await thumb.focus();
+        await thumb.press("ArrowRight");
+        await expect(page.getByTestId("autosave-status")).toHaveAttribute("data-status", "error", { timeout: 15_000 });
+        await expect(page.getByTestId("button-autosave-retry")).toBeVisible();
+        const after = await measure();
+        expect(after.h).toBe(before.h);
+        expect(after.nameW).toBeGreaterThanOrEqual(before.nameW);
+        expect(after.whole).toBe(before.whole);
+        await expect(page.getByText(sentence)).toHaveCount(1);
+        await expect(page.getByTestId("run-optimizer-reason")).toContainText(sentence);
+      } finally {
+        await page.unrouteAll({ behavior: "ignoreErrors" });
+        await page.request.delete(`/api/scenarios/${id}`);
+      }
+    });
+  }
+  test("F13: the Result map costs at most 3 Tab presses to pass, and no customer/lane path is a tab stop", async ({ page }) => {
+    test.setTimeout(90_000);
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await registerAndGoHome(page);
+    const id = await createModelScenario(page, "p-median-us");
+    try {
+      await seedSolvedResult(page, id, loadFixture("p-median-us"));
+      await page.goto(`/chapter-3?scenario=${id}`);
+      await expect(page.getByTestId("workspace-page")).toBeVisible({ timeout: 10_000 });
+      await page.getByTestId("sidebar-output-output-map").click();
+      const tab = page.getByTestId("output-map-tab");
+      await expect(tab.locator('.leaflet-marker-icon[title^="Warehouse "]').first()).toBeAttached({ timeout: 15_000 });
+      await expect.poll(() => tab.locator("path.leaflet-interactive").count(), { timeout: 15_000 }).toBeGreaterThan(50);
+      await tab.locator(".leaflet-container").focus();
+      let presses = 0;
+      for (; presses < 10; presses++) {
+        await page.keyboard.press("Tab");
+        if (await page.evaluate(() => !document.querySelector('[data-testid="output-map-tab"] .leaflet-container')!.contains(document.activeElement))) { presses++; break; }
+      }
+      expect(presses).toBeLessThanOrEqual(3);
+    } finally {
+      await page.request.delete(`/api/scenarios/${id}`);
+    }
+  });
+  test("F10: while a solve runs in the background the visible line says it cannot be stopped and ends by itself", async ({ page }) => {
+    test.setTimeout(90_000);
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await registerAndGoHome(page);
+    const id = await createScenario(page);
+    try {
+      await page.goto(`/chapter-3?scenario=${id}`);
+      await expect(page.getByTestId("workspace-page")).toBeVisible({ timeout: 10_000 });
+      await page.route("**/scenarios/*/solve", route =>
+        route.request().method() === "POST"
+          ? route.fulfill({ status: 202, contentType: "application/json", body: JSON.stringify({ jobId: 987655 }) })
+          : route.fallback());
+      await page.route("**/scenarios/*/solve-jobs/*", async route => {
+        await new Promise(r => setTimeout(r, STALL_MS));
+        await route.fulfill({ status: 200, contentType: "application/json", body: "{}" });
+      });
+      await page.getByTestId("button-run-optimizer").click();
+      await expect(page.getByTestId("solve-progress-overlay")).toBeVisible({ timeout: 15_000 });
+      await page.getByTestId("solve-progress-keep-working").click();
+      await expect(page.getByTestId("run-optimizer-reason")).toContainText("can't be stopped; ends by itself within Max time");
+      await expect(page.getByTestId("run-optimizer-reason")).toContainText("Solving… (started");
+    } finally {
+      await page.unrouteAll({ behavior: "ignoreErrors" });
+      await page.request.delete(`/api/scenarios/${id}`);
+    }
+  });
+
+  test("F20: Super Plant Capability at 1024 shows a visible 'Scroll →' hint that goes away at the far edge", async ({ page }) => {
+    test.setTimeout(60_000);
+    await page.setViewportSize({ width: 1024, height: 768 });
+    await registerAndGoHome(page);
+    const id = await createModelScenario(page, "super-model");
+    try {
+      await page.goto(`/super-model?scenario=${id}`);
+      await expect(page.getByTestId("workspace-page")).toBeVisible({ timeout: 10_000 });
+      await page.getByTestId("sidebar-input-plantProducts").click();
+      const body = page.getByRole("region", { name: "Table, scrolls sideways" });
+      const hint = page.getByTestId("data-table-scroll-hint");
+      await expect(hint).toBeVisible();
+      await expect(hint).toHaveText("Scroll →");
+      const [hb, bb] = await Promise.all([hint.boundingBox(), body.boundingBox()]);
+      expect(hb!.x + hb!.width).toBeLessThanOrEqual(bb!.x + bb!.width);
+      expect(hb!.x).toBeGreaterThanOrEqual(bb!.x);
+      await page.screenshot({ path: process.env.MPF9_SHOT ?? "test-results/mpf9-f20.png" });
+      await body.evaluate(el => { el.scrollLeft = el.scrollWidth; });
+      await expect(hint).toHaveCount(0);
+    } finally {
+      await page.request.delete(`/api/scenarios/${id}`);
+    }
+  });
+
+  test("N2: an empty Super scenario says to import a network, and the action opens the import", async ({ page }) => {
+    test.setTimeout(60_000);
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await registerAndGoHome(page);
+    const create = await page.request.post("/api/scenarios", { data: { name: "E2E MPF-9 empty super", modelId: "super-model", inputs: SOLVED_MODEL_INPUTS["super-model"] } });
+    expect(create.status(), await create.text()).toBe(201);
+    const id = String((await create.json()).id);
+    try {
+      await page.goto(`/super-model?scenario=${id}`);
+      await expect(page.getByTestId("workspace-page")).toBeVisible({ timeout: 10_000 });
+      await page.getByTestId("sidebar-input-optimization-parameters").click();
+      const reason = page.getByTestId("run-optimizer-reason");
+      await expect(reason).toContainText("Import a network to run the optimizer");
+      await expect(reason).not.toContainText("can't exceed");
+      await page.getByTestId("run-reason-import").click();
+      await expect(page.getByTestId("super-import-file")).toBeAttached();
+    } finally {
+      await page.request.delete(`/api/scenarios/${id}`);
+    }
+  });
+
+  test("N3: every ch3 result tab shows the same no-plan card with the cause and Change settings", async ({ page }) => {
+    test.setTimeout(60_000);
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await registerAndGoHome(page);
+    const id = await createModelScenario(page, "p-median-us");
+    try {
+      const noPlan = { ...loadFixture("p-median-us"), status: "infeasible", solutionStatus: "infeasible", terminationReason: "infeasible", objective: 0, edges: [], metrics: {}, details: { openWarehouseIds: [] }, infeasibilityReason: "Model is infeasible" };
+      await seedSolvedResult(page, id, noPlan);
+      await page.goto(`/chapter-3?scenario=${id}`);
+      await expect(page.getByTestId("workspace-page")).toBeVisible({ timeout: 10_000 });
+      const entries = ["cost-summary", "service-stats", "open-warehouses", "customer-assignments", "compare"];
+      for (const e of entries) {
+        await page.getByTestId(`sidebar-output-${e}`).click();
+        const card = page.getByTestId("no-plan-card");
+        await expect(card, e).toBeVisible();
+        await expect(card).toContainText("No plan meets these settings");
+        await expect(page.getByTestId("no-plan-card-cause")).not.toBeEmpty();
+        await expect(page.getByTestId("button-change-settings")).toBeVisible();
+      }
+    } finally {
+      await page.request.delete(`/api/scenarios/${id}`);
+    }
+  });
+
+  for (const scheme of ["light", "dark"] as const) {
+    test(`N13: the 'inputs changed' tag has at least 4.5:1 contrast (${scheme})`, async ({ page }) => {
+      test.setTimeout(60_000);
+      await page.setViewportSize({ width: 1440, height: 900 });
+      await page.addInitScript(t => localStorage.setItem("nos:theme-pref", t), scheme);
+      await registerAndGoHome(page);
+      const id = await createModelScenario(page, "p-median-us");
+      try {
+        await page.route(`**/api/scenarios/${id}`, async route => {
+          if (route.request().method() !== "GET") return route.fallback();
+          const response = await route.fetch();
+          await route.fulfill({ response, json: { ...(await response.json()), result: loadFixture("p-median-us"), stale: true, solvedAt: new Date().toISOString() } });
+        });
+        await page.goto(`/chapter-3?scenario=${id}`);
+        const tag = page.getByTestId("sidebar-results-stale-tag");
+        await expect(tag).toBeVisible({ timeout: 15_000 });
+        const ratio = await tag.evaluate(el => {
+          const parse = (c: string) => (c.match(/[\d.]+/g) ?? []).map(Number);
+          const over = (fg: number[], bg: number[]) => { const a = fg[3] ?? 1; return [0, 1, 2].map(i => fg[i] * a + bg[i] * (1 - a)); };
+          let bg = [255, 255, 255];
+          const chain: Element[] = []; for (let n: Element | null = el; n; n = n.parentElement) chain.unshift(n);
+          for (const n of chain) { const c = parse(getComputedStyle(n).backgroundColor); if (c.length >= 3 && (c[3] ?? 1) > 0) bg = over(c, bg); }
+          const fg = over(parse(getComputedStyle(el).color), bg);
+          const lum = (c: number[]) => { const [r, g, b] = c.map(v => { const s = v / 255; return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+          const [l1, l2] = [lum(fg), lum(bg)].sort((a, b) => b - a);
+          return (l1 + 0.05) / (l2 + 0.05);
+        });
+        console.log(`N13 ${scheme} contrast`, ratio.toFixed(2));
+        expect(ratio).toBeGreaterThanOrEqual(4.5);
+      } finally {
+        await page.unrouteAll({ behavior: "ignoreErrors" });
+        await page.request.delete(`/api/scenarios/${id}`);
+      }
+    });
+  }
+  // MPF-9 tests end
+});

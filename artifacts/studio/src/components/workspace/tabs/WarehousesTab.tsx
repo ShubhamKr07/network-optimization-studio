@@ -161,6 +161,7 @@ export function warehouseColumns(c: WarehouseColumnCtx, added: boolean): ColumnD
           {
             id: "capacity",
             header: HEADER.capacity,
+            term: "Capacity",
             kind: "editNumber",
             unit: c.demandUnit,
             value: r => r.capacity ?? null,
@@ -181,6 +182,7 @@ export function warehouseColumns(c: WarehouseColumnCtx, added: boolean): ColumnD
     {
       id: "status",
       header: HEADER.status,
+      term: "Warehouse status",
       kind: "status",
       // The filter option value is the table label (e2e ticks `checkbox-filter-status-Force open`).
       value: r => STATUS_LABEL[r.status],

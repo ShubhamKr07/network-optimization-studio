@@ -114,6 +114,8 @@ import { SettingsPopover } from "@/components/workspace/SettingsPopover";
 import { ScenarioChip } from "@/components/workspace/ScenarioChip";
 import { resultQualityText, hasIncumbent, classifyResultOutcome } from "@/lib/resultOutcome";
 import { pProblem, GENERIC_NO_PLAN_CAUSE } from "@/lib/pPresets";
+import { failureText } from "@/lib/resultNarrative";
+import { NoPlanCard } from "@/components/workspace/NoPlanCard";
 import { openSiteIds } from "@/lib/openSites";
 import type { WarehouseOverride } from "@/components/tables/WarehouseTable";
 import type { CustomerOverride } from "@/components/tables/CustomerTable";
@@ -2374,6 +2376,8 @@ export function Workspace({ modelId, userEmail, writeLimitBytes = MAX_IMPORT_BYT
     localInputs != null &&
     resolveMaxCoverageRun(coverageFloorDemandFromInputs(localInputs), objectiveFromInputs(localInputs)) === null;
 
+  // N2 (MPF-9) — an empty network is "import one", not "P exceeds 0 candidates".
+  const superIsEmpty = modelId === "super-model" && superTablesEmpty(localInputs);
   // MPR-10c (F1) — P is bounded by the sites that can open (non-inactive, base + added), and by the model's own
   // server cap. CH4UX-4 / MIG-8: the max-coverage cap stays on ONE line (a source test reads it).
   const candidateCount = modelId === "super-model" ? (Array.isArray(localInputs?.warehouses) ? (localInputs!.warehouses as { status?: string }[]).filter(w => w.status !== "inactive").length : 0) : dataset ? openableWarehouseCount(dataset, localInputs) : undefined;
@@ -2382,7 +2386,9 @@ export function Workspace({ modelId, userEmail, writeLimitBytes = MAX_IMPORT_BYT
   const forcedOpenCount = (inputs: Record<string, unknown> | null) =>
     warehouseStatusesFromInputs(inputs, modelId).filter(s => s.status === "forced_open").length +
     (modelId === "super-model" ? 0 : mapAddedWarehousesFromInputs(inputs).filter(w => w.status === "forced_open").length);
-  const pLimit = localInputs && candidateCount !== undefined ? pProblem(pFromInputs(localInputs), candidateCount, forcedOpenCount(localInputs)) : null;
+  const pLimit = localInputs && candidateCount !== undefined && !superIsEmpty ? pProblem(pFromInputs(localInputs), candidateCount, forcedOpenCount(localInputs)) : null;
+  // MPR-10c (F2) — what the studio can know about a no-plan result, read off the inputs that produced it.
+  const noPlanCause = (currentScenario?.stale ? undefined : candidateCount !== undefined ? pProblem(pFromInputs(activeOutputInputs), candidateCount, forcedOpenCount(activeOutputInputs))?.cause : undefined);
   // MPR-10c (F4) — the Optimization Parameters tab reports an invalid numeric draft (e.g. Max time 0); Run waits for it.
   const [paramDraftBlock, setParamDraftBlock] = useState<string | null>(null);
 
@@ -2397,7 +2403,7 @@ export function Workspace({ modelId, userEmail, writeLimitBytes = MAX_IMPORT_BYT
       ? `Fix the readiness issues before solving: ${precheck.errors[0].message}`
       : null;
   // The ONE blocked reason both Solve buttons read; an unsaved failure has priority (spec §5.6).
-  const solveBlockedReason = autosaveBlockedReason ?? (objectiveRequired ? OBJECTIVE_REQUIRED_HINT : (paramDraftBlock ?? pLimit?.short ?? superReadinessBlockedReason));
+  const solveBlockedReason = autosaveBlockedReason ?? (superIsEmpty ? "Import a network to run the optimizer." : objectiveRequired ? OBJECTIVE_REQUIRED_HINT : (paramDraftBlock ?? pLimit?.short ?? superReadinessBlockedReason));
 
   // WQF-C5 / DU-6.2 — the PATCH body an autosave whole-input write sends (the generated client
   // JSON.stringifies exactly this `data`), built in ONE place so the Base multiplier's size guard
@@ -2836,7 +2842,6 @@ export function Workspace({ modelId, userEmail, writeLimitBytes = MAX_IMPORT_BYT
   const [superImportOpen, setSuperImportOpen] = useState(false);
   const [superRoadOpen, setSuperRoadOpen] = useState(false);
   const [superFitKey, setSuperFitKey] = useState(0);
-  const superIsEmpty = modelId === "super-model" && superTablesEmpty(localInputs);
   // OQ7 — Super's Import network / Export: beside Filter on its table tabs (never when no table is mounted:
   // no draft yet, or an empty network where SuperReadinessPanel replaces the table), in the toolbar row on the rest.
   const superActionsTab = modelId === "super-model" && currentScenario != null && activeView?.kind === "input" && SUPER_INPUT_TABS.includes(activeView.entity);
@@ -4365,7 +4370,7 @@ export function Workspace({ modelId, userEmail, writeLimitBytes = MAX_IMPORT_BYT
           identityById={outputIdentityById}
           previousResult={previousSameObjectiveResult}
           // MPR-10c (F2) — what the studio can know about a no-plan result, read off the inputs that produced it.
-          noPlanCause={(currentScenario?.stale ? undefined : candidateCount !== undefined ? pProblem(pFromInputs(activeOutputInputs), candidateCount, forcedOpenCount(activeOutputInputs))?.cause : undefined) ?? undefined}
+          noPlanCause={noPlanCause}
           onChangeSettings={adjustAndResolve}
         />
       );
@@ -4392,6 +4397,10 @@ export function Workspace({ modelId, userEmail, writeLimitBytes = MAX_IMPORT_BYT
         );
       }
       const result = activeOutputResult;
+      // MPF-9 (N3) — a run with no plan shows the same card on every result tab, never zeros.
+      if (result && !hasIncumbent(classifyResultOutcome(result))) {
+        return <NoPlanCard headline={failureText(result)} cause={noPlanCause ?? GENERIC_NO_PLAN_CAUSE} onChangeSettings={adjustAndResolve} />;
+      }
       // JADE output "City, ST" labels — built from the SAME snapshot
       // (activeOutputInputs, never localInputs) each output grid already
       // reads for added-entity display codes, so added entities resolve
@@ -4746,7 +4755,7 @@ export function Workspace({ modelId, userEmail, writeLimitBytes = MAX_IMPORT_BYT
           </div>
         </div>
       </header>
-      <RunStatusStrip reason={runReason} />
+      <RunStatusStrip reason={runReason} action={superIsEmpty && runReason?.kind === "blocked" ? { label: "Import network", onClick: () => setSuperImportOpen(true) } : undefined} />
 
       <WatBotAskContext.Provider value={askWatBot}>
       <div className="grid min-h-0 flex-1 grid-cols-[auto_minmax(0,1fr)_auto] grid-rows-[minmax(0,1fr)] overflow-hidden">

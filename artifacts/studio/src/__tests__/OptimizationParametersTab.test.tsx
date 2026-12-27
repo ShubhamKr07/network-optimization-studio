@@ -952,3 +952,13 @@ describe("OptimizationParametersTab — inbound band editor (DU-4.1)", () => {
   });
 
 });
+
+describe("OptimizationParametersTab — terms (MPF-9, F19)", () => {
+  it("P, gap and Max time are Terms, and the inputs keep their labels", () => {
+    render(<OptimizationParametersTab {...baseProps} onChange={vi.fn()} />);
+    expect(screen.getByTestId("term-warehouses-to-open-p-")).toBeInTheDocument();
+    expect(screen.getByTestId("term-optimization-gap")).toBeInTheDocument();
+    expect(screen.getByTestId("term-max-time")).toBeInTheDocument();
+    expect(screen.getByTestId("input-time-limit")).toHaveAccessibleName("Max time (seconds)");
+  });
+});

@@ -6,12 +6,13 @@
 // puts `cell()` output directly in the <td> (no wrapper element), and never
 // adds a column of its own.
 
-import { ChevronsUpDown } from "lucide-react";
+import { ChevronsUpDown, Info } from "lucide-react";
 import { useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { FilterMenu } from "@/components/tables/FilterMenu";
 import { useTableFilters } from "@/lib/useTableFilters";
 import { cn } from "@/lib/utils";
+import { Term } from "@/components/workspace/ResultCard";
 import { deriveFilterDescriptors, FILTER_ROW_THRESHOLD } from "./deriveFilterDescriptors";
 import { PAGE_SIZE, pageResetKey, usePagedRows } from "./usePagedRows";
 import { ColumnsMenu, readShown } from "./ColumnsMenu";
@@ -252,6 +253,7 @@ export function DataTable<T>({
                   data-testid={c.headerTestId}
                   aria-sort={!sortable ? undefined : dir === 1 ? "ascending" : dir === -1 ? "descending" : "none"}
                 >
+                  <span className="inline-flex items-center gap-1">
                   {sortable ? (
                     <button
                       type="button"
@@ -271,6 +273,8 @@ export function DataTable<T>({
                       {unitSuffix(c)}
                     </>
                   )}
+                  {c.term && <Term term={c.term} ariaLabel={`What ${c.term} means`}><Info className="size-3.5 text-muted-foreground" aria-hidden="true" /></Term>}
+                  </span>
                 </TableHead>
               );
             })}
@@ -380,7 +384,10 @@ export function DataTable<T>({
           {pager}
         </div>
         {(scroll.more === "right" || scroll.more === "both") && (
-          <div data-testid="data-table-scroll-cue" aria-hidden="true" className="pointer-events-none absolute inset-y-0 right-0 w-8 bg-gradient-to-l from-background to-transparent" />
+          // MPF-9 (F20): a wider, stronger fade plus a words-and-arrow hint; the hint sits on the fade, never under the sticky header.
+          <div data-testid="data-table-scroll-cue" aria-hidden="true" className="pointer-events-none absolute inset-y-0 right-0 w-16 bg-gradient-to-l from-background via-background/90 to-transparent">
+            <span data-testid="data-table-scroll-hint" className="absolute right-1.5 top-10 whitespace-nowrap rounded-full border bg-card px-2 py-0.5 text-xs font-medium text-foreground shadow-sm">Scroll →</span>
+          </div>
         )}
         {(scroll.more === "left" || scroll.more === "both") && (
           <div aria-hidden="true" className="pointer-events-none absolute inset-y-0 left-0 w-8 bg-gradient-to-r from-background to-transparent" />

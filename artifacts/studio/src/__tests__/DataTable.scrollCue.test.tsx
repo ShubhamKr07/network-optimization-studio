@@ -25,12 +25,15 @@ describe("DataTable scroll cue (MPF-6 F20)", () => {
     const el = setup(800, 400);
     expect(el.parentElement).toHaveAttribute("data-scroll-more", "right");
     expect(screen.getByTestId("data-table-scroll-cue")).toBeInTheDocument();
+    // MPF-9 (F20): a visible words-and-arrow hint, not only a faint edge gradient.
+    expect(screen.getByTestId("data-table-scroll-hint")).toHaveTextContent("Scroll →");
     expect(el).toHaveAttribute("role", "region");
     expect(el).toHaveAttribute("tabindex", "0");
     expect(el.getAttribute("aria-label")).toMatch(/scrolls sideways/);
     (el as HTMLElement).scrollLeft = 400;
     act(() => { fireEvent.scroll(el); });
     expect(screen.queryByTestId("data-table-scroll-cue")).toBeNull();
+    expect(screen.queryByTestId("data-table-scroll-hint")).toBeNull();
     expect(el.parentElement).toHaveAttribute("data-scroll-more", "left");
   });
   it("fitting: no cue, no region, no tab stop", () => {

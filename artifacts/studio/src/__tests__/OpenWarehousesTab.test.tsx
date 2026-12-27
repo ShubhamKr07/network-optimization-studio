@@ -491,3 +491,11 @@ describe("OpenWarehousesTab on DataTable — testid map (SCU-2.P3.1)", () => {
     expect(screen.getByTestId("button-filter-menu-trigger").compareDocumentPosition(dl) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 });
+
+describe("OpenWarehousesTab — header terms (MPF-9, F19)", () => {
+  it("Demand served and Utilization headers carry a definition", () => {
+    render(<OpenWarehousesTab result={result} scenarioId={1} />);
+    expect(screen.getByTestId("term-demand-served")).toBeInTheDocument();
+    expect(screen.getByTestId("term-utilization")).toBeInTheDocument();
+  });
+});

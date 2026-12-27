@@ -181,6 +181,7 @@ export function assignmentColumns(c: AssignmentColumnCtx): ColumnDef<AssignmentR
     {
       id: "distance",
       header: HEADER.distance,
+      term: "Distance",
       unit: resolved ? unit.effectiveUnit(distanceUnit) : null,
       kind: "distance",
       // Filter range is in the DISPLAY unit — the number the student reads in the cell.
@@ -191,6 +192,7 @@ export function assignmentColumns(c: AssignmentColumnCtx): ColumnDef<AssignmentR
     {
       id: "flow",
       header: HEADER.flow,
+      term: "Flow",
       unit: c.demandUnit,
       kind: "quantity",
       value: r => r.flow,

@@ -8,9 +8,11 @@ export function ScenarioChip({ name, p, autosaveSlot, solving, onShowProgress }:
   onShowProgress?: () => void;
 }) {
   return (
-    <div data-testid="scenario-chip" className="flex items-center gap-2 min-w-0 max-w-[12rem] text-xs text-[color:var(--surface-band-fg)]">
+    <div data-testid="scenario-chip" className="flex items-center gap-2 min-w-0 text-xs text-[color:var(--surface-band-fg)]">
+      <div className="flex items-center gap-2 min-w-0 max-w-[12rem]">
       <span data-testid="scenario-chip-name" className="truncate font-medium" title={name}>{name}</span>
       {p != null && <span data-testid="scenario-chip-p" className="shrink-0 rounded border border-[color:var(--ink-500)] px-1.5 font-mono">P {p}</span>}
+      </div>
       {solving
         ? onShowProgress
           ? <button type="button" data-testid="scenario-chip-solving" aria-label="Show solve progress" onClick={onShowProgress}

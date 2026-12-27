@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { MetricLabel } from "@/components/workspace/ResultCard";
 import { Slider } from "@/components/ui/slider";
 import { Switch } from "@/components/ui/switch";
 import { type CanonicalUnit, resolveMaxCoverageRun } from "@workspace/units";
@@ -275,7 +276,7 @@ function NumberDraftField({ id, testId, label, step, value, parse, error, onComm
   }, [draftInvalid]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <div>
-      <Label htmlFor={id} className="text-xs text-muted-foreground">{label}</Label>
+      <Label htmlFor={id} className="text-xs text-muted-foreground"><MetricLabel label={label} /></Label>
       <Input
         id={id} type="number" step={step} value={draft}
         aria-invalid={invalid || undefined} aria-describedby={invalid ? `${id}-error` : undefined}
@@ -394,7 +395,7 @@ export function OptimizationParametersTab({
       {p != null && (
         <div className="space-y-2">
           <div className="flex items-center justify-between">
-            <Label className="text-xs font-semibold text-foreground">Warehouses to open (P)</Label>
+            <Label className="text-xs font-semibold text-foreground"><MetricLabel label="Warehouses to open (P)" /></Label>
             <span className="text-sm font-bold text-[var(--text-primary)] font-mono" data-testid="text-p-value">{p}</span>
           </div>
           <Slider

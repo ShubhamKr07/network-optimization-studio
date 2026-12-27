@@ -25,6 +25,8 @@ export interface ColumnDef<T> {
    * `filter-control-{id}`, `input-filter-{id}`, `checkbox-filter-{id}-{value}`. */
   id: string;
   header: ReactNode;
+  /** MPF-9 (F19) — a TERMS key: shows a small info button after the header (a sibling of the sort button, never nested in it). */
+  term?: string;
   /** FilterMenu label. Defaults to `header` when it is a string, else `id`. */
   filterLabel?: string;
   kind: ColumnKind;

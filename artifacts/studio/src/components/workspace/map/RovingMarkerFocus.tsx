@@ -34,6 +34,8 @@ export function RovingMarkerFocus(): null {
       const all = icons();
       if (!stop || !all.includes(stop)) stop = all[0] ?? null;
       all.forEach((el) => el.setAttribute("tabindex", el === stop ? "0" : "-1"));
+      // MPF-9 (F13): customer dots and lanes are focusable SVG paths (hundreds of them) with no keyboard action — out of the tab order.
+      container.querySelectorAll("path.leaflet-interactive:not([tabindex])").forEach((el) => el.setAttribute("tabindex", "-1"));
     };
     const onFocusIn = (e: FocusEvent) => {
       const el = (e.target as HTMLElement).closest<HTMLElement>(ICON);
@@ -49,9 +51,9 @@ export function RovingMarkerFocus(): null {
       const pts = all.map((m) => { const r = m.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; });
       all[nextMarkerIndex(pts, all.indexOf(el), e.key as Arrow)]?.focus();
     };
-    const pane = container.querySelector(".leaflet-marker-pane");
+    const pane = container.querySelector(".leaflet-map-pane");
     const observer = new MutationObserver(sync);
-    if (pane) observer.observe(pane, { childList: true });
+    if (pane) observer.observe(pane, { childList: true, subtree: true });
     container.addEventListener("focusin", onFocusIn);
     container.addEventListener("keydown", onKeyDown, true); // capture: before Leaflet's keyboard handler
     sync();

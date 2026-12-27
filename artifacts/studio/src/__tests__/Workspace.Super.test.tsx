@@ -556,3 +556,22 @@ describe("Workspace — super-model Solve readiness (QFX-3, L2)", () => {
     expect(screen.queryByTestId("run-optimizer-reason")).not.toBeInTheDocument();
   });
 });
+
+describe("Workspace — empty super scenario Run reason (MPF-9, N2)", () => {
+  it("says to import a network (never a P-vs-0-candidates message) and its action opens the import", () => {
+    const empty = {
+      ...scenario,
+      inputs: { ...sample, products: [], plants: [], warehouses: [], customers: [], plantProducts: [], demand: [], distanceOverrides: [] },
+    };
+    mockUseGetScenario.mockReturnValue({ data: empty } as unknown as ReturnType<typeof mockUseGetScenario>);
+    mockUseListScenarios.mockReturnValue({ data: [empty] } as unknown as ReturnType<typeof mockUseListScenarios>);
+    renderWorkspace();
+    fireEvent.click(screen.getByTestId("sidebar-input-optimization-parameters"));
+    const reason = screen.getByTestId("run-optimizer-reason");
+    expect(reason).toHaveTextContent("Import a network to run the optimizer");
+    expect(reason).not.toHaveTextContent(/can't exceed/);
+    expect(screen.getByTestId("button-run-optimizer")).toBeDisabled();
+    fireEvent.click(screen.getByTestId("run-reason-import"));
+    expect(screen.getByTestId("super-import-file")).toBeInTheDocument();
+  });
+});

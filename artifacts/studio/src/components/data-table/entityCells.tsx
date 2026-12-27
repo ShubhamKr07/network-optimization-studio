@@ -175,7 +175,12 @@ export function DemandCell({
           onCommit(v);
         }}
         onReject={() => setNotice({ text: integer ? "Whole numbers only (0 or more)." : "Numbers only (0 or more).", invalid: true })}
-        onBlur={() => { setBlank(false); setNotice(null); }}
+        // MPF-9 (F3): the outcome of an emptied cell outlives the blur; the next edit clears it.
+        onBlur={() => {
+          if (blank) setNotice({ text: clearCommits ? "Cleared, the base demand will be used." : "Kept the last value.", invalid: false });
+          else setNotice(null);
+          setBlank(false);
+        }}
         integer={integer}
         disabled={disabled}
         title={title}

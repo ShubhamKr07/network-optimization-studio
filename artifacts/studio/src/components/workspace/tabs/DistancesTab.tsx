@@ -277,6 +277,7 @@ export function distanceColumns(c: DistanceColumnCtx): ColumnDef<MergedRow>[] {
     {
       id: "base",
       header: HEADER.base,
+      term: "Base",
       unit: c.unit,
       kind: "distance",
       filterResetKey: c.pref,
@@ -286,6 +287,7 @@ export function distanceColumns(c: DistanceColumnCtx): ColumnDef<MergedRow>[] {
     {
       id: "override",
       header: HEADER.override,
+      term: "Override",
       unit: c.unit,
       kind: "editNumber",
       filterResetKey: c.pref,

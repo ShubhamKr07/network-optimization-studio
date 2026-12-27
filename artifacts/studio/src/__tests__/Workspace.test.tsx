@@ -1355,8 +1355,11 @@ describe("Workspace — delivery-teaching-us Delivery Costs tab (Task 11)", () =
       fireEvent.change(screen.getByTestId("input-deliverycost-multiplier"), { target: { value: "2" } });
       fireEvent.click(screen.getByTestId("button-deliverycost-apply-multiplier"));
       await waitFor(() => expect(screen.getByTestId("autosave-status")).toHaveAttribute("data-status", "error"));
-      expect(screen.getByTestId("autosave-status")).toHaveTextContent(sentence);
-      expect(screen.getByTestId("autosave-status")).not.toHaveTextContent("HTTP 422");
+      // MPF-9 (N1): the header chip is compact; the sentence appears once, in the run-status strip.
+      expect(screen.getByTestId("autosave-status")).toHaveTextContent("Not saved");
+      expect(screen.getByTestId("autosave-status")).not.toHaveTextContent(sentence);
+      expect(screen.getByTestId("run-optimizer-reason")).toHaveTextContent(sentence);
+      expect(screen.getByTestId("run-optimizer-reason")).not.toHaveTextContent("HTTP 422");
     });
 
     it("WQF-C5: an Apply whose body would exceed the write limit writes nothing and says how many rows fit", async () => {
@@ -1675,8 +1678,9 @@ describe("Workspace — Optimization Parameters tab", () => {
     fireEvent.click(screen.getByTestId("button-p-quick-5"));
 
     await waitFor(() => expect(screen.getByTestId("autosave-status")).toHaveAttribute("data-status", "error"));
-    expect(screen.getByTestId("autosave-status")).toHaveTextContent("inputs fails model-specific validation");
-    expect(screen.getByTestId("autosave-status")).not.toHaveTextContent("HTTP 422");
+    expect(screen.getByTestId("autosave-status")).toHaveTextContent("Not saved");
+    expect(screen.getByTestId("run-optimizer-reason")).toHaveTextContent("inputs fails model-specific validation");
+    expect(screen.getByTestId("run-optimizer-reason")).not.toHaveTextContent("HTTP 422");
     expect(screen.getByTestId("text-p-value")).toHaveTextContent("5");
     expect(screen.getByTestId("button-run-optimizer")).toBeDisabled();
     expect(screen.getByTestId("button-run-optimizer")).toHaveAttribute("title", expect.stringContaining("inputs fails model-specific validation"));
@@ -2123,8 +2127,8 @@ describe("Workspace — Run Optimizer", () => {
     fireEvent.click(screen.getByTestId("button-remove-band-1600"));
 
     await waitFor(() => expect(screen.getByTestId("autosave-status")).toHaveAttribute("data-status", "error"));
-    expect(screen.getByTestId("autosave-status")).toHaveTextContent("Coverage floor is required.");
-    expect(screen.getByTestId("autosave-status")).not.toHaveTextContent("HTTP 422");
+    expect(screen.getByTestId("run-optimizer-reason")).toHaveTextContent("Coverage floor is required.");
+    expect(screen.getByTestId("run-optimizer-reason")).not.toHaveTextContent("HTTP 422");
     expect(mockPatchScenario).not.toHaveBeenCalled();
   });
 
