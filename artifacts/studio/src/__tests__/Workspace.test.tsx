@@ -2629,6 +2629,32 @@ describe("Workspace — create scenario", () => {
     fireEvent.click(screen.getByTestId("button-create-confirm"));
     expect(screen.queryByTestId("input-new-scenario-name")).not.toBeInTheDocument();
   });
+
+  it("MUX-14 — a server-suffixed name surfaces the name-adjusted note; an unchanged name does not", () => {
+    mockToast.mockClear();
+    const created = { id: 99, name: "Base (2)", modelId: "p-median-us", inputs: pmedianDefaultInputs, result: null, stale: false, createdAt: "x", updatedAt: "x" };
+    mockCreateScenario.mutate.mockImplementation((_vars: unknown, opts: { onSuccess: (s: typeof created) => void }) => {
+      opts.onSuccess(created);
+    });
+    renderWorkspace();
+    fireEvent.click(screen.getByTestId("button-create-scenario"));
+    fireEvent.change(screen.getByTestId("input-new-scenario-name"), { target: { value: "Base" } });
+    fireEvent.click(screen.getByTestId("button-create-confirm"));
+    const { description } = mockToast.mock.calls.at(-1)![0];
+    rtlRender(description);
+    expect(screen.getByTestId("name-adjusted-note")).toHaveTextContent('"Base" was already used, so this scenario is named "Base (2)".');
+
+    mockToast.mockClear();
+    cleanup();
+    mockCreateScenario.mutate.mockImplementation((_vars: unknown, opts: { onSuccess: (s: typeof created) => void }) => {
+      opts.onSuccess({ ...created, name: "Base" });
+    });
+    renderWorkspace();
+    fireEvent.click(screen.getByTestId("button-create-scenario"));
+    fireEvent.change(screen.getByTestId("input-new-scenario-name"), { target: { value: "Base" } });
+    fireEvent.click(screen.getByTestId("button-create-confirm"));
+    expect(mockToast).not.toHaveBeenCalled();
+  });
 });
 
 describe("Workspace — clone scenario", () => {

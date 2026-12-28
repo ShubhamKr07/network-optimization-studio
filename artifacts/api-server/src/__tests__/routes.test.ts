@@ -3564,7 +3564,7 @@ describe("POST /api/scenarios/:id/import/apply", () => {
 
 // ── Clone scenario ─────────────────────────────────────────────────────────
 describe("POST /api/scenarios/:id/clone", () => {
-  it("returns 201 with name '<original> (copy)' and null result", async () => {
+  it("returns 201 with the inserted clone row and null result", async () => {
     const cookie = await loginAs(OWNER);
     mockDb.select.mockReturnValue(makeChain([{ ...pmedianRow, name: "My Scenario" }]));
     mockDb.insert.mockReturnValue(makeChain([{ ...pmedianRow, id: 2, name: "My Scenario (copy)" }]));

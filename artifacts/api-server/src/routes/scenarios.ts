@@ -10,6 +10,7 @@ import type { ResultEnvelope } from "../solver/resultEnvelope.js";
 import { validateInputsForModel } from "../validation/inputs/index.js";
 import { getManifest } from "../registry/modelRegistry.js";
 import { buildDistanceTable, type DistanceMethod } from "../services/distanceMethod.js";
+import { reserveName } from "../services/uniqueScenarioName.js";
 import type { CanonicalUnit } from "@workspace/units";
 import {
   TEMPLATE_VERSION,
@@ -220,8 +221,8 @@ router.post("/scenarios", async (req, res) => {
     res.status(422).json({ error: validation.error });
     return;
   }
-  const [row] = await db.insert(scenariosTable).values({
-    name: body.name,
+  const [row] = await db.transaction(async (tx) => tx.insert(scenariosTable).values({
+    name: typeof body.name === "string" ? await reserveName(tx, req.userId!, body.modelId, body.name) : body.name,
     userId: req.userId!,
     modelId: body.modelId,
     inputs: deriveServerOwnedInputs(
@@ -229,7 +230,7 @@ router.post("/scenarios", async (req, res) => {
       normalizeAddedEntityDistances(body.modelId, validation.data) as Record<string, unknown>,
     ),
     result: null,
-  }).returning();
+  }).returning());
 
   posthog?.capture({
     distinctId: req.userId!,
@@ -308,6 +309,8 @@ router.patch("/scenarios/:scenarioId", async (req, res) => {
     if (isModelLocked(existing.modelId)) { respondLocked(res); return; }
 
     const outcome = await db.transaction(async (tx) => {
+      // MUX-14 — the name lock goes BEFORE the row lock inside applyScenarioInputWrite (one order everywhere).
+      const name = typeof body.name === "string" ? await reserveName(tx, req.userId!, existing.modelId, body.name, id) : undefined;
       const written = await applyScenarioInputWrite(tx, {
         scenarioId: id,
         userId: req.userId!,
@@ -321,7 +324,7 @@ router.patch("/scenarios/:scenarioId", async (req, res) => {
       // concurrent write).
       if (body.name !== undefined) {
         const [renamed] = await tx.update(scenariosTable)
-          .set({ name: body.name, updatedAt: sql`now()` })
+          .set({ name: name ?? body.name, updatedAt: sql`now()` })
           .where(and(eq(scenariosTable.id, id), eq(scenariosTable.userId, req.userId!)))
           .returning();
         return { kind: "ok", row: renamed } as const;
@@ -359,10 +362,13 @@ router.patch("/scenarios/:scenarioId", async (req, res) => {
     .where(and(eq(scenariosTable.id, id), eq(scenariosTable.userId, req.userId!)));
   if (existing && isModelLocked(existing.modelId)) { respondLocked(res); return; }
 
-  const [row] = await db.update(scenariosTable)
-    .set({ ...updateObj, updatedAt: sql`now()` })
-    .where(and(eq(scenariosTable.id, id), eq(scenariosTable.userId, req.userId!)))
-    .returning();
+  const [row] = await db.transaction(async (tx) => {
+    if (existing && typeof body.name === "string") updateObj.name = await reserveName(tx, req.userId!, existing.modelId, body.name, id);
+    return tx.update(scenariosTable)
+      .set({ ...updateObj, updatedAt: sql`now()` })
+      .where(and(eq(scenariosTable.id, id), eq(scenariosTable.userId, req.userId!)))
+      .returning();
+  });
   if (!row) { res.status(404).json({ error: "Not found" }); return; }
 
   posthog?.capture({
@@ -2056,15 +2062,15 @@ router.post("/scenarios/:scenarioId/clone", async (req, res) => {
     return;
   }
 
-  const [clone] = await db.insert(scenariosTable).values({
-    name: `${scenario.name} (copy)`,
+  const [clone] = await db.transaction(async (tx) => tx.insert(scenariosTable).values({
+    name: await reserveName(tx, req.userId!, scenario.modelId, scenario.name),
     userId: req.userId!,
     modelId: scenario.modelId,
     // CH4-26 — a clone copies the student's parameters but NOT any
     // server-owned workflow metadata.
     inputs: deriveServerOwnedInputs(scenario.modelId, scenario.inputs as Record<string, unknown>),
     result: null,
-  }).returning();
+  }).returning());
 
   posthog?.capture({
     distinctId: req.userId!,

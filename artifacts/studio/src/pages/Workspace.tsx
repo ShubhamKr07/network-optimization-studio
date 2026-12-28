@@ -108,7 +108,7 @@ import { SuperSampleStart } from "@/components/workspace/super/SuperSampleStart"
 import { RunStatusStrip } from "@/components/workspace/RunStatusStrip";
 import { runDisabledReason } from "@/lib/runReason";
 import { StaleOutputBanner, NoResultsNotice, OlderRunBanner } from "@/components/workspace/StaleOutputBanner";
-import { nameMismatchP } from "@/lib/scenarioName";
+import { nameMismatchP, suffixNote } from "@/lib/scenarioName";
 import { AutosaveIndicator } from "@/components/workspace/AutosaveIndicator";
 import { ExportProvider, type ExportProviderValue } from "@/contexts/ExportContext";
 import { useDisplayUnit } from "@/contexts/UnitContext";
@@ -2877,6 +2877,11 @@ export function Workspace({ modelId, userEmail, writeLimitBytes = MAX_IMPORT_BYT
   const [showCreateDialog, setShowCreateDialog] = useState(false);
   const [newScenarioName, setNewScenarioName] = useState("");
 
+  function noteIfSuffixed(requested: string, saved: string) {
+    const note = suffixNote(requested, saved);
+    if (note) toast({ title: "Name adjusted", description: <span data-testid="name-adjusted-note">{note}</span> });
+  }
+
   function handleCreateScenario() {
     setNewScenarioName(`Scenario ${(scenarios?.length ?? 0) + 1}`);
     setShowCreateDialog(true);
@@ -2890,6 +2895,7 @@ export function Workspace({ modelId, userEmail, writeLimitBytes = MAX_IMPORT_BYT
         {
           onSuccess: created => {
             setShowCreateDialog(false);
+            noteIfSuffixed(name, created.name);
             queryClient.setQueryData<Scenario[]>(getListScenariosQueryKey({ modelId }), prev =>
               prev ? [...prev, created] : [created],
             );
@@ -2985,6 +2991,7 @@ export function Workspace({ modelId, userEmail, writeLimitBytes = MAX_IMPORT_BYT
       { scenarioId: id, data: { name } },
       {
         onSuccess: updated => {
+          noteIfSuffixed(name, updated.name);
           queryClient.setQueryData<Scenario[]>(getListScenariosQueryKey({ modelId }), prev =>
             prev ? prev.map(s => (s.id === id ? updated : s)) : prev,
           );
@@ -3445,6 +3452,7 @@ export function Workspace({ modelId, userEmail, writeLimitBytes = MAX_IMPORT_BYT
       { data: { name, modelId, inputs } },
       {
         onSuccess: created => {
+          noteIfSuffixed(name, created.name);
           queryClient.setQueryData<Scenario[]>(getListScenariosQueryKey({ modelId }), prev =>
             prev ? [...prev, created] : [created],
           );

@@ -228,3 +228,18 @@ test.describe("MUX-10 distance method", () => {
     }
   });
 });
+
+test.describe("MUX-14 unique scenario names", () => {
+  test("creating a scenario with a taken name saves it as 'Name (2)' and says so", async ({ page }) => {
+    test.setTimeout(90_000);
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await register(page, "mux14");
+    const a = await createScenario(page, "Base");
+    await page.goto(`/chapter-3?scenario=${a}`);
+    await expect(page.getByTestId("workspace-page")).toBeVisible({ timeout: T });
+    await page.getByTestId("button-create-scenario").click();
+    await page.getByTestId("input-new-scenario-name").fill("Base");
+    await page.getByTestId("button-create-confirm").click();
+    await expect(page.getByTestId("name-adjusted-note")).toHaveText('"Base" was already used, so this scenario is named "Base (2)".', { timeout: T });
+  });
+});
