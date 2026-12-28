@@ -7,6 +7,8 @@ import { UnitProvider } from "@/contexts/UnitContext";
 import { ExportProvider } from "@/contexts/ExportContext";
 import { makeExportProviderValue } from "@/__tests__/helpers/renderWithExportProvider";
 import { chooseDownload } from "@/__tests__/helpers/downloadMenu";
+import { getBandColor } from "@/lib/bandPalette";
+import { OVERFLOW_BAND } from "@/lib/bands";
 
 // chen-bands-units, T13 — ServiceStatsTab now calls `useDisplayUnit()`
 // unconditionally (no legacy/new split here — this component always
@@ -81,6 +83,15 @@ describe("ServiceStatsTab", () => {
     expect(percentOf("service-stats-band-200")).toBe("30%");
     expect(percentOf("service-stats-band-400")).toBe("15%");
     expect(percentOf("service-stats-band--1")).toBe("55%");
+  });
+
+  it("F25: each bar is filled with the band colour of its index, the same colours as the map's band bar", () => {
+    render(<ServiceStatsTab result={result} scenarioId={1} modelId="p-median-us" />);
+    const fill = (testId: string) => screen.getByTestId(testId).querySelector("[data-band-fill]") as HTMLElement;
+    expect(fill("service-stats-band-200").style.backgroundColor).toBe(getBandColor(0));
+    expect(fill("service-stats-band-400").style.backgroundColor).toBe(getBandColor(1));
+    expect(fill("service-stats-band--1").style.backgroundColor).toBe(getBandColor(OVERFLOW_BAND));
+    expect(fill("service-stats-band-200").className).not.toContain("bg-primary");
   });
 
   it("F19: the intro defines a distance band as a focusable term", () => {

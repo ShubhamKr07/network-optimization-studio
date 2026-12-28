@@ -33,9 +33,9 @@ export function LineCard({ id, title, meta, xs, series, fmt, yMax, refLine, wide
         <ResponsiveContainer>
           <LineChart data={data} accessibilityLayer margin={{ top: 8, right: 12, bottom: 0, left: 0 }}>
             <CartesianGrid vertical={false} stroke="var(--chart-grid)" />
-            <XAxis dataKey="x" tick={{ fontSize: 11, fill: "var(--chart-axis-label)" }} minTickGap={32} />
-            <YAxis tick={{ fontSize: 11, fill: "var(--chart-axis-label)" }} tickFormatter={fmt} width={48} domain={[0, yMax ?? "auto"]} />
-            {refLine && <ReferenceLine y={refLine.y} stroke="hsl(var(--chart-5))" label={{ value: refLine.label, fontSize: 11, position: "insideTopRight" }} />}
+            <XAxis dataKey="x" tick={{ fontSize: 12, fill: "var(--chart-axis-label)" }} minTickGap={32} />
+            <YAxis tick={{ fontSize: 12, fill: "var(--chart-axis-label)" }} tickFormatter={fmt} width={48} domain={[0, yMax ?? "auto"]} />
+            {refLine && <ReferenceLine y={refLine.y} stroke="hsl(var(--chart-5))" label={{ value: refLine.label, fontSize: 12, position: "insideTopRight" }} />}
             <Tooltip content={({ active, payload, label }) => active && payload?.length ? (
               <div className="rounded-lg border border-border bg-popover p-2 text-xs shadow-md">
                 <div className="mb-1 text-muted-foreground">{label}</div>

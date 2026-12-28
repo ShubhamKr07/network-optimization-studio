@@ -34,6 +34,77 @@ beforeEach(() => {
   });
 });
 
+// MUX-15 (N10) — first run: no scenario exists until the student applies the import.
+describe("SuperNetworkImportDialog — first run (no scenario yet)", () => {
+  const created = { id: 9, name: "Imported network", modelId: "super-model", inputs: { products: [] } };
+  const creates = () => fetchMock.mock.calls.filter(([u, init]) => /\/api\/scenarios$/.test(String(u)) && (init as RequestInit | undefined)?.method === "POST");
+  function renderFirstRun() {
+    const onStarted = vi.fn(), onOpenChange = vi.fn();
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })}>
+        <SuperNetworkImportDialog open onOpenChange={onOpenChange} scenarioId={null} createInputs={{ products: [] }} isEmpty onApplied={onStarted} />
+      </QueryClientProvider>,
+    );
+    return { onStarted, onOpenChange };
+  }
+  beforeEach(() => {
+    fetchMock.mockImplementation(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url.includes("/network/import")) return json({ scenario: { ...scenario, id: 9 } });
+      if (/\/api\/scenarios$/.test(url) && init?.method === "POST") return json(created, 201);
+      throw new Error(`Unhandled fetch: ${url}`);
+    });
+  });
+
+  it("creates nothing while the dialog is open or a file is only chosen", async () => {
+    renderFirstRun();
+    await upload("{}");
+    expect(creates()).toHaveLength(0);
+    expect(calls()).toHaveLength(0);
+  });
+
+  it("Import creates the scenario, then imports into it (replace), then hands both to onStarted", async () => {
+    const { onStarted } = renderFirstRun();
+    await upload('{"products":[{"id":"p1"}]}');
+    await userEvent.click(screen.getByTestId("super-import-confirm"));
+    await waitFor(() => expect(onStarted).toHaveBeenCalledTimes(1));
+    expect(creates()).toHaveLength(1);
+    expect(String(calls()[0][0])).toMatch(/\/api\/scenarios\/9\/network\/import\?mode=replace$/);
+    expect(onStarted.mock.calls[0][0]).toMatchObject({ id: 9 });
+  });
+
+  it("a failed import keeps the created scenario for the retry instead of creating a second one", async () => {
+    let fail = true;
+    fetchMock.mockImplementation(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url.includes("/network/import")) return fail ? json({ error: "bad" }, 422) : json({ scenario: { ...scenario, id: 9 } });
+      if (/\/api\/scenarios$/.test(url) && init?.method === "POST") return json(created, 201);
+      throw new Error(`Unhandled fetch: ${url}`);
+    });
+    const { onStarted } = renderFirstRun();
+    await upload("{}");
+    await userEvent.click(screen.getByTestId("super-import-confirm"));
+    await screen.findByTestId("super-import-error");
+    fail = false;
+    await userEvent.click(screen.getByTestId("super-import-confirm"));
+    await waitFor(() => expect(onStarted).toHaveBeenCalled());
+    expect(creates()).toHaveLength(1);
+  });
+
+  it("a failed create is shown in the dialog and imports nothing", async () => {
+    fetchMock.mockImplementation(async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (/\/api\/scenarios$/.test(String(input)) && init?.method === "POST") return json({ error: "no" }, 500);
+      throw new Error(`Unhandled fetch: ${String(input)}`);
+    });
+    const { onStarted } = renderFirstRun();
+    await upload("{}");
+    await userEvent.click(screen.getByTestId("super-import-confirm"));
+    await screen.findByTestId("super-import-file-error");
+    expect(calls()).toHaveLength(0);
+    expect(onStarted).not.toHaveBeenCalled();
+  });
+});
+
 describe("SuperNetworkImportDialog", () => {
   it("cannot be closed while the import is pending, and the late success still applies", async () => {
     let release!: () => void;

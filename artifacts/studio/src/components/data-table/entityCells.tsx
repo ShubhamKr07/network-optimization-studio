@@ -62,7 +62,7 @@ export function DeleteRowButton({ label, onClick, disabled, testId }: { label: s
       disabled={disabled}
       title={disabled ? READ_ONLY_TITLE : undefined}
       data-testid={testId}
-      className="text-muted-foreground hover:text-destructive disabled:opacity-50 disabled:cursor-not-allowed"
+      className="inline-flex h-6 w-6 items-center justify-center text-muted-foreground hover:text-destructive disabled:opacity-50 disabled:cursor-not-allowed"
     >
       <X className="w-3.5 h-3.5" />
     </button>

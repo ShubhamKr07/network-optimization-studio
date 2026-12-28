@@ -481,7 +481,7 @@ export function DeliveryCostsTab({
         belowToolbar={<>
           {addRowUi}
           {addError && (
-            <p className="text-[11px] text-destructive mb-2" data-testid="text-add-deliverycost-error">
+            <p className="text-xs text-destructive mb-2" data-testid="text-add-deliverycost-error">
               {addError}
             </p>
           )}

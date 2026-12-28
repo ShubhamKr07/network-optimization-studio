@@ -258,7 +258,7 @@ export function DataTable<T>({
                   {sortable ? (
                     <button
                       type="button"
-                      className="inline-flex items-center gap-1 rounded-sm hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+                      className="inline-flex min-h-6 items-center gap-1 rounded-sm hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
                       onClick={() => cycleSort(c.id)}
                     >
                       {c.header}

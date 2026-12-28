@@ -593,7 +593,7 @@ function ScenarioRow({
             type="button"
             data-testid={`button-confirm-delete-${scenario.id}`}
             onClick={() => { onDelete(); setConfirmingDelete(false); }}
-            className="text-xs font-semibold text-danger hover:underline flex-shrink-0"
+            className="min-h-6 px-1 text-xs font-semibold text-danger hover:underline flex-shrink-0"
           >
             Delete
           </button>
@@ -601,7 +601,7 @@ function ScenarioRow({
             type="button"
             data-testid={`button-cancel-delete-${scenario.id}`}
             onClick={() => setConfirmingDelete(false)}
-            className="text-xs text-muted-foreground hover:text-foreground flex-shrink-0"
+            className="min-h-6 px-1 text-xs text-muted-foreground hover:text-foreground flex-shrink-0"
           >
             Cancel
           </button>

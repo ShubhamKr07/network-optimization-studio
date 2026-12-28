@@ -29,8 +29,8 @@ export function WatBotFeedback({ conversationId, messageId, onRepair }: {
       else setStage(helped ? "thanks" : "rephrase");
     } catch { setError("Could not send your feedback. Try again."); }
   };
-  if (stage === "thanks") return <p role="status" className="text-[11px] text-muted-foreground">Thanks for the feedback.</p>;
-  if (stage === "rephrase") return <p role="status" className="text-[11px] text-muted-foreground">Try asking again in your own words, and say which step you're stuck on.</p>;
+  if (stage === "thanks") return <p role="status" className="text-xs text-muted-foreground">Thanks for the feedback.</p>;
+  if (stage === "rephrase") return <p role="status" className="text-xs text-muted-foreground">Try asking again in your own words, and say which step you're stuck on.</p>;
   return (
     <div data-testid="watbot-feedback" className="flex flex-col gap-2 text-xs">
       <div className="flex items-center gap-2">
@@ -41,7 +41,7 @@ export function WatBotFeedback({ conversationId, messageId, onRepair }: {
       {stage === "reasons" && (
         <form className="flex flex-col gap-2 rounded-md border bg-background p-3" onSubmit={(e) => { e.preventDefault(); void send(false); }}>
           <fieldset className="flex flex-col gap-0.5">
-            <legend className="mb-1.5 font-mono text-[11px] tracking-widest text-muted-foreground">WHAT WENT WRONG?</legend>
+            <legend className="mb-1.5 font-mono text-xs tracking-widest text-muted-foreground">WHAT WENT WRONG?</legend>
             {REASONS.map(([value, label]) => (
               <label key={value} className="flex min-h-7 items-center gap-2 text-sm">
                 <input type="radio" name={`feedback-${messageId}`} checked={reason === value} onChange={() => setReason(value)} />{label}

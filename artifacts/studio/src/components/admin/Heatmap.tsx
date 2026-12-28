@@ -40,7 +40,7 @@ export function Heatmap({ rows, cols, counts, rowIds, colKeys, range }: {
         {cols.map((c) => {
           const short = SHORT[c] ?? c;
           return (
-            <span key={c} title={c} aria-label={c} className="text-center text-[11px] text-muted-foreground">
+            <span key={c} title={c} aria-label={c} className="text-center text-xs text-muted-foreground">
               {tiny ? TINY[short] ?? short : short}
             </span>
           );

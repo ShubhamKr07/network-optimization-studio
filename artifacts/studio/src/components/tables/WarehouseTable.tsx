@@ -2,7 +2,7 @@ import { formatCoord } from "@/lib/formatLocation";
 import { useRef, useState } from "react";
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from "@/components/ui/table";
 import { Input } from "@/components/ui/input";
-import { warehouseStatusPresentation } from "@/components/workspace/map/statusPresentation";
+import { warehouseStatusPresentation, statusSegment } from "@/components/workspace/map/statusPresentation";
 
 export interface WarehouseOverride { id: string; capacity?: number | null; status: "active" | "forced_open" | "inactive"; }
 
@@ -157,9 +157,7 @@ export function WarehouseTable({ warehouses, overrides, capacityMode, onChange, 
                         disabled={disabled}
                         title={disabled ? "Read-only while browsing result history." : undefined}
                         className={`px-2 py-1 transition-colors whitespace-nowrap ${
-                          status === s
-                            ? s === "forced_open" ? "bg-primary text-primary-foreground" : s === "inactive" ? "bg-foreground text-background" : "bg-secondary text-foreground"
-                            : "bg-card text-muted-foreground hover:bg-muted"
+                          status === s ? statusSegment[s].className : "bg-card text-muted-foreground hover:bg-muted"
                         } ${disabled ? "opacity-50 cursor-not-allowed" : ""}`}
                       >
                         {warehouseStatusPresentation[s].label}

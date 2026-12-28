@@ -130,7 +130,7 @@ export function EditCustomerDialog({
               data-testid="edit-customer-demand-slider"
             />
             {!demandEditable && (
-              <p className="text-[11px] text-muted-foreground" data-testid="edit-customer-demand-readonly-note">
+              <p className="text-xs text-muted-foreground" data-testid="edit-customer-demand-readonly-note">
                 Demand for this entity is fixed by the textbook dataset and can't be edited.
               </p>
             )}

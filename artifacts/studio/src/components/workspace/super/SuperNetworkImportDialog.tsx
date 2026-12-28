@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { useImportScenarioNetwork } from "@workspace/api-client-react";
+import { useCreateScenario, useImportScenarioNetwork } from "@workspace/api-client-react";
 import type { Scenario } from "@workspace/api-client-react";
 import { SUPER_NETWORK_MAX_BYTES } from "@workspace/import-schema";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
@@ -28,22 +28,27 @@ type Mode = "replace" | "merge";
 export interface SuperNetworkImportDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  scenarioId: number;
+  /** MUX-15 (N10) — null on the first-run screen: the scenario is created only when the import is applied. */
+  scenarioId: number | null;
+  /** First run only: the inputs of the scenario created on Import (it is passed to onApplied as the second argument). */
+  createInputs?: Record<string, unknown>;
   /** All seven tables empty: Replace needs no overwrite confirmation. */
   isEmpty: boolean;
-  onApplied: (scenario: Scenario) => void;
+  onApplied: (scenario: Scenario, created?: Scenario) => void;
   /** MPR-11 SF3 — a merge reads the SAVED row, so pending autosave writes land before the request. */
   beforeRequest?: () => Promise<void>;
 }
 
 /** JSON / CSV / XLSX import of a whole network document, parsed in the browser (POST /network/import; the body IS the document). */
-export function SuperNetworkImportDialog({ open, onOpenChange, scenarioId, isEmpty, onApplied, beforeRequest }: SuperNetworkImportDialogProps) {
+export function SuperNetworkImportDialog({ open, onOpenChange, scenarioId, createInputs, isEmpty, onApplied, beforeRequest }: SuperNetworkImportDialogProps) {
   const [parsed, setParsed] = useState<{ doc: Record<string, unknown>; kind: Kind; sources: Sources } | null>(null);
   const [fileErrors, setFileErrors] = useState<string[]>([]);
   const selection = useRef(0); // a slower read from an older selection must not overwrite a newer one
   const [mode, setMode] = useState<Mode>(isEmpty ? "replace" : "merge");
   const [confirmingOverwrite, setConfirmingOverwrite] = useState(false);
   const importMutation = useImportScenarioNetwork();
+  const createMutation = useCreateScenario();
+  const created = useRef<Scenario | null>(null); // first run: kept across a failed import so a retry does not create a second scenario
 
   // Re-seed on OPEN from the current isEmpty (a successful import flips it while closed).
   useEffect(() => { if (open) setMode(isEmpty ? "replace" : "merge"); }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -59,6 +64,7 @@ export function SuperNetworkImportDialog({ open, onOpenChange, scenarioId, isEmp
       setFileErrors([]);
       setConfirmingOverwrite(false);
       importMutation.reset();
+      created.current = null;
     }
     onOpenChange(next);
   }
@@ -90,16 +96,25 @@ export function SuperNetworkImportDialog({ open, onOpenChange, scenarioId, isEmp
   function handleConfirm() {
     if (!parsed) return;
     if (mode === "replace" && !isEmpty && !confirmingOverwrite) return setConfirmingOverwrite(true);
-    const send = () => importMutation.mutate(
-      { scenarioId, data: parsed.doc, params: { mode } },
+    const importInto = (id: number, first: Scenario | null) => importMutation.mutate(
+      { scenarioId: id, data: parsed.doc, params: { mode } },
       {
         onSuccess: ({ scenario }) => {
           toast({ title: "Network imported", description: `Network ${mode === "replace" ? "replaced" : "merged"}.` });
-          onApplied(scenario);
+          if (first) onApplied(scenario, first); else onApplied(scenario);
           finish(false);
         },
       },
     );
+    if (scenarioId == null) {
+      // First run: nothing exists yet, so make the scenario now (the student just pressed Import), then fill it.
+      if (created.current) return importInto(created.current.id, created.current);
+      return void createMutation.mutateAsync({ data: { name: "Imported network", modelId: "super-model", inputs: createInputs ?? {} } }).then(
+        c => { created.current = c; importInto(c.id, c); },
+        err => setFileErrors([describeWriteError(err)]),
+      );
+    }
+    const send = () => importInto(scenarioId, null);
     if (!beforeRequest) return send();
     beforeRequest().then(send, err => setFileErrors([describeWriteError(err)]));
   }
@@ -146,8 +161,8 @@ export function SuperNetworkImportDialog({ open, onOpenChange, scenarioId, isEmp
         </div>
         <DialogFooter>
           <Button variant="outline" size="sm" disabled={importMutation.isPending} onClick={() => handleOpenChange(false)}>Cancel</Button>
-          <Button size="sm" disabled={!parsed || importMutation.isPending} onClick={handleConfirm} data-testid="super-import-confirm">
-            {importMutation.isPending ? "Importing…" : confirmingOverwrite ? "Replace everything" : "Import"}
+          <Button size="sm" disabled={!parsed || importMutation.isPending || createMutation.isPending} onClick={handleConfirm} data-testid="super-import-confirm">
+            {importMutation.isPending || createMutation.isPending ? "Importing…" : confirmingOverwrite ? "Replace everything" : "Import"}
           </Button>
         </DialogFooter>
       </DialogContent>

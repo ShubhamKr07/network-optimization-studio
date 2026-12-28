@@ -10,7 +10,7 @@ export function WatBotHistory({ modelId, onPick, onNew }: { modelId: string; onP
       {data?.map((c) => (
         <button key={c.id} type="button" onClick={() => onPick(c.id)} className="min-h-11 rounded-md px-3 text-left text-sm hover:bg-muted">
           <span className="block truncate">{c.title}</span>
-          <span className="block text-[11px] text-muted-foreground">{new Date(c.updatedAt).toLocaleString()}</span>
+          <span className="block text-xs text-muted-foreground">{new Date(c.updatedAt).toLocaleString()}</span>
         </button>
       ))}
     </nav>

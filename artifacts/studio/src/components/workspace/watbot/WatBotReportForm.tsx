@@ -22,7 +22,7 @@ export function WatBotReportForm({ messageId, onDone, onCancel }: { messageId: n
       }}>
       <div className="font-serif text-base font-semibold">Report this answer</div>
       <fieldset className="flex flex-col gap-0.5">
-        <legend className="mb-1.5 font-mono text-[11px] tracking-widest text-muted-foreground">WHAT'S WRONG?</legend>
+        <legend className="mb-1.5 font-mono text-xs tracking-widest text-muted-foreground">WHAT'S WRONG?</legend>
         {REASONS.map(([value, label]) => (
           <label key={value} className="flex min-h-7 items-center gap-2 text-sm">
             <input type="radio" name={`reason-${messageId}`} checked={reason === value} onChange={() => setReason(value)} />{label}
@@ -37,7 +37,7 @@ export function WatBotReportForm({ messageId, onDone, onCancel }: { messageId: n
         <button type="submit" disabled={submit.isPending} className="h-8 rounded bg-primary px-3.5 text-xs font-semibold text-primary-foreground">Send Report</button>
         <button type="button" onClick={onCancel} className="h-8 rounded border px-3.5 text-xs">Cancel</button>
       </div>
-      <p className="text-[11px] text-muted-foreground">Sent with this conversation, the model tab you were on and the sources used.</p>
+      <p className="text-xs text-muted-foreground">Sent with this conversation, the model tab you were on and the sources used.</p>
     </form>
   );
 }

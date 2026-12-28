@@ -26,10 +26,10 @@ export function BarListCard({ id, title, meta, items, fmt, horizontal, valueHead
           <BarChart data={data} layout={horizontal ? "vertical" : "horizontal"} accessibilityLayer margin={{ top: 8, right: 16, bottom: 0, left: 0 }}>
             <CartesianGrid horizontal={!horizontal} vertical={!!horizontal} stroke="var(--chart-grid)" />
             {/* axes are direct children: Recharts 2 silently drops axes wrapped in a Fragment */}
-            {horizontal && <XAxis type="number" tick={{ fontSize: 11, fill: "var(--chart-axis-label)" }} tickFormatter={fmt} />}
+            {horizontal && <XAxis type="number" tick={{ fontSize: 12, fill: "var(--chart-axis-label)" }} tickFormatter={fmt} />}
             {horizontal && <YAxis type="category" dataKey="label" width={150} interval={0} tick={<LabelTick />} />}
-            {!horizontal && <XAxis dataKey="label" tick={{ fontSize: 11, fill: "var(--chart-axis-label)" }} minTickGap={24} />}
-            {!horizontal && <YAxis tick={{ fontSize: 11, fill: "var(--chart-axis-label)" }} tickFormatter={fmt} width={48} />}
+            {!horizontal && <XAxis dataKey="label" tick={{ fontSize: 12, fill: "var(--chart-axis-label)" }} minTickGap={24} />}
+            {!horizontal && <YAxis tick={{ fontSize: 12, fill: "var(--chart-axis-label)" }} tickFormatter={fmt} width={48} />}
             <Tooltip cursor={{ fill: "hsl(var(--muted))" }} content={({ active, payload }) => active && payload?.length ? (
               <div className="rounded-lg border border-border bg-popover p-2 text-xs shadow-md">
                 <div className="text-muted-foreground">{payload[0].payload.label}</div>

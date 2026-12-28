@@ -1,10 +1,8 @@
-/** DU-2.8 — quick P choices around the current value; manifests carry no default P. */
-export function pPresets(p: number, pMax: number): number[] {
+/** MUX-15 (N5) — fixed quick P choices up to pMax; they never move with P, so a P above the bound cannot reshuffle them. */
+const P_QUICK = [1, 2, 3, 4, 5, 7, 10, 15, 20, 25];
+export function pPresets(pMax: number): number[] {
   const hi = Math.max(1, pMax);
-  p = Math.min(p, hi); // a P above the bound still gets presets (they pull it back in range)
-  const out = new Set<number>();
-  for (let n = p - 2; n <= p + 2; n++) if (n >= 1 && n <= hi) out.add(n);
-  return [...out].sort((a, b) => a - b);
+  return P_QUICK.filter(n => n <= hi);
 }
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;

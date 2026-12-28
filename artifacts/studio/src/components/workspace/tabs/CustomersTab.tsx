@@ -12,6 +12,7 @@ import { useEntityFileMenus } from "@/components/data-table/useEntityFileMenus";
 import { placeColumns, placeSearch } from "@/components/data-table/entityColumns";
 import { HEADER } from "@/components/data-table/vocabulary";
 import { DeleteRowButton, DemandCell, READ_ONLY_TITLE, StatusToggle } from "@/components/data-table/entityCells";
+import { statusSegment } from "@/components/workspace/map/statusPresentation";
 
 // B5.2 — matches `addedCustomerSchema` in
 // artifacts/api-server/src/validation/inputs/pMedian.ts exactly (server-side
@@ -131,7 +132,7 @@ export interface CustomerRow {
 
 const CUSTOMER_STATUSES = ["active", "excluded"] as const;
 const customerStatusClass = (s: "active" | "excluded") =>
-  s === "excluded" ? "bg-foreground text-background" : "bg-secondary text-foreground";
+  s === "excluded" ? "bg-foreground text-background" : statusSegment.active.className;
 const BRAZIL_LOCK_TITLE = "Demand for this row is fixed by the textbook dataset and can't be edited.";
 
 export interface CustomerColumnCtx {

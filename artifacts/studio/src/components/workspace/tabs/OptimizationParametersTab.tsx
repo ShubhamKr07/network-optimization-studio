@@ -69,6 +69,8 @@ export interface OptimizationParametersTabProps {
    * Defaults to 50, unaffected for every existing model/caller that omits
    * it (p-median-us/brazil's real static max). */
   pMax?: number;
+  /** MUX-15 (N5) — how many sites can open, when the caller knows it; shown as "of N candidates" beside P. */
+  pCandidates?: number;
   /** MPR-10c (F1) — why the current P cannot be solved (more P than candidates, or more forced-open sites than P), shown under the slider. */
   pProblem?: string | null;
   /** MPR-10c (F4) — the first invalid parameter draft's message, or null. The caller blocks Run while it is set. */
@@ -283,7 +285,7 @@ function NumberDraftField({ id, testId, label, step, value, parse, error, onComm
         aria-invalid={invalid || undefined} aria-describedby={invalid ? `${id}-error` : undefined}
         onChange={e => { setDraft(e.target.value); const v = parse(e.target.value); if (v != null) { setInvalid(false); onCommit(v); } }}
         onBlur={() => setInvalid(parse(draft) == null)}
-        className="h-8 text-sm mt-1 font-mono" data-testid={testId}
+        className={`h-8 text-sm mt-1 font-mono ${invalid ? "border-destructive focus-visible:ring-destructive" : ""}`} data-testid={testId}
       />
       {invalid && <p id={`${id}-error`} role="alert" className="text-2xs text-destructive mt-1" data-testid={`${testId}-error`}>{error}</p>}
       <p className="text-2xs text-muted-foreground mt-1" data-testid={helpTestId}>{help}</p>
@@ -298,6 +300,7 @@ export function OptimizationParametersTab({
   // so callers are unaffected.
   p,
   pMax = 50,
+  pCandidates,
   pProblem,
   onDraftBlockChange,
   gap,
@@ -397,7 +400,10 @@ export function OptimizationParametersTab({
         <div className="space-y-2">
           <div className="flex items-center justify-between">
             <Label className="text-xs font-semibold text-foreground"><MetricLabel label="Warehouses to open (P)" /></Label>
-            <span className="text-sm font-bold text-[var(--text-primary)] font-mono" data-testid="text-p-value">{p}</span>
+            <span className="text-sm font-bold text-[var(--text-primary)] font-mono">
+              <span data-testid="text-p-value">{p}</span>
+              {pCandidates != null && <span className="ml-1 text-xs font-normal text-muted-foreground" data-testid="text-p-candidates">of {pCandidates} candidates</span>}
+            </span>
           </div>
           <Slider
             min={1}
@@ -410,7 +416,7 @@ export function OptimizationParametersTab({
             className="my-1"
           />
           <div className="flex gap-1.5 flex-wrap">
-            {pPresets(p, pMax).map(n => (
+            {pPresets(pMax).map(n => (
               <button
                 key={n}
                 type="button"
@@ -423,6 +429,15 @@ export function OptimizationParametersTab({
                 {n}
               </button>
             ))}
+            <button
+              type="button"
+              data-testid="button-p-use-max"
+              disabled={p === pMax}
+              onClick={() => onChange("p", pMax)}
+              className="text-xs px-2 py-0.5 min-h-6 rounded border border-border bg-card hover:border-primary disabled:opacity-50 disabled:hover:border-border"
+            >
+              Use Maximum
+            </button>
           </div>
           {pProblem && <p role="alert" className="text-2xs text-destructive" data-testid="text-p-problem">{pProblem}</p>}
         </div>
@@ -609,7 +624,7 @@ export function OptimizationParametersTab({
                       ? `Model 1, then Model 2 — find the maximum demand coverable within ${within}, then minimize average distance covering at least ${floor.toLocaleString()}${capClause}`
                       : "Choose an objective to solve.";
               return (
-                <p className="mt-1 text-[11px] text-muted-foreground" data-testid="derived-model-line">
+                <p className="mt-1 text-xs text-muted-foreground" data-testid="derived-model-line">
                   {text}
                 </p>
               );

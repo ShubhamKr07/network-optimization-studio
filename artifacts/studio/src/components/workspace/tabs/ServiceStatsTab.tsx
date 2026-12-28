@@ -23,6 +23,7 @@ import { DownloadMenu } from "@/components/data-table/DownloadMenu";
 import type { ColumnDef } from "@/components/data-table/types";
 import { EntityIdCell } from "@/components/tables/EntityIdCell";
 import type { EntityIdentity } from "@/lib/entityIdentity";
+import { getBandColor } from "@/lib/bandPalette";
 
 interface ServiceStatsTabProps {
   result: SolveResult | null;
@@ -363,17 +364,21 @@ export function ServiceStatsTab({
           {(() => {
             const boundaries = bandCoverage.filter(b => b.band !== OVERFLOW_BAND).map(b => b.band).sort((a, c) => a - c);
             const displayBands = boundaries.map(v => toDisplay(v, canonicalUnit));
-            return bandCoverage.map((b) => (
-              <div key={b.band} data-testid={`service-stats-band-${b.band}`} className="flex items-center gap-2 text-sm">
-                <span className="w-44 flex-shrink-0 font-mono">
-                  <BandLabel index={b.band === OVERFLOW_BAND ? OVERFLOW_BAND : boundaries.indexOf(b.band)} bands={displayBands} unit={distanceUnit} />
-                </span>
-                <div className="flex-1 bg-muted rounded h-3 overflow-hidden">
-                  <div className="bg-primary h-full" style={{ width: `${Math.min(b.percent, 100)}%` }} />
+            return bandCoverage.map((b) => {
+              const index = b.band === OVERFLOW_BAND ? OVERFLOW_BAND : boundaries.indexOf(b.band);
+              return (
+                <div key={b.band} data-testid={`service-stats-band-${b.band}`} className="flex items-center gap-2 text-sm">
+                  <span className="w-44 flex-shrink-0 font-mono">
+                    <BandLabel index={index} bands={displayBands} unit={distanceUnit} />
+                  </span>
+                  <div className="flex-1 bg-muted rounded h-3 overflow-hidden">
+                    {/* F25: the band's own colour, the same as the map's band bar. */}
+                    <div data-band-fill className="h-full" style={{ width: `${Math.min(b.percent, 100)}%`, backgroundColor: getBandColor(index) }} />
+                  </div>
+                  <span className="w-14 text-right font-mono">{b.percent}%</span>
                 </div>
-                <span className="w-14 text-right font-mono">{b.percent}%</span>
-              </div>
-            ));
+              );
+            });
           })()}
         </div>
       )}

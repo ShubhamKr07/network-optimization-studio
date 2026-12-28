@@ -42,7 +42,7 @@ export function Term({ term, children, ariaLabel }: { term: string; children?: R
       <Tooltip>
         <TooltipTrigger asChild>
           <button type="button" aria-label={ariaLabel} data-testid={`term-${term.toLowerCase().replace(/[^a-z]+/g, "-")}`}
-            className="underline decoration-dotted underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-sm">
+            className="inline-flex min-h-6 min-w-6 items-center justify-center underline decoration-dotted underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-sm">
             {children ?? term}
           </button>
         </TooltipTrigger>
@@ -81,7 +81,7 @@ export function ResultCard({ narrative, facts, metrics, details, askQuestion, no
         <div className="flex items-start gap-2">
           <button type="button" data-testid="result-card-summary-toggle" aria-expanded={open} aria-label={open ? "Collapse summary" : "Expand summary"}
             onClick={() => setOpen(o => !o)}
-            className="mt-0.5 rounded-sm text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+            className="mt-0.5 inline-flex min-h-6 min-w-6 items-center justify-center rounded-sm text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
             <Chevron className="size-4" aria-hidden="true" />
           </button>
           {open ? <p data-testid="output-map-narrative-summary" className="font-serif text-[13px] leading-snug">{narrative.text}</p>

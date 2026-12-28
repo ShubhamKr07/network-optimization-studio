@@ -253,6 +253,28 @@ describe("Workspace header — settings, chip, shortcuts (MPR-4b)", () => {
     expect(within(screen.getByRole("group", { name: "Runs of this scenario" })).queryByTestId("button-save-as-scenario")).toBeNull();
   });
 
+  it("N7: stepping back shows the viewed run's P in the chip, and the strip does not repeat the older-run banner", () => {
+    const result = { status: "optimal" as const, objective: 1, runTimeSec: 0.1, quality: "Proven optimal", edges: [], metrics: {}, details: {}, solverUsed: "CBC", infeasibilityReason: null };
+    mockSolveScenario.mutate.mockImplementation((_v: unknown, opts: { onSuccess: (j: { jobId: number }) => void }) => opts.onSuccess({ jobId: 7 }));
+    mockUseGetSolveJob.mockImplementation(((_s: number, jobId: number) => (jobId ? { data: { id: 7, status: "succeeded" } } : { data: undefined })) as never);
+    mockScenario(unsolvedScenario);
+    const view = renderWorkspace();
+    const solveAt = (p: number, objective: number) => {
+      fireEvent.click(screen.getByTestId("button-run-optimizer"));
+      mockScenario({ ...unsolvedScenario, inputs: { ...pmedianInputs, p }, result: { ...result, objective }, stale: false } as never);
+      view.rerender(<Workspace modelId="p-median-us" userEmail="student@example.com" />);
+    };
+    solveAt(1, 1);
+    solveAt(3, 2);
+    expect(screen.getByTestId("scenario-chip-p")).toHaveTextContent("P 3");
+    fireEvent.click(screen.getByTestId("button-result-back"));
+    expect(screen.getByTestId("scenario-chip-p")).toHaveTextContent("P 1");
+    // one visible message: the banner owns it, the strip keeps a screen-reader copy only
+    const strip = screen.getByTestId("run-optimizer-reason");
+    expect(strip.querySelector(".sr-only")).not.toBeNull();
+    expect(screen.getByTestId("older-run-banner")).toHaveTextContent("You're viewing run 1 of 2");
+  });
+
   it("a refetch that returns a NEW object for the same result is not a second run (MPR-10c F5)", () => {
     const mk = () => ({ status: "optimal" as const, objective: 1, runTimeSec: 0.1, quality: "Proven optimal", edges: [], metrics: {}, details: {}, solverUsed: "CBC", infeasibilityReason: null });
     const solved = (result: ReturnType<typeof mk>, solvedAt: string) => ({ ...unsolvedScenario, result, solvedAt, resultRunId: 5, stale: false }) as never;

@@ -50,16 +50,16 @@ export function WatBotPanel(props: {
       <header className="flex h-11 items-center gap-2 border-b pl-3.5 pr-2">
         <WatBotGlyph className="size-3.5" />
         <b className="font-serif text-sm">WatBot</b>
-        {unavailable && <span className="rounded border border-warning-border bg-warning-bg px-2 text-[11px] font-semibold text-warning">Unavailable</span>}
-        {(studentLimited || projectLimited) && <span className="rounded border border-warning-border bg-warning-bg px-2 text-[11px] font-semibold text-warning">Limit reached</span>}
+        {unavailable && <span className="rounded border border-warning-border bg-warning-bg px-2 text-xs font-semibold text-warning">Unavailable</span>}
+        {(studentLimited || projectLimited) && <span className="rounded border border-warning-border bg-warning-bg px-2 text-xs font-semibold text-warning">Limit reached</span>}
         <span className="flex-1" />
         <button type="button" aria-label="Conversation history" disabled={!!props.busy} onClick={props.onOpenHistory} className="grid size-8 place-items-center rounded hover:bg-muted"><History className="size-4" aria-hidden="true" /></button>
         <button type="button" aria-label="Close WatBot panel" onClick={props.onClose} className="grid size-8 place-items-center rounded hover:bg-muted"><X className="size-4" aria-hidden="true" /></button>
       </header>
       {chip && contextOn && (
         <div className="flex items-center gap-1.5 border-b bg-muted/50 px-3.5 py-2">
-          <span className="flex-shrink-0 font-mono text-[11px] tracking-widest text-muted-foreground">LOOKING AT</span>
-          <span title={chip.label} className="inline-flex h-6 min-w-0 items-center gap-1 rounded-full border px-2 font-mono text-[11px]">
+          <span className="flex-shrink-0 font-mono text-xs tracking-widest text-muted-foreground">LOOKING AT</span>
+          <span title={chip.label} className="inline-flex h-6 min-w-0 items-center gap-1 rounded-full border px-2 font-mono text-xs">
             <span className="truncate">{chip.label}</span>
             <button type="button" aria-label="Remove context" onClick={() => setContextOn(false)} className="ml-1 grid size-6 flex-shrink-0 place-items-center"><X className="size-3" aria-hidden="true" /></button>
           </span>
@@ -82,7 +82,7 @@ export function WatBotPanel(props: {
             value={draft} onChange={(e) => setDraft(e.target.value)} className="h-9 min-w-0 flex-1 rounded-md border px-3 text-sm placeholder:text-muted-foreground disabled:bg-muted" />
           <button type="submit" aria-label="Send question" disabled={inputDisabled} className="size-9 rounded-md bg-primary text-primary-foreground disabled:bg-muted disabled:text-muted-foreground">↵</button>
         </div>
-        <p className="mt-1.5 text-[11px] text-muted-foreground">Answers come from the course materials and cite them.</p>
+        <p className="mt-1.5 text-xs text-muted-foreground">Answers come from the course materials and cite them.</p>
       </form>
     </aside>
   );

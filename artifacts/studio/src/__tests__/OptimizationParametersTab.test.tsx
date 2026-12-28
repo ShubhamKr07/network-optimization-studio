@@ -234,8 +234,8 @@ describe("OptimizationParametersTab — pMax (Chapter 9 JADE, T11)", () => {
     render(<OptimizationParametersTab {...baseProps} onChange={vi.fn()} />);
     const thumb = screen.getByTestId("slider-p-value").querySelector('[role="slider"]');
     expect(thumb).toHaveAttribute("aria-valuemax", "50");
-    // DU-2.8 — quick-selects are P±2 (p=3 -> 1..5), clamped to 1..pMax.
-    for (const n of [1, 2, 3, 4, 5]) expect(screen.getByTestId(`button-p-quick-${n}`)).toBeInTheDocument();
+    // MUX-15 (N5) — fixed quick-selects, bounded by pMax and independent of P.
+    for (const n of [1, 2, 3, 4, 5, 7, 10, 15, 20, 25]) expect(screen.getByTestId(`button-p-quick-${n}`)).toBeInTheDocument();
     expect(screen.queryByTestId("button-p-quick-6")).not.toBeInTheDocument();
   });
 
@@ -252,9 +252,54 @@ describe("OptimizationParametersTab — pMax (Chapter 9 JADE, T11)", () => {
 
   it("hides quick-select values above pMax", () => {
     render(<OptimizationParametersTab {...baseProps} p={4} pMax={5} onChange={vi.fn()} />);
-    for (const n of [2, 3, 4, 5]) expect(screen.getByTestId(`button-p-quick-${n}`)).toBeInTheDocument();
-    expect(screen.queryByTestId("button-p-quick-6")).not.toBeInTheDocument();
-    expect(screen.queryByTestId("button-p-quick-1")).not.toBeInTheDocument();
+    for (const n of [1, 2, 3, 4, 5]) expect(screen.getByTestId(`button-p-quick-${n}`)).toBeInTheDocument();
+    expect(screen.queryByTestId("button-p-quick-7")).not.toBeInTheDocument();
+  });
+
+  // MUX-15 (N5) — P above the candidate count: the label says how many there are, the chips never move, one click snaps back.
+  it("N5: labels P 'of N candidates' only when the caller knows the candidate count", () => {
+    const { rerender } = render(<OptimizationParametersTab {...baseProps} pMax={26} pCandidates={26} onChange={vi.fn()} />);
+    expect(screen.getByTestId("text-p-candidates")).toHaveTextContent("of 26 candidates");
+    rerender(<OptimizationParametersTab {...baseProps} pMax={26} onChange={vi.fn()} />);
+    expect(screen.queryByTestId("text-p-candidates")).toBeNull();
+  });
+  it("N5: the quick-pick chips are the same for every P", () => {
+    const chips = (p: number) => {
+      const { unmount } = render(<OptimizationParametersTab {...baseProps} p={p} pMax={26} pCandidates={26} onChange={vi.fn()} />);
+      const ids = screen.getAllByTestId(/^button-p-quick-\d+$/).map(b => b.getAttribute("data-testid"));
+      unmount();
+      return ids;
+    };
+    expect(chips(3)).toEqual(chips(20));
+    expect(chips(3)).toEqual(chips(30)); // P above the bound too
+  });
+  it("N5: Use Maximum snaps P to the maximum, also from above it", () => {
+    const onChange = vi.fn();
+    render(<OptimizationParametersTab {...baseProps} p={30} pMax={26} pCandidates={26} onChange={onChange} />);
+    const snap = screen.getByTestId("button-p-use-max");
+    expect(snap).toHaveTextContent("Use Maximum");
+    fireEvent.click(snap);
+    expect(onChange).toHaveBeenCalledWith("p", 26);
+  });
+  it("N5: Use Maximum is disabled when P is already the maximum", () => {
+    render(<OptimizationParametersTab {...baseProps} p={26} pMax={26} pCandidates={26} onChange={vi.fn()} />);
+    expect(screen.getByTestId("button-p-use-max")).toBeDisabled();
+  });
+
+  // MUX-15 (N6) — an invalid Max time says so on the field itself.
+  it("N6: an invalid Max time gets a red border, aria-invalid and its message inside the field's container", () => {
+    render(<OptimizationParametersTab {...baseProps} onChange={vi.fn()} />);
+    const time = screen.getByTestId("input-time-limit");
+    expect(time).not.toHaveAttribute("aria-invalid");
+    fireEvent.change(time, { target: { value: "2" } });
+    fireEvent.blur(time);
+    expect(time).toHaveAttribute("aria-invalid", "true");
+    expect(time.className).toContain("border-destructive");
+    const msg = screen.getByTestId("input-time-limit-error");
+    expect(time).toHaveAttribute("aria-describedby", msg.id);
+    expect(time.parentElement).toContainElement(msg);
+    // directly under the field: the message is the input's next sibling, before the help line
+    expect(time.nextElementSibling).toBe(msg);
   });
 });
 
@@ -345,7 +390,7 @@ describe("OptimizationParametersTab — Chen coverage model (C4.12)", () => {
     render(<OptimizationParametersTab {...chenCoverageProps} p={25} onChange={vi.fn()} />);
     const thumb = screen.getByTestId("slider-p-value").querySelector('[role="slider"]');
     expect(thumb).toHaveAttribute("aria-valuemax", "25");
-    for (const n of [23, 24, 25]) expect(screen.getByTestId(`button-p-quick-${n}`)).toBeInTheDocument();
+    for (const n of [20, 25]) expect(screen.getByTestId(`button-p-quick-${n}`)).toBeInTheDocument();
     expect(screen.queryByTestId("button-p-quick-26")).not.toBeInTheDocument();
   });
 
@@ -613,11 +658,11 @@ describe("Adjust Cost Table (delivery-teaching-us)", () => {
   // Radix <Slider data-testid="slider-p-value" max={pMax}> whose max lives as
   // aria-valuemax on the child [role="slider"] thumb, plus quick-pick
   // buttons P±2 clamped to pMax (DU-2.8). There is no "input-p".
-  it("caps the P slider at 33 and clamps the quick-picks to it (p=33 -> 31..33)", () => {
+  it("caps the P slider at 33 and clamps the quick-picks to it", () => {
     render(<OptimizationParametersTab {...deliveryProps} p={33} />);
     const thumb = screen.getByTestId("slider-p-value").querySelector('[role="slider"]');
     expect(thumb).toHaveAttribute("aria-valuemax", "33");
-    for (const n of [31, 32, 33]) expect(screen.getByTestId(`button-p-quick-${n}`)).toBeInTheDocument();
+    expect(screen.getByTestId("button-p-quick-25")).toBeInTheDocument();
     expect(screen.queryByTestId("button-p-quick-34")).not.toBeInTheDocument();
   });
 });

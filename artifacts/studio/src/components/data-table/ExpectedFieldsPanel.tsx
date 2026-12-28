@@ -48,7 +48,7 @@ export function ExpectedFieldsPanel({ entity, modelId }: { entity: ImportEntity;
     <details className="text-xs" data-testid={`expected-fields-${entity}`}>
       <summary className="cursor-pointer px-2 py-1 text-muted-foreground">Expected fields</summary>
       <div className="space-y-2 px-2 pb-2">
-        <table className="w-full text-[11px]">
+        <table className="w-full text-xs">
           <thead>
             <tr className="text-left text-muted-foreground">
               <th className="pr-2 font-medium">CSV column</th>

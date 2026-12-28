@@ -172,7 +172,7 @@ export function MapDetailsCard({ entity, anchor, markerSize, containerSize, onCl
               </button>
             ))}
           </div>
-          <div className="border-t border-border px-3 py-1.5 text-[11px] text-muted-foreground" data-testid="map-details-footer">
+          <div className="border-t border-border px-3 py-1.5 text-xs text-muted-foreground" data-testid="map-details-footer">
             Right-click for {actions.map((a) => a.label.replace("…", "")).join(" · ")}
           </div>
         </>

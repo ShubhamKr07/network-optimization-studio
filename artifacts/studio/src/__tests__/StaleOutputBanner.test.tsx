@@ -47,6 +47,8 @@ describe("NoResultsNotice — disabled reason (MPF-1, F8)", () => {
     render(<NoResultsNotice onRunOptimizer={vi.fn()} disabledReason="Solving… (started 4 s ago)" />);
     expect(screen.getByTestId("button-no-results-run-optimizer")).toBeDisabled();
     expect(screen.getByTestId("no-results-reason")).toHaveTextContent("Solving… (started 4 s ago)");
+    // MUX-15 (N4): the strip is the visible home of the reason; this copy is for screen readers only.
+    expect(screen.getByTestId("no-results-reason")).toHaveClass("sr-only");
   });
   it("without a reason the button is enabled and no reason renders", () => {
     render(<NoResultsNotice onRunOptimizer={vi.fn()} />);

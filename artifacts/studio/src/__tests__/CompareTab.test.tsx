@@ -1335,3 +1335,23 @@ describe("MUX-10 Compare across distance methods", () => {
     expect(screen.queryByTestId("cost-summary-compare-distance-method-1")).not.toBeInTheDocument();
   });
 });
+
+describe("MUX-15 N9 Compare label column and picker alignment", () => {
+  const a = scenario({ id: 201, name: "PM A", modelId: "p-median-us", result: { ...result } });
+  const b = scenario({ id: 202, name: "PM B", modelId: "p-median-us", result: { ...result, objective: 999 } });
+
+  it("the metric label cells are left-aligned and at least 240px wide (15rem), so labels do not wrap", () => {
+    renderTab({ scenarios: [a, b], modelId: "p-median-us" });
+    fireEvent.click(compareToggle("compare-toggle-202").querySelector("input")!);
+    const labelCell = screen.getByText("Warehouses opened (P)").closest("td")!;
+    expect(labelCell).toHaveClass("text-left", "min-w-60");
+    expect(labelCell.className).toContain("whitespace-nowrap");
+  });
+
+  it("the picker's checkbox rows sit on one aligned grid with 24px rows", () => {
+    renderTab({ scenarios: [a, b], modelId: "p-median-us" });
+    const grid = screen.getByTestId("compare-picker-grid");
+    expect(grid).toHaveClass("grid");
+    for (const id of [201, 202]) expect(compareToggle(`compare-toggle-${id}`)).toHaveClass("min-h-6");
+  });
+});

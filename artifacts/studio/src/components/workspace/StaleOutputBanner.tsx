@@ -36,7 +36,7 @@ export function NoResultsNotice({ onRunOptimizer, disabledReason }: { onRunOptim
       <Button size="sm" onClick={onRunOptimizer} disabled={!!disabledReason} data-testid="button-no-results-run-optimizer">
         Run Optimizer
       </Button>
-      {disabledReason && <p className="text-xs text-[color:var(--text-muted)] max-w-sm" data-testid="no-results-reason">{disabledReason}</p>}
+      {disabledReason && <p className="sr-only" data-testid="no-results-reason">{disabledReason}</p>}
     </div>
   );
 }

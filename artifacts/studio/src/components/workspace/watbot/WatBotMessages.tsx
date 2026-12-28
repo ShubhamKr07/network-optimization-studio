@@ -32,7 +32,7 @@ export function WatBotMessages({ items, pending, onStop, feedback }: {
       {pending?.queued && <Pill>WatBot is busy — you're number {pending.queued} in line</Pill>}
       {pending?.searching && <Pill>Searching {pending.searching}…</Pill>}
       {pending && (
-        <div className="flex items-center justify-between gap-3 text-[11px] text-muted-foreground">
+        <div className="flex items-center justify-between gap-3 text-xs text-muted-foreground">
           <span className="inline-flex h-6 items-center rounded-full border border-dashed px-2.5 font-mono">checking source…</span>
           <button type="button" aria-label="Stop generating" data-testid="watbot-stop" onClick={onStop} className="h-8 rounded border px-3 text-xs">Stop</button>
         </div>
@@ -42,7 +42,7 @@ export function WatBotMessages({ items, pending, onStop, feedback }: {
 }
 
 function Pill({ children }: { children: React.ReactNode }) {
-  return <div role="status" className="self-start rounded-full bg-muted px-3 py-1 text-[11px] text-muted-foreground">{children}</div>;
+  return <div role="status" className="self-start rounded-full bg-muted px-3 py-1 text-xs text-muted-foreground">{children}</div>;
 }
 
 function Message({ item }: { item: ChatItem }) {
@@ -52,7 +52,7 @@ function Message({ item }: { item: ChatItem }) {
     return <div data-role="student" className="max-w-[300px] self-end rounded-md bg-muted px-3 py-2 text-sm">{item.blocks[0]?.text}</div>;
   }
   if (item.kind === "notice") {
-    return <div data-role="notice" className="self-start rounded-full bg-muted/60 px-3 py-1 text-[11px] text-muted-foreground">{item.blocks[0]?.text}</div>;
+    return <div data-role="notice" className="self-start rounded-full bg-muted/60 px-3 py-1 text-xs text-muted-foreground">{item.blocks[0]?.text}</div>;
   }
   // A tutor row with no forwarded blocks (stopped early, failed, refused) exists only to carry
   // usage (D22); its notice row says what happened, so it renders nothing itself.
@@ -60,19 +60,19 @@ function Message({ item }: { item: ChatItem }) {
   const cited = item.blocks.some((b) => b.citations.length > 0);
   return (
     <div data-role="tutor" className="rounded-md border border-primary/30 bg-primary/5 px-3.5 py-2.5 text-sm leading-relaxed">
-      <div className="mb-1 font-mono text-[11px] font-semibold tracking-widest text-foreground">WATBOT</div>
+      <div className="mb-1 font-mono text-xs font-semibold tracking-widest text-foreground">WATBOT</div>
       {item.blocks.map((b, i) => (
         <p key={i} className="mb-1 last:mb-0">{b.text}{" "}{b.citations.map((c, j) => <CitationChip key={j} c={c} saved={!!item.id} />)}</p>
       ))}
       {cited && item.id && !reported && (
         <div className="mt-1.5 flex justify-end">
-          <button type="button" aria-expanded={reporting} onClick={() => setReporting((r) => !r)} className="inline-flex h-8 items-center gap-1 text-[11px] font-semibold underline">
+          <button type="button" aria-expanded={reporting} onClick={() => setReporting((r) => !r)} className="inline-flex h-8 items-center gap-1 text-xs font-semibold underline">
             <Flag className="size-3" aria-hidden="true" />Report This Answer
           </button>
         </div>
       )}
       {reporting && item.id && <WatBotReportForm messageId={item.id} onDone={() => { setReporting(false); setReported(true); }} onCancel={() => setReporting(false)} />}
-      {reported && <p role="status" className="mt-1.5 text-[11px]">Thanks — reported. Your conversation continues.</p>}
+      {reported && <p role="status" className="mt-1.5 text-xs">Thanks — reported. Your conversation continues.</p>}
     </div>
   );
 }
@@ -86,7 +86,7 @@ function CitationChip({ c, saved }: { c: WatBotCitation; saved: boolean }) {
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
         <button type="button" aria-label={`Source: ${c.label}`} data-testid="watbot-citation-chip"
-          className="inline-flex h-6 items-center gap-1 rounded-full border bg-background px-2 align-middle font-mono text-[11px]">
+          className="inline-flex h-6 items-center gap-1 rounded-full border bg-background px-2 align-middle font-mono text-xs">
           <BookOpen className="size-2.5" aria-hidden="true" />{c.label}
         </button>
       </PopoverTrigger>

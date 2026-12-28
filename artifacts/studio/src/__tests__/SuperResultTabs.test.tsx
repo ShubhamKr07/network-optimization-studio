@@ -100,6 +100,7 @@ vi.mock("@workspace/api-client-react", () => ({
 
 
 import { Workspace } from "@/pages/Workspace";
+import { getBandColor } from "@/lib/bandPalette";
 
 const solved = { ...scenario, result: JSON.parse(fs.readFileSync(path.resolve(__dirname, "fixtures/superResultP3.json"), "utf8")) };
 const A = solved.result.details.assignments as { flow: number; distanceMi: number }[];
@@ -153,6 +154,18 @@ describe("MPR-8a: Super Model result tabs (committed real P=3 solve)", () => {
     expect(screen.getByTestId("text-assignments-count")).toHaveTextContent("400 customer–products");
     pick("product", "Family 1");
     expect(screen.getByTestId("text-assignments-count")).toHaveTextContent("100 of 400 customer–products");
+  });
+
+  it("F25: the Service levels bars use the band colours, in the order of their distances", () => {
+    grids.current = ["openWarehouses", "costSummary", "flows", "assignments", "serviceStats"];
+    renderSolved();
+    fireEvent.click(screen.getByTestId("sidebar-output-service-stats"));
+    const rows = screen.getAllByTestId(/^service-levels-within\d+$/);
+    expect(rows.length).toBeGreaterThan(1);
+    rows.forEach((row, i) => {
+      const fill = row.querySelector("[data-band-fill]") as HTMLElement;
+      expect(fill.style.backgroundColor).toBe(getBandColor(i));
+    });
   });
 
   it("Service levels: within 400 mi equals the demand share computed from the assignments", () => {

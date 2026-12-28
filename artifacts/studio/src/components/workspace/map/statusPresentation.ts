@@ -26,3 +26,11 @@ export const warehouseStatusPresentation: Record<
   forced_open: { label: "Force open", marker: "filled" },
   inactive: { label: "Excluded", marker: "dashed" },
 };
+
+/** MUX-15 (F31) — the SELECTED segment of a status control. Tokens, not colours: the contrast test measures them in both themes.
+ *  Candidate was secondary-on-card (about 1.1:1); the muted-foreground fill is the quiet, readable one. */
+export const statusSegment: Record<WhStatus, { className: string; bgToken: string; fgToken: string }> = {
+  active: { className: "bg-muted-foreground text-background", bgToken: "muted-foreground", fgToken: "background" },
+  forced_open: { className: "bg-primary text-primary-foreground", bgToken: "primary", fgToken: "primary-foreground" },
+  inactive: { className: "bg-foreground text-background", bgToken: "foreground", fgToken: "background" },
+};

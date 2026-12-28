@@ -138,7 +138,7 @@ export function FilterMenu<T>({
                     );
                   })}
                   {(distinctValuesByKey[descriptor.key] ?? []).length === 0 && (
-                    <p className="text-[11px] text-muted-foreground">No values.</p>
+                    <p className="text-xs text-muted-foreground">No values.</p>
                   )}
                 </div>
               )}
@@ -185,7 +185,7 @@ export function FilterMenu<T>({
         })}
 
         <div className="flex items-center justify-between pt-2 border-t">
-          <span className="text-[11px] text-muted-foreground" data-testid="text-filter-count">
+          <span className="text-xs text-muted-foreground" data-testid="text-filter-count">
             {filteredCount} of {totalCount}
           </span>
           <Button

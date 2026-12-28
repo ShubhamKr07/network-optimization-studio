@@ -40,7 +40,7 @@ export function TablePager({ page, pageCount, total, onPageChange, testIds = {},
       >
         Previous
       </Button>
-      <span className="font-mono text-[11px] text-muted-foreground" data-testid={testIds.indicator}>
+      <span className="font-mono text-xs text-muted-foreground" data-testid={testIds.indicator}>
         Page {page} of {pageCount}
       </span>
       <Button

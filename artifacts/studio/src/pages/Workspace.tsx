@@ -2853,6 +2853,7 @@ export function Workspace({ modelId, userEmail, writeLimitBytes = MAX_IMPORT_BYT
   // SM-7 (D3) — a Super Model entity delete waits for this confirmation,
   // which states how many referencing rows go with it.
   const [superImportOpen, setSuperImportOpen] = useState(false);
+  const [superFirstRunImportOpen, setSuperFirstRunImportOpen] = useState(false);
   const [superRoadOpen, setSuperRoadOpen] = useState(false);
   const [superFitKey, setSuperFitKey] = useState(0);
   // OQ7 — Super's Import network / Export: beside Filter on its table tabs (never when no table is mounted:
@@ -3526,6 +3527,7 @@ export function Workspace({ modelId, userEmail, writeLimitBytes = MAX_IMPORT_BYT
     // max-coverage-us cap and would otherwise stop matching this
     // occurrence if it were split across lines.
     pMax,
+    pCandidates: candidateCount,
     pProblem: pLimit?.short ?? null,
     onDraftBlockChange: setParamDraftBlock,
     // CH4OS — the student's objective (any floor) and its writer; the model line
@@ -4742,7 +4744,8 @@ export function Workspace({ modelId, userEmail, writeLimitBytes = MAX_IMPORT_BYT
             {currentScenario && (
               <ScenarioChip
                 name={currentScenario.name}
-                p={activeModelManifest?.capabilities?.supportsP ? (pFromInputs(currentScenario.inputs as Record<string, unknown> | null) ?? null) : null}
+                // MUX-15 (N7): while stepping through older runs the chip shows that run's P, not the current inputs'.
+                p={activeModelManifest?.capabilities?.supportsP ? (pFromInputs((isBrowsingHistoryNow ? displayedInputs : currentScenario.inputs) as Record<string, unknown> | null) ?? null) : null}
                 solving={solveActive && solveScenarioId === currentScenario.id ? { seconds: solveSeconds } : null}
                 onShowProgress={() => setOverlayHidden(false)}
                 autosaveSlot={<AutosaveIndicator state={autosave} onRetry={() => {
@@ -4864,7 +4867,8 @@ export function Workspace({ modelId, userEmail, writeLimitBytes = MAX_IMPORT_BYT
                       {modelId === "super-model" ? (
                         <>
                           <SuperSampleStart createInputs={defaultInputsForModel(modelId)} onStarted={handleSampleStarted} />
-                          <Button size="sm" variant="outline" onClick={handleCreateScenario} data-testid="button-create-first-scenario">
+                          {/* N10: opens the import dialog; the scenario is created only when the import is applied. */}
+                          <Button size="sm" variant="outline" onClick={() => setSuperFirstRunImportOpen(true)} data-testid="button-import-first-file">
                             Import a File
                           </Button>
                         </>
@@ -4963,6 +4967,16 @@ export function Workspace({ modelId, userEmail, writeLimitBytes = MAX_IMPORT_BYT
 
       {/* SM-7 (D3) — cascade-delete confirmation. Workspace has one
           unconditional return, so this is always reachable. */}
+      {modelId === "super-model" && !currentScenario && (
+        <SuperNetworkImportDialog
+          open={superFirstRunImportOpen}
+          onOpenChange={setSuperFirstRunImportOpen}
+          scenarioId={null}
+          createInputs={defaultInputsForModel(modelId)}
+          isEmpty
+          onApplied={(imported, created) => { if (created) handleSampleStarted(created, imported); }}
+        />
+      )}
       {modelId === "super-model" && currentScenario && (
         <SuperNetworkImportDialog
           open={superImportOpen}
@@ -5027,7 +5041,7 @@ export function Workspace({ modelId, userEmail, writeLimitBytes = MAX_IMPORT_BYT
                 data-testid="input-new-scenario-name"
               />
             </div>
-            <p className="text-[11px] text-muted-foreground">
+            <p className="text-xs text-muted-foreground">
               {activeModelManifest?.capabilities?.supportsP
                 ? "Change P and other settings later under Optimization parameters."
                 : "Change settings later under Optimization parameters."}

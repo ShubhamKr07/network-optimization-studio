@@ -575,3 +575,15 @@ describe("Workspace — empty super scenario Run reason (MPF-9, N2)", () => {
     expect(screen.getByTestId("super-import-file")).toBeInTheDocument();
   });
 });
+
+describe("MUX-15 N10 first-run Import a File", () => {
+  it("opens the import dialog and creates no scenario (the dialog creates it on Import)", () => {
+    mockUseGetScenario.mockReturnValue({ data: undefined } as never);
+    mockUseListScenarios.mockReturnValue({ data: [] } as never);
+    renderWorkspace();
+    fireEvent.click(screen.getByTestId("button-import-first-file"));
+    expect(screen.getByTestId("super-import-file")).toBeInTheDocument();
+    expect(mockCreateScenario.mutate).not.toHaveBeenCalled();
+    expect(mockCreateScenario.mutateAsync).not.toHaveBeenCalled();
+  });
+});

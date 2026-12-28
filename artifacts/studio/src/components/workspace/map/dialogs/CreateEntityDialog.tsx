@@ -737,7 +737,7 @@ function TableCreateEntityDialog({
                 />,
               )}
           {error && (
-            <p className="text-[11px] text-destructive" data-testid="create-entity-error">
+            <p className="text-xs text-destructive" data-testid="create-entity-error">
               {error}
             </p>
           )}

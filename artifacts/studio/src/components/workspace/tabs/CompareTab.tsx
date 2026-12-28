@@ -63,7 +63,7 @@ function compareColumns(scenarios: Array<{ id: number; name: string }>, currentI
       sortable: false,
       kind: "text",
       filter: false,
-      cellClassName: "text-muted-foreground",
+      cellClassName: "min-w-60 whitespace-nowrap text-left text-muted-foreground", // MUX-15 (N9): labels never wrap
       value: r => (typeof r.label === "string" ? r.label : r.csvLabel),
       cell: r => (typeof r.label === "string" ? <MetricLabel label={r.label} /> : r.label),
     },
@@ -159,14 +159,14 @@ export function CompareTab({ scenarioId, modelId, scenarios = [], isBrowsingHist
           Return to the latest result to compare scenarios.
         </p>
       )}
-      <div className="flex flex-wrap gap-x-4 gap-y-1">
+      <div className="grid grid-cols-[repeat(auto-fill,minmax(15rem,1fr))] gap-x-4 gap-y-1" data-testid="compare-picker-grid">
         {sameModelScenarios.map(s => {
           const pinned = s.id === scenarioId;
           const checked = pinned || selectedIds.includes(s.id);
           const { eligible, hint } = compareEligibility(s);
           const disabled = pinned || isBrowsingHistory || (!checked && (!eligible || selectedIds.length >= MAX_COMPARE));
           return (
-            <label key={s.id} className="flex items-center gap-1 text-xs" data-testid={`compare-toggle-${s.id}`}>
+            <label key={s.id} className="flex min-h-6 items-center gap-1.5 text-xs" data-testid={`compare-toggle-${s.id}`}>
               <input type="checkbox" checked={checked} disabled={disabled} onChange={e => toggleScenario(s.id, e.target.checked)} />
               {s.name}
               {pinned && <span className="text-muted-foreground" data-testid={`compare-current-${s.id}`}>(current)</span>}

@@ -64,19 +64,21 @@ type Expect = {
   chips: boolean;
   laneSegment: "leg" | "none";
 };
+// MUX-15 (N5): the quick-picks are a fixed list bounded by the candidate count, not P±2 (every seeded model has at least 25 candidates).
+const P_QUICK = [1, 2, 3, 4, 5, 7, 10, 15, 20, 25];
 const REF_ROUTES = ["**/api/**/reference-distances*", "**/api/**/reference-costs*"];
 const EXPECT: Record<string, Expect> = {
   "p-median-us": {
     sticky: true, pagers: ["sidebar-input-customers", "sidebar-input-distances", "sidebar-output-customer-assignments"], sectionedSticky: ["sidebar-input-warehouses"], narrative: true, narrativeFullMoney: false,
     skeleton: { entry: "sidebar-input-distances", testid: "data-table-loading", empty: "distances-tab-empty", routes: REF_ROUTES },
     noSkeletonEntry: "", wh: true, addedWh: true, customerBtn: true, superStatus: false, capCheckbox: false,
-    presets: [1, 2, 3, 4, 5], distCells: true, moneyCells: false, chips: false, laneSegment: "none",
+    presets: P_QUICK, distCells: true, moneyCells: false, chips: false, laneSegment: "none",
   },
   "max-coverage-us": {
     sticky: true, pagers: ["sidebar-input-customers", "sidebar-input-distances", "sidebar-output-customer-assignments"], sectionedSticky: ["sidebar-input-warehouses"], narrative: true, narrativeFullMoney: false,
     skeleton: { entry: "sidebar-input-distances", testid: "data-table-loading", empty: "distances-tab-empty", routes: REF_ROUTES },
     noSkeletonEntry: "", wh: true, addedWh: true, customerBtn: true, superStatus: false, capCheckbox: false,
-    presets: [1, 2, 3, 4, 5], distCells: true, moneyCells: false, chips: false, laneSegment: "none",
+    presets: P_QUICK, distCells: true, moneyCells: false, chips: false, laneSegment: "none",
   },
   // transport-coal: mines/stations carry no status buttons (no inactive/excluded concept) and no P control.
   "transport-coal": {
@@ -89,13 +91,13 @@ const EXPECT: Record<string, Expect> = {
     sticky: true, pagers: ["sidebar-input-distances"] /* 25 regions (and 25 warehouses): one page; MUX-9 made Brazil referenceCapable, so its distance matrix pages */, sectionedSticky: ["sidebar-input-warehouses"], narrative: true, narrativeFullMoney: false,
     skeleton: { entry: "sidebar-input-distances", testid: "data-table-loading", empty: "distances-tab-empty", routes: REF_ROUTES } /* referenceCapable since MUX-9 */, noSkeletonEntry: "",
     wh: true, addedWh: true, customerBtn: true, superStatus: false, capCheckbox: false,
-    presets: [5, 6, 7, 8, 9], distCells: true, moneyCells: false, chips: false, laneSegment: "none",
+    presets: P_QUICK, distCells: true, moneyCells: false, chips: false, laneSegment: "none",
   },
   "delivery-teaching-us": {
     sticky: true, pagers: ["sidebar-input-customers", "sidebar-input-deliveryCosts", "sidebar-output-customer-assignments"], sectionedSticky: [], narrative: true, narrativeFullMoney: false,
     skeleton: { entry: "sidebar-input-deliveryCosts", testid: "delivery-costs-tab-loading", empty: "delivery-costs-tab-empty", routes: REF_ROUTES },
     noSkeletonEntry: "", wh: true, addedWh: false /* delivery-teaching has no added-warehouse concept */, customerBtn: true, superStatus: false, capCheckbox: false,
-    presets: [1, 2, 3, 4, 5], distCells: true, moneyCells: false, chips: false, laneSegment: "none",
+    presets: P_QUICK, distCells: true, moneyCells: false, chips: false, laneSegment: "none",
   },
   "two-echelon-gold-au": {
     sticky: false /* MPR-1 fill-height: every gold-au table (<= 19 rows) fits its fill wrapper at the QA viewport, so none scrolls */, pagers: [], sectionedSticky: [], narrative: true, narrativeFullMoney: false, /* 10 customers: one page */
@@ -108,14 +110,14 @@ const EXPECT: Record<string, Expect> = {
     sticky: true, pagers: ["sidebar-input-distances"] /* MPR-1: 100 customers = one 100-row page (customers, assignments); only distances page */, sectionedSticky: ["sidebar-input-warehouses"], narrative: true, narrativeFullMoney: false,
     skeleton: { entry: "sidebar-input-distances", testid: "data-table-loading", empty: "jade-distances-tab-empty", routes: REF_ROUTES },
     noSkeletonEntry: "", wh: true, addedWh: true, customerBtn: true, superStatus: false, capCheckbox: true,
-    presets: [1, 2, 3, 4, 5], distCells: true, moneyCells: true, chips: true, laneSegment: "leg",
+    presets: P_QUICK, distCells: true, moneyCells: true, chips: true, laneSegment: "leg",
   },
   // super-model: tables are capped since DU-2.10 (sticky measured), pagers detected structurally (SuperTableTab's pager has no testid); status toggles are `super-*-status-*`.
   "super-model": {
     sticky: true, pagers: ["sidebar-input-distances", "sidebar-output-customer-assignments", "sidebar-output-flows"] /* MPR-8b: the Super result tabs page (400 customer-products, 112 flows); MPR-1: 100 customers = exactly one 100-row page, no pager; MPR-2: the demand grid is 100 customer rows, one page */, sectionedSticky: [], narrative: true, narrativeFullMoney: true,
     skeleton: null /* Super distances are model rows, no reference route */, noSkeletonEntry: "sidebar-input-distances",
     wh: false, addedWh: false, customerBtn: false, superStatus: true, capCheckbox: false,
-    presets: [1, 2, 3, 4] /* the sample sets p=2 */, distCells: false /* Miles column is an editable draft input, no rendered distance text in a table */, moneyCells: true, chips: false, laneSegment: "leg",
+    presets: P_QUICK, distCells: false /* Miles column is an editable draft input, no rendered distance text in a table */, moneyCells: true, chips: false, laneSegment: "leg",
   },
 };
 

@@ -11,6 +11,7 @@ import { useEntityFileMenus } from "@/components/data-table/useEntityFileMenus";
 import { placeColumns, placeSearch } from "@/components/data-table/entityColumns";
 import { HEADER } from "@/components/data-table/vocabulary";
 import { DeleteRowButton, DraftNumberInput, READ_ONLY_TITLE, StatusToggle } from "@/components/data-table/entityCells";
+import { statusSegment } from "@/components/workspace/map/statusPresentation";
 
 // B5.2 — matches `addedWarehouseSchema` in
 // artifacts/api-server/src/validation/inputs/pMedian.ts exactly (server-side
@@ -29,8 +30,7 @@ export interface AddedWarehouse {
 
 const STATUSES = ["active", "forced_open", "inactive"] as const;
 type Status = (typeof STATUSES)[number];
-const statusActiveClass = (s: Status) =>
-  s === "forced_open" ? "bg-primary text-primary-foreground" : s === "inactive" ? "bg-foreground text-background" : "bg-secondary text-foreground";
+const statusActiveClass = (s: Status) => statusSegment[s].className;
 
 interface WarehousesTabProps {
   warehouses: WarehouseCandidate[];

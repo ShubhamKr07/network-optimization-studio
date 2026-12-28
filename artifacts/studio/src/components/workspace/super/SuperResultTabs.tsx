@@ -14,6 +14,7 @@ import { useExport } from "@/contexts/ExportContext";
 import { useDisplayUnit } from "@/contexts/UnitContext";
 import type { EntityIdentity } from "@/lib/entityIdentity";
 import { entityFilterText, formatCityState } from "@/lib/formatLocation";
+import { getBandColor } from "@/lib/bandPalette";
 
 // MPR-8a (spec §5) — Super Model Flows, Customer assignments and Service levels on the shared table standard.
 // Dormant: Workspace only reaches these when the manifest's outputGrids lists the grid (MPR-8b adds it).
@@ -205,13 +206,13 @@ export function SuperServiceLevelsTab({ result, distanceUnit, locationById }: Ta
       </div>
       <p className="px-2 pt-2 text-xs text-muted-foreground">Share of demand within each of these <Term term="Distance band">distance bands</Term> of the warehouse that serves it</p>
       <div className="space-y-2 p-4">
-        {within.map(w => {
+        {within.map((w, i) => {
           const pct = Math.round(w.percent);
           return (
             <div key={w.miles} data-testid={`service-levels-within${w.miles}`} className="flex items-center gap-2 text-sm">
               <span className="w-44 flex-shrink-0 font-mono">Within {dist(w.miles)}</span>
               <div className="h-3 flex-1 overflow-hidden rounded bg-muted" role="img" aria-label={`${pct}%`}>
-                <div className="h-full bg-primary" style={{ width: `${Math.min(w.percent, 100)}%` }} />
+                <div data-band-fill className="h-full" style={{ width: `${Math.min(w.percent, 100)}%`, backgroundColor: getBandColor(i) }} />
               </div>
               <span className="w-14 text-right font-mono" data-testid={`service-levels-within${w.miles}-value`}>{pct}%</span>
             </div>
