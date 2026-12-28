@@ -5,7 +5,7 @@ import { GAZETTEER } from "@/lib/gazetteer";
 import { loadZipIndex, searchLocations, type LocationHit, type ZipIndex } from "@/lib/zipIndex";
 
 export const NO_SEARCH_NOTE =
-  "City and ZIP search is not available for this model. Use Pick on map, or type the latitude and longitude.";
+  "City and ZIP search is not available for this model. Use Pick on Map, or type the latitude and longitude.";
 
 /** City / five-digit ZIP combobox shared by the Add Entities dialogs. `enabled` false (non-US models, D-20) renders the note instead. */
 export function LocationSearchField({ enabled, onSelect }: { enabled: boolean; onSelect: (hit: LocationHit) => void }) {

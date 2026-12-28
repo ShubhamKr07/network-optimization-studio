@@ -62,7 +62,8 @@ export function nextDisplayCode(
   // omit the state segment entirely rather than emitting a double dash
   // (`WH--CITY-01`); every other caller (a real 2-letter state) is
   // unaffected.
-  const base = state ? `${prefix}-${state}-${cityCode(city)}` : `${prefix}-${cityCode(city)}`;
+  // QA-5: a blank city (new entity before a location is set) drops its segment too: `WH-01`, never `WH--01`.
+  const base = [prefix, state, cityCode(city)].filter(Boolean).join("-");
   let seq = 1;
   let candidate = `${base}-${pad2(seq)}`;
   while (taken.has(candidate)) {

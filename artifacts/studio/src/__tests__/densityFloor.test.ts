@@ -102,6 +102,13 @@ describe("24px pointer-target floor (N12)", () => {
     for (const id of ["button-confirm-delete-", "button-cancel-delete-"])
       expect(new RegExp(`data-testid=\\{\`${id}(?:(?!<\\/button>)[\\s\\S]){0,300}?className="[^"]*min-h-6`).test(src)).toBe(true);
   });
+  it("every <summary> toggle is a 24px target (QA-3: Solver details was 16px)", () => {
+    const offenders: string[] = [];
+    for (const f of collect(SRC_ROOT).filter(f => f.endsWith(".tsx")))
+      for (const m of readFileSync(f, "utf8").matchAll(/<summary\b[^>]*?className="([^"]*)"/gs))
+        if (!/\bmin-h-6\b|\bpy-(?:1|1\.5|2|3)\b|\bp-(?:2|3|4)\b/.test(m[1])) offenders.push(rel(f));
+    expect(offenders).toEqual([]);
+  });
   it("DeleteRowButton is 24px", () => {
     expect(has("components/data-table/entityCells.tsx", /className="[^"]*\bh-6 w-6\b[^"]*"\s*>\s*<X /)).toBe(true);
   });

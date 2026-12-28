@@ -3,6 +3,7 @@ import { useToastClearance } from "@/lib/useToastClearance";
 import { ChevronDown, ChevronUp } from "lucide-react";
 import { warehouseStatusPresentation, type WhStatus } from "./statusPresentation";
 import { makeQuintileRadius } from "./types";
+import { customerTypeLabel, warehouseTypeLabel } from "./EntityMarkers";
 import { factoryGlyph, warehouseGlyph, customerGlyph, CUSTOMER_GLYPH_MIN_PX } from "./markerGlyphs";
 
 const NO_REF = { current: null };
@@ -24,7 +25,7 @@ export const legendGlyphPx = (bucket: number) => CUSTOMER_GLYPH_MIN_PX + (bucket
 // Bundle 6.1 (T1, resolution #7) — Output-variant-only SVG builders, moved
 // here from NetworkMap.tsx's old inline legend so the shared legend can
 // never drift from what the map actually renders for a solved-result view.
-const MINE_STAR_SVG = `<svg width="22" height="22" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path d="M12 2L14.2 8.9L21.5 8.9L15.6 13.2L17.9 20.1L12 15.8L6.1 20.1L8.4 13.2L2.5 8.9L9.8 8.9Z" fill="none" stroke="var(--map-default-stroke)" stroke-width="2" /></svg>`;
+export const MINE_STAR_SVG = `<svg width="22" height="22" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path d="M12 2L14.2 8.9L21.5 8.9L15.6 13.2L17.9 20.1L12 15.8L6.1 20.1L8.4 13.2L2.5 8.9L9.8 8.9Z" fill="none" stroke="var(--map-default-stroke)" stroke-width="2" /></svg>`;
 
 // Output "Potential" candidates and customers are painted differently from the Input Map's (grey outline;
 // 0.8 fill / 1 px stroke); NetworkMap passes the same arguments to the same builders.
@@ -116,6 +117,8 @@ export interface MapLegendProps {
   hasPlants?: boolean;
   /** MUX-5 — render in normal flow (the caller stacks it above the distance-band bar) instead of absolutely positioned. */
   inFlow?: boolean;
+  /** QA-1 — the model's own entity names (Mine/Station on transport-coal); default is the Warehouse/Customer vocabulary. */
+  modelId?: string;
 }
 
 // Static overlay — status swatches + demand reference bubbles (Input) or
@@ -138,6 +141,7 @@ export function MapLegend({
   showPlantLayer = false,
   hasPlants = false,
   inFlow = false,
+  modelId,
 }: MapLegendProps = {}) {
   const rootRef = useRef<HTMLDivElement>(null);
   useToastClearance(inFlow ? NO_REF : rootRef); // an in-flow legend sits in NetworkMap's stack, which handles clearance
@@ -166,7 +170,7 @@ export function MapLegend({
           ? [{ key: "open", testid: "legend-output-open", svg: warehouseGlyph("filled"), label: "Open" }]
           : []),
         ...(showCustomerLayer
-          ? [{ key: "customer", testid: "legend-output-customer", svg: customerGlyph(CUSTOMER_GLYPH_MIN_PX, undefined, false, OUTPUT_CUSTOMER_PAINT), label: "Customer" }]
+          ? [{ key: "customer", testid: "legend-output-customer", svg: customerGlyph(CUSTOMER_GLYPH_MIN_PX, undefined, false, OUTPUT_CUSTOMER_PAINT), label: customerTypeLabel(modelId) }]
           : []),
         // jade-B1 (#2) — Plants has its own independent layer toggle
         // (showPlantLayer), separate from showWarehouseLayer; gated by
@@ -182,6 +186,13 @@ export function MapLegend({
               const { label, marker } = warehouseStatusPresentation[status];
               return { key: status, testid: `legend-status-${status}`, svg: warehouseGlyph(marker), label };
             })
+          : showWarehouseLayer
+            // QA-1 — a model with no facility status (transport-coal mines) still shows its warehouse-glyph row.
+            ? [{ key: "mine", testid: "legend-mine", svg: warehouseGlyph("outline"), label: warehouseTypeLabel(modelId) }]
+            : []),
+        // QA-1 — the gold fixed mine is drawn on the Input Map too (hasMine gates it, same as Output).
+        ...(showWarehouseLayer && hasMine
+          ? [{ key: "fixed-mine", testid: "legend-mine-fixed", svg: MINE_STAR_SVG, label: "Mine (fixed)" }]
           : []),
         // jade-T12 (Chapter 9 JADE) — additive: a plant has no status
         // vocabulary of its own (see PLANT_ROLE), so this is its own row,
@@ -191,7 +202,7 @@ export function MapLegend({
           : []),
         // MUX-6 — the customer glyph is always in the legend; the size rows below stay conditional.
         ...(showCustomerLayer
-          ? [{ key: "customer", testid: "legend-customer", svg: customerGlyph(CUSTOMER_GLYPH_MIN_PX), label: "Customer" }]
+          ? [{ key: "customer", testid: "legend-customer", svg: customerGlyph(CUSTOMER_GLYPH_MIN_PX), label: customerTypeLabel(modelId) }]
           : []),
       ];
 

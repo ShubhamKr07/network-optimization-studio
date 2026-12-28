@@ -105,7 +105,7 @@ export function ResultCard({ narrative, facts, metrics, details, askQuestion, no
         {!noPlan && <AskChip question={askQuestion} data-testid="button-ask-result" className="ml-auto">Ask why these sites</AskChip>}
       </div>
       <details className="mt-1 text-xs" data-testid="solver-details">
-        <summary className="cursor-pointer select-none text-muted-foreground" data-testid="solver-details-toggle">Solver details</summary>
+        <summary className="cursor-pointer select-none py-1 text-muted-foreground" data-testid="solver-details-toggle">Solver details</summary>
         <div className="mt-2 flex flex-wrap items-start gap-4">
           {!noPlan && <span className="inline-flex items-center gap-1 font-medium" data-testid="result-card-quality">
             {proven ? <><Check className="size-4 text-success" aria-hidden="true" /><Term term="Proven optimal" /></> : facts.quality}

@@ -590,7 +590,7 @@ function TableCreateEntityDialog({
   }
 
   const field = (testId: string, label: string, input: React.ReactNode) => (
-    <div className="space-y-1">
+    <div key={testId} className="space-y-1">
       <Label htmlFor={testId} className="text-xs font-semibold text-foreground">
         {label}
       </Label>

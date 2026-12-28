@@ -770,7 +770,7 @@ export function NetworkMap({
 
   const hintText = (() => {
     if (hasWarehouseFilter) return "Click warehouse again or map background to reset";
-    if (showRoutes && result) return "Click a warehouse ▲ to filter its customers · Click a customer dot to inspect its route";
+    if (showRoutes && result) return "Click a warehouse to filter its customers · Click a customer to inspect its route";
     return null;
   })();
 
@@ -1048,6 +1048,7 @@ export function NetworkMap({
         <MapLegend
           variant="output"
           inFlow
+          modelId={modelId}
           hasMine={dataset.warehouses.some((w) => w.kind === "mine")}
           showWarehouseLayer={showWarehouseMarkers}
           showCustomerLayer={showCustomerMarkers}

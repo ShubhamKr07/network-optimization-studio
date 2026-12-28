@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { RovingMarkerFocus } from "@/components/workspace/map/RovingMarkerFocus";
 import { MapContainer, TileLayer, Marker, Tooltip } from "react-leaflet";
-import type L from "leaflet";
+import L from "leaflet";
 import { useListModels } from "@workspace/api-client-react";
 import type { Product } from "@workspace/api-client-react";
 import { getMapBoundsProps, type CountryBounds } from "@/lib/mapBounds";
@@ -14,7 +14,7 @@ import { MapAnchorBridge } from "@/components/workspace/map/MapAnchorBridge";
 import type { Point, Size } from "@/components/workspace/map/placeCard";
 import { formatCityState } from "@/lib/formatLocation";
 import { EntityName } from "@/components/EntityName";
-import { MapLegend } from "@/components/workspace/map/MapLegend";
+import { MapLegend, MINE_STAR_SVG } from "@/components/workspace/map/MapLegend";
 import { MapDetailsCard } from "@/components/workspace/map/MapDetailsCard";
 import { MapActionMenu, actionsInContext, type EntityActionKey } from "@/components/workspace/map/MapActionMenu";
 import { EditWarehouseDialog } from "@/components/workspace/map/dialogs/EditWarehouseDialog";
@@ -52,6 +52,9 @@ import type { AddedPlant } from "@/components/workspace/tabs/PlantsTab";
 import type { AddedCustomer, CustomerProductOverride } from "@/components/workspace/tabs/CustomersTab";
 import type { CapabilityOverride } from "@/components/workspace/tabs/CapabilityMatrixTab";
 import { InvalidateOnResize } from "@/components/workspace/map/InvalidateOnResize";
+
+// QA-1 — the fixed gold mine is the same star the Output Map and the legend draw (was Leaflet's default pin).
+const MINE_ICON = L.divIcon({ html: MINE_STAR_SVG, className: "", iconSize: [22, 22], iconAnchor: [11, 11] });
 
 // T6 (Bundle 2) — the `inputs` slice transport-coal's map mode edits.
 // TransportLpInputs is NOT PMedianMapInputs-shaped: no warehouseOverrides/
@@ -1186,6 +1189,7 @@ function TransportInputMap({
         <MapLegend
           customers={displayStations}
           showStatusLegend={false}
+          modelId="transport-coal"
           showWarehouseLayer={toggles.warehouses}
           showCustomerLayer={toggles.customers}
           sizeByDemand={toggles.sizeByDemand ?? false}
@@ -1646,7 +1650,7 @@ function TwoEchelonInputMap({
               every real refinery marker below — disabling Refineries hides
               both. */}
           {mine && toggles.warehouses && (
-            <Marker position={[mine.lat, mine.lng]} zIndexOffset={900} title="Mine (fixed)" data-testid="mine-marker-fixed">
+            <Marker position={[mine.lat, mine.lng]} icon={MINE_ICON} zIndexOffset={900} title="Mine (fixed)" data-testid="mine-marker-fixed">
               <Tooltip direction="top" offset={[0, -10]} opacity={1} className="nos-map-tooltip">
                 {/* T9 (workspace-fixups-2, item 4) — matches EntityMarkers'
                     own `<Type> · <City>, <State> · <displayId>` tooltip
@@ -1680,6 +1684,7 @@ function TwoEchelonInputMap({
             (Bundle 2.2, A1/A2) — legend follows the live toolbar state. */}
         <MapLegend
           customers={displayCustomers}
+          hasMine={mine != null}
           showWarehouseLayer={toggles.warehouses}
           showCustomerLayer={toggles.customers}
           sizeByDemand={toggles.sizeByDemand ?? false}
