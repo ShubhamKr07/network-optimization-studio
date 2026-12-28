@@ -1193,3 +1193,13 @@ describe("OutputMapTab — distance method line (MUX-10)", () => {
     expect(screen.queryByTestId("output-map-distance-method")).toBeNull();
   });
 });
+
+import { expectFloatingLayerBar } from "./helpers/layerBar";
+describe("MMO-2 floating layer bar", () => {
+  it("Output Map: the toggles float top-left inside the map, above every overlay", () => {
+    const { getByTestId } = render(
+      <OutputMapTab dataset={dataset} warehouseStatuses={[]} result={result} bands={[250, 500, 750]} />,
+    );
+    expectFloatingLayerBar(getByTestId("output-map-toggles"));
+  });
+});

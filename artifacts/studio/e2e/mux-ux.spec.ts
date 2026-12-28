@@ -310,3 +310,33 @@ test.describe("MMO-1 selected-customer marker focus (Sentry SCND_STUDIO-6)", () 
     expect(errors).toEqual([]);
   });
 });
+
+test.describe("MMO-2 floating layer bar (M-1)", () => {
+  test("the layer bar sits top-left inside each map and overlaps no other overlay at 1440, 1024 and 768", async ({ page }) => {
+    test.setTimeout(120_000);
+    await register(page, "mmo2");
+    const id = await createScenario(page, "E2E mmo2");
+    await seedSolvedResult(page, id, fixture, { inList: true });
+    for (const width of [1440, 1024, 768]) {
+      await page.setViewportSize({ width, height: 900 });
+      await page.goto(`/chapter-3?scenario=${id}`);
+      await expect(page.getByTestId("workspace-page")).toBeVisible({ timeout: T });
+      for (const [view, tab, bar] of [["sidebar-input-input-map", "input-map-tab", "pmedian-map-toolbar"], ["sidebar-output-output-map", "output-map-tab", "output-map-toggles"]] as const) {
+        await page.getByTestId(view).click();
+        const pane = page.getByTestId(tab);
+        const barBox = (await page.getByTestId(bar).boundingBox())!;
+        const map = (await pane.locator(".leaflet-container").first().boundingBox())!;
+        expect(barBox.x - map.x, `${tab}@${width} left inset`).toBeLessThan(16);
+        expect(barBox.y - map.y, `${tab}@${width} top inset`).toBeLessThan(16);
+        const others = [".leaflet-control-zoom", '[data-testid="map-legend"]', '[data-testid="button-watbot"]', '[data-testid="button-download-map-png"]', '[data-testid="distance-band-bar"]'];
+        for (const sel of others) {
+          const loc = page.locator(sel).first();
+          if (!(await loc.count()) || !(await loc.isVisible())) continue;
+          const o = (await loc.boundingBox())!;
+          const apart = o.x >= barBox.x + barBox.width || o.x + o.width <= barBox.x || o.y >= barBox.y + barBox.height || o.y + o.height <= barBox.y;
+          expect(apart, `${tab}@${width}: bar overlaps ${sel}`).toBe(true);
+        }
+      }
+    }
+  });
+});

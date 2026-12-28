@@ -363,3 +363,11 @@ describe("Input Map — two-echelon fixed mine is gated by the Refineries layer 
     expect(container.querySelectorAll(".cs-marker").length).toBeGreaterThan(0);
   });
 });
+
+import { expectFloatingLayerBar } from "./helpers/layerBar";
+describe("MMO-2 floating layer bar", () => {
+  it("p-median Input Map: the toolbar floats top-left inside the map, above every overlay", () => {
+    renderPMedian();
+    expectFloatingLayerBar(screen.getByTestId("pmedian-map-toolbar"));
+  });
+});

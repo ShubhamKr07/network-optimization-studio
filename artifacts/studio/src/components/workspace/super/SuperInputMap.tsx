@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { RovingMarkerFocus } from "@/components/workspace/map/RovingMarkerFocus";
 import { Button } from "@/components/ui/button";
-import { MapContainer, TileLayer, useMap } from "react-leaflet";
+import { MapContainer, TileLayer, useMap, ZoomControl } from "react-leaflet";
 import { EntityMarkers, markerEnvelope, type EntityMarkersToggles } from "@/components/workspace/map/EntityMarkers";
 import { MapLegend } from "@/components/workspace/map/MapLegend";
 import { InvalidateOnResize } from "@/components/workspace/map/InvalidateOnResize";
@@ -12,7 +12,7 @@ import { MapAnchorBridge } from "@/components/workspace/map/MapAnchorBridge";
 import type { Point, Size } from "@/components/workspace/map/placeCard";
 import { MoveConfirmDialog } from "@/components/workspace/map/dialogs/MoveConfirmDialog";
 import { JADE_WAREHOUSE_ROLE, PLANT_ROLE, type MapEntity } from "@/components/workspace/map/types";
-import { MapEventsBridge, GhostFollower, AddEntityMenu, LayerCheckbox, type OverlayAnchor } from "@/components/workspace/map/mapControls";
+import { MapEventsBridge, GhostFollower, AddEntityMenu, LayerCheckbox, FLOATING_LAYER_BAR, type OverlayAnchor } from "@/components/workspace/map/mapControls";
 import { AddEntitiesMenu, PLANT_WH_CS_OPTIONS } from "@/components/workspace/map/AddEntitiesMenu";
 import { PickStatusBar, usePickOnMap } from "@/components/workspace/map/usePickOnMap";
 import { SuperEntityDialog } from "./SuperEntityDialog";
@@ -100,13 +100,6 @@ export function SuperInputMap({ inputs, fitKey, onInputsChange, onRequestDelete,
   const flip = (k: "plants" | "warehouses" | "customers") => setToggles(t => ({ ...t, [k]: !(t[k] ?? true) }));
   return (
     <div className="h-full flex flex-col gap-2" data-testid="input-map-tab">
-      <div className="flex items-center gap-2 flex-wrap flex-shrink-0" data-testid="super-map-toolbar">
-        <span className="text-xs text-muted-foreground">Layers:</span>
-        <LayerCheckbox testId="toggle-layer-plants" checked={toggles.plants ?? true} onToggle={() => flip("plants")}>Plants</LayerCheckbox>
-        <LayerCheckbox testId="toggle-layer-warehouses" checked={toggles.warehouses} onToggle={() => flip("warehouses")}>Warehouses</LayerCheckbox>
-        <LayerCheckbox testId="toggle-layer-customers" checked={toggles.customers} onToggle={() => flip("customers")}>Customers</LayerCheckbox>
-        {!readOnly && <AddEntitiesMenu options={PLANT_WH_CS_OPTIONS} onChoose={startAdd} />}
-      </div>
       {armedMove && (
         <div className="flex items-center gap-2 text-xs bg-warning-bg border border-warning-border rounded px-2 py-1" data-testid="armed-status-bar">
           <span>Click a map location to move {armedMove.entity.displayCode} — Esc to cancel</span>
@@ -115,8 +108,16 @@ export function SuperInputMap({ inputs, fitKey, onInputsChange, onRequestDelete,
       )}
       {pick.picking && dialog && <PickStatusBar label={LOC_LABEL[dialog.kind]} onCancel={pick.cancel} />}
       <div className="flex-1 min-h-0 relative" ref={wrapperRef}>
+        <div className={FLOATING_LAYER_BAR} data-testid="super-map-toolbar">
+          <span className="text-xs text-muted-foreground">Layers:</span>
+          <LayerCheckbox testId="toggle-layer-plants" checked={toggles.plants ?? true} onToggle={() => flip("plants")}>Plants</LayerCheckbox>
+          <LayerCheckbox testId="toggle-layer-warehouses" checked={toggles.warehouses} onToggle={() => flip("warehouses")}>Warehouses</LayerCheckbox>
+          <LayerCheckbox testId="toggle-layer-customers" checked={toggles.customers} onToggle={() => flip("customers")}>Customers</LayerCheckbox>
+          {!readOnly && <AddEntitiesMenu options={PLANT_WH_CS_OPTIONS} onChoose={startAdd} />}
+        </div>
         {mapCornerSlot && <div className="absolute right-2 top-2 z-20">{mapCornerSlot}</div>}
-        <MapContainer center={WORLD} zoom={2} className="h-full w-full" scrollWheelZoom>
+        <MapContainer center={WORLD} zoom={2} className="h-full w-full" scrollWheelZoom zoomControl={false}>
+          <ZoomControl position="bottomleft" />
           <RovingMarkerFocus />
           <InvalidateOnResize />
           <TileLayer url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png" attribution="© OpenStreetMap contributors" />

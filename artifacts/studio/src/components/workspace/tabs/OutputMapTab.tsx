@@ -25,6 +25,7 @@ import { chapterForModelId } from "@/lib/chapters";
 import { MINE_ROLE, STATION_ROLE, PLANT_ROLE } from "@/components/workspace/map/types";
 import { reusedResultLabel } from "@/lib/solveRunTime";
 import { solveBounds } from "@/lib/solveBounds";
+import { FLOATING_LAYER_BAR } from "@/components/workspace/map/mapControls";
 
 const ICON_BUTTON =
   "grid size-8 place-items-center rounded border hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
@@ -508,7 +509,8 @@ export function OutputMapTab({
         <div
           // MPR-10b (F21): the layer toggles sit ON the map (outside mapRef, so
           // the PNG export does not carry them) instead of a row above it.
-          className="absolute left-2 top-2 z-20 flex w-fit max-w-[calc(100%-5rem)] flex-col gap-1 rounded-md border border-border bg-card/95 p-2 shadow"
+          className={FLOATING_LAYER_BAR}
+          style={{ maxWidth: "calc(100% - 15rem)" }} // leaves the copy/export cluster and corner slot clear
           data-testid="output-map-toggles"
         >
         <div className="flex items-center gap-1.5">
@@ -560,7 +562,7 @@ export function OutputMapTab({
             <Label htmlFor="output-map-toggle-plants" className="text-xs inline-flex min-h-6 items-center">Plants</Label>
           </div>
         )}
-        <div role="group" aria-label="Lane colour" data-testid="segmented-lane-colour" className="flex flex-wrap items-center gap-1.5 border-t pt-1">
+        <div role="group" aria-label="Lane colour" data-testid="segmented-lane-colour" className="flex flex-wrap items-center gap-1.5 border-l pl-2">
           <span className="text-xs">Lane colour</span>
           <div className="inline-flex rounded-md border overflow-hidden">
             {([["band", "Distance band"], [otherLaneColour, otherLaneColour === "leg" ? "Leg" : "None"]] as const).map(([value, label]) => (
@@ -579,7 +581,7 @@ export function OutputMapTab({
           </div>
         </div>
         {showLegToggles && (
-          <div className="flex flex-col gap-1 border-t pt-1" data-testid="output-map-leg-toggles">
+          <div className="flex flex-wrap items-center gap-2 border-l pl-2" data-testid="output-map-leg-toggles">
             {distinctLegs.map(leg => (
               <div key={leg} className="flex items-center gap-1.5">
                 <label className="inline-flex h-6 w-6 items-center justify-center">

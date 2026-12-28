@@ -259,3 +259,11 @@ describe("SuperInputMap card anchored to the marker (DU-3.2)", () => {
     expect(screen.queryByTestId("map-details-card")).not.toBeInTheDocument();
   });
 });
+
+import { expectFloatingLayerBar } from "./helpers/layerBar";
+describe("MMO-2 floating layer bar", () => {
+  it("Super Input Map: the toolbar floats top-left inside the map, above every overlay", () => {
+    render(<InputMapTab mode="super" inputs={net()} fitKey={0} {...cb()} />);
+    expectFloatingLayerBar(screen.getByTestId("super-map-toolbar"));
+  });
+});

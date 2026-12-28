@@ -132,6 +132,10 @@ export function AddEntityMenu({
 // `Checkbox` is a controlled, purely-visual/`aria-hidden` reflection of
 // `checked` (no `onCheckedChange` of its own, `pointer-events-none`), so a
 // direct click on the box can't double-fire the toggle via bubbling.
+/** MMO-2 (M-1) — the one floating layer bar: top-left inside the map wrapper, z-50 (above the z-40 menus, z-30 card, z-20 corner slot, z-10 legend). Only its own footprint takes pointer events. */
+export const FLOATING_LAYER_BAR =
+  "absolute left-2 top-2 z-50 flex max-w-[calc(100%-5rem)] flex-wrap items-center gap-2 rounded-md border border-border bg-card/95 px-2 py-1 shadow";
+
 export function LayerCheckbox({
   checked,
   onToggle,

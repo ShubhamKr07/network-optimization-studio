@@ -1,12 +1,12 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { RovingMarkerFocus } from "@/components/workspace/map/RovingMarkerFocus";
-import { MapContainer, TileLayer, Marker, Tooltip } from "react-leaflet";
+import { MapContainer, TileLayer, Marker, Tooltip, ZoomControl } from "react-leaflet";
 import L from "leaflet";
 import { useListModels } from "@workspace/api-client-react";
 import type { Product } from "@workspace/api-client-react";
 import { getMapBoundsProps, type CountryBounds } from "@/lib/mapBounds";
 import { Button } from "@/components/ui/button";
-import { MapEventsBridge, GhostFollower, AddEntityMenu, LayerCheckbox, type OverlayAnchor } from "@/components/workspace/map/mapControls";
+import { MapEventsBridge, GhostFollower, AddEntityMenu, LayerCheckbox, FLOATING_LAYER_BAR, type OverlayAnchor } from "@/components/workspace/map/mapControls";
 import { SuperInputMap } from "@/components/workspace/super/SuperInputMap";
 import type { SuperInputsLike } from "@/lib/superNetwork";
 import { EntityMarkers, markerEnvelope, type EntityMarkersToggles } from "@/components/workspace/map/EntityMarkers";
@@ -663,44 +663,44 @@ function PMedianInputMap({
 
   return (
     <div className="h-full flex flex-col gap-2" data-testid="input-map-tab">
-      <div className="flex items-center gap-2 flex-wrap flex-shrink-0" data-testid="pmedian-map-toolbar">
-        <span className="text-xs text-muted-foreground">Layers:</span>
-        <LayerCheckbox testId="toggle-layer-warehouses" checked={toggles.warehouses} onToggle={() => setToggles(t => ({ ...t, warehouses: !t.warehouses }))}>
-          Warehouses
-        </LayerCheckbox>
-        <LayerCheckbox testId="toggle-layer-customers" checked={toggles.customers} onToggle={() => setToggles(t => ({ ...t, customers: !t.customers }))}>
-          Customers
-        </LayerCheckbox>
-        <LayerCheckbox testId="toggle-layer-show-inactive" checked={toggles.showInactive} onToggle={() => setToggles(t => ({ ...t, showInactive: !t.showInactive }))}>
-          Show inactive
-        </LayerCheckbox>
-        <LayerCheckbox testId="toggle-layer-size-by-demand" checked={toggles.sizeByDemand ?? false} onToggle={() => setToggles(t => ({ ...t, sizeByDemand: !(t.sizeByDemand ?? false) }))}>
-          Size customers by demand
-        </LayerCheckbox>
-        {/* ch5-del-9/ch5-edit-6 — fixed geography: no "Add on map"
-            affordance at all (arming chips, and the armed-status-bar they
-            can produce) for delivery-teaching-us — adding a row is a
-            geometry change, still refused by §14.5. Gated here at this
-            arm's own render site, not inside a shared component. */}
-        {!fixedGeography && (
-          <AddEntitiesMenu options={WH_CS_OPTIONS} onChoose={kind => setCreateState({ kind, menu: true })} />
-        )}
-        {!fixedGeography && armed && (
-          <div className="flex items-center gap-2 text-xs bg-warning-bg border border-warning-border rounded px-2 py-1" data-testid="armed-status-bar">
-            <span>
-              Click a map location to {armed.kind === "move" ? "move" : "copy"} {armed.entity.entity.displayCode} — Esc to cancel
-            </span>
-            <Button size="sm" variant="outline" className="h-6 text-2xs" onClick={() => setArmed(null)} data-testid="button-armed-cancel">
-              Cancel
-            </Button>
-          </div>
-        )}
-        {pick.picking && <PickStatusBar label={WH_CS_OPTIONS.find(o => o.kind === createState?.kind)?.label.toLowerCase() ?? "entity"} onCancel={pick.cancel} />}
-      </div>
-
       <div className="flex-1 min-h-0 relative" ref={wrapperRef}>
+        <div className={FLOATING_LAYER_BAR} data-testid="pmedian-map-toolbar">
+          <span className="text-xs text-muted-foreground">Layers:</span>
+          <LayerCheckbox testId="toggle-layer-warehouses" checked={toggles.warehouses} onToggle={() => setToggles(t => ({ ...t, warehouses: !t.warehouses }))}>
+            Warehouses
+          </LayerCheckbox>
+          <LayerCheckbox testId="toggle-layer-customers" checked={toggles.customers} onToggle={() => setToggles(t => ({ ...t, customers: !t.customers }))}>
+            Customers
+          </LayerCheckbox>
+          <LayerCheckbox testId="toggle-layer-show-inactive" checked={toggles.showInactive} onToggle={() => setToggles(t => ({ ...t, showInactive: !t.showInactive }))}>
+            Show inactive
+          </LayerCheckbox>
+          <LayerCheckbox testId="toggle-layer-size-by-demand" checked={toggles.sizeByDemand ?? false} onToggle={() => setToggles(t => ({ ...t, sizeByDemand: !(t.sizeByDemand ?? false) }))}>
+            Size customers by demand
+          </LayerCheckbox>
+          {/* ch5-del-9/ch5-edit-6 — fixed geography: no "Add on map"
+              affordance at all (arming chips, and the armed-status-bar they
+              can produce) for delivery-teaching-us — adding a row is a
+              geometry change, still refused by §14.5. Gated here at this
+              arm's own render site, not inside a shared component. */}
+          {!fixedGeography && (
+            <AddEntitiesMenu options={WH_CS_OPTIONS} onChoose={kind => setCreateState({ kind, menu: true })} />
+          )}
+          {!fixedGeography && armed && (
+            <div className="flex items-center gap-2 text-xs bg-warning-bg border border-warning-border rounded px-2 py-1" data-testid="armed-status-bar">
+              <span>
+                Click a map location to {armed.kind === "move" ? "move" : "copy"} {armed.entity.entity.displayCode} — Esc to cancel
+              </span>
+              <Button size="sm" variant="outline" className="h-6 text-2xs" onClick={() => setArmed(null)} data-testid="button-armed-cancel">
+                Cancel
+              </Button>
+            </div>
+          )}
+          {pick.picking && <PickStatusBar label={WH_CS_OPTIONS.find(o => o.kind === createState?.kind)?.label.toLowerCase() ?? "entity"} onCancel={pick.cancel} />}
+        </div>
         {mapCornerSlot && <div className="absolute right-2 top-2 z-20">{mapCornerSlot}</div>}
-        <MapContainer key={mapKey} {...boundsProps} zoom={4} className="h-full w-full" scrollWheelZoom>
+        <MapContainer key={mapKey} {...boundsProps} zoom={4} className="h-full w-full" scrollWheelZoom zoomControl={false}>
+          <ZoomControl position="bottomleft" />
           <RovingMarkerFocus />
           <InvalidateOnResize />
           <TileLayer url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png" attribution="© OpenStreetMap contributors" />
@@ -1131,39 +1131,39 @@ function TransportInputMap({
 
   return (
     <div className="h-full flex flex-col gap-2" data-testid="input-map-tab">
-      <div className="flex items-center gap-2 flex-wrap flex-shrink-0" data-testid="transport-map-toolbar">
-        <span className="text-xs text-muted-foreground">Layers:</span>
-        <LayerCheckbox testId="toggle-layer-mines" checked={toggles.warehouses} onToggle={() => setToggles(t => ({ ...t, warehouses: !t.warehouses }))}>
-          Mines
-        </LayerCheckbox>
-        <LayerCheckbox testId="toggle-layer-stations" checked={toggles.customers} onToggle={() => setToggles(t => ({ ...t, customers: !t.customers }))}>
-          Stations
-        </LayerCheckbox>
-        {/* R3/R7 N/A for transport-coal (supportsFacilityStatus:false) —
-            deliberately no "Show inactive" toggle here: mines/stations have
-            no status concept at all, so it would be a meaningless no-op
-            control rather than a real gate (see this file's "transport" mode
-            comment above). */}
-        <LayerCheckbox testId="toggle-layer-size-by-demand" checked={toggles.sizeByDemand ?? false} onToggle={() => setToggles(t => ({ ...t, sizeByDemand: !(t.sizeByDemand ?? false) }))}>
-          Size customers by demand
-        </LayerCheckbox>
-        <AddEntitiesMenu options={MINE_STATION_OPTIONS} onChoose={kind => setCreateState({ kind, menu: true })} />
-        {armed && (
-          <div className="flex items-center gap-2 text-xs bg-warning-bg border border-warning-border rounded px-2 py-1" data-testid="armed-status-bar">
-            <span>
-              Click a map location to {armed.kind === "move" ? "move" : "copy"} {armed.entity.entity.displayCode} — Esc to cancel
-            </span>
-            <Button size="sm" variant="outline" className="h-6 text-2xs" onClick={() => setArmed(null)} data-testid="button-armed-cancel">
-              Cancel
-            </Button>
-          </div>
-        )}
-        {pick.picking && <PickStatusBar label={MINE_STATION_OPTIONS.find(o => o.kind === createState?.kind)?.label.toLowerCase() ?? "entity"} onCancel={pick.cancel} />}
-      </div>
-
       <div className="flex-1 min-h-0 relative" ref={wrapperRef}>
+        <div className={FLOATING_LAYER_BAR} data-testid="transport-map-toolbar">
+          <span className="text-xs text-muted-foreground">Layers:</span>
+          <LayerCheckbox testId="toggle-layer-mines" checked={toggles.warehouses} onToggle={() => setToggles(t => ({ ...t, warehouses: !t.warehouses }))}>
+            Mines
+          </LayerCheckbox>
+          <LayerCheckbox testId="toggle-layer-stations" checked={toggles.customers} onToggle={() => setToggles(t => ({ ...t, customers: !t.customers }))}>
+            Stations
+          </LayerCheckbox>
+          {/* R3/R7 N/A for transport-coal (supportsFacilityStatus:false) —
+              deliberately no "Show inactive" toggle here: mines/stations have
+              no status concept at all, so it would be a meaningless no-op
+              control rather than a real gate (see this file's "transport" mode
+              comment above). */}
+          <LayerCheckbox testId="toggle-layer-size-by-demand" checked={toggles.sizeByDemand ?? false} onToggle={() => setToggles(t => ({ ...t, sizeByDemand: !(t.sizeByDemand ?? false) }))}>
+            Size customers by demand
+          </LayerCheckbox>
+          <AddEntitiesMenu options={MINE_STATION_OPTIONS} onChoose={kind => setCreateState({ kind, menu: true })} />
+          {armed && (
+            <div className="flex items-center gap-2 text-xs bg-warning-bg border border-warning-border rounded px-2 py-1" data-testid="armed-status-bar">
+              <span>
+                Click a map location to {armed.kind === "move" ? "move" : "copy"} {armed.entity.entity.displayCode} — Esc to cancel
+              </span>
+              <Button size="sm" variant="outline" className="h-6 text-2xs" onClick={() => setArmed(null)} data-testid="button-armed-cancel">
+                Cancel
+              </Button>
+            </div>
+          )}
+          {pick.picking && <PickStatusBar label={MINE_STATION_OPTIONS.find(o => o.kind === createState?.kind)?.label.toLowerCase() ?? "entity"} onCancel={pick.cancel} />}
+        </div>
         {mapCornerSlot && <div className="absolute right-2 top-2 z-20">{mapCornerSlot}</div>}
-        <MapContainer key={mapKey} {...boundsProps} zoom={4} className="h-full w-full" scrollWheelZoom>
+        <MapContainer key={mapKey} {...boundsProps} zoom={4} className="h-full w-full" scrollWheelZoom zoomControl={false}>
+          <ZoomControl position="bottomleft" />
           <RovingMarkerFocus />
           <InvalidateOnResize />
           <TileLayer url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png" attribution="© OpenStreetMap contributors" />
@@ -1601,37 +1601,37 @@ function TwoEchelonInputMap({
 
   return (
     <div className="h-full flex flex-col gap-2" data-testid="input-map-tab">
-      <div className="flex items-center gap-2 flex-wrap flex-shrink-0" data-testid="two-echelon-map-toolbar">
-        <span className="text-xs text-muted-foreground">Layers:</span>
-        <LayerCheckbox testId="toggle-layer-warehouses" checked={toggles.warehouses} onToggle={() => setToggles(t => ({ ...t, warehouses: !t.warehouses }))}>
-          Refineries
-        </LayerCheckbox>
-        <LayerCheckbox testId="toggle-layer-customers" checked={toggles.customers} onToggle={() => setToggles(t => ({ ...t, customers: !t.customers }))}>
-          Customers
-        </LayerCheckbox>
-        <LayerCheckbox testId="toggle-layer-show-inactive" checked={toggles.showInactive} onToggle={() => setToggles(t => ({ ...t, showInactive: !t.showInactive }))}>
-          Show inactive
-        </LayerCheckbox>
-        <LayerCheckbox testId="toggle-layer-size-by-demand" checked={toggles.sizeByDemand ?? false} onToggle={() => setToggles(t => ({ ...t, sizeByDemand: !(t.sizeByDemand ?? false) }))}>
-          Size customers by demand
-        </LayerCheckbox>
-        <AddEntitiesMenu options={REFINERY_CUSTOMER_OPTIONS} onChoose={kind => setCreateState({ kind, menu: true })} />
-        {armed && (
-          <div className="flex items-center gap-2 text-xs bg-warning-bg border border-warning-border rounded px-2 py-1" data-testid="armed-status-bar">
-            <span>
-              Click a map location to {armed.kind === "move" ? "move" : "copy"} {armed.entity.entity.displayCode} — Esc to cancel
-            </span>
-            <Button size="sm" variant="outline" className="h-6 text-2xs" onClick={() => setArmed(null)} data-testid="button-armed-cancel">
-              Cancel
-            </Button>
-          </div>
-        )}
-        {pick.picking && <PickStatusBar label={REFINERY_CUSTOMER_OPTIONS.find(o => o.kind === createState?.kind)?.label.toLowerCase() ?? "entity"} onCancel={pick.cancel} />}
-      </div>
-
       <div className="flex-1 min-h-0 relative" ref={wrapperRef}>
+        <div className={FLOATING_LAYER_BAR} data-testid="two-echelon-map-toolbar">
+          <span className="text-xs text-muted-foreground">Layers:</span>
+          <LayerCheckbox testId="toggle-layer-warehouses" checked={toggles.warehouses} onToggle={() => setToggles(t => ({ ...t, warehouses: !t.warehouses }))}>
+            Refineries
+          </LayerCheckbox>
+          <LayerCheckbox testId="toggle-layer-customers" checked={toggles.customers} onToggle={() => setToggles(t => ({ ...t, customers: !t.customers }))}>
+            Customers
+          </LayerCheckbox>
+          <LayerCheckbox testId="toggle-layer-show-inactive" checked={toggles.showInactive} onToggle={() => setToggles(t => ({ ...t, showInactive: !t.showInactive }))}>
+            Show inactive
+          </LayerCheckbox>
+          <LayerCheckbox testId="toggle-layer-size-by-demand" checked={toggles.sizeByDemand ?? false} onToggle={() => setToggles(t => ({ ...t, sizeByDemand: !(t.sizeByDemand ?? false) }))}>
+            Size customers by demand
+          </LayerCheckbox>
+          <AddEntitiesMenu options={REFINERY_CUSTOMER_OPTIONS} onChoose={kind => setCreateState({ kind, menu: true })} />
+          {armed && (
+            <div className="flex items-center gap-2 text-xs bg-warning-bg border border-warning-border rounded px-2 py-1" data-testid="armed-status-bar">
+              <span>
+                Click a map location to {armed.kind === "move" ? "move" : "copy"} {armed.entity.entity.displayCode} — Esc to cancel
+              </span>
+              <Button size="sm" variant="outline" className="h-6 text-2xs" onClick={() => setArmed(null)} data-testid="button-armed-cancel">
+                Cancel
+              </Button>
+            </div>
+          )}
+          {pick.picking && <PickStatusBar label={REFINERY_CUSTOMER_OPTIONS.find(o => o.kind === createState?.kind)?.label.toLowerCase() ?? "entity"} onCancel={pick.cancel} />}
+        </div>
         {mapCornerSlot && <div className="absolute right-2 top-2 z-20">{mapCornerSlot}</div>}
-        <MapContainer key={mapKey} {...boundsProps} zoom={4} className="h-full w-full" scrollWheelZoom>
+        <MapContainer key={mapKey} {...boundsProps} zoom={4} className="h-full w-full" scrollWheelZoom zoomControl={false}>
+          <ZoomControl position="bottomleft" />
           <RovingMarkerFocus />
           <InvalidateOnResize />
           <TileLayer url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png" attribution="© OpenStreetMap contributors" />
@@ -2152,40 +2152,40 @@ function JadeInputMap({
 
   return (
     <div className="h-full flex flex-col gap-2" data-testid="input-map-tab">
-      <div className="flex items-center gap-2 flex-wrap flex-shrink-0" data-testid="jade-map-toolbar">
-        <span className="text-xs text-muted-foreground">Layers:</span>
-        <LayerCheckbox testId="toggle-layer-plants" checked={toggles.plants ?? true} onToggle={() => setToggles(t => ({ ...t, plants: !(t.plants ?? true) }))}>
-          Plants
-        </LayerCheckbox>
-        <LayerCheckbox testId="toggle-layer-warehouses" checked={toggles.warehouses} onToggle={() => setToggles(t => ({ ...t, warehouses: !t.warehouses }))}>
-          Warehouses
-        </LayerCheckbox>
-        <LayerCheckbox testId="toggle-layer-customers" checked={toggles.customers} onToggle={() => setToggles(t => ({ ...t, customers: !t.customers }))}>
-          Customers
-        </LayerCheckbox>
-        <LayerCheckbox testId="toggle-layer-show-inactive" checked={toggles.showInactive} onToggle={() => setToggles(t => ({ ...t, showInactive: !t.showInactive }))}>
-          Show inactive
-        </LayerCheckbox>
-        <LayerCheckbox testId="toggle-layer-size-by-demand" checked={toggles.sizeByDemand ?? false} onToggle={() => setToggles(t => ({ ...t, sizeByDemand: !(t.sizeByDemand ?? false) }))}>
-          Size customers by demand
-        </LayerCheckbox>
-        <AddEntitiesMenu options={PLANT_WH_CS_OPTIONS} onChoose={kind => setCreateState({ kind, menu: true })} />
-        {armed && (
-          <div className="flex items-center gap-2 text-xs bg-warning-bg border border-warning-border rounded px-2 py-1" data-testid="armed-status-bar">
-            <span>
-              Click a map location to {armed.kind === "move" ? "move" : "copy"} {armed.entity.entity.displayCode} — Esc to cancel
-            </span>
-            <Button size="sm" variant="outline" className="h-6 text-2xs" onClick={() => setArmed(null)} data-testid="button-armed-cancel">
-              Cancel
-            </Button>
-          </div>
-        )}
-        {pick.picking && <PickStatusBar label={PLANT_WH_CS_OPTIONS.find(o => o.kind === createState?.kind)?.label.toLowerCase() ?? "entity"} onCancel={pick.cancel} />}
-      </div>
-
       <div className="flex-1 min-h-0 relative" ref={wrapperRef}>
+        <div className={FLOATING_LAYER_BAR} data-testid="jade-map-toolbar">
+          <span className="text-xs text-muted-foreground">Layers:</span>
+          <LayerCheckbox testId="toggle-layer-plants" checked={toggles.plants ?? true} onToggle={() => setToggles(t => ({ ...t, plants: !(t.plants ?? true) }))}>
+            Plants
+          </LayerCheckbox>
+          <LayerCheckbox testId="toggle-layer-warehouses" checked={toggles.warehouses} onToggle={() => setToggles(t => ({ ...t, warehouses: !t.warehouses }))}>
+            Warehouses
+          </LayerCheckbox>
+          <LayerCheckbox testId="toggle-layer-customers" checked={toggles.customers} onToggle={() => setToggles(t => ({ ...t, customers: !t.customers }))}>
+            Customers
+          </LayerCheckbox>
+          <LayerCheckbox testId="toggle-layer-show-inactive" checked={toggles.showInactive} onToggle={() => setToggles(t => ({ ...t, showInactive: !t.showInactive }))}>
+            Show inactive
+          </LayerCheckbox>
+          <LayerCheckbox testId="toggle-layer-size-by-demand" checked={toggles.sizeByDemand ?? false} onToggle={() => setToggles(t => ({ ...t, sizeByDemand: !(t.sizeByDemand ?? false) }))}>
+            Size customers by demand
+          </LayerCheckbox>
+          <AddEntitiesMenu options={PLANT_WH_CS_OPTIONS} onChoose={kind => setCreateState({ kind, menu: true })} />
+          {armed && (
+            <div className="flex items-center gap-2 text-xs bg-warning-bg border border-warning-border rounded px-2 py-1" data-testid="armed-status-bar">
+              <span>
+                Click a map location to {armed.kind === "move" ? "move" : "copy"} {armed.entity.entity.displayCode} — Esc to cancel
+              </span>
+              <Button size="sm" variant="outline" className="h-6 text-2xs" onClick={() => setArmed(null)} data-testid="button-armed-cancel">
+                Cancel
+              </Button>
+            </div>
+          )}
+          {pick.picking && <PickStatusBar label={PLANT_WH_CS_OPTIONS.find(o => o.kind === createState?.kind)?.label.toLowerCase() ?? "entity"} onCancel={pick.cancel} />}
+        </div>
         {mapCornerSlot && <div className="absolute right-2 top-2 z-20">{mapCornerSlot}</div>}
-        <MapContainer key={mapKey} {...boundsProps} zoom={4} className="h-full w-full" scrollWheelZoom>
+        <MapContainer key={mapKey} {...boundsProps} zoom={4} className="h-full w-full" scrollWheelZoom zoomControl={false}>
+          <ZoomControl position="bottomleft" />
           <RovingMarkerFocus />
           <InvalidateOnResize />
           <TileLayer url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png" attribution="© OpenStreetMap contributors" />

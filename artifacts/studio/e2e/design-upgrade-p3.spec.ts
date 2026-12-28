@@ -409,7 +409,15 @@ test.describe("DU-3.5 Input Map on desktop (mouse + keyboard)", () => {
       await whs.nth(reach[0]).click({ timeout: T });
       await expect(card(page)).toBeVisible({ timeout: T });
       const textA = await card(page).innerText();
-      await whs.nth(reach[1]).click({ timeout: T });
+      // MMO-2: the layer bar now floats inside the map, so the map is taller and A's card can land on top of
+      // reach[1]. Click a reachable marker the open card does not cover (a covered marker is not "clickable").
+      const cardBox = (await card(page).boundingBox())!;
+      let bIdx = reach[1];
+      for (const i of reach.slice(1)) {
+        const mb = await whs.nth(i).boundingBox();
+        if (mb && (mb.x + mb.width <= cardBox.x || mb.x >= cardBox.x + cardBox.width || mb.y + mb.height <= cardBox.y || mb.y >= cardBox.y + cardBox.height)) { bIdx = i; break; }
+      }
+      await whs.nth(bIdx).click({ timeout: T });
       await expect.poll(async () => (await card(page).count()) ? await card(page).innerText() : "", { timeout: T, message: "card is now B's" }).not.toBe("");
       expect(await card(page).innerText(), "card content changed to B").not.toBe(textA);
       const rings = await ringedMarkers(page);

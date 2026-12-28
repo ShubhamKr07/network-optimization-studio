@@ -68,6 +68,7 @@ vi.mock("react-leaflet", async () => {
       off: vi.fn(),
     }),
     useMapEvents: () => null,
+    ZoomControl: () => null, // MMO-2: the real control needs a real MapContainer context
     MapContainer: ({ children }: { children: React.ReactNode }) => (
       <div data-testid="mock-map-container">{children}</div>
     ),
