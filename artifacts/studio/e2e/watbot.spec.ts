@@ -151,10 +151,10 @@ test("WatBot: the glyph renders centred in the launcher and in the panel header"
   const button = page.getByTestId("button-watbot");
   await expect(button).toHaveAccessibleName("WatBot", { timeout: T });
   const bb = (await button.boundingBox())!;
-  expect([Math.round(bb.width), Math.round(bb.height)]).toEqual([32, 32]);
+  expect([Math.round(bb.width), Math.round(bb.height)]).toEqual([44, 44]);
   const glyph = button.getByTestId("watbot-glyph");
   const gb = (await glyph.boundingBox())!;
-  expect([Math.round(gb.width), Math.round(gb.height)]).toEqual([16, 16]);
+  expect([Math.round(gb.width), Math.round(gb.height)]).toEqual([20, 20]);
   expect(Math.abs(gb.x + gb.width / 2 - (bb.x + bb.width / 2))).toBeLessThanOrEqual(1);
   expect(Math.abs(gb.y + gb.height / 2 - (bb.y + bb.height / 2))).toBeLessThanOrEqual(1);
   expect(await glyph.evaluate((el) => getComputedStyle(el).maskImage + getComputedStyle(el).webkitMaskImage)).toContain("svg");

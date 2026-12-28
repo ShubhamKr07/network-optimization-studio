@@ -18,7 +18,11 @@ describe("WatBotLauncher (MUX-3)", () => {
     expect(screen.getByRole("button", { name: "WatBot" })).toBe(btn);
     expect(btn).toHaveAttribute("title", "WatBot");
     expect(btn).toHaveTextContent("");
-    expect(btn.className).toMatch(/size-8/);
+    expect(btn.className).toMatch(/size-11/); // 44 px
+    expect(btn.className).toMatch(/rounded-full/);
+    expect(btn.className).toMatch(/bg-watbot\b/);
+    expect(btn.className).toMatch(/text-watbot-foreground/); // white icon (glyph is currentColor)
+    expect(btn.className).toMatch(/shadow/);
     expect(buttonRef.current).toBe(btn);
     fireEvent.click(btn);
     expect(onToggle).toHaveBeenCalledTimes(1);
