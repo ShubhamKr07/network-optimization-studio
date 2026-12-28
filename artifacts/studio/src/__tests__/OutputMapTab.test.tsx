@@ -132,11 +132,12 @@ describe("OutputMapTab — layer toggles", () => {
       <OutputMapTab dataset={dataset} warehouseStatuses={[]} result={result} bands={[250, 500, 750]} />,
     );
     const toggles = getByTestId("output-map-toggles");
-    expect(toggles).toHaveClass("absolute");
+    const stack = toggles.parentElement!; // MMO-3: the bar rides in the floating stack with the objective box
+    expect(stack).toHaveClass("absolute");
     const leaflet = container.querySelector(".leaflet-container")!;
     // a sibling of the captured map wrapper (same positioned parent), not inside it
     const captured = leaflet.closest(".absolute.inset-0")!;
-    expect(captured.parentElement).toBe(toggles.parentElement);
+    expect(captured.parentElement).toBe(stack.parentElement);
     expect(captured.contains(toggles)).toBe(false);
     expect(captured.contains(getByTestId("button-download-map-png"))).toBe(false);
   });
@@ -470,15 +471,15 @@ describe("OutputMapTab — bounds box (OMQ-1)", () => {
     expect(screen.queryByTestId("output-map-bounds")).toBeNull();
   });
 
-  it("MPR-6: the bounds live in the result card's collapsed Solver details, outside the map node handed to downloadMapAsPng", async () => {
+  it("MPR-6: the bounds live in the objective box's collapsed Solver Details, outside the map node handed to downloadMapAsPng", async () => {
     vi.mocked(copyMapToClipboard.downloadMapAsPng).mockResolvedValue(undefined);
     render(ui({ solutionStatus: "optimal" }));
     fireEvent.click(screen.getByTestId("button-download-map-png"));
     await waitFor(() => expect(copyMapToClipboard.downloadMapAsPng).toHaveBeenCalled());
     const node = vi.mocked(copyMapToClipboard.downloadMapAsPng).mock.calls.at(-1)![0] as HTMLElement;
     expect(node.contains(screen.getByTestId("output-map-bounds"))).toBe(false);
-    const details = screen.getByTestId("solver-details") as HTMLDetailsElement;
-    expect(details.open).toBe(false);
+    const details = screen.getByTestId("solver-details");
+    expect(details).toHaveAttribute("hidden");
     expect(details).toContainElement(screen.getByTestId("output-map-bounds"));
   });
 });
@@ -1048,8 +1049,9 @@ describe("OutputMapTab — result narrative (SCU-1.9)", () => {
     expect(narrative).toHaveTextContent("Open Boston, MA. A typical unit ships about 500 miles");
     expect(narrative).toHaveTextContent("The largest share of your demand, 50%, is within 250 miles");
     expect(narrative).not.toHaveTextContent("How to read this map");
-    const map = container.querySelector(".leaflet-container")!;
-    expect(map.contains(screen.getByTestId("result-card"))).toBe(false); // the card sits above the map, not on it
+    // MMO-3: the sentence is the summary box inside the map, never part of the objective box
+    expect(screen.getByTestId("objective-box").contains(narrative)).toBe(false);
+    expect(container.querySelector(".leaflet-container")!.parentElement!.contains(narrative)).toBe(true);
   });
 
   it("follows the filtered warehouse (DU-3.3), and returns to the summary on deselect", () => {
@@ -1147,16 +1149,15 @@ describe("OutputMapTab — popup product names (DU-3.F1)", () => {
   });
 });
 
-// MPR-6 — the result card sits above the map and carries the ask chip.
+// MPR-6 — the objective box carries the facts line and the ask chip (MMO-3: it floats on the map).
 describe("OutputMapTab — result card (MPR-6)", () => {
-  it("renders the card above the map with the facts line, and the chip asks WatBot", () => {
+  it("renders the objective box on the map with the facts line, and the chip asks WatBot", () => {
     const onAsk = vi.fn();
     const { container } = render(
       <WatBotAskContext.Provider value={onAsk}><OutputMapTab dataset={dataset} warehouseStatuses={[]} result={result} bands={[250, 500, 750]} modelId="p-median-us" /></WatBotAskContext.Provider>,
     );
-    const card = screen.getByTestId("result-card");
-    const map = container.querySelector(".leaflet-container")!;
-    expect(card.compareDocumentPosition(map) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    const box = screen.getByTestId("objective-box");
+    expect(box.closest(".relative")!.contains(container.querySelector(".leaflet-container"))).toBe(true);
     expect(screen.getByTestId("result-card-objective")).toBeInTheDocument();
     fireEvent.click(screen.getByTestId("button-ask-result"));
     expect(onAsk).toHaveBeenCalledWith(expect.stringMatching(/sites/), expect.any(HTMLElement));
@@ -1201,5 +1202,99 @@ describe("MMO-2 floating layer bar", () => {
       <OutputMapTab dataset={dataset} warehouseStatuses={[]} result={result} bands={[250, 500, 750]} />,
     );
     expectFloatingLayerBar(getByTestId("output-map-toggles"));
+  });
+});
+
+// MMO-3 (M-2, M-3, M-4) — objective box under the layer bar, summary box below the band bar, tighter band bar.
+describe("MMO-3 result map overlays", () => {
+  const twoLeg = {
+    ...result,
+    edges: [
+      { fromId: "plant-1", toId: "W1", flow: 100, distance: 1500, leg: "plant_to_warehouse" as const },
+      { fromId: "W1", toId: "C1", flow: 100, distance: 900, leg: "warehouse_to_customer" as const },
+    ],
+    metrics: { ...result.metrics, weightedAvgDistance: 1200, avgDistanceByLeg: [
+      { leg: "plant_to_warehouse", avgDistance: 1500, totalFlow: 100 },
+      { leg: "warehouse_to_customer", avgDistance: 900, totalFlow: 100 },
+    ] },
+  };
+  const ui = (r: unknown = result) => render(<OutputMapTab dataset={dataset} warehouseStatuses={[]} result={r as typeof result} bands={[250, 500, 750]} modelId="p-median-us" />);
+
+  it("M-2: the objective box sits in the layer bar's floating stack, directly under the bar, inside the map", () => {
+    const { container } = ui();
+    const box = screen.getByTestId("objective-box");
+    const bar = screen.getByTestId("output-map-toggles");
+    const stack = bar.parentElement!;
+    expect(stack).toHaveClass("absolute", "left-2", "top-2", "z-50");
+    expect(stack.contains(box)).toBe(true);
+    expect(bar.compareDocumentPosition(box) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(stack.parentElement!.contains(container.querySelector(".leaflet-container"))).toBe(true);
+    expect(screen.queryByTestId("result-card")).not.toBeInTheDocument();
+  });
+
+  it("M-2 collapsed: objective plus both leg averages, a button toggle, nothing else open", () => {
+    ui(twoLeg);
+    const box = screen.getByTestId("objective-box");
+    const toggle = screen.getByTestId("solver-details-toggle");
+    expect(toggle.tagName).toBe("BUTTON");
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    expect(toggle).toHaveTextContent("Solver Details");
+    expect(screen.getByTestId("solver-details")).toHaveAttribute("hidden");
+    expect(screen.getByTestId("result-card-objective")).toHaveTextContent("Objective:");
+    expect(box).toHaveTextContent("Plant → Warehouse avg distance:");
+    expect(box).toHaveTextContent("Warehouse → Customer avg distance:");
+    expect(box).not.toHaveTextContent("Open sites");
+    expect(box.contains(screen.queryByTestId("output-map-narrative-summary"))).toBe(false);
+  });
+
+  it("M-2 expanded: the remaining details are one horizontal wrapping row, never a column", () => {
+    ui(twoLeg);
+    const toggle = screen.getByTestId("solver-details-toggle");
+    fireEvent.click(toggle);
+    expect(toggle).toHaveAttribute("aria-expanded", "true");
+    const panel = screen.getByTestId("solver-details");
+    expect(panel).not.toHaveAttribute("hidden");
+    expect(panel).toHaveClass("flex", "flex-wrap");
+    expect(panel).not.toHaveClass("flex-col");
+    for (const id of ["result-card-quality", "result-card-time", "output-map-solver", "output-map-overall-avg", "output-map-bounds"]) expect(panel).toContainElement(screen.getByTestId(id));
+    expect(screen.getByTestId("output-map-bounds")).not.toHaveClass("block");
+    expect(panel).not.toHaveTextContent("Open sites");
+  });
+
+  it("M-2: not proven optimal is flagged in the bar both collapsed and expanded; proven shows no flag", () => {
+    const { unmount } = ui({ ...result, solutionStatus: "optimal" });
+    expect(screen.queryByTestId("result-card-quality-warning")).not.toBeInTheDocument();
+    unmount();
+    ui({ ...result, solutionStatus: "feasible", quality: "Gap 2.0%" });
+    const header = screen.getByTestId("objective-box-header");
+    expect(header).toContainElement(screen.getByTestId("result-card-quality-warning"));
+    fireEvent.click(screen.getByTestId("solver-details-toggle"));
+    expect(header).toContainElement(screen.getByTestId("result-card-quality-warning"));
+    expect(screen.getByTestId("solver-details")).toContainElement(screen.getByTestId("result-card-quality"));
+  });
+
+  it("M-3: the summary is its own box inside the map, below the band bar, collapsible at 13 px", () => {
+    const { container } = ui();
+    const summary = screen.getByTestId("result-summary-box");
+    const bar = screen.getByTestId("distance-band-bar");
+    expect(container.querySelector(".leaflet-container")!.parentElement!.contains(summary)).toBe(true);
+    expect(summary.contains(bar)).toBe(false);
+    expect(bar.contains(summary)).toBe(false);
+    expect(bar.compareDocumentPosition(summary) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.getByTestId("map-bottom-stack").lastElementChild).toContainElement(summary);
+    expect(screen.getByTestId("output-map-narrative-summary")).toHaveClass("text-[13px]");
+    expect(screen.getByTestId("objective-box").contains(summary)).toBe(false);
+    const toggle = screen.getByTestId("result-card-summary-toggle");
+    fireEvent.click(toggle);
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByTestId("output-map-narrative-summary")).not.toBeInTheDocument();
+  });
+
+  it("M-4: the band bar carries no extra padding or inter-row gap", () => {
+    ui();
+    const bar = screen.getByTestId("distance-band-bar");
+    expect(bar).toHaveClass("py-0.5", "gap-0");
+    expect(bar).not.toHaveClass("py-1");
+    expect(bar.parentElement).not.toHaveClass("self-stretch");
   });
 });

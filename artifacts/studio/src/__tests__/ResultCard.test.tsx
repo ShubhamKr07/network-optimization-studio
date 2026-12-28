@@ -2,7 +2,7 @@ import { render, screen, fireEvent } from "@testing-library/react";
 import { WatBotAskContext } from "@/components/workspace/watbot/AskChip";
 import { describe, it, expect, vi } from "vitest";
 import type { SolveResult } from "@workspace/api-client-react";
-import { ResultCard, MetricLabel } from "@/components/workspace/ResultCard";
+import { ObjectiveBox, ResultCard, SummaryBox, MetricLabel } from "@/components/workspace/ResultCard";
 import { buildResultFacts } from "@/lib/resultNarrative";
 
 // MPR-6 — the result card and its facts line. Objectives are the plan's pinned
@@ -65,64 +65,60 @@ describe("buildResultFacts", () => {
   });
 });
 
-describe("ResultCard", () => {
+describe("ObjectiveBox / SummaryBox / ResultCard", () => {
   const facts = buildResultFacts("p-median-us", chapter3P4Fixture, "mi");
-  const renderCard = (onAsk = vi.fn()) =>
+  const renderBox = (onAsk = vi.fn(), f = facts) =>
     render(
       <WatBotAskContext.Provider value={onAsk}>
-      <ResultCard
-        narrative={{ text: "Open Boston, MA." }}
-        facts={facts}
-        metrics={<span data-testid="the-metric">Weighted avg distance: 382.9 mi</span>}
-        details={<span data-testid="the-bounds">Upper bound: 24.20 B</span>}
-        askQuestion="Why these sites?"
-      />
+        <ObjectiveBox
+          facts={f}
+          metrics={<span data-testid="the-metric">Weighted avg distance: 382.9 mi</span>}
+          details={<span data-testid="the-bounds">Upper bound: 24.20 B</span>}
+          askQuestion="Why these sites?"
+        />
       </WatBotAskContext.Provider>,
     );
 
-  it("renders the lead sentence at 13 px and the objective text; quality/service/time live in Solver details", () => {
-    renderCard();
-    const lead = screen.getByTestId("output-map-narrative-summary");
-    expect(lead).toHaveTextContent("Open Boston, MA.");
-    expect(lead).toHaveClass("text-[13px]");
-    expect(lead).not.toHaveClass("text-[18px]");
+  it("MMO-3: the objective and metrics sit in the bar; quality/service/time/details sit in the hidden Solver Details row", () => {
+    renderBox();
+    const row = screen.getByTestId("solver-details");
+    expect(row).toHaveAttribute("hidden");
+    for (const id of ["result-card-quality", "result-card-service", "result-card-time", "the-bounds"]) expect(row).toContainElement(screen.getByTestId(id));
+    expect(row).not.toContainElement(screen.getByTestId("result-card-objective"));
+    expect(row).not.toContainElement(screen.getByTestId("output-map-metrics"));
     expect(screen.getByTestId("result-card-objective")).toHaveTextContent("24.20 B demand-mi");
-    const details = screen.getByTestId("solver-details");
-    for (const id of ["result-card-quality", "result-card-service", "result-card-time"]) {
-      expect(details).toContainElement(screen.getByTestId(id));
-    }
+    expect(screen.getByTestId("output-map-metrics")).toContainElement(screen.getByTestId("the-metric"));
     expect(screen.getByTestId("result-card-quality")).toHaveTextContent("Proven optimal");
     expect(screen.getByTestId("result-card-service")).toHaveTextContent("43% of demand within 200 mi");
   });
 
-  it("keeps the objective and the metrics slot outside a collapsed 'Solver details'", () => {
-    renderCard();
-    const details = screen.getByTestId("solver-details") as HTMLDetailsElement;
-    expect(details.open).toBe(false);
-    expect(details).toContainElement(screen.getByTestId("the-bounds"));
-    expect(details).not.toContainElement(screen.getByTestId("result-card-objective"));
-    expect(details).not.toContainElement(screen.getByTestId("output-map-metrics"));
-    expect(screen.getByTestId("output-map-metrics")).toContainElement(screen.getByTestId("the-metric"));
-    expect(screen.getByTestId("solver-details-toggle")).toHaveTextContent("Solver details");
+  it("MMO-3: the Solver Details button toggles aria-expanded and the row", () => {
+    renderBox();
+    const toggle = screen.getByTestId("solver-details-toggle");
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    fireEvent.click(toggle);
+    expect(toggle).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByTestId("solver-details")).not.toHaveAttribute("hidden");
   });
 
-  it("MUX-4: one chevron collapses and expands the summary sentence", () => {
-    renderCard();
+  it("MUX-4: one chevron collapses and expands the 13 px summary sentence", () => {
+    render(<SummaryBox narrative={{ text: "Open Boston, MA." }} />);
+    const lead = screen.getByTestId("output-map-narrative-summary");
+    expect(lead).toHaveTextContent("Open Boston, MA.");
+    expect(lead).toHaveClass("text-[13px]");
     const toggle = screen.getByTestId("result-card-summary-toggle");
     expect(toggle).toHaveAttribute("aria-expanded", "true");
-    expect(screen.queryByTestId("result-card-expand")).not.toBeInTheDocument();
     fireEvent.click(toggle);
     expect(toggle).toHaveAttribute("aria-expanded", "false");
     expect(screen.queryByTestId("output-map-narrative-summary")).not.toBeInTheDocument();
-    expect(screen.getByTestId("result-card-objective")).toBeInTheDocument();
     fireEvent.click(toggle);
     expect(screen.getByTestId("output-map-narrative-summary")).toBeInTheDocument();
   });
 
-  it("S-11 / D-21: a non-proven result keeps a one-line warning outside Solver details; a proven one has none", () => {
-    renderCard();
+  it("S-11 / D-21: a non-proven result keeps a warning in the bar, outside the Solver Details row; a proven one has none", () => {
+    renderBox();
     expect(screen.queryByTestId("result-card-quality-warning")).not.toBeInTheDocument();
-    render(<ResultCard narrative={null} facts={{ ...facts, quality: "Gap 2.0%" }} metrics={null} details={null} askQuestion="q" />);
+    renderBox(vi.fn(), { ...facts, quality: "Gap 2.0%" });
     const warn = screen.getByTestId("result-card-quality-warning");
     expect(warn).toHaveTextContent("Gap 2.0%");
     expect(warn.closest('[data-testid="solver-details"]')).toBeNull();
@@ -130,32 +126,34 @@ describe("ResultCard", () => {
 
   it("the chip asks the question it was given", () => {
     const onAsk = vi.fn();
-    renderCard(onAsk);
+    renderBox(onAsk);
     fireEvent.click(screen.getByTestId("button-ask-result"));
     expect(onAsk).toHaveBeenCalledWith("Why these sites?", expect.any(HTMLElement));
   });
 
   it("a term is a focusable button that carries its one-line definition", async () => {
-    renderCard();
+    renderBox();
     const term = screen.getByTestId("term-proven-optimal");
     expect(term.tagName).toBe("BUTTON");
     term.focus();
     expect((await screen.findAllByText(/proved no better plan exists/i)).length).toBeGreaterThan(0);
   });
 
-  it("without a narrative the facts still render; a non-optimal run shows its quality text instead of a check", () => {
-    render(
-      <ResultCard
-        narrative={null}
-        facts={{ ...facts, quality: "Gap 2.0%" }}
-        metrics={null}
-        details={null}
-        askQuestion="q"
-      />,
-    );
-    expect(screen.queryByTestId("output-map-narrative-summary")).not.toBeInTheDocument();
+  it("a non-optimal run shows its quality text instead of a check", () => {
+    renderBox(vi.fn(), { ...facts, quality: "Gap 2.0%" });
     expect(screen.getByTestId("result-card-quality")).toHaveTextContent("Gap 2.0%");
     expect(screen.queryByTestId("term-proven-optimal")).not.toBeInTheDocument();
+  });
+
+  it("the no-plan card carries the cause, the way back and no ask chip or warning", () => {
+    const onChange = vi.fn();
+    render(<ResultCard narrative={{ text: "No plan." }} facts={{ ...facts, quality: "No plan found", objectiveText: "" }} metrics={null} details={null} askQuestion="q" noPlan={{ cause: "P is 5.", onChangeSettings: onChange }} />);
+    expect(screen.getByTestId("result-card-cause")).toHaveTextContent("P is 5.");
+    expect(screen.getByTestId("output-map-narrative-summary")).toHaveTextContent("No plan.");
+    fireEvent.click(screen.getByTestId("button-change-settings"));
+    expect(onChange).toHaveBeenCalled();
+    expect(screen.queryByTestId("button-ask-result")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("result-card-quality-warning")).not.toBeInTheDocument();
   });
 });
 

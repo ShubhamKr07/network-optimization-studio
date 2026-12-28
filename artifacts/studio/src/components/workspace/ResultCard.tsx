@@ -62,60 +62,83 @@ export function MetricLabel({ label }: { label: string }) {
   return TERMS[key] ? <Term term={key}>{label}</Term> : <>{label}</>;
 }
 
-interface ResultCardProps {
-  narrative: ResultNarrative | null;
+interface ObjectiveBoxProps {
   facts: ResultFacts;
-  /** Always visible under the summary: the average-distance lines (the Objective comes from `facts`). */
+  /** Always visible in the bar: the average-distance lines (the Objective comes from `facts`). */
   metrics: ReactNode;
-  /** Collapsed "Solver details": quality, service text, solve time, then solver, bounds, gap, timing, overall average. */
+  /** Expanded row: quality, service text and solve time, then solver, bounds, gap, timing, overall average. */
   details: ReactNode;
   askQuestion: string;
-  /** MPR-10c (F2) — a result with no plan: the likely cause and the way back to the settings. */
-  noPlan?: { cause: string; onChangeSettings?: () => void } | null;
+  noPlan?: boolean;
+  className?: string;
 }
 
-export function ResultCard({ narrative, facts, metrics, details, askQuestion, noPlan }: ResultCardProps) {
+/** MMO-3 (M-2) — the objective bar: objective, average distances and the not-proven warning stay visible;
+ *  the rest of the solver's details open as one wrapping row. Positioning is the caller's. */
+export function ObjectiveBox({ facts, metrics, details, askQuestion, noPlan, className = "" }: ObjectiveBoxProps) {
   const proven = facts.quality === "Proven optimal";
-  // MUX-4 (D-1): the lead sentence is 13 px (the body-small floor) with one chevron that collapses it.
+  const [open, setOpen] = useState(false);
+  const Chevron = open ? ChevronUp : ChevronDown;
+  return (
+    <div data-testid="objective-box" className={`rounded-md border border-border bg-card/95 px-2 py-1 text-xs shadow ${className}`}>
+      <div data-testid="objective-box-header" className="flex flex-wrap items-center gap-x-3 gap-y-0.5">
+        <button type="button" data-testid="solver-details-toggle" aria-expanded={open} aria-controls="solver-details"
+          onClick={() => setOpen(o => !o)}
+          className="inline-flex min-h-6 items-center gap-1 rounded-sm text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+          <Chevron className="size-4" aria-hidden="true" />Solver Details
+        </button>
+        {facts.objectiveText && <span data-testid="result-card-objective"><Term term="Objective" />: <span className="font-mono">{facts.objectiveText}</span></span>}
+        <div data-testid="output-map-metrics" className="contents">{metrics}</div>
+        {/* S-11 / D-21: an unproven plan is flagged in the bar, collapsed or expanded. */}
+        {!noPlan && !proven && <span className="font-medium text-warning" data-testid="result-card-quality-warning">{facts.quality}: the solver did not prove this plan is the best possible.</span>}
+        {!noPlan && <AskChip question={askQuestion} data-testid="button-ask-result" className="ml-auto">Ask why these sites</AskChip>}
+      </div>
+      <div id="solver-details" hidden={!open} data-testid="solver-details" className="mt-1 flex flex-wrap items-start gap-x-4 gap-y-1 border-t pt-1">
+        {!noPlan && <span className="inline-flex items-center gap-1 font-medium" data-testid="result-card-quality">
+          {proven ? <><Check className="size-4 text-success" aria-hidden="true" /><Term term="Proven optimal" /></> : facts.quality}
+        </span>}
+        {facts.serviceText && <span data-testid="result-card-service">{facts.serviceText}</span>}
+        <span className="text-muted-foreground" data-testid="result-card-time">{facts.timeText}</span>
+        {details}
+      </div>
+    </div>
+  );
+}
+
+/** MMO-3 (M-3) — the summary sentence, collapsible, 13 px (the body-small floor). Box styling is the caller's. */
+export function SummaryBox({ narrative, className = "" }: { narrative: ResultNarrative; className?: string }) {
   const [open, setOpen] = useState(true);
   const Chevron = open ? ChevronUp : ChevronDown;
   return (
-    <section aria-label="Result" data-testid="result-card" className="flex-shrink-0 rounded-md border bg-card px-4 py-2">
-      {narrative && (
-        <div className="flex items-start gap-2">
-          <button type="button" data-testid="result-card-summary-toggle" aria-expanded={open} aria-label={open ? "Collapse summary" : "Expand summary"}
-            onClick={() => setOpen(o => !o)}
-            className="mt-0.5 inline-flex min-h-6 min-w-6 items-center justify-center rounded-sm text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
-            <Chevron className="size-4" aria-hidden="true" />
-          </button>
-          {open ? <p data-testid="output-map-narrative-summary" className="font-serif text-[13px] leading-snug">{narrative.text}</p>
-            : <span className="text-[13px] text-muted-foreground">Summary</span>}
-        </div>
-      )}
-      {noPlan && (
-        <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm" data-testid="result-card-no-plan">
-          <p data-testid="result-card-cause">{noPlan.cause}</p>
-          {noPlan.onChangeSettings && <Button type="button" size="sm" variant="outline" onClick={noPlan.onChangeSettings} data-testid="button-change-settings">Change Settings</Button>}
-        </div>
-      )}
-      <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm" data-testid="result-card-facts">
-        {facts.objectiveText && <span data-testid="result-card-objective"><Term term="Objective" />: <span className="font-mono">{facts.objectiveText}</span></span>}
-        <div data-testid="output-map-metrics" className="contents">{metrics}</div>
-        {/* S-11 / D-21: an unproven plan must not hide inside the collapsed section. */}
-        {!noPlan && !proven && <span className="text-warning" data-testid="result-card-quality-warning">{facts.quality}: the solver did not prove this plan is the best possible.</span>}
-        {!noPlan && <AskChip question={askQuestion} data-testid="button-ask-result" className="ml-auto">Ask why these sites</AskChip>}
+    <div data-testid="result-summary-box" className={`flex items-start gap-2 rounded-md border border-border bg-card/95 px-2 py-1 shadow ${className}`}>
+      <button type="button" data-testid="result-card-summary-toggle" aria-expanded={open} aria-label={open ? "Collapse summary" : "Expand summary"}
+        onClick={() => setOpen(o => !o)}
+        className="mt-0.5 inline-flex min-h-6 min-w-6 items-center justify-center rounded-sm text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+        <Chevron className="size-4" aria-hidden="true" />
+      </button>
+      {open ? <p data-testid="output-map-narrative-summary" className="font-serif text-[13px] leading-snug">{narrative.text}</p>
+        : <span className="text-[13px] text-muted-foreground">Summary</span>}
+    </div>
+  );
+}
+
+interface ResultCardProps extends Omit<ObjectiveBoxProps, "className" | "noPlan"> {
+  narrative: ResultNarrative | null;
+  /** MPR-10c (F2) — a result with no plan: the likely cause and the way back to the settings. */
+  noPlan: { cause: string; onChangeSettings?: () => void };
+}
+
+/** The no-plan card, above the (absent) map: the cause, the way back, and the same objective bar. With a plan the
+ *  objective bar and the summary box float on the map instead (OutputMapTab). */
+export function ResultCard({ narrative, noPlan, ...box }: ResultCardProps) {
+  return (
+    <section aria-label="Result" data-testid="result-card" className="flex flex-shrink-0 flex-col gap-2 rounded-md border bg-card px-4 py-2">
+      {narrative && <SummaryBox narrative={narrative} className="border-0 bg-transparent p-0 shadow-none" />}
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm" data-testid="result-card-no-plan">
+        <p data-testid="result-card-cause">{noPlan.cause}</p>
+        {noPlan.onChangeSettings && <Button type="button" size="sm" variant="outline" onClick={noPlan.onChangeSettings} data-testid="button-change-settings">Change Settings</Button>}
       </div>
-      <details className="mt-1 text-xs" data-testid="solver-details">
-        <summary className="cursor-pointer select-none py-1 text-muted-foreground" data-testid="solver-details-toggle">Solver details</summary>
-        <div className="mt-2 flex flex-wrap items-start gap-4">
-          {!noPlan && <span className="inline-flex items-center gap-1 font-medium" data-testid="result-card-quality">
-            {proven ? <><Check className="size-4 text-success" aria-hidden="true" /><Term term="Proven optimal" /></> : facts.quality}
-          </span>}
-          {facts.serviceText && <span data-testid="result-card-service">{facts.serviceText}</span>}
-          <span className="text-muted-foreground" data-testid="result-card-time">{facts.timeText}</span>
-          {details}
-        </div>
-      </details>
+      <ObjectiveBox {...box} noPlan className="border-0 bg-transparent p-0 shadow-none" />
     </section>
   );
 }

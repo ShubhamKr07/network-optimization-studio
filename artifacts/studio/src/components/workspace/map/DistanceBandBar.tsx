@@ -30,7 +30,7 @@ export function DistanceBandBar({ bands, inboundBands, distanceUnit, hidden, onT
     const idp = inbound ? "inbound-" : "";
     const indexes = [...sectionBands.map((_, i) => i), ...(sectionBands.length > 0 ? [OVERFLOW_BAND] : [])];
     return (
-      <div className="flex flex-wrap items-center gap-x-1 gap-y-0.5" role="group" aria-label={title} key={title}>
+      <div className="flex flex-wrap items-center gap-x-1 gap-y-0" role="group" aria-label={title} key={title}>
         <span className="mr-1 text-xs uppercase tracking-wide text-muted-foreground">{title}</span>
         {indexes.map((i) => {
           const over = i === OVERFLOW_BAND;
@@ -61,7 +61,7 @@ export function DistanceBandBar({ bands, inboundBands, distanceUnit, hidden, onT
   };
   return (
     <div
-      className="pointer-events-auto flex flex-col gap-0.5 rounded-md border border-border bg-card px-2 py-1 text-xs shadow"
+      className="pointer-events-auto flex w-fit max-w-full flex-col gap-0 rounded-md border border-border bg-card px-1.5 py-0.5 text-xs shadow"
       data-testid="distance-band-bar"
     >
       {row(inboundBands ? "Customer-facing lanes" : "Distance bands", bands, false)}

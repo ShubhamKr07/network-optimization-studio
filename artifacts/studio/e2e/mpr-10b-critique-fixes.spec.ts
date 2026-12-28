@@ -32,19 +32,20 @@ async function open(page: Page, id: string, entry: string): Promise<void> {
   await page.getByTestId(entry).click({ timeout: T });
 }
 
-for (const [width, height, ceiling] of [[1440, 900, 230], [1024, 768, 260]] as const) {
-  test(`F21: at ${width}px the result card is compact and the layer toggles sit on the map`, async ({ page }) => {
+for (const [width, height] of [[1440, 900], [1024, 768]] as const) {
+  test(`F21: at ${width}px the objective box is compact under the layer toggles, both on the map`, async ({ page }) => {
     test.setTimeout(90_000);
     await page.setViewportSize({ width, height });
     const id = await setup(page, `f21-${width}`);
     await open(page, id, "sidebar-output-output-map");
-    const card = page.getByTestId("result-card");
+    const card = page.getByTestId("objective-box");
     await expect(card).toBeVisible({ timeout: T });
     const map = page.locator(".leaflet-container").first();
     await expect(map).toBeVisible({ timeout: T });
     const mapBox = (await map.boundingBox())!;
     const cardBox = (await card.boundingBox())!;
-    expect(mapBox.y - cardBox.y, "result card top to map top (px)").toBeLessThanOrEqual(ceiling);
+    expect(cardBox.y, "objective box inside the map").toBeGreaterThanOrEqual(mapBox.y);
+    expect(cardBox.height, "collapsed objective bar stays compact").toBeLessThanOrEqual(80);
 
     // the layer toggles are an overlay inside the map's box, not a row above it
     const toggles = page.getByTestId("output-map-toggles");
@@ -52,9 +53,10 @@ for (const [width, height, ceiling] of [[1440, 900, 230], [1024, 768, 260]] as c
     expect(tb.y).toBeGreaterThanOrEqual(mapBox.y);
     expect(tb.y + tb.height).toBeLessThanOrEqual(mapBox.y + mapBox.height);
     expect(tb.x).toBeGreaterThanOrEqual(mapBox.x);
+    expect(cardBox.y, "objective box directly under the layer bar").toBeGreaterThanOrEqual(tb.y + tb.height);
     await expect(toggles.getByTestId("checkbox-toggle-warehouses")).toBeVisible();
-    // and the overlay is painted over the map (z-index + position), not under it
-    const stacking = await toggles.evaluate(el => ({ pos: getComputedStyle(el).position, z: Number(getComputedStyle(el).zIndex) }));
+    // and the overlay (MMO-3: the floating stack that holds the bar) is painted over the map (z-index + position), not under it
+    const stacking = await toggles.locator("xpath=..").evaluate(el => ({ pos: getComputedStyle(el).position, z: Number(getComputedStyle(el).zIndex) }));
     expect(stacking.pos).toBe("absolute");
     expect(stacking.z).toBeGreaterThan(0);
     // toggling a layer still works from the overlay
@@ -63,7 +65,7 @@ for (const [width, height, ceiling] of [[1440, 900, 230], [1024, 768, 260]] as c
 
     // MPR-6's contract stays reachable: lead sentence, facts, Ask chip, Solver details
     await expect(page.getByTestId("output-map-narrative-summary")).toBeVisible();
-    await expect(page.getByTestId("result-card-facts")).toBeVisible();
+    await expect(page.getByTestId("objective-box-header")).toBeVisible();
     await expect(page.getByTestId("button-ask-result")).toBeVisible();
     await page.getByTestId("solver-details-toggle").click();
     await expect(page.getByTestId("output-map-bounds")).toBeVisible();

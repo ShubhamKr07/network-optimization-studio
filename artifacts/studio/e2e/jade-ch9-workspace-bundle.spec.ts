@@ -42,10 +42,10 @@ const HEADER_TIMEOUT = 10_000;
 
 /** MPR-6: the timing and per-leg averages live in the result card's collapsed "Solver details". */
 async function openSolverDetails(page: Page): Promise<void> {
-  const details = page.getByTestId("solver-details");
-  await expect(details).toBeVisible({ timeout: HEADER_TIMEOUT });
-  if ((await details.getAttribute("open")) === null) await page.getByTestId("solver-details-toggle").click({ timeout: HEADER_TIMEOUT });
-  await expect(details).toHaveAttribute("open", "", { timeout: HEADER_TIMEOUT });
+  const toggle = page.getByTestId("solver-details-toggle");
+  await expect(toggle).toBeVisible({ timeout: HEADER_TIMEOUT });
+  if ((await toggle.getAttribute("aria-expanded")) !== "true") await toggle.click({ timeout: HEADER_TIMEOUT });
+  await expect(page.getByTestId("solver-details")).toBeVisible({ timeout: HEADER_TIMEOUT });
 }
 const SOLVE_TIMEOUT = 90_000;
 

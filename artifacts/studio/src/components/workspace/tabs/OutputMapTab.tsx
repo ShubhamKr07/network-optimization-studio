@@ -19,13 +19,13 @@ import { FloorExceedsMaxAlert } from "@/components/workspace/FloorExceedsMaxAler
 import { buildResultFacts, buildResultNarrative, legLabel } from "@/lib/resultNarrative";
 import { formatCityState } from "@/lib/formatLocation";
 import type { EntityIdentity } from "@/lib/entityIdentity";
-import { ResultCard, Term } from "@/components/workspace/ResultCard";
+import { ObjectiveBox, ResultCard, SummaryBox, Term } from "@/components/workspace/ResultCard";
 import { GENERIC_NO_PLAN_CAUSE } from "@/lib/pPresets";
 import { chapterForModelId } from "@/lib/chapters";
 import { MINE_ROLE, STATION_ROLE, PLANT_ROLE } from "@/components/workspace/map/types";
 import { reusedResultLabel } from "@/lib/solveRunTime";
 import { solveBounds } from "@/lib/solveBounds";
-import { FLOATING_LAYER_BAR } from "@/components/workspace/map/mapControls";
+import { LAYER_BAR_BOX } from "@/components/workspace/map/mapControls";
 
 const ICON_BUTTON =
   "grid size-8 place-items-center rounded border hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
@@ -397,7 +397,7 @@ export function OutputMapTab({
     {bounds && (
       <div
         data-testid="output-map-bounds"
-        className="leading-tight"
+        className="flex flex-wrap gap-x-4 leading-tight"
       >
         <div><span className="text-muted-foreground"><Term term="bounds">Upper bound</Term>: </span><span className="font-medium font-mono" data-testid="output-map-bound-upper">{bounds.upper == null ? "—" : fmtObjective(bounds.upper)}</span></div>
         <div><span className="text-muted-foreground"><Term term="bounds">Lower bound</Term>: </span><span className="font-medium font-mono" data-testid="output-map-bound-lower">{bounds.lower == null ? "—" : fmtObjective(bounds.lower)}</span></div>
@@ -462,14 +462,14 @@ export function OutputMapTab({
 
   return (
     <div className="h-full flex flex-col gap-3" data-testid="output-map-tab">
-      {result && (
+      {result && !showIncumbent && (
         <ResultCard
           narrative={narrative}
           facts={buildResultFacts(modelId ?? "", result, distanceUnit == null ? null : unit.effectiveUnit(distanceUnit))}
           metrics={metrics}
           details={solverDetails}
           askQuestion="Why did the solver choose these sites?"
-          noPlan={result && !showIncumbent ? { cause: noPlanCause ?? GENERIC_NO_PLAN_CAUSE, onChangeSettings } : null}
+          noPlan={{ cause: noPlanCause ?? GENERIC_NO_PLAN_CAUSE, onChangeSettings }}
         />
       )}
       {/* CH4OS (spec §6.3) — same alert as Solution Summary, above the map so
@@ -504,13 +504,15 @@ export function OutputMapTab({
           onWarehouseSelectionChange={setSelectedWarehouseId}
           hiddenBands={hiddenBands}
           onToggleBand={toggleBand}
+          bottomSlot={narrative && <SummaryBox narrative={narrative} />}
         />
         </div>
+        {/* MMO-3: one floating stack, top-left: the layer bar, then the objective box under it (outside mapRef, so
+            the PNG export carries neither). maxWidth leaves the copy/export cluster and corner slot clear. */}
+        <div className="pointer-events-none absolute left-2 top-2 z-50 flex flex-col items-start gap-2" style={{ maxWidth: "calc(100% - 15rem)" }}>
         <div
-          // MPR-10b (F21): the layer toggles sit ON the map (outside mapRef, so
-          // the PNG export does not carry them) instead of a row above it.
-          className={FLOATING_LAYER_BAR}
-          style={{ maxWidth: "calc(100% - 15rem)" }} // leaves the copy/export cluster and corner slot clear
+          // MPR-10b (F21): the layer toggles sit ON the map instead of a row above it.
+          className={`pointer-events-auto max-w-full ${LAYER_BAR_BOX}`}
           data-testid="output-map-toggles"
         >
         <div className="flex items-center gap-1.5">
@@ -603,6 +605,16 @@ export function OutputMapTab({
           </span>
         )}
       </div>
+        {result && (
+          <ObjectiveBox
+            className="pointer-events-auto max-w-full"
+            facts={buildResultFacts(modelId ?? "", result, distanceUnit == null ? null : unit.effectiveUnit(distanceUnit))}
+            metrics={metrics}
+            details={solverDetails}
+            askQuestion="Why did the solver choose these sites?"
+          />
+        )}
+        </div>
         {mapCornerSlot && <div className="absolute right-2 top-2 z-20">{mapCornerSlot}</div>}
         <div className="absolute right-12 top-2 z-20 rounded-md border border-border bg-card/95 p-1 shadow">{copyDownloadButtons}</div>
       </div>}

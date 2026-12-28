@@ -53,9 +53,9 @@ async function openOutputMap(page: Page, modelId: string, result: Record<string,
   await page.getByTestId("sidebar-output-output-map").click({ timeout: T });
   await expect(page.getByTestId("output-map-tab")).toBeVisible({ timeout: 15_000 });
   // MPR-6: "Solver details" is collapsed by default; the bounds/metric checks below read inside it.
-  await expect(page.getByTestId("solver-details")).not.toHaveAttribute("open", "", { timeout: T });
+  await expect(page.getByTestId("solver-details-toggle")).toHaveAttribute("aria-expanded", "false", { timeout: T });
   await page.getByTestId("solver-details-toggle").click({ timeout: T });
-  await expect(page.getByTestId("solver-details")).toHaveAttribute("open", "", { timeout: T });
+  await expect(page.getByTestId("solver-details")).toBeVisible({ timeout: T });
   // Control: the page really is in the theme under test (a stored pref beats the OS scheme).
   const dark = await page.evaluate(() => document.documentElement.classList.contains("dark"));
   expect(dark, "html.dark matches the theme under test").toBe(await page.evaluate(() => localStorage.getItem("nos:theme-pref")) === "dark");
@@ -172,7 +172,7 @@ for (const theme of ["light", "dark"] as const) {
       } finally { await cleanup(page, id); }
     });
 
-    test("Export PNG captures the map only: the bounds live in the result card, outside the captured node, and a PNG still downloads", async ({ page }) => {
+    test("Export PNG captures the map only: the bounds live in the objective box, outside the captured node, and a PNG still downloads", async ({ page }) => {
       let id: string | null = null;
       try {
         id = await openOutputMap(page, "p-median-us", loadFixture("p-median-us"));
@@ -183,7 +183,8 @@ for (const theme of ["light", "dark"] as const) {
         await expect(node.locator(".leaflet-container")).toHaveCount(1);
         await expect(node.getByTestId("output-map-bounds")).toHaveCount(0);
         await expect(node.getByTestId("output-map-metric-overlay")).toHaveCount(0);
-        await expect(page.getByTestId("result-card").getByTestId("output-map-bounds")).toHaveCount(1);
+        await expect(page.getByTestId("objective-box").getByTestId("output-map-bounds")).toHaveCount(1);
+        await expect(node.getByTestId("result-summary-box"), "MMO-3: the summary box is in the captured node").toHaveCount(1);
         const [dl] = await Promise.all([page.waitForEvent("download", { timeout: 30_000 }), page.getByTestId("button-download-map-png").click({ timeout: T })]);
         const buf = fs.readFileSync((await dl.path())!);
         expect(buf.length, "downloaded PNG is non-empty").toBeGreaterThan(1000);
@@ -326,9 +327,10 @@ for (const theme of ["light", "dark"] as const) {
           const hit = await b.evaluate(el => { const q = el.getBoundingClientRect(); const t = document.elementFromPoint(q.x + q.width / 2, q.y + q.height / 2); return t === el || el.contains(t); });
           expect(hit, `${tid} is the topmost element at its centre`).toBe(true);
         }
-        // The result card keeps inside the page at tablet width, above the map.
-        const card = (await page.getByTestId("result-card").boundingBox())!;
-        expect(card.x + card.width, "result card inside viewport (right)").toBeLessThanOrEqual(768);
+        // MMO-3: the objective box keeps inside the page at tablet width, under the layer bar.
+        const card = (await page.getByTestId("objective-box").boundingBox())!;
+        expect(card.x + card.width, "objective box inside viewport (right)").toBeLessThanOrEqual(768);
+        expect(card.y, "objective box under the layer bar").toBeGreaterThanOrEqual(rb.y + rb.height);
         await shot(page, `tablet-${theme}.png`);
       } finally { await cleanup(page, id); }
     });

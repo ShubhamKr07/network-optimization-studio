@@ -340,3 +340,46 @@ test.describe("MMO-2 floating layer bar (M-1)", () => {
     }
   });
 });
+
+test.describe("MMO-3 result map overlays (M-2, M-3, M-4)", () => {
+  test("objective box, layer bar, legend, WatBot, copy/export, band bar and summary box overlap nowhere at 1440, 1024 and 768", async ({ page }) => {
+    test.setTimeout(120_000);
+    await register(page, "mmo3");
+    const id = await createScenario(page, "E2E mmo3");
+    await seedSolvedResult(page, id, fixture, { inList: true });
+    for (const width of [1440, 1024, 768]) {
+      await page.setViewportSize({ width, height: 900 });
+      await page.goto(`/chapter-3?scenario=${id}`);
+      await expect(page.getByTestId("workspace-page")).toBeVisible({ timeout: T });
+      await page.getByTestId("sidebar-output-output-map").click();
+      const sel = ["output-map-toggles", "objective-box", "map-legend", "button-watbot", "button-download-map-png", "distance-band-bar", "result-summary-box"];
+      for (const expanded of [false, true]) {
+        const toggle = page.getByTestId("solver-details-toggle");
+        if (expanded) await toggle.click();
+        await expect(toggle).toHaveAttribute("aria-expanded", String(expanded));
+        const boxes: Array<[string, { x: number; y: number; width: number; height: number }]> = [];
+        for (const tid of sel) {
+          const loc = page.getByTestId(tid).first();
+          if (!(await loc.count()) || !(await loc.isVisible())) continue;
+          boxes.push([tid, (await loc.boundingBox())!]);
+        }
+        for (const z of [".leaflet-control-attribution"]) {
+          const loc = page.locator(z).first();
+          if (await loc.count() && await loc.isVisible()) boxes.push([z, (await loc.boundingBox())!]);
+        }
+        const names = boxes.map(([n]) => n);
+        expect(names, `${width}: objective box, band bar and summary box are all present`).toEqual(expect.arrayContaining(["objective-box", "distance-band-bar", "result-summary-box"]));
+        for (let i = 0; i < boxes.length; i++) for (let j = i + 1; j < boxes.length; j++) {
+          const [an, a] = boxes[i], [bn, b] = boxes[j];
+          const apart = a.x >= b.x + b.width || a.x + a.width <= b.x || a.y >= b.y + b.height || a.y + a.height <= b.y;
+          expect(apart, `@${width} expanded=${expanded}: ${an} overlaps ${bn}`).toBe(true);
+        }
+        const o = boxes.find(([n]) => n === "objective-box")![1], l = boxes.find(([n]) => n === "output-map-toggles")![1];
+        const bar = boxes.find(([n]) => n === "distance-band-bar")![1], sum = boxes.find(([n]) => n === "result-summary-box")![1];
+        expect(o.y, `@${width}: objective box under the layer bar`).toBeGreaterThanOrEqual(l.y + l.height);
+        expect(sum.y, `@${width}: summary box below the band bar`).toBeGreaterThanOrEqual(bar.y + bar.height);
+        if (!expanded && width === 1440) expect(bar.height, `@${width}: band bar is one tight row`).toBeLessThanOrEqual(34);
+      }
+    }
+  });
+});

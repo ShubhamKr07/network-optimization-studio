@@ -1,4 +1,4 @@
-import { useMemo, useState, useEffect, useRef } from "react";
+import { useMemo, useState, useEffect, useRef, type ReactNode } from "react";
 import { RovingMarkerFocus } from "@/components/workspace/map/RovingMarkerFocus";
 import { MapContainer, TileLayer, Polyline, Tooltip, Marker, Pane, useMap, useMapEvents } from "react-leaflet";
 import L from "leaflet";
@@ -490,6 +490,8 @@ interface NetworkMapProps {
   // onToggleBand is given (so it is inside the element the PNG export captures).
   hiddenBands?: ReadonlySet<string>;
   onToggleBand?: (key: string) => void;
+  /** MMO-3: rendered at the very bottom of the bottom stack, below the band bar (the result summary box). */
+  bottomSlot?: ReactNode;
 }
 
 const NO_HIDDEN_BANDS: ReadonlySet<string> = new Set();
@@ -501,7 +503,7 @@ export function NetworkMap({
   showWarehouseMarkers = true, showCustomerMarkers = true,
   hideClosedWarehouses = false, distanceUnit, visibleLegs,
   plants = [], showPlantMarkers = true, modelId, displayIdById = {}, onWarehouseSelectionChange,
-  hiddenBands = NO_HIDDEN_BANDS, onToggleBand,
+  hiddenBands = NO_HIDDEN_BANDS, onToggleBand, bottomSlot,
 }: NetworkMapProps) {
   const displayUnit = useDisplayUnit();
   const bottomStackRef = useRef<HTMLDivElement>(null);
@@ -792,7 +794,7 @@ export function NetworkMap({
         <FitBounds
           bounds={rawBounds[0][0] < rawBounds[1][0] || rawBounds[0][1] < rawBounds[1][1] ? rawBounds : effectiveBounds}
           // the bar's height + its 28 px bottom offset + the 8 px stack gap (bottom-7, gap-2): markers fit above it
-          reserveBottom={() => { const h = bottomStackRef.current?.querySelector<HTMLElement>('[data-testid="distance-band-bar"]')?.offsetHeight ?? 0; return h > 0 ? h + 36 : 0; }}
+          reserveBottom={() => { const q = (id: string) => bottomStackRef.current?.querySelector<HTMLElement>(`[data-testid="${id}"]`)?.offsetHeight ?? 0; const h = q("distance-band-bar") + q("result-summary-box"); return h > 0 ? h + 36 : 0; }}
         />
         <InvalidateOnResize />
         <MapClickDeselect onDeselect={handleDeselect} />
@@ -1064,7 +1066,7 @@ export function NetworkMap({
           showPlantLayer={showPlantMarkers}
         />
         {showRoutes && result && bands.length > 0 && onToggleBand && (
-          <div className="self-stretch">
+          <div className="max-w-full self-start">
             <DistanceBandBar
               bands={bands}
               inboundBands={separateInbound ? inboundBands : undefined}
@@ -1074,6 +1076,8 @@ export function NetworkMap({
             />
           </div>
         )}
+        {/* MMO-3 (M-3) — the summary box: the very bottom of the map, below the band bar. */}
+        {bottomSlot && <div className="pointer-events-auto self-stretch">{bottomSlot}</div>}
       </div>
     </div>
   );

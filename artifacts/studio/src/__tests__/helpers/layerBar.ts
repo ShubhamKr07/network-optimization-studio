@@ -1,7 +1,9 @@
 import { expect } from "vitest";
 
 /** MMO-2 (M-1): the layer toggles are ONE floating bar, top-left inside the map wrapper, above every sibling overlay. */
-export function expectFloatingLayerBar(bar: HTMLElement): void {
+export function expectFloatingLayerBar(layerBar: HTMLElement): void {
+  // MMO-3: the Output Map's bar rides in a floating stack with the objective box; the stack is then the floating element.
+  const bar = layerBar.classList.contains("absolute") ? layerBar : layerBar.parentElement!;
   for (const c of ["absolute", "left-2", "top-2", "z-50"]) expect(bar, c).toHaveClass(c);
   const wrapper = bar.parentElement!;
   expect(wrapper.querySelector(".leaflet-container"), "bar shares the map's positioned wrapper").not.toBeNull();
