@@ -655,6 +655,8 @@ export function TableTermsNote(props: { terms: readonly string[]; id: string }):
 - [ ] **P6. Push 1 retro and cleanup.** `/harness-retro MUX-1` (a branch is not finished until it has run). Remove task worktrees and `mux-N-work` branches only after read-only proof (`git cherry main <branch>`, clean status, exact-path validation, no live agent) and **explicit owner approval**; `git worktree remove <exact-path>`, never `rm -rf`, never `git branch -D` without a second approval.
 
 **Cycle B: Push 2** (MUX-11, MUX-12, MUX-19). Starts only after Push 1 is deployed.
+
+> **DEFERRED (owner decision, 2026-12-28):** Push 2 (MUX-11, MUX-12, MUX-19 and the D-18 unroutable-pair form) is not built and moves to a later bundle; this section stays as the design for it.
 - [ ] **P7. Road branch.** The lead creates `map-tables-road` from the local `main` that contains Push 1, asserts the branch name, and creates task worktrees from its tip.
 - [ ] **P8. Finishing, merge, review, scan.** Same shape as P2 and P3 on `map-tables-road`, after MUX-19.
 - [ ] **P9. Push 2 preparation, in this order** (a push deploys, so everything touching production happens BEFORE it, each with its own explicit approval):
