@@ -190,14 +190,17 @@ describe("DELETE vs enqueue — lock order (real Postgres)", () => {
     return (r.rows[0] as { pid: number }).pid;
   }
 
+  const WAIT_BLOCKED_ATTEMPTS = 600; // x 25 ms poll = 15 s
+
   /** Polls until some backend waits on a lock `holderPid` holds (or is queued ahead for); returns its pid. */
   async function waitForBlockedBy(holderPid: number): Promise<number> {
-    for (let i = 0; i < 200; i++) {
+    // 15 s (was 5 s): a slow CI runner took >5 s to park the competing backend (CI run 52343676077).
+    for (let i = 0; i < WAIT_BLOCKED_ATTEMPTS; i++) {
       const r = await db.execute(sql`select pid from pg_stat_activity where ${holderPid} = any(pg_blocking_pids(pid)) limit 1`);
       if (r.rows.length > 0) return (r.rows[0] as { pid: number }).pid;
       await new Promise((resolve) => setTimeout(resolve, 25));
     }
-    throw new Error(`no backend became blocked by ${holderPid} within 5 s`);
+    throw new Error(`no backend became blocked by ${holderPid} within 15 s`);
   }
 
   it("enqueue first: deletion waits on its scenario lock, the job commits, deletion answers busy — no deadlock", async () => {
@@ -228,7 +231,7 @@ describe("DELETE vs enqueue — lock order (real Postgres)", () => {
       setAfterScenarioLockForTests(null);
       release();
     }
-  }, 20_000);
+  }, 60_000); // > 2 x the 15 s lock-wait window
 
   it("deletion first: enqueue waits on deletion's scenario lock, deletion commits, enqueue answers not_found — no deadlock", async () => {
     const victim = await registerUser("race-delete-first");
@@ -260,5 +263,5 @@ describe("DELETE vs enqueue — lock order (real Postgres)", () => {
       release();
       await parker.catch(() => {});
     }
-  }, 20_000);
+  }, 60_000); // > 2 x the 15 s lock-wait window
 });
