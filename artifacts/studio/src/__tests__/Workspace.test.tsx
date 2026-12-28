@@ -2630,6 +2630,21 @@ describe("Workspace — create scenario", () => {
     expect(screen.queryByTestId("input-new-scenario-name")).not.toBeInTheDocument();
   });
 
+  it("MUX-16 — creating a scenario shows the dismissible next-step strip for it", () => {
+    window.localStorage.clear();
+    const created = { id: 1, name: "New Scenario", modelId: "p-median-us", inputs: pmedianDefaultInputs, result: null, stale: false, createdAt: "x", updatedAt: "x" };
+    mockCreateScenario.mutate.mockImplementation((_vars: unknown, opts: { onSuccess: (s: typeof created) => void }) => {
+      opts.onSuccess(created);
+    });
+    renderWorkspace();
+    expect(screen.queryByTestId("next-step-strip")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByTestId("button-create-scenario"));
+    fireEvent.click(screen.getByTestId("button-create-confirm"));
+    expect(screen.getByTestId("next-step-strip")).toHaveTextContent("Next: set P on Optimization Parameters, then Run Optimizer.");
+    fireEvent.click(screen.getByRole("button", { name: "Dismiss" }));
+    expect(screen.queryByTestId("next-step-strip")).not.toBeInTheDocument();
+  });
+
   it("MUX-14 — a server-suffixed name surfaces the name-adjusted note; an unchanged name does not", () => {
     mockToast.mockClear();
     const created = { id: 99, name: "Base (2)", modelId: "p-median-us", inputs: pmedianDefaultInputs, result: null, stale: false, createdAt: "x", updatedAt: "x" };

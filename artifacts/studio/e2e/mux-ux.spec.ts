@@ -243,3 +243,44 @@ test.describe("MUX-14 unique scenario names", () => {
     await expect(page.getByTestId("name-adjusted-note")).toHaveText('"Base" was already used, so this scenario is named "Base (2)".', { timeout: T });
   });
 });
+
+test.describe("MUX-16 rail names, scroll cue and next-step cue", () => {
+  test("the 768 px rail names its icons with a tooltip and shows a scroll cue until the end", async ({ page }) => {
+    test.setTimeout(90_000);
+    await page.setViewportSize({ width: 768, height: 420 });
+    await register(page, "mux16rail");
+    const a = await createScenario(page, "E2E mux16 Alpha");
+    await page.goto(`/chapter-3?scenario=${a}`);
+    await expect(page.getByTestId("workspace-page")).toBeVisible({ timeout: T });
+    if ((await page.getByTestId("sidebar-tree").getAttribute("data-collapsed")) !== "true") {
+      await page.getByTestId("button-toggle-sidebar").click();
+    }
+    const rail = page.getByTestId(`sidebar-rail-scenario-${a}`);
+    await expect(rail).toHaveAccessibleName("E2E mux16 Alpha");
+    await rail.hover();
+    await expect(rail.locator("xpath=..").getByRole("tooltip")).toHaveText("E2E mux16 Alpha");
+    await expect(rail.locator("xpath=..").getByRole("tooltip")).toHaveCSS("opacity", "1");
+
+    const cue = page.getByTestId("sidebar-rail-more-below");
+    await expect(cue).toBeVisible({ timeout: T });
+    await page.getByTestId("sidebar-entries-scroll").evaluate(el => { el.scrollTop = el.scrollHeight; });
+    await expect(cue).toHaveCount(0);
+  });
+
+  test("creating a scenario shows a dismissible next-step strip that stays dismissed", async ({ page }) => {
+    test.setTimeout(90_000);
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await register(page, "mux16strip");
+    const a = await createScenario(page, "E2E mux16 Base");
+    await page.goto(`/chapter-3?scenario=${a}`);
+    await expect(page.getByTestId("workspace-page")).toBeVisible({ timeout: T });
+    await expect(page.getByTestId("next-step-strip")).toHaveCount(0);
+    await page.getByTestId("button-create-scenario").click();
+    await page.getByTestId("input-new-scenario-name").fill("E2E mux16 Next");
+    await page.getByTestId("button-create-confirm").click();
+    const strip = page.getByTestId("next-step-strip");
+    await expect(strip).toHaveText(/Next: set P on Optimization Parameters, then Run Optimizer\./, { timeout: T });
+    await strip.getByRole("button", { name: "Dismiss" }).click();
+    await expect(strip).toHaveCount(0);
+  });
+});

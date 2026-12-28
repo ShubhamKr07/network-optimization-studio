@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { SidebarTree } from "@/components/workspace/SidebarTree";
 
@@ -664,5 +664,71 @@ describe("SidebarTree: output reasons (MUX-2)", () => {
   it("joins the pre-run reason with the entry reason", () => {
     render(<SidebarTree {...baseProps()} hasAnyRun={false} outputReasons={{ flows: "Needs two." }} />);
     expect(screen.getByTestId("sidebar-output-flows").getAttribute("title")).toMatch(/^No results yet\..* Needs two\.$/);
+  });
+});
+
+// MUX-16 (N8, D-13) — the icon-only rail keeps O14 but every icon is named, tooltipped and the list says when it scrolls.
+describe("SidebarTree — MUX-16 rail names, tooltips, scroll cue", () => {
+  it("every rail scenario row has an accessible name and a tooltip pill placed on hover and on focus", () => {
+    render(<SidebarTree {...baseProps()} collapsed={true} />);
+    for (const s of baseProps().scenarios) {
+      const btn = screen.getByTestId(`sidebar-rail-scenario-${s.id}`);
+      expect(btn).toHaveAccessibleName(s.name);
+      const row = btn.parentElement!;
+      const pill = row.querySelector('[role="tooltip"]') as HTMLElement;
+      expect(pill).toHaveTextContent(s.name);
+      expect(pill.style.top).toBe("");
+      fireEvent.pointerEnter(row);
+      expect(pill.style.top).not.toBe("");
+    }
+    cleanup();
+    render(<SidebarTree {...baseProps()} collapsed={true} />);
+    const btn = screen.getByTestId("sidebar-rail-scenario-2");
+    const pill = btn.parentElement!.querySelector('[role="tooltip"]') as HTMLElement;
+    expect(pill.style.left).toBe("");
+    fireEvent.focus(btn);
+    expect(pill.style.left).not.toBe("");
+  });
+
+  it("every rail Inputs/Results entry has an accessible name equal to its label and a tooltip", () => {
+    render(<SidebarTree {...baseProps()} collapsed={true} />);
+    for (const label of ["Warehouses", "Customers", "Open Warehouses", "Flows"]) {
+      const btn = screen.getByRole("button", { name: new RegExp(`^${label}`) });
+      expect(btn.querySelector('[role="tooltip"]')).toHaveTextContent(label);
+    }
+  });
+
+  function stubOverflow(scrollHeight: number, clientHeight: number) {
+    const sh = vi.spyOn(HTMLElement.prototype, "scrollHeight", "get").mockReturnValue(scrollHeight);
+    const ch = vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(clientHeight);
+    return () => { sh.mockRestore(); ch.mockRestore(); };
+  }
+
+  it("shows a 'More below' cue when the rail list overflows and hides it at the end of the scroll", () => {
+    const restore = stubOverflow(600, 300);
+    render(<SidebarTree {...baseProps()} collapsed={true} />);
+    expect(screen.getByTestId("sidebar-rail-more-below")).toBeInTheDocument();
+    const scroller = screen.getByTestId("sidebar-entries-scroll");
+    scroller.scrollTop = 300;
+    fireEvent.scroll(scroller);
+    expect(screen.queryByTestId("sidebar-rail-more-below")).not.toBeInTheDocument();
+    restore();
+  });
+
+  it("shows no cue when the rail list fits, or when expanded", () => {
+    render(<SidebarTree {...baseProps()} collapsed={true} />);
+    expect(screen.queryByTestId("sidebar-rail-more-below")).not.toBeInTheDocument();
+    cleanup();
+    const restore = stubOverflow(600, 300);
+    render(<SidebarTree {...baseProps()} collapsed={false} />);
+    expect(screen.queryByTestId("sidebar-rail-more-below")).not.toBeInTheDocument();
+    restore();
+  });
+
+  it("the first Results entry is reachable by keyboard from the last Inputs entry", async () => {
+    render(<SidebarTree {...baseProps()} collapsed={true} hasAnyRun />);
+    screen.getByTestId("sidebar-input-customers").focus();
+    await userEvent.keyboard("{ArrowDown}");
+    expect(screen.getByTestId("sidebar-output-open-warehouses")).toHaveFocus();
   });
 });

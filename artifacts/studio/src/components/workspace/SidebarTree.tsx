@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import { Plus, MoreHorizontal, Menu } from "lucide-react";
+import { Plus, MoreHorizontal, Menu, ChevronDown } from "lucide-react";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { iconForEntity, SCENARIOS_ICON } from "@/components/workspace/entityIcons";
 
@@ -112,6 +112,21 @@ function entryClass({
     : `${base} border-transparent text-muted-foreground hover:bg-muted/60 hover:text-foreground`;
 }
 
+/** Rail tooltip pill position: just right of the row, set when the row is hovered or focused (the pill is `fixed`). */
+function useRailPill(enabled: boolean) {
+  const [pillPos, setPillPos] = useState<{ top: number; left: number } | null>(null);
+  const place = (el: HTMLElement) => {
+    const r = el.getBoundingClientRect();
+    setPillPos({ top: r.top, left: r.right + 4 });
+  };
+  return {
+    pillStyle: enabled && pillPos ? pillPos : undefined,
+    rowHandlers: enabled
+      ? { onPointerEnter: (e: React.PointerEvent<HTMLElement>) => place(e.currentTarget), onFocusCapture: (e: React.FocusEvent<HTMLElement>) => place(e.currentTarget) }
+      : {},
+  };
+}
+
 /** One Inputs/Outputs row, in either state. */
 function EntryRow({
   entry,
@@ -136,15 +151,9 @@ function EntryRow({
 }) {
   const Icon = iconForEntity(entry.id);
   const reasonId = `sidebar-reason-${kind}-${entry.id}`;
-  // Rail pill position: just right of the row, set when the row is hovered or focused (the pill is `fixed`).
-  const [pillPos, setPillPos] = useState<{ top: number; left: number } | null>(null);
-  const placePill = (el: HTMLElement) => {
-    const r = el.getBoundingClientRect();
-    setPillPos({ top: r.top, left: r.right + 4 });
-  };
+  const { pillStyle, rowHandlers } = useRailPill(collapsed);
   return (
-    <li className="group/row relative" onPointerEnter={collapsed ? e => placePill(e.currentTarget) : undefined}
-      onFocusCapture={collapsed ? e => placePill(e.currentTarget) : undefined}>
+    <li className="group/row relative" {...rowHandlers}>
       <button
         type="button"
         data-testid={`sidebar-${kind}-${entry.id}`}
@@ -158,7 +167,7 @@ function EntryRow({
         className={entryClass({ collapsed, active, disabled })}
       >
         <Icon className={`w-3.5 h-3.5 flex-shrink-0 ${collapsed ? "" : "mr-2"}`} aria-hidden="true" />
-        <span className={collapsed ? labelPillClass : "truncate"} style={collapsed && pillPos ? pillPos : undefined}>{entry.label}</span>
+        <span role={collapsed ? "tooltip" : undefined} className={collapsed ? labelPillClass : "truncate"} style={pillStyle}>{entry.label}</span>
       </button>
       {disabled && <span id={reasonId} className="sr-only">{reason}</span>}
     </li>
@@ -271,6 +280,19 @@ export function SidebarTree({
     rows[Math.max(0, Math.min(rows.length - 1, at + (e.key === "ArrowDown" ? 1 : -1)))]?.focus();
   }
 
+  // MUX-16 (N8): the rail list scrolls, so say so when Results (or more) sit below the fold.
+  const entriesRef = useRef<HTMLDivElement>(null);
+  const [moreBelow, setMoreBelow] = useState(false);
+  const updateMoreBelow = useCallback(() => {
+    const el = entriesRef.current;
+    setMoreBelow(!!el && el.scrollHeight - el.scrollTop - el.clientHeight > 1);
+  }, []);
+  useEffect(() => {
+    updateMoreBelow();
+    window.addEventListener("resize", updateMoreBelow);
+    return () => window.removeEventListener("resize", updateMoreBelow);
+  }, [collapsed, inputs.length, outputs.length, updateMoreBelow]);
+
   // MPR-10c (F6) — keep the active scenario visible inside the capped list.
   const expandedListRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -347,25 +369,13 @@ export function SidebarTree({
           <div className="flex flex-col items-center gap-1">
             {createScenarioButton}
             {scenarios.map(s => (
-              <button
+              <RailScenarioButton
                 key={s.id}
-                type="button"
-                data-testid={`sidebar-rail-scenario-${s.id}`}
-                aria-current={s.id === activeScenarioId}
-                data-roving
-                data-roving-key={`s:${s.id}`}
-                tabIndex={`s:${s.id}` === tabStopKey ? 0 : -1}
-                title={s.name}
-                aria-label={s.name}
-                onClick={() => onSelectScenario(s.id)}
-                className={`h-11 w-11 rounded text-2xs font-mono font-semibold ${
-                  s.id === activeScenarioId
-                    ? "bg-[color:var(--surface-selected)] text-[color:var(--primary-hover)]"
-                    : "text-muted-foreground hover:bg-muted/60 hover:text-foreground"
-                }`}
-              >
-                {initials(s.name)}
-              </button>
+                scenario={s}
+                active={s.id === activeScenarioId}
+                tabStop={`s:${s.id}` === tabStopKey}
+                onSelect={() => onSelectScenario(s.id)}
+              />
             ))}
           </div>
           <div
@@ -406,7 +416,7 @@ export function SidebarTree({
         </SidebarSection>
       )}
 
-      <div className={collapsed ? "min-h-0 flex-1 overflow-y-auto overflow-x-hidden" : "contents"} data-testid="sidebar-entries-scroll">
+      <div ref={entriesRef} onScroll={updateMoreBelow} className={collapsed ? "min-h-0 flex-1 overflow-y-auto overflow-x-hidden" : "contents"} data-testid="sidebar-entries-scroll">
       <SidebarSection title="Inputs" testid="sidebar-section-inputs" collapsed={collapsed}>
         <ul aria-label="Inputs">
           {inputs.map(entry => (
@@ -450,8 +460,42 @@ export function SidebarTree({
           ))}
         </ul>
       </SidebarSection>
+      {collapsed && moreBelow && (
+        <div data-testid="sidebar-rail-more-below" className="pointer-events-none sticky bottom-0 -mt-8 flex h-8 items-end justify-center bg-gradient-to-t from-background to-transparent text-muted-foreground">
+          <ChevronDown className="h-4 w-4" aria-hidden="true" />
+          <span className="sr-only">More below</span>
+        </div>
+      )}
       </div>
     </nav>
+    </div>
+  );
+}
+
+/** A rail scenario icon: the initials are visual only, the name is the accessible name and the hover/focus tooltip. */
+function RailScenarioButton({ scenario, active, tabStop, onSelect }: { scenario: SidebarScenarioItem; active: boolean; tabStop: boolean; onSelect: () => void }) {
+  const { pillStyle, rowHandlers } = useRailPill(true);
+  return (
+    <div className="group/row relative" {...rowHandlers}>
+      <button
+        type="button"
+        data-testid={`sidebar-rail-scenario-${scenario.id}`}
+        aria-current={active}
+        data-roving
+        data-roving-key={`s:${scenario.id}`}
+        tabIndex={tabStop ? 0 : -1}
+        title={scenario.name}
+        aria-label={scenario.name}
+        onClick={onSelect}
+        className={`h-11 w-11 rounded text-2xs font-mono font-semibold ${
+          active
+            ? "bg-[color:var(--surface-selected)] text-[color:var(--primary-hover)]"
+            : "text-muted-foreground hover:bg-muted/60 hover:text-foreground"
+        }`}
+      >
+        {initials(scenario.name)}
+      </button>
+      <span role="tooltip" className={labelPillClass} style={pillStyle}>{scenario.name}</span>
     </div>
   );
 }

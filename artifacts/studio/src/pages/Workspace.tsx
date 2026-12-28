@@ -48,6 +48,7 @@ import {
 } from "@/components/ui/dialog";
 import { ToastAction } from "@/components/ui/toast";
 import { compareLockReason, solvedCount } from "@/lib/compareGate";
+import { NextStepStrip } from "@/components/workspace/NextStepStrip";
 import { SidebarTree, type SidebarEntry } from "@/components/workspace/SidebarTree";
 import { AskChip, WatBotAskContext } from "@/components/workspace/watbot/AskChip";
 import { WatBotPanel } from "@/components/workspace/watbot/WatBotPanel";
@@ -2877,6 +2878,7 @@ export function Workspace({ modelId, userEmail, writeLimitBytes = MAX_IMPORT_BYT
   const [superDeleteTarget, setSuperDeleteTarget] = useState<{ table: "products" | "plants" | "warehouses" | "customers"; id: string } | null>(null);
   const [showCreateDialog, setShowCreateDialog] = useState(false);
   const [newScenarioName, setNewScenarioName] = useState("");
+  const [nextStepFor, setNextStepFor] = useState<number | null>(null);
 
   function noteIfSuffixed(requested: string, saved: string) {
     const note = suffixNote(requested, saved);
@@ -2897,6 +2899,8 @@ export function Workspace({ modelId, userEmail, writeLimitBytes = MAX_IMPORT_BYT
           onSuccess: created => {
             setShowCreateDialog(false);
             noteIfSuffixed(name, created.name);
+            setNextStepFor(created.id);
+            setNextStepFor(created.id);
             queryClient.setQueryData<Scenario[]>(getListScenariosQueryKey({ modelId }), prev =>
               prev ? [...prev, created] : [created],
             );
@@ -4829,6 +4833,7 @@ export function Workspace({ modelId, userEmail, writeLimitBytes = MAX_IMPORT_BYT
               </button>
             </p>
           )}
+          {currentScenario && nextStepFor === currentScenario.id && <NextStepStrip scenarioId={currentScenario.id} supportsP={!!activeModelManifest?.capabilities?.supportsP} />}
           {superActionsTab && !superActionsBesideFilter && !superTableMenu && (
             // OQ7 — Super's Import / Export on the input tabs that have no table Filter to sit beside.
             <div className="flex flex-wrap items-center gap-2 px-4 py-2 border-b flex-shrink-0 bg-muted/10" data-testid="workspace-toolbar-row">
