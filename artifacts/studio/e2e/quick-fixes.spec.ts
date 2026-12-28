@@ -117,16 +117,19 @@ test.describe("QFX quick fixes", () => {
     await registerAndGoHome(page);
     const id = await createSuperScenario(page);
     try {
-      // The Warehouses tab has per-row selects only for select-kind columns; MPR-2 turned plant capability into a grid
-      // (no selects), so the Distances override table carries the From/To selects.
-      await page.getByTestId("sidebar-input-distances").click({ timeout: HEADER_TIMEOUT });
-      await expect(page.getByTestId("super-tab-distanceOverrides")).toBeVisible({ timeout: HEADER_TIMEOUT });
-      expectChevron(await selectStyles(page), "distances (light)");
+      // MUX-8 (D-5) removed the Distances override table and its From/To selects; the Add Warehouse dialog's Status
+      // select is the surviving visible native select in the super model.
+      await page.getByTestId("sidebar-input-warehouses").click({ timeout: HEADER_TIMEOUT });
+      await page.getByTestId("super-warehouses-add").click({ timeout: HEADER_TIMEOUT });
+      await expect(page.getByTestId("super-add-dialog")).toBeVisible({ timeout: HEADER_TIMEOUT });
+      expectChevron(await selectStyles(page), "add warehouse (light)");
 
       await page.evaluate(() => document.documentElement.classList.add("dark"));
       expect(await page.evaluate(() => document.documentElement.classList.contains("dark"))).toBe(true);
-      expectChevron(await selectStyles(page), "distances (dark)");
+      expectChevron(await selectStyles(page), "add warehouse (dark)");
       await page.evaluate(() => document.documentElement.classList.remove("dark"));
+      await page.keyboard.press("Escape");
+      await expect(page.getByTestId("super-add-dialog")).toBeHidden({ timeout: HEADER_TIMEOUT });
 
       // Optimization Parameters (MPR-4a: the Run Optimizer dialog is gone): the super model's renders no selects
       // today. If one is added it must get the chevron check (light + dark, as above) - this assertion fails first
