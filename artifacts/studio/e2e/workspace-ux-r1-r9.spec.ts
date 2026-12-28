@@ -264,7 +264,7 @@ test.describe("Workspace UX bundle (R1-R9)", () => {
     const { csv: cmpCsv, json: cmpJson } = await expectCsvJsonDownload(page, "button-download-cost-summary", { csvName: "cost-summary-compare.csv", entity: "costSummaryCompare", rows: cmpRows + 1 });
     expect(cmpCsv.text.split("\n")[0].startsWith("metric,")).toBe(true);
     // (a real solve may be served from the result cache, so the flags are true or false, never absent)
-    expect(cmpCsv.text.split("\n").filter(l => /^reused,(true|false),(true|false)$/.test(l))).toHaveLength(1);
+    expect(cmpCsv.text.split("\n").filter(l => /^reused,(yes|no),(yes|no)$/.test(l))).toHaveLength(1);
     expect(cmpJson.rows[0].values.map((v: { scenarioId: number }) => v.scenarioId)).toEqual([Number(id), Number(id2)]);
 
     await page.request.delete(`/api/scenarios/${id}`);

@@ -4767,7 +4767,7 @@ export function Workspace({ modelId, userEmail, writeLimitBytes = MAX_IMPORT_BYT
           </div>
         </div>
       </header>
-      <RunStatusStrip reason={runReason} action={superIsEmpty && runReason?.kind === "blocked" ? { label: "Import network", onClick: () => setSuperImportOpen(true) } : undefined} />
+      <RunStatusStrip reason={runReason} action={superIsEmpty && runReason?.kind === "blocked" ? { label: "Import Network", onClick: () => setSuperImportOpen(true) } : undefined} />
 
       <WatBotAskContext.Provider value={askWatBot}>
       <div className="grid min-h-0 flex-1 grid-cols-[auto_minmax(0,1fr)_auto] grid-rows-[minmax(0,1fr)] overflow-hidden">
@@ -4857,12 +4857,12 @@ export function Workspace({ modelId, userEmail, writeLimitBytes = MAX_IMPORT_BYT
                         <>
                           <SuperSampleStart createInputs={defaultInputsForModel(modelId)} onStarted={handleSampleStarted} />
                           <Button size="sm" variant="outline" onClick={handleCreateScenario} data-testid="button-create-first-scenario">
-                            Import a file
+                            Import a File
                           </Button>
                         </>
                       ) : (
                         <Button size="sm" onClick={handleCreateScenario} data-testid="button-create-first-scenario">
-                          Create your first scenario
+                          Create Your First Scenario
                         </Button>
                       )}
                       {firstRunStarter && (

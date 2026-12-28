@@ -115,7 +115,7 @@ export function MoveConfirmDialog({
             Cancel
           </Button>
           <Button type="button" onClick={handleConfirm} data-testid="move-confirm-confirm">
-            Confirm move
+            Confirm Move
           </Button>
         </DialogFooter>
       </DialogContent>

@@ -87,7 +87,7 @@ test.describe("Bundle 4 — auth cover page (unauthenticated)", () => {
     await expect(page.getByTestId("cover-shell")).toBeVisible({ timeout: HEADER_TIMEOUT });
     await expect(page.getByRole("heading", { level: 1 })).toHaveText("Network Design Labs");
     await expect(page.getByTestId("mode-register")).toHaveAttribute("aria-pressed", "true");
-    await expect(page.getByTestId("button-register")).toHaveText("Create account");
+    await expect(page.getByTestId("button-register")).toHaveText("Create Account");
     await expect(page.getByTestId("cover-offered-by")).toContainText("Michael Watson");
     await expect(page.getByTestId("app-footer")).not.toBeVisible();
 

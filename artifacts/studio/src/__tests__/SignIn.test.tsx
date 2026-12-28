@@ -167,7 +167,7 @@ describe("SignIn, create-account mode", () => {
   it("starts in create mode for initialMode=register (/register)", () => {
     render(<SignIn initialMode="register" />);
     expect(screen.getByTestId("mode-register")).toHaveAttribute("aria-pressed", "true");
-    expect(screen.getByTestId("button-register")).toHaveTextContent("Create account");
+    expect(screen.getByTestId("button-register")).toHaveTextContent("Create Account");
     expect(screen.queryByTestId("button-login")).toBeNull();
   });
 
@@ -314,7 +314,7 @@ describe("SignIn, mode toggle and cover content", () => {
     await userEvent.click(screen.getByTestId("mode-register"));
     expect(screen.getByTestId("mode-register")).toHaveAttribute("aria-pressed", "true");
     expect(screen.getByTestId("mode-login")).toHaveAttribute("aria-pressed", "false");
-    expect(screen.getByTestId("button-register")).toHaveTextContent("Create account");
+    expect(screen.getByTestId("button-register")).toHaveTextContent("Create Account");
     expect(screen.queryByTestId("link-forgot-password")).toBeNull();
     expect(screen.getByText(/Free for students and instructors using the book; any email works, no invite code needed\./)).toBeInTheDocument();
     expect(screen.getByTestId("input-password")).toHaveAttribute("autocomplete", "new-password");

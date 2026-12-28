@@ -67,7 +67,7 @@ function Message({ item }: { item: ChatItem }) {
       {cited && item.id && !reported && (
         <div className="mt-1.5 flex justify-end">
           <button type="button" aria-expanded={reporting} onClick={() => setReporting((r) => !r)} className="inline-flex h-8 items-center gap-1 text-[11px] font-semibold underline">
-            <Flag className="size-3" aria-hidden="true" />Report this answer
+            <Flag className="size-3" aria-hidden="true" />Report This Answer
           </button>
         </div>
       )}

@@ -91,7 +91,7 @@ export function ResultCard({ narrative, facts, metrics, details, askQuestion, no
       {noPlan && (
         <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm" data-testid="result-card-no-plan">
           <p data-testid="result-card-cause">{noPlan.cause}</p>
-          {noPlan.onChangeSettings && <Button type="button" size="sm" variant="outline" onClick={noPlan.onChangeSettings} data-testid="button-change-settings">Change settings</Button>}
+          {noPlan.onChangeSettings && <Button type="button" size="sm" variant="outline" onClick={noPlan.onChangeSettings} data-testid="button-change-settings">Change Settings</Button>}
         </div>
       )}
       <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm" data-testid="result-card-facts">

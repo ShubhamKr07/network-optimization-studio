@@ -8,7 +8,7 @@ export function NoPlanCard({ headline, cause, onChangeSettings, children }: { he
       <p className="font-serif text-[18px] leading-snug" data-testid="no-plan-card-headline">{headline}</p>
       <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
         <p data-testid="no-plan-card-cause">{cause}</p>
-        {onChangeSettings && <Button type="button" size="sm" variant="outline" onClick={onChangeSettings} data-testid="button-change-settings">Change settings</Button>}
+        {onChangeSettings && <Button type="button" size="sm" variant="outline" onClick={onChangeSettings} data-testid="button-change-settings">Change Settings</Button>}
       </div>
       {children}
     </section>

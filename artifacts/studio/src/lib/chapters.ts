@@ -194,7 +194,7 @@ export const CHAPTERS: Chapter[] = [
     demandUnit: "units",
     chapter: "Super Model",
     title: "Super Model — Import Your Network",
-    description: "Import your own plants, warehouses, customers, products and demand, set plant capacities and per-unit costs, and choose which warehouses to open at minimum total cost.",
+    description: "Import your own network and choose which warehouses to open at minimum total cost.",
     workspace: true,
     labHeaderTitle: "Super Model · Model Lab",
     labHeaderSubtitle: "Import-driven · multi-product · plants → warehouses → customers",

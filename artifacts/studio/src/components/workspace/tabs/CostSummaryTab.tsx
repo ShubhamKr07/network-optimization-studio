@@ -16,6 +16,7 @@ import { DataTable } from "@/components/data-table/DataTable";
 import { DownloadMenu } from "@/components/data-table/DownloadMenu";
 import type { ColumnDef } from "@/components/data-table/types";
 import { formatDistanceDisplay } from "@/lib/formatDistanceDisplay";
+import { formatCityState } from "@/lib/formatLocation";
 
 // chen-bands-units, Part D "No fallback unit — reads". `formatDistance*`/
 // `distanceUnitLabel` below are this file's single choke point for turning a
@@ -235,11 +236,11 @@ export interface BaseFacilityLike {
 export function facilityCityLabel(id: string, baseFacilities: BaseFacilityLike[], addedFacilities: AddedFacilityLike[]): string {
   const added = addedFacilities.find(f => f.id === id);
   if (added) {
-    if (added.city) return added.state ? `${added.city} - ${added.state}` : added.city;
+    if (added.city) return formatCityState(added.city, added.state ?? "");
     return added.displayCode ?? id;
   }
   const base = baseFacilities.find(f => f.id === id);
-  if (base?.city) return base.state ? `${base.city} - ${base.state}` : base.city;
+  if (base?.city) return formatCityState(base.city, base.state ?? "");
   return id;
 }
 
@@ -247,7 +248,7 @@ export function openFacilityCityList(result: SolveResult, scenarioInputs: unknow
   const addedFacilities = extractAddedFacilities(scenarioInputs);
   const ids = [...openFacilityIds(result)].sort();
   if (ids.length === 0) return "—";
-  return ids.map(id => facilityCityLabel(id, baseFacilities, addedFacilities)).join(", ");
+  return ids.map(id => facilityCityLabel(id, baseFacilities, addedFacilities)).join("; ");
 }
 
 export function CostSummaryTab({ result, scenarioName, modelId, inputs }: CostSummaryTabProps) {

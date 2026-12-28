@@ -67,7 +67,7 @@ export function MapBulkEditToolbar({
                 disabled={capacityDraft === ""}
                 onClick={() => onSetWarehouseCapacity(selectedWarehouseIds, Math.max(0, parseInt(capacityDraft, 10) || 0))}
               >
-                Set capacity
+                Set Capacity
               </Button>
             </>
           )}
@@ -75,21 +75,21 @@ export function MapBulkEditToolbar({
             <>
               <Button size="sm" variant="outline" className="h-7 text-xs" data-testid="button-bulk-force-open"
                 onClick={() => onSetWarehouseStatus(selectedWarehouseIds, "forced_open")}>
-                Force open
+                Force Open
               </Button>
               <Button size="sm" variant="outline" className="h-7 text-xs" data-testid="button-bulk-inactive"
                 onClick={() => onSetWarehouseStatus(selectedWarehouseIds, "inactive")}>
-                Set inactive
+                Set Inactive
               </Button>
               {onMakeWarehousesExclusive && (
                 <Button size="sm" variant="outline" className="h-7 text-xs" data-testid="button-bulk-make-exclusive"
                   onClick={() => onMakeWarehousesExclusive(selectedWarehouseIds)}>
-                  Restrict solver to selection
+                  Restrict Solver to Selection
                 </Button>
               )}
               <Button size="sm" variant="ghost" className="h-7 text-xs" data-testid="button-bulk-clear-status"
                 onClick={() => onSetWarehouseStatus(selectedWarehouseIds, "active")}>
-                Clear overrides
+                Clear Overrides
               </Button>
             </>
           )}
@@ -114,7 +114,7 @@ export function MapBulkEditToolbar({
             disabled={demandDraft === ""}
             onClick={() => onSetCustomerDemand(selectedCustomerIds, Math.max(0, parseInt(demandDraft, 10) || 0))}
           >
-            Set demand
+            Set Demand
           </Button>
           {entityKind === "warehouse-customer" && (
             <>
@@ -125,19 +125,19 @@ export function MapBulkEditToolbar({
               {onMakeCustomersExclusive && (
                 <Button size="sm" variant="outline" className="h-7 text-xs" data-testid="button-bulk-make-exclusive"
                   onClick={() => onMakeCustomersExclusive(selectedCustomerIds)}>
-                  Restrict solver to selection
+                  Restrict Solver to Selection
                 </Button>
               )}
               <Button size="sm" variant="ghost" className="h-7 text-xs" data-testid="button-bulk-clear-status"
                 onClick={() => onSetCustomerStatus(selectedCustomerIds, "active")}>
-                Clear overrides
+                Clear Overrides
               </Button>
             </>
           )}
         </>
       )}
       <Button size="sm" variant="ghost" className="h-7 text-xs" data-testid="button-bulk-cancel" onClick={onClearSelection}>
-        Deselect all
+        Deselect All
       </Button>
     </div>
   );

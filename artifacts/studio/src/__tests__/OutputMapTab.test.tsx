@@ -708,7 +708,7 @@ describe("OutputMapTab — no-incumbent overlay (ch5-edit-12)", () => {
     );
     // MUX-4: no distance lines at all; the no-incumbent text sits in Solver details beside the no-plan cause.
     expect(screen.queryByTestId("output-map-metric-overlay")).not.toBeInTheDocument();
-    expect(screen.getByTestId("output-map-no-incumbent")).toHaveTextContent("No incumbent");
+    expect(screen.getByTestId("output-map-no-incumbent")).toHaveTextContent("No plan found");
     const card = screen.getByTestId("result-card");
     expect(card.textContent).not.toContain("Weighted avg distance:");
     expect(card.textContent).not.toContain("0.0 mi");
@@ -725,16 +725,16 @@ describe("OutputMapTab — no-incumbent overlay (ch5-edit-12)", () => {
       />,
     );
     expect(screen.queryByTestId("output-map-metric-overlay")).not.toBeInTheDocument();
-    expect(screen.getByTestId("output-map-no-incumbent")).toHaveTextContent("No incumbent");
+    expect(screen.getByTestId("output-map-no-incumbent")).toHaveTextContent("No plan found");
     expect(screen.getByTestId("result-card").textContent).not.toContain("0.0 mi");
   });
 
-  it("no_solution and unbounded outcomes get the same truthful 'No incumbent' treatment (not just infeasible)", () => {
+  it("no_solution and unbounded outcomes get the same truthful 'No plan found' treatment (not just infeasible)", () => {
     const noSolutionResult = { ...infeasibleResult, status: "error" as const, solutionStatus: "no_solution" as const };
     const { rerender } = render(
       <OutputMapTab dataset={dataset} warehouseStatuses={[]} result={noSolutionResult} bands={[250, 500, 750]} modelId="p-median-us" />,
     );
-    expect(screen.getByTestId("output-map-no-incumbent")).toHaveTextContent("No incumbent");
+    expect(screen.getByTestId("output-map-no-incumbent")).toHaveTextContent("No plan found");
 
     const unboundedResult = { ...infeasibleResult, status: "error" as const, solutionStatus: "unbounded" as const };
     rerender(
@@ -742,7 +742,7 @@ describe("OutputMapTab — no-incumbent overlay (ch5-edit-12)", () => {
         <OutputMapTab dataset={dataset} warehouseStatuses={[]} result={unboundedResult} bands={[250, 500, 750]} modelId="p-median-us" />
       </UnitProvider>,
     );
-    expect(screen.getByTestId("output-map-no-incumbent")).toHaveTextContent("No incumbent");
+    expect(screen.getByTestId("output-map-no-incumbent")).toHaveTextContent("No plan found");
   });
 
   it("a genuinely feasible result with a real solutionStatus still renders the normal Objective/Weighted-avg numbers — the gate does not suppress the overlay for a real incumbent", () => {
@@ -871,7 +871,7 @@ describe("OutputMapTab — timing overlay (jade-B1 #8)", () => {
       />,
     );
     const timing = screen.getByTestId("output-map-timing");
-    expect(timing).toHaveTextContent("Reused saved result (originally 7.1 s)");
+    expect(timing).toHaveTextContent("Same inputs as an earlier run: result reused (originally 7.1 s)");
     expect(timing).not.toHaveTextContent("0.0s");
   });
 
@@ -1013,7 +1013,7 @@ describe("OutputMapTab — CH4OS floor-exceeds-max alert", () => {
     const alert = screen.getByTestId("floor-exceeds-max-alert");
     expect(alert).toHaveTextContent("Coverage floor 500,100,100 exceeds the maximum coverable demand 54,946,145.");
     expect(alert).toHaveTextContent("avg distance 394.6 mi");
-    expect(screen.getByTestId("output-map-no-incumbent")).toHaveTextContent("No incumbent");
+    expect(screen.getByTestId("output-map-no-incumbent")).toHaveTextContent("No plan found");
   });
 
   it("renders no alert for an ordinary infeasible result", () => {

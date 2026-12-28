@@ -211,7 +211,7 @@ describe("MapDetailsCard", () => {
     const { rerender } = render(<MapDetailsCard entity={cs} anchor={A} markerSize={32} containerSize={C} onClose={vi.fn()} actions={entityActionsFor(cs)} onAction={onAction} />);
     await userEvent.click(screen.getByTestId("map-details-action-delete"));
     expect(onAction).not.toHaveBeenCalled();
-    expect(screen.getByTestId("map-details-action-delete")).toHaveTextContent("Confirm delete?");
+    expect(screen.getByTestId("map-details-action-delete")).toHaveTextContent("Confirm Delete?");
     await userEvent.click(screen.getByTestId("map-details-action-delete"));
     expect(onAction).toHaveBeenCalledWith("delete");
     onAction.mockClear();
@@ -225,9 +225,9 @@ describe("MapDetailsCard", () => {
     const props = { anchor: A, markerSize: 32, containerSize: C, onClose: vi.fn(), onAction: vi.fn() };
     const { rerender } = render(<MapDetailsCard entity={cs} actions={entityActionsFor(cs)} {...props} />);
     await userEvent.click(screen.getByTestId("map-details-action-delete"));
-    expect(screen.getByTestId("map-details-action-delete")).toHaveTextContent("Confirm delete?");
+    expect(screen.getByTestId("map-details-action-delete")).toHaveTextContent("Confirm Delete?");
     rerender(<MapDetailsCard entity={other} actions={entityActionsFor(other)} {...props} />);
-    expect(screen.getByTestId("map-details-action-delete")).not.toHaveTextContent("Confirm delete?");
+    expect(screen.getByTestId("map-details-action-delete")).not.toHaveTextContent("Confirm Delete?");
   });
 
   it("actions=[] renders neither the footer nor the button row", () => {

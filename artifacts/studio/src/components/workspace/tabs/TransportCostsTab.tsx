@@ -289,23 +289,26 @@ export function TransportCostsTab({
         rowKey={leg => leg.key}
         columns={columns}
         testIds={{ row: leg => `row-transport-${leg.key}` }}
+        toolbar={{
+          extra: (
+            <Button
+              size="sm"
+              variant="outline"
+              className="h-auto min-h-7 whitespace-normal px-2 py-1 text-xs"
+              disabled={disabled || !isCustom}
+              title={disabled ? READ_ONLY_TITLE : undefined}
+              onClick={onReset}
+              data-testid="button-transport-reset"
+            >
+              Reset to Textbook Values
+            </Button>
+          ),
+        }}
       />
 
       <p className="text-xs text-muted-foreground" data-testid="text-transport-formula">
         cost per ton = max(rate × distance, min)
       </p>
-
-      <Button
-        size="sm"
-        variant="outline"
-        className="h-auto min-h-7 self-start whitespace-normal px-2 py-1 text-xs"
-        disabled={disabled || !isCustom}
-        title={disabled ? READ_ONLY_TITLE : undefined}
-        onClick={onReset}
-        data-testid="button-transport-reset"
-      >
-        Reset to textbook values
-      </Button>
     </div>
   );
 }

@@ -79,7 +79,7 @@ describe("MapActionMenu", () => {
     const deleteButton = screen.getByTestId("map-action-delete");
     await userEvent.click(deleteButton);
     expect(handlers.onDelete).not.toHaveBeenCalled();
-    expect(screen.getByTestId("map-action-delete")).toHaveTextContent("Confirm delete?");
+    expect(screen.getByTestId("map-action-delete")).toHaveTextContent("Confirm Delete?");
   });
 
   it("calls onDelete on the second click", async () => {

@@ -10,6 +10,7 @@ import { useDisplayUnit } from "@/contexts/UnitContext";
 import { useDistanceDraft } from "@/hooks/useDistanceDraft";
 import { BandChipEditor } from "@/components/workspace/tabs/BandChipEditor";
 import { pPresets } from "@/lib/pPresets";
+import { isApplePlatform } from "@/lib/platform";
 
 export type OptimizationParametersField =
   | "p"
@@ -798,7 +799,7 @@ export function OptimizationParametersTab({
               onClick={() => onChange("inboundDistanceBands", null)}
               data-testid="inbound-bands-reset"
             >
-              Use customer-facing bands
+              Use Customer-facing Bands
             </Button>
           )}
         </div>
@@ -806,10 +807,10 @@ export function OptimizationParametersTab({
 
       {/* MPR-4a — solving lives in the header; this tab only points at it. */}
       {draftBlock || pProblem ? (
-        <p className="text-xs text-destructive" data-testid="run-blocked-draft">Run optimizer is off until this is fixed. {draftBlock ?? pProblem}</p>
+        <p className="text-xs text-destructive" data-testid="run-blocked-draft">Run Optimizer is off until this is fixed. {draftBlock ?? pProblem}</p>
       ) : (
         <p className="text-xs text-muted-foreground" data-testid="run-pointer">
-          Ready? Use Run optimizer at the top right, or press ⌘ ↵.
+          Ready? Use Run Optimizer at the top right, or press {isApplePlatform() ? "⌘" : "Ctrl"} ↵.
         </p>
       )}
     </div>

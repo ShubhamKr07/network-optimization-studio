@@ -384,12 +384,12 @@ describe("CostSummaryTab — R6+R8 multi-scenario compare", () => {
   it("resolves base facility ids to their dataset city names, hyphen-separated from state (T3)", () => {
     render(<UnitProvider><ExportProvider value={makeExportProviderValue()}><CompareTab scenarioId={1} modelId="p-median-us" scenarios={[s1, s2]} /></ExportProvider></UnitProvider>);
     fireEvent.click(compareToggle("compare-toggle-2").querySelector("input")!);
-    // s1 opens WH1 (Chicago - IL) + WH2 (Dallas - TX); s2 opens WH1 only.
-    expect(screen.getByTestId("cost-summary-compare-open-facilities-cities-1")).toHaveTextContent("Chicago - IL");
-    expect(screen.getByTestId("cost-summary-compare-open-facilities-cities-1")).toHaveTextContent("Dallas - TX");
-    expect(screen.getByTestId("cost-summary-compare-open-facilities-cities-2")).toHaveTextContent("Chicago - IL");
+    // s1 opens WH1 (Chicago, IL) + WH2 (Dallas, TX); s2 opens WH1 only.
+    expect(screen.getByTestId("cost-summary-compare-open-facilities-cities-1")).toHaveTextContent("Chicago, IL");
+    expect(screen.getByTestId("cost-summary-compare-open-facilities-cities-1")).toHaveTextContent("Dallas, TX");
+    expect(screen.getByTestId("cost-summary-compare-open-facilities-cities-2")).toHaveTextContent("Chicago, IL");
     // s2 does not open Dallas: it shows as a struck-through DROPPED chip, never as one of its own sites.
-    const dropped = within(screen.getByTestId("cost-summary-compare-open-facilities-cities-2")).getByText("Dallas - TX").closest("[data-diff]");
+    const dropped = within(screen.getByTestId("cost-summary-compare-open-facilities-cities-2")).getByText("Dallas, TX").closest("[data-diff]");
     expect(dropped).toHaveAttribute("data-diff", "dropped");
   });
 
@@ -409,7 +409,7 @@ describe("CostSummaryTab — R6+R8 multi-scenario compare", () => {
     });
     render(<UnitProvider><ExportProvider value={makeExportProviderValue()}><CompareTab scenarioId={20} modelId="p-median-us" scenarios={[added, s2]} /></ExportProvider></UnitProvider>);
     fireEvent.click(compareToggle("compare-toggle-2").querySelector("input")!);
-    expect(screen.getByTestId("cost-summary-compare-open-facilities-cities-20")).toHaveTextContent("Newtown - PA");
+    expect(screen.getByTestId("cost-summary-compare-open-facilities-cities-20")).toHaveTextContent("Newtown, PA");
   });
 
   it("falls back to the raw facility id when it can't be resolved against either the base dataset or added inputs", () => {
@@ -463,7 +463,7 @@ describe("CostSummaryTab — R6+R8 multi-scenario compare", () => {
       render(<UnitProvider><ExportProvider value={makeExportProviderValue()}><CompareTab scenarioId={10} modelId="two-echelon-gold-au" scenarios={[g1, g2]} /></ExportProvider></UnitProvider>);
       fireEvent.click(compareToggle("compare-toggle-11").querySelector("input")!);
       expect(screen.queryAllByText("Open sites")).toHaveLength(1);
-      expect(screen.getByTestId("cost-summary-compare-open-facilities-cities-10")).toHaveTextContent("Daggar Hills - QLD");
+      expect(screen.getByTestId("cost-summary-compare-open-facilities-cities-10")).toHaveTextContent("Daggar Hills, QLD");
       expect(screen.getByTestId("cost-summary-compare-open-facilities-cities-10")).not.toHaveTextContent("Kalgoorlie");
       expect(screen.queryByTestId("cost-summary-compare-utilization-10")).not.toBeInTheDocument();
     });
@@ -482,7 +482,7 @@ describe("CostSummaryTab — R6+R8 multi-scenario compare", () => {
       });
       render(<UnitProvider><ExportProvider value={makeExportProviderValue()}><CompareTab scenarioId={30} modelId="two-echelon-gold-au" scenarios={[addedRef, g2]} /></ExportProvider></UnitProvider>);
       fireEvent.click(compareToggle("compare-toggle-11").querySelector("input")!);
-      expect(screen.getByTestId("cost-summary-compare-open-facilities-cities-30")).toHaveTextContent("Toowoomba - QLD");
+      expect(screen.getByTestId("cost-summary-compare-open-facilities-cities-30")).toHaveTextContent("Toowoomba, QLD");
     });
   });
 
@@ -853,7 +853,7 @@ describe("Solution Summary — CH4OS sequential results", () => {
 
 
 
-  it("Compare: the infeasible column reads No incumbent / —; the max-coverable column is blank where absent", () => {
+  it("Compare: the infeasible column reads No plan found / —; the max-coverable column is blank where absent", () => {
     const infeasibleScenario = scenario({ id: 70, name: "Too high", modelId: "max-coverage-us", result: infeasibleResult });
     const plainScenario = scenario({
       id: 71, name: "Model 1", modelId: "max-coverage-us",
@@ -861,7 +861,7 @@ describe("Solution Summary — CH4OS sequential results", () => {
     });
     renderTab({ scenarios: [infeasibleScenario, plainScenario], modelId: "max-coverage-us" });
     fireEvent.click(compareToggle(`compare-toggle-${plainScenario.id}`).querySelector("input")!);
-    expect(screen.getByTestId(`cost-summary-compare-objective-${infeasibleScenario.id}`)).toHaveTextContent("No incumbent");
+    expect(screen.getByTestId(`cost-summary-compare-objective-${infeasibleScenario.id}`)).toHaveTextContent("No plan found");
     expect(screen.getByTestId(`cost-summary-compare-distance-${infeasibleScenario.id}`)).toHaveTextContent("—");
     expect(screen.getByTestId(`cost-summary-compare-coverage-pct-${infeasibleScenario.id}`)).toHaveTextContent("—");
     expect(screen.getByTestId(`cost-summary-compare-max-coverable-demand-${infeasibleScenario.id}`)).toHaveTextContent("54,946,145");
@@ -921,7 +921,7 @@ describe("Solution Summary bar (SCU-1.3)", () => {
     // Facilities: the CSV carries the SAME label text the table cell shows
     // (review fold 1) — read from the rendered cell, then pinned concretely
     // against the mocked dataset (WH1 Chicago IL, WH2 Dallas TX).
-    const fac = (id: number) => (id === 1 ? "Chicago - IL, Dallas - TX" : "Chicago - IL");
+    const fac = (id: number) => (id === 1 ? "Chicago, IL; Dallas, TX" : "Chicago, IL");
     // Raw numbers, on-screen row order, units in the labels; bands are the
     // exclusive rows (s1 40/40/20, s2 60/30/10).
     expect(spy).toHaveBeenCalledWith("cost-summary-compare", "csv", [
@@ -931,7 +931,7 @@ describe("Solution Summary bar (SCU-1.3)", () => {
       "Objective,100,120",
       "Weighted avg. distance (mi),300,250",
       "Runtime (s),0.45,0.45",
-      "reused,false,false",
+      "reused,no,no",
       "Quality,Proven optimal,Proven optimal",
       "≤ 200 mi (%),40,60",
       "200–400 mi (%),40,30",
@@ -950,7 +950,7 @@ describe("Solution Summary bar (SCU-1.3)", () => {
     enterCompare();
     expect(screen.getByTestId("cost-summary-compare-bands-note")).toBeInTheDocument();
     chooseDownload("button-download-cost-summary", "button-download-cost-summary-csv");
-    const fac = (id: number) => (id === 1 ? "Chicago - IL, Dallas - TX" : "Chicago - IL");
+    const fac = (id: number) => (id === 1 ? "Chicago, IL; Dallas, TX" : "Chicago, IL");
     expect(spy).toHaveBeenCalledWith("cost-summary-compare", "csv", [
       "metric,Baseline,Alt P",
       "Warehouses opened (P),2,1",
@@ -959,7 +959,7 @@ describe("Solution Summary bar (SCU-1.3)", () => {
       "Inbound cost,,5",
       "Weighted avg. distance (mi),300,250",
       "Runtime (s),0.45,0.45",
-      "reused,false,false",
+      "reused,no,no",
       "Quality,Proven optimal,Proven optimal",
     ].join("\n"));
     spy.mockRestore();
@@ -1195,7 +1195,7 @@ describe("CompareTab — pinned current, diffs, deltas, reused (MPR-6)", () => {
     fireEvent.click(within(screen.getByTestId("compare-toggle-2")).getByRole("checkbox"));
     const cell = screen.getByTestId("cost-summary-compare-open-facilities-cities-2");
     expect(cell.querySelector('[data-diff="added"]')).toHaveTextContent("WH3");
-    expect(cell.querySelector('[data-diff="dropped"]')).toHaveTextContent("Dallas - TX");
+    expect(cell.querySelector('[data-diff="dropped"]')).toHaveTextContent("Dallas, TX");
     expect(cell.querySelector('[data-diff="dropped"]')!.className).toContain("line-through");
     // the current column itself is never marked
     expect(screen.getByTestId("cost-summary-compare-open-facilities-cities-1").querySelector("[data-diff]")).toBeNull();
@@ -1208,16 +1208,16 @@ describe("CompareTab — pinned current, diffs, deltas, reused (MPR-6)", () => {
     expect(screen.queryByTestId("cost-summary-compare-delta-1")).not.toBeInTheDocument();
   });
 
-  it("O13: a reused result reads '7.1 s (reused)'; the CSV keeps runtime numeric and carries a separate reused row", () => {
+  it("O13/D-9: a reused result reads plain words; the CSV keeps runtime numeric and carries a separate yes/no reused row", () => {
     const spy = vi.spyOn(clientCsv, "downloadAs").mockResolvedValue(undefined);
     renderTab({ scenarios: [current, alt], modelId: "p-median-us" });
     fireEvent.click(within(screen.getByTestId("compare-toggle-2")).getByRole("checkbox"));
-    expect(screen.getByTestId("cost-summary-compare-runtime-2")).toHaveTextContent("7.1 s (reused)");
+    expect(screen.getByTestId("cost-summary-compare-runtime-2")).toHaveTextContent("7.1 s, same inputs as an earlier run, result reused");
     expect(screen.getByTestId("cost-summary-compare-runtime-1")).not.toHaveTextContent("reused");
     chooseDownload("button-download-cost-summary", "button-download-cost-summary-csv");
     const lines = (spy.mock.calls[0][2] as string).split("\n");
     expect(lines).toContain("Runtime (s),0.45,7.1");
-    expect(lines).toContain("reused,false,true");
+    expect(lines).toContain("reused,no,yes");
     spy.mockRestore();
   });
 

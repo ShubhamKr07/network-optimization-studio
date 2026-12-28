@@ -196,7 +196,7 @@ test.describe("Bundle 6 — Workspace (authenticated)", () => {
     }
   });
 
-  test("Solution Summary compare drops Aggregate utilization and hyphenates city-state", async ({ page }) => {
+  test("Solution Summary compare drops Aggregate utilization and writes city, state", async ({ page }) => {
     test.setTimeout(120_000);
     await registerFreshAccount(page, "bundle6-compare");
 
@@ -219,10 +219,10 @@ test.describe("Bundle 6 — Workspace (authenticated)", () => {
       // T3 item 4, step 2 — no Aggregate utilization row/cell anywhere.
       await expect(page.locator('[data-testid^="cost-summary-compare-utilization-"]')).toHaveCount(0);
 
-      // T3 item 4, step 1 — open-facilities city cell reads "<City> - <State>".
+      // T3 item 4, step 1 — open-facilities city cell reads "<City>, <State>".
       const cityCell = page.getByTestId(`cost-summary-compare-open-facilities-cities-${scenarioBId}`);
       await expect(cityCell).toBeVisible();
-      await expect(cityCell).toHaveText(/[A-Za-z].* - [A-Z]{2}/);
+      await expect(cityCell).toHaveText(/[A-Za-z].*, [A-Z]{2}/);
     } finally {
       await page.request.delete(`/api/scenarios/${scenarioAId}`);
       await page.request.delete(`/api/scenarios/${scenarioBId}`);
@@ -358,7 +358,7 @@ test.describe("Bundle 6 — Login/auth copy (unauthenticated)", () => {
     // "Register" link); the old "Register with your course email" copy stays gone.
     const registerToggle = page.getByTestId("mode-register");
     await expect(registerToggle).toBeVisible();
-    await expect(registerToggle).toHaveText("Create account");
+    await expect(registerToggle).toHaveText("Create Account");
     await expect(page.getByText("Register with your course email")).toHaveCount(0);
 
     // T6 item 13 — email placeholder is you@example.com.

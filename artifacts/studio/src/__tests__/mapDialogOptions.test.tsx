@@ -12,7 +12,7 @@ describe("shared map dialogs keep their defaults", () => {
     const { unmount } = render(<MapActionMenu {...props} />);
     fireEvent.click(screen.getByTestId("map-action-delete"));
     expect(onDelete).not.toHaveBeenCalled();
-    expect(screen.getByTestId("map-action-delete")).toHaveTextContent("Confirm delete?");
+    expect(screen.getByTestId("map-action-delete")).toHaveTextContent("Confirm Delete?");
     unmount();
     render(<MapActionMenu {...props} confirmDelete={false} />);
     fireEvent.click(screen.getByTestId("map-action-delete"));

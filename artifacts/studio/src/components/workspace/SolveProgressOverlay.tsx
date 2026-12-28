@@ -45,7 +45,7 @@ export interface SolveProgressOverlayProps {
   onKeepWorking: () => void;
   /** Dismiss and stay put. */
   onClose: () => void;
-  /** MPF-1 (F9) — "connection": the server was unreachable, so the action is Try again, not Adjust. */
+  /** MPF-1 (F9) — "connection": the server was unreachable, so the action is Try Again, not Adjust. */
   errorKind?: "solver" | "connection";
   onTryAgain?: () => void;
 }
@@ -61,7 +61,7 @@ export interface SolveProgressOverlayProps {
 //
 // There is nothing to cancel: the API has no cancel endpoint
 // (`/scenarios/{id}/solve-jobs/{jobId}` is GET-only), so offering a cancel
-// affordance would be a lie. "Keep working" (MPR-4a) only hides this overlay.
+// affordance would be a lie. "Keep Working" (MPR-4a) only hides this overlay.
 export function SolveProgressOverlay({
   phase,
   queuedAt,
@@ -166,7 +166,7 @@ export function SolveProgressOverlay({
         // Radix restores focus, on close, to whatever was focused when this
         // FocusScope MOUNTED — here the Run Optimizer button, which is
         // disabled while running, so that restore is a no-op and
-        // Close/Adjust/Keep working would leave focus on <body> — the mirror
+        // Close/Adjust/Keep Working would leave focus on <body> — the mirror
         // of the open-side hole `onOpenAutoFocus` above fixes. Redirect to the
         // Run Optimizer trigger instead: at the
         // moment Close is clicked the phase is still "failed" and the
@@ -221,7 +221,7 @@ export function SolveProgressOverlay({
 
             <AlertDialogFooter>
               <Button type="button" variant="outline" onClick={onKeepWorking} data-testid="solve-progress-keep-working">
-                Keep working
+                Keep Working
               </Button>
             </AlertDialogFooter>
           </>
@@ -248,11 +248,11 @@ export function SolveProgressOverlay({
               </Button>
               {errorKind === "connection" ? (
                 <Button type="button" autoFocus onClick={onTryAgain} data-testid="solve-progress-try-again">
-                  Try again
+                  Try Again
                 </Button>
               ) : (
                 <Button type="button" autoFocus onClick={onAdjust} data-testid="solve-progress-adjust">
-                  Adjust &amp; re-solve
+                  Adjust &amp; Re-solve
                 </Button>
               )}
             </AlertDialogFooter>

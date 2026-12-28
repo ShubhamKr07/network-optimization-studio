@@ -3,7 +3,7 @@
 // assert an exact sequence. Text-only by design: no new dependency, no SVG
 // animation, and with timers frozen the overlay simply shows SOLVE_QUIPS[0].
 export const SOLVE_QUIPS = [
-  "Branching and bounding…",
+  "Searching for the best plan…",
   "Relaxing the integers…",
   "Tightening the gap…",
   "Arguing with CBC…",

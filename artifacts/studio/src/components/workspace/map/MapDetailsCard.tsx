@@ -168,7 +168,7 @@ export function MapDetailsCard({ entity, anchor, markerSize, containerSize, onCl
                   else onAction(a.key);
                 }}
               >
-                {a.key === "delete" && confirmingDelete ? "Confirm delete?" : a.label}
+                {a.key === "delete" && confirmingDelete ? "Confirm Delete?" : a.label}
               </button>
             ))}
           </div>

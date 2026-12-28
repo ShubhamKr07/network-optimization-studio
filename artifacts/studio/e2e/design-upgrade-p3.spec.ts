@@ -433,15 +433,15 @@ test.describe("DU-3.5 Input Map on desktop (mouse + keyboard)", () => {
       await whs.nth(n - 2).click({ timeout: T });
       await expect(del).toBeVisible({ timeout: T });
       await del.click({ timeout: T });
-      await expect(del, "A's Delete is armed (non-vacuous)").toHaveText("Confirm delete?");
+      await expect(del, "A's Delete is armed (non-vacuous)").toHaveText("Confirm Delete?");
       const b = whs.nth(n - 1);
       await b.focus();
       await page.keyboard.press("Enter");
       await expect(card(page).getByTestId("map-details-code")).not.toHaveText("", { timeout: T });
-      await expect(del, "B's Delete starts disarmed").not.toHaveText("Confirm delete?");
+      await expect(del, "B's Delete starts disarmed").not.toHaveText("Confirm Delete?");
       await del.focus();
       await page.keyboard.press("Enter");
-      await expect(del, "one press only arms").toHaveText("Confirm delete?");
+      await expect(del, "one press only arms").toHaveText("Confirm Delete?");
       expect(await whs.count(), "nothing deleted").toBe(n);
     } finally {
       await page.request.delete(`/api/scenarios/${id}`);

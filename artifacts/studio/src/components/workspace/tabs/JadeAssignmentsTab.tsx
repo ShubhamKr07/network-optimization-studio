@@ -14,6 +14,7 @@ import type { EntityIdentity } from "@/lib/entityIdentity";
 import { useDisplayUnit } from "@/contexts/UnitContext";
 import type { CanonicalUnit } from "@workspace/units";
 import { groupAssignmentsByCustomer } from "@/lib/groupAssignments";
+import { formatCityState } from "@/lib/formatLocation";
 
 // B2 (JADE Ch.9 Workspace Bundle, spec §5/§5a) — Chapter 9 JADE's own
 // product-level Customer Assignments table. Deliberately a SEPARATE
@@ -96,7 +97,7 @@ function productLabel(productId: string, dataset: Dataset | null | undefined): s
 
 function cityStateLabel(city: string | undefined, state: string | undefined): string | undefined {
   if (!city) return undefined;
-  return state ? `${city} - ${state}` : city;
+  return formatCityState(city, state ?? "");
 }
 
 // Base entity -> dataset city/state; added entity -> city/state from its

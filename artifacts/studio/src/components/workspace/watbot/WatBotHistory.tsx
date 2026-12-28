@@ -4,7 +4,7 @@ export function WatBotHistory({ modelId, onPick, onNew }: { modelId: string; onP
   const { data, isLoading } = useListWatBotConversations({ modelId });
   return (
     <nav aria-label="Past conversations" className="flex flex-col gap-1" data-testid="watbot-history">
-      <button type="button" onClick={onNew} className="min-h-11 rounded-md border px-3 text-left text-sm font-semibold">New conversation</button>
+      <button type="button" onClick={onNew} className="min-h-11 rounded-md border px-3 text-left text-sm font-semibold">New Conversation</button>
       {isLoading && <p className="text-xs text-muted-foreground">Loading…</p>}
       {data?.length === 0 && <p className="text-xs text-muted-foreground">No past conversations for this chapter.</p>}
       {data?.map((c) => (

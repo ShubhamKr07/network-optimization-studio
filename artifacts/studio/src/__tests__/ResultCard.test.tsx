@@ -47,7 +47,7 @@ describe("buildResultFacts", () => {
     const f = buildResultFacts("p-median-us", chapter3P4Fixture, "mi");
     expect(f.quality).toBe("Proven optimal");
     expect(f.timeText).toBe("Solved in 7.1 s");
-    expect(buildResultFacts("p-median-us", { ...chapter3P4Fixture, reused: true }, "mi").timeText).toBe("Reused saved result (originally 7.1 s)");
+    expect(buildResultFacts("p-median-us", { ...chapter3P4Fixture, reused: true }, "mi").timeText).toBe("Same inputs as an earlier run: result reused (originally 7.1 s)");
   });
 
   it("an unresolved distance unit renders '—' for distance figures, never a guessed unit; money is unaffected", () => {
@@ -61,7 +61,7 @@ describe("buildResultFacts", () => {
     const f = buildResultFacts("p-median-us", { ...chapter3P4Fixture, solutionStatus: "infeasible", objective: 0 } as SolveResult, "mi");
     expect(f.objectiveText).toBe("");
     expect(f.serviceText).toBeNull();
-    expect(f.quality).toBe("No incumbent");
+    expect(f.quality).toBe("No plan found");
   });
 });
 

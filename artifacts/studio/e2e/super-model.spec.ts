@@ -154,7 +154,7 @@ test.describe("Super Model", () => {
       // MPR-10b (F10): Import network and Export are items in the one Data menu.
       await expect(page.getByTestId("super-data-menu")).toHaveText("Data");
       await page.getByTestId("super-data-menu").click({ timeout: HEADER_TIMEOUT });
-      await expect(page.getByTestId("super-toolbar-import")).toHaveText("Import network");
+      await expect(page.getByTestId("super-toolbar-import")).toHaveText("Import Network");
       await expect(page.getByTestId("super-toolbar-export-csv")).toBeVisible();
       await page.keyboard.press("Escape");
 

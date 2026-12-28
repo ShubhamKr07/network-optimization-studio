@@ -196,7 +196,7 @@ export function FilterMenu<T>({
             disabled={activeCount === 0}
             data-testid="button-clear-all-filters"
           >
-            Clear all
+            Clear All
           </Button>
         </div>
       </PopoverContent>

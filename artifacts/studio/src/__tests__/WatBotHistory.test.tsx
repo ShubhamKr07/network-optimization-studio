@@ -12,7 +12,7 @@ describe("WatBotHistory", () => {
     render(<WatBotHistory modelId="p-median-us" onPick={onPick} onNew={onNew} />);
     fireEvent.click(screen.getByRole("button", { name: /Why open Dallas/ }));
     expect(onPick).toHaveBeenCalledWith(7);
-    fireEvent.click(screen.getByRole("button", { name: "New conversation" }));
+    fireEvent.click(screen.getByRole("button", { name: "New Conversation" }));
     expect(onNew).toHaveBeenCalled();
   });
 });

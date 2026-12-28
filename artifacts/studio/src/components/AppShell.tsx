@@ -68,7 +68,7 @@ export function AppShell({ userEmail, children, heroTitle, hero, isAdmin }: AppS
 
   const logoutLabel = logoutUser.isPending
     ? <><Loader2 className="spin" size={14} aria-hidden="true" /><span>Logging out…</span></>
-    : <><LogOut size={14} aria-hidden="true" /><span>Log out</span></>;
+    : <><LogOut size={14} aria-hidden="true" /><span>Log Out</span></>;
 
   if (hero) {
     return (
@@ -130,7 +130,7 @@ export function AppShell({ userEmail, children, heroTitle, hero, isAdmin }: AppS
           ? <Link href="/" data-testid="link-back-to-labs" className={whiteBtn}>Back to Labs</Link>
           : <Link href="/admin" data-testid="link-admin" className={whiteBtn}>Admin</Link>)}
         <button type="button" onClick={handleLogout} disabled={logoutUser.isPending} data-testid="button-logout" className={whiteBtn}>
-          Log out
+          Log Out
         </button>
       </header>
       {/* COSM-5 — one relative wrapper owns the scroll area's stacking

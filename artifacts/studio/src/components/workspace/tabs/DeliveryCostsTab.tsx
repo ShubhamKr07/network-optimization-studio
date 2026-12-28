@@ -438,7 +438,7 @@ export function DeliveryCostsTab({
       title={readOnly ? READ_ONLY_TITLE : undefined}
       data-testid="button-add-deliverycost-row"
     >
-      + Add cost override
+      + Add Cost Override
     </Button>
   );
 
@@ -448,7 +448,7 @@ export function DeliveryCostsTab({
   const emptyState = referenceQuery.isError ? (
     <p className="text-sm text-destructive">Failed to load cost data — try reloading the page.</p>
   ) : (
-    <p className="text-sm text-muted-foreground">No cost data yet — use "+ Add cost override" above.</p>
+    <p className="text-sm text-muted-foreground">No cost data yet — use "+ Add Cost Override" above.</p>
   );
 
   return (

@@ -11,7 +11,7 @@ export interface SuperEntityDialogProps {
   mode: "create" | "edit"; kind: LocKind; initial: LocationDraft; initialDemand: Record<string, number>;
   products: { id: string; name: string }[]; takenIds: Set<string>;
   onSubmit(row: LocationDraft, demand: Record<string, number>): void; onCancel(): void;
-  /** MUX-7 — Add Entities flow only: shows city/ZIP search, typed coordinates and "Pick on map". */
+  /** MUX-7 — Add Entities flow only: shows city/ZIP search, typed coordinates and "Pick on Map". */
   onPickOnMap?: () => void;
   pickedLatLng?: { lat: number; lng: number } | null;
   /** True while the map is armed for a pick: the dialog steps aside but keeps its state. */
@@ -71,7 +71,7 @@ export function SuperEntityDialog(p: SuperEntityDialogProps) {
             <>
               <div className="col-span-2 space-y-2">
                 <LocationSearchField enabled onSelect={hit => { setRow(r => ({ ...r, city: hit.city, state: hit.state })); setLatText(String(hit.lat)); setLngText(String(hit.lng)); }} />
-                <Button type="button" variant="outline" size="sm" className="h-7 text-xs" onClick={p.onPickOnMap} data-testid="super-entity-pick-on-map">Pick on map</Button>
+                <Button type="button" variant="outline" size="sm" className="h-7 text-xs" onClick={p.onPickOnMap} data-testid="super-entity-pick-on-map">Pick on Map</Button>
               </div>
               <label>Latitude<input className="w-full border rounded px-2 h-8 font-mono" inputMode="decimal" data-testid="super-entity-lat" value={latText} onChange={e => setLatText(e.target.value)} /></label>
               <label>Longitude<input className="w-full border rounded px-2 h-8 font-mono" inputMode="decimal" data-testid="super-entity-lng" value={lngText} onChange={e => setLngText(e.target.value)} /></label>

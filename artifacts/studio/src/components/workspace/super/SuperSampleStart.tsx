@@ -6,7 +6,7 @@ import { toast } from "@/hooks/use-toast";
 import { describeWriteError } from "@/lib/describeWriteError";
 import { SUPER_SAMPLE_URL } from "@/lib/superNetwork";
 
-// MPR-5 (F31) — first-run "Start from the sample network": a new scenario, then the shipped sample
+// MPR-5 (F31) — first-run "Start From the Sample Network": a new scenario, then the shipped sample
 // through the ordinary replace-import (POST /network/import), so nothing here knows the network's shape.
 export function SuperSampleStart({ createInputs, onStarted }: {
   createInputs: Record<string, unknown>;
@@ -34,7 +34,7 @@ export function SuperSampleStart({ createInputs, onStarted }: {
 
   return (
     <Button size="sm" onClick={() => void start()} disabled={busy} data-testid="button-start-from-sample">
-      Start from the sample network
+      Start From the Sample Network
     </Button>
   );
 }

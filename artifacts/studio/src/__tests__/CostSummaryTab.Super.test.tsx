@@ -51,7 +51,7 @@ describe("CostSummaryTab — super-model", () => {
     const inputs = { warehouses: ids.map((id, i) => ({ id, city: `Town${i}`, state: "ZZ" })) };
     wrap(<CostSummaryTab result={result} modelId="super-model" inputs={inputs} />);
     const text = screen.getByTestId("cost-summary-open-sites").textContent ?? "";
-    expect(text).toContain("Town0 - ZZ");
+    expect(text).toContain("Town0, ZZ");
     for (const id of ids) expect(text).not.toContain(id);
   });
 

@@ -203,7 +203,7 @@ describe("Workspace header — dialog-free Run optimizer (MPR-4a)", () => {
     fireEvent.click(screen.getByTestId("solve-progress-adjust"));
     expect(screen.getByTestId("optimization-parameters-tab")).toBeInTheDocument();
     expect(screen.queryByTestId("solve-progress-overlay")).toBeNull();
-    expect(screen.getByTestId("run-pointer")).toHaveTextContent("Ready? Use Run optimizer at the top right, or press ⌘ ↵.");
+    expect(screen.getByTestId("run-pointer")).toHaveTextContent("Ready? Use Run Optimizer at the top right, or press Ctrl ↵.");
   });
 });
 
@@ -249,7 +249,7 @@ describe("Workspace header — settings, chip, shortcuts (MPR-4b)", () => {
     expect(screen.getByRole("group", { name: "Runs of this scenario" })).toHaveAttribute("title", expect.stringContaining("this session"));
     fireEvent.click(screen.getByTestId("button-result-back"));
     expect(screen.getByTestId("text-result-history-latest")).toHaveTextContent("earlier run");
-    expect(within(screen.getByTestId("older-run-banner")).getByTestId("button-save-as-scenario")).toHaveTextContent("Save this run as a new scenario");
+    expect(within(screen.getByTestId("older-run-banner")).getByTestId("button-save-as-scenario")).toHaveTextContent("Save This Run As a New Scenario");
     expect(within(screen.getByRole("group", { name: "Runs of this scenario" })).queryByTestId("button-save-as-scenario")).toBeNull();
   });
 
@@ -362,7 +362,7 @@ describe("Workspace header — P bound, no-plan recovery, draft blocking (MPR-10
     expect(screen.getByTestId("run-optimizer-reason")).toHaveTextContent("2 sites are forced open, more than P (1).");
   });
 
-  it("F2: an infeasible result names the cause and 'Change settings' opens Optimization Parameters; no map, no 'No incumbent' chip", () => {
+  it("F2: an infeasible result names the cause and 'Change settings' opens Optimization Parameters; no map, no 'No plan found' chip", () => {
     const result = { status: "infeasible" as const, objective: 0, runTimeSec: 0.1, quality: "Infeasible", terminationReason: "infeasible", achievedGap: null, solutionStatus: "infeasible", edges: [], metrics: {}, details: { openWarehouseIds: [] }, solverUsed: "CBC", infeasibilityReason: "Model is infeasible" };
     mockScenario({ ...withP(5, { warehouseOverrides: [] }), result, solvedAt: "2026-01-01T00:00:01Z", resultRunId: 9 } as never);
     renderWorkspace();

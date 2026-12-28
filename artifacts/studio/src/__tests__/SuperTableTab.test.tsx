@@ -78,14 +78,14 @@ describe("SuperTableTab", () => {
   });
   it("the Add button is tab-specific and the blank '+ Add row' is gone", () => {
     render(<SuperTableTab network={NET} table="plantProducts" rows={rows} onChange={vi.fn()} readOnly={false} options={options} />);
-    expect(screen.getByTestId("super-plantProducts-add")).toHaveTextContent("Add capability");
+    expect(screen.getByTestId("super-plantProducts-add")).toHaveTextContent("Add Capability");
     expect(screen.queryByText("+ Add row")).toBeNull();
   });
   it("Add appends the form's row to the draft (onChange) and closes", async () => {
     const onChange = vi.fn();
     render(<SuperTableTab network={NET} table="demand" rows={[]} onChange={onChange} readOnly={false} options={options} />);
     fireEvent.click(screen.getByTestId("super-demand-add"));
-    expect(screen.getByRole("dialog", { name: "Add demand" })).toBeInTheDocument();
+    expect(screen.getByRole("dialog", { name: "Add Demand" })).toBeInTheDocument();
     await pickEntity("super-add-customerId", "c1");
     await pickEntity("super-add-productId", "k2");
     fireEvent.change(screen.getByTestId("super-add-demand"), { target: { value: "0" } });

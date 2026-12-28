@@ -57,7 +57,7 @@ interface StationsTabProps {
   /** B6.1 stage 3's precheck errors for the current scenario — drives the inline "N mines lack a lane cost" chip on added rows. Undefined/omitted degrades to "no warnings shown", never a crash. */
   precheckErrors?: PrecheckErrorLike[];
   /** SCU-2.P4.14 (D2) — browsing result history: base and added demand,
-   * delete and the "+ Add station" trigger are disabled (no disabled prop before). */
+   * delete and the "+ Add Station" trigger are disabled (no disabled prop before). */
   readOnly?: boolean;
   /** Active chapter's demand unit (coal: tons). */
   demandUnit?: Chapter["demandUnit"];
@@ -158,7 +158,7 @@ export function stationColumns(c: StationColumnCtx, added: boolean): ColumnDef<S
 
 // Task 30 → SCU-2.P4.14 (spec B2.1–B2.4, B2.8, B2.9, D2) — transport-coal's
 // Stations tab on the shared DataTable: base and added stations under ONE
-// toolbar (Upload ▾, Download ▾, "+ Add station" modal, FilterMenu above 10
+// toolbar (Upload ▾, Download ▾, "+ Add Station" modal, FilterMenu above 10
 // rows) and one pager. Station demand is a FormattedNumberInput in INTEGER
 // mode (user decision 2026-10-17; it parsed with parseInt before): grouped,
 // "tons" suffix (user decision), "." rejected. Emptying a base demand clears the override
@@ -225,7 +225,7 @@ export function StationsTab({
       title={readOnly ? READ_ONLY_TITLE : undefined}
       data-testid="button-add-station-row"
     >
-      + Add station
+      + Add Station
     </Button>
   );
 
@@ -266,7 +266,7 @@ export function StationsTab({
                   rowTestId: (r: StationTableRow) => `row-added-station-${r.id}`,
                   emptyState: (
                     <p className="text-xs text-muted-foreground" data-testid="added-stations-empty">
-                      No added stations yet — use "+ Add station" above to create one.
+                      No added stations yet — use "+ Add Station" above to create one.
                     </p>
                   ),
                 },

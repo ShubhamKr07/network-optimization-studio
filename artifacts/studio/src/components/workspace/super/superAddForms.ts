@@ -11,12 +11,12 @@ const WCP_CAP = 50_000;
 export type AddTable = Exclude<SuperTable, "distanceOverrides">;
 
 export const SUPER_ADD_FORMS: Record<AddTable, { label: string; needs?: { ok(n: SuperInputsLike): boolean; message: string } }> = {
-  products: { label: "Add product" },
-  plants: { label: "Add plant" },
-  warehouses: { label: "Add warehouse" },
-  customers: { label: "Add customer" },
-  plantProducts: { label: "Add capability", needs: { ok: n => n.plants.length > 0 && n.products.length > 0, message: "Add a plant and a product first." } },
-  demand: { label: "Add demand", needs: { ok: n => n.customers.length > 0 && n.products.length > 0, message: "Add a customer and a product first." } },
+  products: { label: "Add Product" },
+  plants: { label: "Add Plant" },
+  warehouses: { label: "Add Warehouse" },
+  customers: { label: "Add Customer" },
+  plantProducts: { label: "Add Capability", needs: { ok: n => n.plants.length > 0 && n.products.length > 0, message: "Add a plant and a product first." } },
+  demand: { label: "Add Demand", needs: { ok: n => n.customers.length > 0 && n.products.length > 0, message: "Add a customer and a product first." } },
 };
 
 const LOC_KIND: Partial<Record<AddTable, LocKind>> = { plants: "pl", warehouses: "wh", customers: "cs" };

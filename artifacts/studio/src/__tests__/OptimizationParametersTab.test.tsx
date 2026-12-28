@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render as rtlRender, screen, fireEvent } from "@testing-library/react";
 import { readFileSync, readdirSync, existsSync } from "node:fs";
 import { join, dirname } from "node:path";
@@ -896,9 +896,18 @@ describe("OptimizationParametersTab — CH4OS objective selector", () => {
 describe("OptimizationParametersTab — run pointer (MPR-4a)", () => {
   it("renders the pointer line and no Solve button", () => {
     renderTab();
-    expect(screen.getByTestId("run-pointer")).toHaveTextContent("Ready? Use Run optimizer at the top right, or press ⌘ ↵.");
+    expect(screen.getByTestId("run-pointer")).toHaveTextContent("Ready? Use Run Optimizer at the top right, or press Ctrl ↵.");
     expect(screen.queryByTestId("button-tab-solve")).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Solve" })).not.toBeInTheDocument();
+  });
+});
+
+describe("OptimizationParametersTab — shortcut glyph (MUX-13, F26)", () => {
+  afterEach(() => Object.defineProperty(navigator, "platform", { value: "", configurable: true }));
+  it.each([["MacIntel", "⌘"], ["Win32", "Ctrl"]])("%s shows %s", (platform, glyph) => {
+    Object.defineProperty(navigator, "platform", { value: platform, configurable: true });
+    renderTab();
+    expect(screen.getByTestId("run-pointer")).toHaveTextContent(`press ${glyph} ↵.`);
   });
 });
 
@@ -941,7 +950,7 @@ describe("OptimizationParametersTab — inbound band editor (DU-4.1)", () => {
     unmount();
     renderTab({ ...inboundProps, inboundUsesFallback: false });
     expect(screen.queryByTestId("inbound-bands-hint")).not.toBeInTheDocument();
-    expect(screen.getByTestId("inbound-bands-reset")).toHaveTextContent("Use customer-facing bands");
+    expect(screen.getByTestId("inbound-bands-reset")).toHaveTextContent("Use Customer-facing Bands");
   });
 
   it("the reset button sends null", () => {

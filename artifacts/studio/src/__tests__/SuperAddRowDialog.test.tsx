@@ -16,7 +16,7 @@ describe("SuperAddRowDialog", () => {
   it("is titled per tab; Add stays disabled until valid; errors show inline after editing; adds the parsed row", () => {
     const onAdd = vi.fn();
     render(<SuperAddRowDialog table="plants" network={base} onAdd={onAdd} onCancel={vi.fn()} />);
-    expect(screen.getByRole("dialog", { name: "Add plant" })).toBeInTheDocument();
+    expect(screen.getByRole("dialog", { name: "Add Plant" })).toBeInTheDocument();
     expect(screen.getByTestId("super-add-id")).toHaveValue("PL-1");
     expect(screen.queryByTestId("super-add-name")).toBeNull();          // QFX-7: no location name
     expect(screen.getByTestId("super-add-confirm")).toBeDisabled();
@@ -33,7 +33,7 @@ describe("SuperAddRowDialog", () => {
 
   it("warehouse and customer forms default Status to active and offer only the server's statuses", () => {
     render(<SuperAddRowDialog table="warehouses" network={base} onAdd={vi.fn()} onCancel={vi.fn()} />);
-    expect(screen.getByRole("dialog", { name: "Add warehouse" })).toBeInTheDocument();
+    expect(screen.getByRole("dialog", { name: "Add Warehouse" })).toBeInTheDocument();
     expect(screen.getByTestId("super-add-status")).toHaveValue("active");
     expect(options("super-add-status")).toEqual(["active", "forced_open", "inactive"]);
   });
@@ -52,7 +52,7 @@ describe("SuperAddRowDialog", () => {
   it("a duplicate pair is shown inline and cannot be added", async () => {
     const onAdd = vi.fn();
     render(<SuperAddRowDialog table="plantProducts" network={base} onAdd={onAdd} onCancel={vi.fn()} />);
-    expect(screen.getByRole("dialog", { name: "Add capability" })).toBeInTheDocument();
+    expect(screen.getByRole("dialog", { name: "Add Capability" })).toBeInTheDocument();
     await pickEntity("super-add-plantId", "Perth");
     await pickEntity("super-add-productId", "Bolts");
     fireEvent.change(screen.getByTestId("super-add-capacity"), { target: { value: "0" } });
@@ -66,7 +66,7 @@ describe("SuperAddRowDialog", () => {
   it("Cancel calls onCancel and never onAdd", () => {
     const onAdd = vi.fn(), onCancel = vi.fn();
     render(<SuperAddRowDialog table="products" network={base} onAdd={onAdd} onCancel={onCancel} />);
-    expect(screen.getByRole("dialog", { name: "Add product" })).toBeInTheDocument();
+    expect(screen.getByRole("dialog", { name: "Add Product" })).toBeInTheDocument();
     expect(screen.getByTestId("super-add-id")).toHaveValue("");
     fireEvent.click(screen.getByTestId("super-add-cancel"));
     expect(onCancel).toHaveBeenCalled();

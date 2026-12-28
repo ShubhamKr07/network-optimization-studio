@@ -70,7 +70,7 @@ test("F2: a no-plan result names the cause, drops the chip and the empty map, an
   await expect(page.getByTestId("output-map-narrative-summary")).toHaveText("No plan meets these settings.", { timeout: T });
   await expect(page.getByTestId("result-card-cause")).toHaveText(`P is ${n + 6}, but only ${n} candidates can open.`);
   await expect(page.getByTestId("result-card-quality")).toHaveCount(0);
-  await expect(page.getByTestId("result-card-facts")).not.toContainText("No incumbent");
+  await expect(page.getByTestId("result-card-facts")).not.toContainText("No plan found");
   await expect(page.locator(".leaflet-container")).toHaveCount(0);
   await page.getByTestId("button-change-settings").click();
   await expect(page.getByTestId("optimization-parameters-tab")).toBeVisible({ timeout: T });

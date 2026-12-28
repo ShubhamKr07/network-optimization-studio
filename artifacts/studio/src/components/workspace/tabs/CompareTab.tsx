@@ -48,7 +48,7 @@ interface CompareRow {
   csvLabel: string | null;
   testId: (scenarioId: number) => string;
   cells: CompareCell[];
-  /** In the CSV/JSON but not on screen (the reused flag; the runtime cell already says "(reused)"). */
+  /** In the CSV/JSON but not on screen (the reused flag; the runtime cell already says so in words). */
   csvOnly?: boolean;
 }
 
@@ -286,7 +286,7 @@ export function CompareTab({ scenarioId, modelId, scenarios = [], isBrowsingHist
             {ids.length === 0 && dropped.length === 0 && "—"}
           </div>
         );
-        return { raw: labels.length > 0 ? labels.join(identity ? "; " : ", ") : null, display };
+        return { raw: labels.length > 0 ? labels.join("; ") : null, display };
       },
     );
   }
@@ -433,8 +433,8 @@ export function CompareTab({ scenarioId, modelId, scenarios = [], isBrowsingHist
     s => ({ raw: DISTANCE_METHOD_LABELS[methodOf(s)], display: DISTANCE_METHOD_LABELS[methodOf(s)] }),
   );
 
-  // O13 — a cache-served result reads "7.1 s (reused)" (its time is the ORIGINAL
-  // solve's); the CSV keeps runtime numeric and carries the flag in its own row.
+  // O13 — a cache-served result reads in plain words (its time is the ORIGINAL
+  // solve's); the CSV keeps runtime numeric and carries yes/no in its own row.
   pushRow(
     { key: "runtime", label: "Runtime", csvLabel: "Runtime (s)", testId: id => `cost-summary-compare-runtime-${id}` },
     s => ({
@@ -444,7 +444,7 @@ export function CompareTab({ scenarioId, modelId, scenarios = [], isBrowsingHist
   );
   pushRow(
     { key: "reused", label: "Reused", csvLabel: "reused", csvOnly: true, testId: id => `cost-summary-compare-reused-${id}` },
-    s => ({ raw: s.result!.reused === true, display: s.result!.reused ? "true" : "false" }),
+    s => ({ raw: s.result!.reused ? "yes" : "no", display: s.result!.reused ? "yes" : "no" }),
   );
   pushRow(
     { key: "quality", label: "Quality", csvLabel: "Quality", testId: id => `cost-summary-compare-quality-${id}` },

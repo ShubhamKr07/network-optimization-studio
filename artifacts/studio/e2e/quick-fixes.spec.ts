@@ -288,7 +288,7 @@ test.describe("QFX quick fixes", () => {
     try {
       await page.getByTestId("sidebar-input-warehouses").click({ timeout: HEADER_TIMEOUT });
       const add = page.getByTestId("super-warehouses-add");
-      await expect(add).toHaveText("Add warehouse", { timeout: HEADER_TIMEOUT });
+      await expect(add).toHaveText("Add Warehouse", { timeout: HEADER_TIMEOUT });
       await add.click({ timeout: HEADER_TIMEOUT });
       const dialog = page.getByTestId("super-add-dialog");
       await expect(dialog).toBeVisible({ timeout: HEADER_TIMEOUT });

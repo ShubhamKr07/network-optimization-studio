@@ -107,7 +107,7 @@ interface CustomersTabProps {
   /** Active chapter's demand unit; goes in the demand column headers. */
   demandUnit?: Chapter["demandUnit"];
   /** History read-only (decision 1h; SCU-2.P4.11 D2): every demand input,
-   * status button, delete button and the "+ Add customer" trigger — base,
+   * status button, delete button and the "+ Add Customer" trigger — base,
    * added and JADE per-product rows alike — is disabled. Defaults false. */
   disabled?: boolean;
 }
@@ -276,7 +276,7 @@ export function customerColumns(c: CustomerColumnCtx, added: boolean): ColumnDef
 // A1.1 → SCU-2.P4.11 (spec B2.1–B2.4, B2.8, B2.9, D2) — Customers on the
 // shared DataTable, scalar models and JADE (per-product demand, `productMode`)
 // alike: base and added rows are two sections under ONE toolbar (Upload ▾,
-// Download ▾, "+ Add customer" modal, one FilterMenu above 10 rows on every
+// Download ▾, "+ Add Customer" modal, one FilterMenu above 10 rows on every
 // model) and one pager. Every demand cell is a FormattedNumberInput (grouped,
 // "Units" suffix, no aria-label); history read-only covers base, added and
 // JADE rows; the Brazil lock (`!demandEditable`) stays base-only. The legacy
@@ -408,7 +408,7 @@ export function CustomersTab({
       title={disabled ? READ_ONLY_TITLE : undefined}
       data-testid="button-add-customer-row"
     >
-      + Add customer
+      + Add Customer
     </Button>
   );
 
@@ -451,7 +451,7 @@ export function CustomersTab({
                   rowTestId: (r: CustomerRow) => `row-added-customer-${r.id}`,
                   emptyState: (
                     <p className="text-xs text-muted-foreground" data-testid="added-customers-empty">
-                      No added customers yet — use "+ Add customer" above to create one.
+                      No added customers yet — use "+ Add Customer" above to create one.
                     </p>
                   ),
                 },

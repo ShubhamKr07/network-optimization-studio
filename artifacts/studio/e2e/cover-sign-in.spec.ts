@@ -61,13 +61,13 @@ test.describe("cover sign-in (signed out)", () => {
 
     await page.goto("/register");
     await expectCover(page, "register");
-    await expect(page.getByTestId("button-register")).toHaveText("Create account");
+    await expect(page.getByTestId("button-register")).toHaveText("Create Account");
     await expect(page.getByTestId("link-forgot-password")).toHaveCount(0);
   });
 
   test("the mode toggle is local state: the URL does not change, hints and submit follow it", async ({ page }) => {
     await page.goto("/");
-    await expect(page.locator(".hint")).toHaveText("New here? Choose Create account above.");
+    await expect(page.locator(".hint")).toHaveText("New here? Choose Create Account above.");
     await page.getByTestId("mode-register").click();
     await expectCover(page, "register");
     await expect(page).toHaveURL(/\/$/);

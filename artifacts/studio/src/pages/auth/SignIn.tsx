@@ -6,7 +6,7 @@ import { TermsConsent } from "@/components/auth/TermsConsent";
 import { CoverShell } from "@/components/auth/CoverShell";
 import { describeWriteError } from "@/lib/describeWriteError";
 
-/** Log in / Create account, one page. `/login` and `/register` only pick the starting mode (L4). */
+/** Log in / Create Account, one page. `/login` and `/register` only pick the starting mode (L4). */
 export function SignIn({ initialMode }: { initialMode: "login" | "register" }) {
   const [, navigate] = useLocation();
   const queryClient = useQueryClient();
@@ -60,7 +60,7 @@ export function SignIn({ initialMode }: { initialMode: "login" | "register" }) {
     <CoverShell>
       <div className="modes" role="group" aria-label="Log in or create an account">
         <button type="button" data-testid="mode-login" aria-pressed={!create} disabled={busy} onClick={() => switchMode("login")}>Log in</button>
-        <button type="button" data-testid="mode-register" aria-pressed={create} disabled={busy} onClick={() => switchMode("register")}>Create account</button>
+        <button type="button" data-testid="mode-register" aria-pressed={create} disabled={busy} onClick={() => switchMode("register")}>Create Account</button>
       </div>
       <form onSubmit={handleSubmit}>
         {passwordChanged && !create && !errorMessage && (
@@ -87,13 +87,13 @@ export function SignIn({ initialMode }: { initialMode: "login" | "register" }) {
         </div>
         <TermsConsent checked={acceptedTerms} onCheckedChange={setAcceptedTerms} />
         <button type="submit" className="go" disabled={busy || !acceptedTerms} data-testid={create ? "button-register" : "button-login"}>
-          {create ? (mutation.isPending ? "Creating account…" : "Create account") : (mutation.isPending ? "Logging in…" : "Log in")}
+          {create ? (mutation.isPending ? "Creating account…" : "Create Account") : (mutation.isPending ? "Logging in…" : "Log in")}
         </button>
       </form>
       <p className="hint">
         {create
           ? "Password: at least 8 characters. Free for students and instructors using the book; any email works, no invite code needed."
-          : <>New here? Choose <strong>Create account</strong> above.</>}
+          : <>New here? Choose <strong>Create Account</strong> above.</>}
       </p>
     </CoverShell>
   );

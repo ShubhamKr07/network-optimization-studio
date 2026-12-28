@@ -82,7 +82,7 @@ describe("JadeAssignmentsTab", () => {
     expect(screen.getByTestId("cell-jadeassignment-products-customer-1")).toHaveTextContent("2");
     expect(screen.getByTestId("cell-jadeassignment-products-customer-2")).toHaveTextContent("1");
     // all-same customer: warehouse shown, no split button
-    expect(screen.getByTestId("row-jadeassignment-customer-1")).toHaveTextContent("Chicago - IL");
+    expect(screen.getByTestId("row-jadeassignment-customer-1")).toHaveTextContent("Chicago, IL");
     expect(screen.queryByTestId("button-jadeassignment-split-customer-1")).not.toBeInTheDocument();
   });
 
@@ -110,10 +110,10 @@ describe("JadeAssignmentsTab", () => {
       const l1 = screen.getByTestId("line-jadeassignment-customer-1-product-1");
       const l2 = screen.getByTestId("line-jadeassignment-customer-1-product-2");
       expect(l1).toHaveTextContent("Product Family 1");
-      expect(l1).toHaveTextContent("Chicago - IL");
+      expect(l1).toHaveTextContent("Chicago, IL");
       expect(l1).toHaveTextContent("42 mi"); // whole numbers (spec §4.2)
       expect(l1).toHaveTextContent(bandRangeLabel(assignBandOrOverflow(42.1, bands), bands, "mi"));
-      expect(l2).toHaveTextContent("Dallas - TX");
+      expect(l2).toHaveTextContent("Dallas, TX");
       expect(l2).toHaveTextContent(bandRangeLabel(assignBandOrOverflow(1200, bands), bands, "mi"));
       // still a single row
       expect(screen.getAllByTestId(/^row-jadeassignment-/)).toHaveLength(1);
@@ -160,8 +160,8 @@ describe("JadeAssignmentsTab", () => {
   it("renders customer/warehouse city-state labels", () => {
     render(<JadeAssignmentsTab result={twoRowsResult} dataset={dataset} bands={bands} scenarioId={1} />);
     const row = screen.getByTestId("row-jadeassignment-customer-1");
-    expect(row).toHaveTextContent("Los Angeles - CA");
-    expect(row).toHaveTextContent("Chicago - IL");
+    expect(row).toHaveTextContent("Los Angeles, CA");
+    expect(row).toHaveTextContent("Chicago, IL");
   });
 
   it("falls back to the raw id when dataset/displayedInputs can't resolve it", () => {
@@ -191,8 +191,8 @@ describe("JadeAssignmentsTab", () => {
       />,
     );
     const row = screen.getByTestId("row-jadeassignment-ac-1");
-    expect(row).toHaveTextContent("Denver - CO");
-    expect(row).toHaveTextContent("Boise - ID");
+    expect(row).toHaveTextContent("Denver, CO");
+    expect(row).toHaveTextContent("Boise, ID");
     expect(row).not.toHaveTextContent("aw-1");
     expect(row).not.toHaveTextContent("ac-1");
   });
@@ -395,7 +395,7 @@ describe("JadeAssignmentsTab", () => {
       const popover = screen.getByTestId("filter-menu-popover");
 
       // Activate a Warehouse filter (non-band) — 6 rows go to wh-11.
-      await user.click(within(popover).getByTestId("checkbox-filter-warehouse-Chicago - IL"));
+      await user.click(within(popover).getByTestId("checkbox-filter-warehouse-Chicago, IL"));
       // Activate a band-range filter — "≤ 250 mi" matches 2 of those 6 rows.
       await user.click(within(popover).getByTestId("checkbox-filter-band-≤ 250 mi"));
       expect(screen.getByTestId("text-jadeassignments-count")).toHaveTextContent("2 of 11 customers");
@@ -412,7 +412,7 @@ describe("JadeAssignmentsTab", () => {
       // surviving Warehouse filter: all 6 wh-11 rows), Warehouse filter intact.
       expect(screen.getByTestId("text-jadeassignments-count")).toHaveTextContent("6 of 11 customers");
       expect(within(popover).getByTestId("checkbox-filter-band-≤ 500 mi")).not.toBeChecked();
-      expect(within(popover).getByTestId("checkbox-filter-warehouse-Chicago - IL")).toBeChecked();
+      expect(within(popover).getByTestId("checkbox-filter-warehouse-Chicago, IL")).toBeChecked();
     });
   });
 
@@ -500,7 +500,7 @@ describe("JadeAssignmentsTab", () => {
         />,
       );
       const row = screen.getByTestId("row-jadeassignment-customer-0");
-      expect(row).toHaveTextContent("Chicago - IL");
+      expect(row).toHaveTextContent("Chicago, IL");
     });
 
     it("with identityById unset, output is byte-unchanged from before this task at any row count (no-regression)", () => {
@@ -508,7 +508,7 @@ describe("JadeAssignmentsTab", () => {
         <JadeAssignmentsTab result={manyRowsWithKnownWarehouse(11)} dataset={dataset} bands={bands} scenarioId={1} />,
       );
       const row = screen.getByTestId("row-jadeassignment-customer-0");
-      expect(row).toHaveTextContent("Chicago - IL");
+      expect(row).toHaveTextContent("Chicago, IL");
     });
   });
 });

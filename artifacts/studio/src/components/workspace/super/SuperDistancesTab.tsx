@@ -154,7 +154,7 @@ export function SuperDistancesTab(p: SuperDistancesTabProps) {
         {p.distanceMethod === "road" && (
           <Button size="sm" variant="outline" data-testid="super-road-fetch" onClick={p.onFetchRoad}
             disabled={p.readOnly}>
-            Fetch road distances
+            Fetch Road Distances
           </Button>
         )}
       </div>

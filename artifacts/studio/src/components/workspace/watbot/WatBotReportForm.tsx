@@ -34,7 +34,7 @@ export function WatBotReportForm({ messageId, onDone, onCancel }: { messageId: n
       </label>
       {error && <p role="alert" className="text-xs text-danger">{error}</p>}
       <div className="flex gap-2">
-        <button type="submit" disabled={submit.isPending} className="h-8 rounded bg-primary px-3.5 text-xs font-semibold text-primary-foreground">Send report</button>
+        <button type="submit" disabled={submit.isPending} className="h-8 rounded bg-primary px-3.5 text-xs font-semibold text-primary-foreground">Send Report</button>
         <button type="button" onClick={onCancel} className="h-8 rounded border px-3.5 text-xs">Cancel</button>
       </div>
       <p className="text-[11px] text-muted-foreground">Sent with this conversation, the model tab you were on and the sources used.</p>

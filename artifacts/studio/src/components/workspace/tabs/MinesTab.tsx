@@ -60,7 +60,7 @@ interface MinesTabProps {
   /** B6.1 stage 3's precheck errors for the current scenario — drives the inline "missing N lane costs" chip on added rows. Undefined/omitted degrades to "no warnings shown", never a crash. */
   precheckErrors?: PrecheckErrorLike[];
   /** SCU-2.P4.13 (D2) — browsing result history: base and added capacity,
-   * delete and the "+ Add mine" trigger are disabled (no disabled prop before). */
+   * delete and the "+ Add Mine" trigger are disabled (no disabled prop before). */
   readOnly?: boolean;
 }
 
@@ -157,7 +157,7 @@ export function mineColumns(c: MineColumnCtx, added: boolean): ColumnDef<MineTab
 
 // Task 30 → SCU-2.P4.13 (spec B2.1–B2.4, B2.8, D2) — transport-coal's Mines
 // tab on the shared DataTable: base and added mines are two sections under
-// ONE toolbar (Upload ▾, Download ▾, "+ Add mine" modal, FilterMenu above 10
+// ONE toolbar (Upload ▾, Download ▾, "+ Add Mine" modal, FilterMenu above 10
 // rows) and one pager. The legacy `MineTable` is no longer rendered here.
 export function MinesTab({
   mines,
@@ -217,7 +217,7 @@ export function MinesTab({
       title={readOnly ? READ_ONLY_TITLE : undefined}
       data-testid="button-add-mine-row"
     >
-      + Add mine
+      + Add Mine
     </Button>
   );
 
@@ -258,7 +258,7 @@ export function MinesTab({
                   rowTestId: (r: MineTableRow) => `row-added-mine-${r.id}`,
                   emptyState: (
                     <p className="text-xs text-muted-foreground" data-testid="added-mines-empty">
-                      No added mines yet — use "+ Add mine" above to create one.
+                      No added mines yet — use "+ Add Mine" above to create one.
                     </p>
                   ),
                 },

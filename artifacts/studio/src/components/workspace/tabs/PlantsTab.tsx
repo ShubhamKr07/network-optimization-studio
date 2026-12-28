@@ -48,7 +48,7 @@ interface PlantsTabProps {
    * this tab only fires the intent). */
   onDeletePlant?: (id: string) => void;
   /** SCU-2.P4.12 (D2) — browsing result history: the delete buttons and the
-   * "+ Add plant" trigger are disabled (base plants have no editable cells). */
+   * "+ Add Plant" trigger are disabled (base plants have no editable cells). */
   readOnly?: boolean;
 }
 
@@ -94,7 +94,7 @@ export function plantColumns(added: boolean, readOnly: boolean, onDelete?: (id: 
 // T11 → SCU-2.P4.12 (spec B2.1–B2.4, B2.8, D2) — JADE's Plants tab on the
 // shared DataTable: base (read-only) and added plants are two sections under
 // ONE toolbar and ONE filter menu (user decision 2026-10-17 — it had two
-// independent menus), "+ Add plant" opens the CreateEntityDialog modal (the
+// independent menus), "+ Add Plant" opens the CreateEntityDialog modal (the
 // plant uid/code helpers this file used to carry are lib/entityId's `pl`
 // kind, `ap-` / `PL-…`, identical output).
 export function PlantsTab({
@@ -149,7 +149,7 @@ export function PlantsTab({
       title={readOnly ? READ_ONLY_TITLE : undefined}
       data-testid="button-add-plant-row"
     >
-      + Add plant
+      + Add Plant
     </Button>
   );
 
@@ -190,7 +190,7 @@ export function PlantsTab({
                   rowTestId: (r: PlantRow) => `row-added-plant-${r.id}`,
                   emptyState: (
                     <p className="text-xs text-muted-foreground" data-testid="added-plants-empty">
-                      No added plants yet — use "+ Add plant" above to create one.
+                      No added plants yet — use "+ Add Plant" above to create one.
                     </p>
                   ),
                 },

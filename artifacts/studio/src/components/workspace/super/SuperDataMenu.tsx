@@ -6,7 +6,7 @@ import { NO_OVERRIDES_REASON } from "@/components/data-table/ClearOverridesConfi
 import type { DownloadFormat } from "@/components/data-table/DownloadMenu";
 
 // MPR-10b (F10) — the Super Model's one "Data ▾" menu. It replaces the loose
-// Import network / Export ▾ / Upload ▾ / Download ▾ buttons: the table's own
+// Import Network / Export ▾ / Upload ▾ / Download ▾ buttons: the table's own
 // file actions (when a table is on screen) and the whole-network ones live in
 // one popover, so the toolbar is [Data ▾] [primary action] on every tab.
 
@@ -100,7 +100,7 @@ export function SuperDataMenu({ network, tableFiles }: { network: SuperNetworkAc
             {network.importNetwork && (
               <button type="button" data-testid="super-toolbar-import" onClick={close(network.importNetwork)}
                 className="block w-full rounded px-2 py-1 text-left text-xs hover:bg-muted">
-                Import network
+                Import Network
               </button>
             )}
             <FormatRow label="Export" onPick={close(network.exportNetwork)}

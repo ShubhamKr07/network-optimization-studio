@@ -12,7 +12,7 @@
 // Callers must only invoke this when there IS a real incumbent (solutionStatus
 // "optimal"/"feasible", or a legacy-unverified result assumed to have one) —
 // it has no opinion on infeasible/no_solution/unbounded/error outcomes,
-// which the caller renders as a distinct "No incumbent" state instead (see
+// which the caller renders as a distinct "No plan found" state instead (see
 // `@/lib/resultOutcome`'s `classifyResultOutcome`/`resultQualityText`, shared
 // by Studio.tsx and Workspace's CostSummaryTab.tsx — the latter is the
 // actually-reachable live path, since every chapter routes through

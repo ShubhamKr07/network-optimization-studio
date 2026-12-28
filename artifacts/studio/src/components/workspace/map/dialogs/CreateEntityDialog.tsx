@@ -89,7 +89,7 @@ export interface MapCreateEntityDialogProps {
   medianDemand: number;
   onSubmit: (input: AddedWarehouseInput | AddedCustomerInput) => void;
   onCancel: () => void;
-  /** MUX-7 — present only for the Add Entities flow: shows city/ZIP search (or the non-US note), editable coordinates and a "Pick on map" button. */
+  /** MUX-7 — present only for the Add Entities flow: shows city/ZIP search (or the non-US note), editable coordinates and a "Pick on Map" button. */
   onPickOnMap?: () => void;
   /** City/ZIP search is US-only (D-20); false shows the note instead. */
   locationSearch?: boolean;
@@ -246,7 +246,7 @@ function MapCreateEntityDialog({
                 }}
               />
               <Button type="button" variant="outline" size="sm" className="h-7 text-xs" onClick={onPickOnMap} data-testid="create-entity-pick-on-map">
-                Pick on map
+                Pick on Map
               </Button>
             </div>
           )}

@@ -47,6 +47,13 @@ describe("TransportCostsTab on DataTable (SCU-2.P4.8)", () => {
     expect(screen.queryByTestId("button-filter-menu-trigger")).toBeNull();
   });
 
+  it("Reset sits in the table toolbar, not stranded under the table (MUX-13, F33)", () => {
+    renderTab();
+    const reset = screen.getByTestId("button-transport-reset");
+    expect(reset.closest("[data-testid='transport-costs-tab'] .mb-2")).not.toBeNull();
+    expect(screen.getByTestId("text-transport-formula").compareDocumentPosition(reset) & Node.DOCUMENT_POSITION_FOLLOWING).toBe(0);
+  });
+
   it("numbers are right-aligned; header texts unchanged", () => {
     renderTab();
     const headers = within(screen.getByTestId("transport-costs-tab")).getAllByRole("columnheader");

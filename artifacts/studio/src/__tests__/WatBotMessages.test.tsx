@@ -86,10 +86,10 @@ describe("WatBotMessages", () => {
 
   it("reports a cited answer with a reason and note", async () => {
     render(<WatBotMessages items={items} pending={null} onStop={vi.fn()} />);
-    fireEvent.click(screen.getByRole("button", { name: "Report this answer" }));
+    fireEvent.click(screen.getByRole("button", { name: "Report This Answer" }));
     fireEvent.click(screen.getByRole("radio", { name: "The citation doesn't support the answer" }));
     fireEvent.change(screen.getByRole("textbox", { name: /Anything else/ }), { target: { value: "wrong page" } });
-    fireEvent.click(screen.getByRole("button", { name: "Send report" }));
+    fireEvent.click(screen.getByRole("button", { name: "Send Report" }));
     expect(mutateAsync).toHaveBeenCalledWith({ data: { messageId: 9, reason: "citation_unsupported", note: "wrong page" } });
     expect(await screen.findByText("Thanks — reported. Your conversation continues.")).toBeInTheDocument();
   });

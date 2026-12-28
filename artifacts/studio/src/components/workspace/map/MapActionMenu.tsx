@@ -20,7 +20,7 @@ export interface MapActionMenuProps {
   onCopy: () => void;
   onDelete: () => void;
   onClose: () => void;
-  /** SM2-2 — default true (today's two-step "Confirm delete?"). false: the first click calls onDelete because the
+  /** SM2-2 — default true (today's two-step "Confirm Delete?"). false: the first click calls onDelete because the
    *  caller shows its own confirmation (Super's D3 cascade dialog states the referencing-row count). */
   confirmDelete?: boolean;
   /** View rules (fixed geography / read-only) applied via actionsInContext. */
@@ -88,7 +88,7 @@ export function MapActionMenu({
     },
   };
   const actions = actionsInContext(entity, ctx ?? {}).map((a) =>
-    a.key === "delete" && confirmingDelete ? { ...a, label: "Confirm delete?" } : a,
+    a.key === "delete" && confirmingDelete ? { ...a, label: "Confirm Delete?" } : a,
   );
 
   useEffect(() => {

@@ -101,9 +101,9 @@ test("WatBot: open from toolbar, ask a fixed question, read a citation, report",
   await panel.getByRole("button", { name: "Source: Ch 3 · p.38" }).click({ timeout: T });
   await expect(page.getByRole("dialog", { name: "Source Ch 3 · p.38" })).toContainText("Minimize demand-weighted distance.", { timeout: T });
 
-  await panel.getByRole("button", { name: "Report this answer" }).click({ timeout: T });
+  await panel.getByRole("button", { name: "Report This Answer" }).click({ timeout: T });
   await expect(panel.getByTestId("watbot-report-form")).toBeVisible({ timeout: T });
-  await panel.getByRole("button", { name: "Send report" }).click({ timeout: T });
+  await panel.getByRole("button", { name: "Send Report" }).click({ timeout: T });
   await expect(panel.getByText("Thanks — reported. Your conversation continues.")).toBeVisible({ timeout: T });
   expect(reportRequests).toHaveLength(1);
   expect(reportRequests[0]).toMatchObject({ messageId: 901, reason: "wrong_or_misleading" });
@@ -228,7 +228,7 @@ test("WatBot: history lists past conversations for the chapter and loads one", a
   await expect(messages.locator('[data-role="student"]')).toHaveText("Why is p fixed?", { timeout: T });
   await expect(messages.locator('[data-role="tutor"]')).toContainText("Because p is the number of warehouses you open", { timeout: T });
   // The report affordance needs the tutor row id, so it proves the id survived the load mapping.
-  await expect(panel.getByRole("button", { name: "Report this answer" })).toBeVisible({ timeout: T });
+  await expect(panel.getByRole("button", { name: "Report This Answer" })).toBeVisible({ timeout: T });
 });
 
 test("WatBot: at narrow tablet width the model tree defaults to the rail, expands as an overlay, and collapses when the panel opens", async ({ page }) => {

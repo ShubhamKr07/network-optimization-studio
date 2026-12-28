@@ -145,7 +145,7 @@ describe("ObjectiveBar — solve stats", () => {
 
   it("MPR-4c: a reused result shows the reuse label with the original run time, not 'run X s'", () => {
     render(<ObjectiveBar result={{ ...optimalResult, runTimeSec: 7.14, reused: true }} scenarioId={5} modelId="p-median-us" distanceUnit="mi" />);
-    expect(screen.getByText("Reused saved result (originally 7.1 s)")).toBeInTheDocument();
+    expect(screen.getByText("Same inputs as an earlier run: result reused (originally 7.1 s)")).toBeInTheDocument();
     expect(screen.queryByText(/^run /)).not.toBeInTheDocument();
   });
 

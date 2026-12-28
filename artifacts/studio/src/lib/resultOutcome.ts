@@ -52,6 +52,6 @@ export const UNVERIFIED_TOOLTIP = "Solved before solution quality was recorded. 
 export function resultQualityText(result: SolveResult): string {
   const outcome = classifyResultOutcome(result);
   if (outcome === "legacy_unverified") return "Unverified";
-  if (!hasIncumbent(outcome)) return "No incumbent";
+  if (!hasIncumbent(outcome)) return "No plan found";
   return qualityStatement(result.terminationReason, result.achievedGap) ?? result.quality;
 }

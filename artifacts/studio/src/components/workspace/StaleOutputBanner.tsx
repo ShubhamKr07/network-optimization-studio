@@ -21,7 +21,7 @@ export function StaleOutputBanner({ onRunOptimizer, p = null }: StaleOutputBanne
         Your inputs changed after this result. You&apos;re looking at the last solve{p != null ? ` (P ${p})` : ""}.
       </p>
       <Button size="sm" variant="outline" onClick={onRunOptimizer} data-testid="button-stale-banner-run-optimizer">
-        Run optimizer
+        Run Optimizer
       </Button>
     </div>
   );
@@ -34,7 +34,7 @@ export function NoResultsNotice({ onRunOptimizer, disabledReason }: { onRunOptim
       <p className="text-sm font-medium text-[color:var(--text-body)]">No results yet</p>
       <p className="text-xs text-[color:var(--text-muted)] max-w-sm">Run the optimizer to see this view.</p>
       <Button size="sm" onClick={onRunOptimizer} disabled={!!disabledReason} data-testid="button-no-results-run-optimizer">
-        Run optimizer
+        Run Optimizer
       </Button>
       {disabledReason && <p className="text-xs text-[color:var(--text-muted)] max-w-sm" data-testid="no-results-reason">{disabledReason}</p>}
     </div>
@@ -56,11 +56,11 @@ export function OlderRunBanner({ run, total, onGoLatest, onSaveAsScenario, saveD
         You&apos;re viewing run {run} of {total}. This is an earlier result for this scenario.
       </p>
       <Button size="sm" variant="outline" onClick={onGoLatest} data-testid="button-go-latest-run">
-        Go to latest run
+        Go to Latest Run
       </Button>
       {onSaveAsScenario && (
         <Button size="sm" variant="outline" data-testid="button-save-as-scenario" onClick={onSaveAsScenario} disabled={saveDisabled}>
-          Save this run as a new scenario
+          Save This Run As a New Scenario
         </Button>
       )}
     </div>

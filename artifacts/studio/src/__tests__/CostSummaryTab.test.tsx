@@ -392,7 +392,7 @@ describe("CostSummaryTab — B4.1 truthful Quality rendering", () => {
     };
     render(<UnitProvider><ExportProvider value={makeExportProviderValue()}><CostSummaryTab result={noSolutionResult} modelId="p-median-us" /></ExportProvider></UnitProvider>);
     const cell = screen.getByTestId("cost-summary-value-quality");
-    expect(cell).toHaveTextContent("No incumbent");
+    expect(cell).toHaveTextContent("No plan found");
     expect(cell).not.toHaveTextContent("Stopped on time");
     expect(cell).not.toHaveTextContent("0");
   });
@@ -605,7 +605,7 @@ describe("Solution Summary — CH4OS sequential results", () => {
 
   it("an infeasible max-coverage result renders No incumbent / — and never a 0", () => {
     renderTab({ result: infeasibleResult, modelId: "max-coverage-us" });
-    expect(screen.getByTestId("cost-summary-value-objective")).toHaveTextContent("No incumbent");
+    expect(screen.getByTestId("cost-summary-value-objective")).toHaveTextContent("No plan found");
     expect(screen.getByTestId("cost-summary-coverage-pct")).toHaveTextContent("—");
     expect(screen.getByTestId("cost-summary-covered-demand")).toHaveTextContent("—");
     expect(screen.getByTestId("cost-summary-value-avg-distance-to-customers")).toHaveTextContent("—");
@@ -639,7 +639,7 @@ describe("Solution Summary — CH4OS sequential results", () => {
 
   it("leaves a non-Chapter-4 infeasible result's rendering untouched (spec §11)", () => {
     renderTab({ result: { ...infeasibleResult, details: {} } as unknown as SolveResult, modelId: "p-median-us" });
-    expect(screen.getByTestId("cost-summary-value-objective")).not.toHaveTextContent("No incumbent");
+    expect(screen.getByTestId("cost-summary-value-objective")).not.toHaveTextContent("No plan found");
   });
 });
 
@@ -808,7 +808,7 @@ describe("CostSummaryTab — decision rows first (MPR-6)", () => {
     renderTab({ result: pm, modelId: "p-median-us" });
     expect(labels().slice(0, 3)).toEqual(["Warehouses opened (P)", "Open sites", "Objective"]);
     expect(screen.getByTestId("cost-summary-opened-count")).toHaveTextContent("2");
-    expect(screen.getByTestId("cost-summary-open-sites")).toHaveTextContent("Chicago - IL, Dallas - TX");
+    expect(screen.getByTestId("cost-summary-open-sites")).toHaveTextContent("Chicago, IL; Dallas, TX");
   });
 
   it("a model without P (gold) starts at 'Open sites'; one without facility status (coal) starts at Objective", () => {
@@ -822,6 +822,6 @@ describe("CostSummaryTab — decision rows first (MPR-6)", () => {
   it("names an added site from the open scenario's own inputs", () => {
     const edges = [{ fromId: "aw-1", toId: "C1", flow: 1, distance: 1 }];
     renderTab({ result: { ...pm, edges }, modelId: "p-median-us", inputs: { addedWarehouses: [{ id: "aw-1", city: "Reno", state: "NV" }] } });
-    expect(screen.getByTestId("cost-summary-open-sites")).toHaveTextContent("Reno - NV");
+    expect(screen.getByTestId("cost-summary-open-sites")).toHaveTextContent("Reno, NV");
   });
 });

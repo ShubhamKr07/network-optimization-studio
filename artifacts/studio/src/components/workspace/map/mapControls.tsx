@@ -51,7 +51,7 @@ export function GhostFollower({ tint }: { tint: string }) {
   );
 }
 
-// Right-click-on-empty-space menu — "Add warehouse here" / "Add customer
+// Right-click-on-empty-space menu — "Add Warehouse Here" / "Add customer
 // here". Deliberately its own small component (not a reuse of
 // MapActionMenu, which is entity-specific) since it has no MapEntity to
 // operate on, only a raw lat/lng.
@@ -64,7 +64,7 @@ export function AddEntityMenu({
 }: OverlayAnchor & {
   onAdd: (kind: "wh" | "cs" | "pl") => void;
   onClose: () => void;
-  /** jade-T12 (Chapter 9 JADE) — a third "Add plant here" menu item.
+  /** jade-T12 (Chapter 9 JADE) — a third "Add Plant Here" menu item.
    * Optional, default `false` — every non-JADE caller is unaffected. */
   showPlantOption?: boolean;
 }) {
@@ -102,14 +102,14 @@ export function AddEntityMenu({
       style={{ left, top }}
     >
       <button type="button" role="menuitem" data-testid="map-add-menu-wh" className="w-full text-left px-3 py-1.5 hover:bg-accent-100" onClick={() => onAdd("wh")}>
-        Add warehouse here
+        Add Warehouse Here
       </button>
       <button type="button" role="menuitem" data-testid="map-add-menu-cs" className="w-full text-left px-3 py-1.5 hover:bg-accent-100" onClick={() => onAdd("cs")}>
-        Add customer here
+        Add Customer Here
       </button>
       {showPlantOption && (
         <button type="button" role="menuitem" data-testid="map-add-menu-pl" className="w-full text-left px-3 py-1.5 hover:bg-accent-100" onClick={() => onAdd("pl")}>
-          Add plant here
+          Add Plant Here
         </button>
       )}
     </div>

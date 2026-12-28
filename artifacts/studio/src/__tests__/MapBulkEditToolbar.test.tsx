@@ -141,7 +141,7 @@ describe("MapBulkEditToolbar", () => {
         onClearSelection={vi.fn()}
       />,
     );
-    expect(screen.getByTestId("button-bulk-cancel")).toHaveTextContent("Deselect all");
+    expect(screen.getByTestId("button-bulk-cancel")).toHaveTextContent("Deselect All");
   });
 
   describe("restrict solver to selection", () => {
