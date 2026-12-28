@@ -196,6 +196,7 @@ test.describe("Chapter 5 (modified) — Delivery Company Teaching Example", () =
     await page.getByTestId("sidebar-input-input-map").click();
     const inputMap = page.getByTestId("input-map-tab");
     await expect(inputMap).toBeVisible({ timeout: HEADER_TIMEOUT });
+    await expect(inputMap.getByTestId("button-add-entities")).toHaveCount(0);
     await expect(inputMap.getByTestId("button-input-map-place-wh")).toHaveCount(0);
     await expect(inputMap.getByTestId("button-input-map-place-cs")).toHaveCount(0);
     await expect(page.getByTestId("pmedian-map-toolbar")).toBeVisible();

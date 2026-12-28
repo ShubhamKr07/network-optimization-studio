@@ -222,15 +222,15 @@ function renderTwoEchelon(over: {
 // ── A1: per-model applicability matrix ──────────────────────────────────
 
 describe("Input Map — A1 layer checkboxes (p-median-us/brazil)", () => {
-  it("renders shadcn Checkboxes (not buttons) for Warehouses/Customers/Show-inactive, and a Size-by-demand checkbox; place-pin controls stay real buttons", () => {
+  it("renders shadcn Checkboxes (not buttons) for Warehouses/Customers/Show-inactive, and a Size-by-demand checkbox; the Add Entities menu is a real button", () => {
     renderPMedian();
     for (const testId of ["toggle-layer-warehouses", "toggle-layer-customers", "toggle-layer-show-inactive", "toggle-layer-size-by-demand"]) {
       const el = screen.getByTestId(testId);
       expect(el.tagName).toBe("DIV");
       expect(el.querySelector('[role="checkbox"]')).not.toBeNull();
     }
-    expect(screen.getByTestId("button-input-map-place-wh").tagName).toBe("BUTTON");
-    expect(screen.getByTestId("button-input-map-place-cs").tagName).toBe("BUTTON");
+    expect(screen.getByTestId("button-add-entities").tagName).toBe("BUTTON");
+    expect(screen.queryByText("Add on map:")).toBeNull();
   });
 });
 

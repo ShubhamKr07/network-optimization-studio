@@ -15,6 +15,7 @@ const render = (
 import { InputMapTab } from "@/components/workspace/tabs/InputMapTab";
 import type { MapWarehouse, MapCustomer, MapPlant } from "@/components/workspace/map/types";
 import type { JadeMapInputs } from "@/components/workspace/tabs/InputMapTab";
+import { addEntityOnMap } from "./helpers/addEntity";
 
 // jade-T12 (Chapter 9 JADE) — JadeInputMap now calls `useListModels()`
 // internally (to derive `supportsAddedCustomerExclusion`), same as
@@ -143,14 +144,15 @@ describe("InputMapTab — jade mode dispatch (full editor, not legacy/placeholde
     expect(screen.queryByTestId("two-echelon-map-toolbar")).not.toBeInTheDocument();
   });
 
-  it("renders Plants/Warehouses/Customers layer toggles and +Plant/+Warehouse/+Customer add-on-map buttons", () => {
+  it("renders Plants/Warehouses/Customers layer toggles and an Add Entities menu offering Plant/Warehouse/Customer", () => {
     renderJade();
     expect(screen.getByTestId("toggle-layer-plants")).toHaveTextContent("Plants");
     expect(screen.getByTestId("toggle-layer-warehouses")).toHaveTextContent("Warehouses");
     expect(screen.getByTestId("toggle-layer-customers")).toHaveTextContent("Customers");
-    expect(screen.getByTestId("button-input-map-place-pl")).toHaveTextContent("+ Plant");
-    expect(screen.getByTestId("button-input-map-place-wh")).toHaveTextContent("+ Warehouse");
-    expect(screen.getByTestId("button-input-map-place-cs")).toHaveTextContent("+ Customer");
+    fireEvent.click(screen.getByTestId("button-add-entities"));
+    expect(screen.getByTestId("button-input-map-place-pl")).toHaveTextContent("Plant");
+    expect(screen.getByTestId("button-input-map-place-wh")).toHaveTextContent("Warehouse");
+    expect(screen.getByTestId("button-input-map-place-cs")).toHaveTextContent("Customer");
   });
 
   it("renders one marker per plant/warehouse/customer — all three kinds, real EntityMarkers, none mocked", () => {
@@ -199,9 +201,7 @@ describe("InputMapTab — jade mode: create a plant", () => {
 
   it("a created added plant starts with NO plantProductCapability entries at all — every product defaults disabled (spec §6)", () => {
     const { container, onInputsChange } = renderJade();
-    fireEvent.click(screen.getByTestId("button-input-map-place-pl"));
-    const mapEl = container.querySelector(".leaflet-container") as HTMLElement;
-    fireEvent.click(mapEl, { clientX: 30, clientY: 30 });
+    addEntityOnMap(container, "button-input-map-place-pl", { clientX: 30, clientY: 30 });
     fireEvent.click(screen.getByTestId("create-entity-submit"));
 
     const next = onInputsChange.mock.calls[0][0] as JadeMapInputs;
@@ -211,9 +211,7 @@ describe("InputMapTab — jade mode: create a plant", () => {
 
   it("the '+ Plant' pin-mode toggle opens CreateEntityDialog directly on the next map click", () => {
     const { container, onInputsChange } = renderJade();
-    fireEvent.click(screen.getByTestId("button-input-map-place-pl"));
-    const mapEl = container.querySelector(".leaflet-container") as HTMLElement;
-    fireEvent.click(mapEl, { clientX: 30, clientY: 30 });
+    addEntityOnMap(container, "button-input-map-place-pl", { clientX: 30, clientY: 30 });
 
     expect(screen.getByTestId("create-entity-dialog")).toBeInTheDocument();
     fireEvent.click(screen.getByTestId("create-entity-submit"));

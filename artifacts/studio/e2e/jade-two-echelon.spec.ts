@@ -285,7 +285,9 @@ test.describe("Chapter 9 — JADE Multi-Product Two-Echelon", () => {
       // ── 6. Add a warehouse via the Input Map → estimated distances ──────
       await page.getByTestId("sidebar-input-input-map").click({ timeout: HEADER_TIMEOUT });
       await expect(page.getByTestId("input-map-tab")).toBeVisible({ timeout: HEADER_TIMEOUT });
+      await page.getByTestId("button-add-entities").click({ timeout: HEADER_TIMEOUT });
       await page.getByTestId("button-input-map-place-wh").click({ timeout: HEADER_TIMEOUT });
+      await page.getByTestId("create-entity-pick-on-map").click({ timeout: HEADER_TIMEOUT });
       const mapCanvas = page.locator('[data-testid="input-map-tab"] .leaflet-container');
       await expect(mapCanvas).toBeVisible({ timeout: HEADER_TIMEOUT });
       await mapCanvas.click({ position: { x: 250, y: 220 }, timeout: HEADER_TIMEOUT });

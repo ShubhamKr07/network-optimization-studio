@@ -15,6 +15,7 @@ const render = (
 import { InputMapTab } from "@/components/workspace/tabs/InputMapTab";
 import type { MapWarehouse, MapCustomer } from "@/components/workspace/map/types";
 import type { TwoEchelonMapInputs } from "@/components/workspace/tabs/InputMapTab";
+import { addEntityOnMap } from "./helpers/addEntity";
 
 // T8 (Bundle 2.2, A3) — TwoEchelonInputMap now calls `useListModels()`
 // internally (to derive `supportsAddedCustomerExclusion`), same as
@@ -145,12 +146,13 @@ describe("InputMapTab — twoEchelon mode dispatch", () => {
     expect(screen.queryByTestId("transport-map-toolbar")).not.toBeInTheDocument();
   });
 
-  it("renders 'Refineries'/'Customers' layer toggles and '+ Refinery'/'+ Customer' add-on-map buttons", () => {
+  it("renders 'Refineries'/'Customers' layer toggles and an Add Entities menu offering Refinery/Customer", () => {
     renderTwoEchelon();
     expect(screen.getByTestId("toggle-layer-warehouses")).toHaveTextContent("Refineries");
     expect(screen.getByTestId("toggle-layer-customers")).toHaveTextContent("Customers");
-    expect(screen.getByTestId("button-input-map-place-wh")).toHaveTextContent("+ Refinery");
-    expect(screen.getByTestId("button-input-map-place-cs")).toHaveTextContent("+ Customer");
+    fireEvent.click(screen.getByTestId("button-add-entities"));
+    expect(screen.getByTestId("button-input-map-place-wh")).toHaveTextContent("Refinery");
+    expect(screen.getByTestId("button-input-map-place-cs")).toHaveTextContent("Customer");
   });
 });
 
@@ -301,9 +303,7 @@ describe("InputMapTab — twoEchelon mode: create", () => {
 
   it("the '+ Refinery' pin-mode toggle opens CreateEntityDialog directly on the next map click", () => {
     const { container, onInputsChange } = renderTwoEchelon();
-    fireEvent.click(screen.getByTestId("button-input-map-place-wh"));
-    const mapEl = container.querySelector(".leaflet-container") as HTMLElement;
-    fireEvent.click(mapEl, { clientX: 30, clientY: 30 });
+    addEntityOnMap(container, "button-input-map-place-wh", { clientX: 30, clientY: 30 });
 
     expect(screen.getByTestId("create-entity-dialog")).toBeInTheDocument();
     fireEvent.click(screen.getByTestId("create-entity-submit"));

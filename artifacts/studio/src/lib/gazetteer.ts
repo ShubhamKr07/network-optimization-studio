@@ -27,11 +27,11 @@ function haversineMi(lat1: number, lng1: number, lat2: number, lng2: number): nu
 }
 
 /** Reverse lookup: the gazetteer city nearest to (lat, lng) by true great-circle distance. */
-export function nearestCity(lat: number, lng: number): GazCity {
-  let nearest = GAZETTEER[0];
+export function nearestCity(lat: number, lng: number, cities: readonly GazCity[] = GAZETTEER): GazCity {
+  let nearest = cities[0];
   let nearestDist = haversineMi(lat, lng, nearest.lat, nearest.lng);
-  for (let i = 1; i < GAZETTEER.length; i++) {
-    const candidate = GAZETTEER[i];
+  for (let i = 1; i < cities.length; i++) {
+    const candidate = cities[i];
     const dist = haversineMi(lat, lng, candidate.lat, candidate.lng);
     if (dist < nearestDist) {
       nearest = candidate;

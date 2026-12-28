@@ -1,6 +1,6 @@
 import { formatCoord } from "@/lib/formatLocation";
 import { demandHeader, type Chapter } from "@/lib/chapters";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import type { AddedMine } from "@/components/workspace/tabs/MinesTab";
 import type { AddedStation } from "@/components/workspace/tabs/StationsTab";
 import { READ_ONLY_TITLE } from "@/components/data-table/entityCells";
@@ -31,6 +31,7 @@ import {
 import { lookupCity, nearestCity } from "@/lib/gazetteer";
 import { FormattedNumberInput } from "@/components/data-table/FormattedNumberInput";
 import { newUid, nextDisplayCode } from "@/lib/entityId";
+import { LocationSearchField } from "@/components/workspace/map/LocationSearchField";
 
 const STATUS_OPTIONS: WhStatus[] = ["active", "forced_open", "inactive"];
 const CUSTOMER_STATUS_OPTIONS = ["active", "excluded"] as const;
@@ -80,13 +81,22 @@ export interface MapCreateEntityDialogProps {
    * gold-au true, p-median-brazil false). Defaults false — hidden until the
    * caller explicitly opts in. Ignored for `kind==="wh"`. */
   supportsAddedCustomerExclusion?: boolean;
-  lat: number;
-  lng: number;
+  /** Omitted when the dialog opens from "Add Entities": the student then sets the point by search, typing, or `onPickOnMap`. */
+  lat?: number;
+  lng?: number;
   existingCodes: Iterable<string>;
   copyFrom?: CopyFrom;
   medianDemand: number;
   onSubmit: (input: AddedWarehouseInput | AddedCustomerInput) => void;
   onCancel: () => void;
+  /** MUX-7 — present only for the Add Entities flow: shows city/ZIP search (or the non-US note), editable coordinates and a "Pick on map" button. */
+  onPickOnMap?: () => void;
+  /** City/ZIP search is US-only (D-20); false shows the note instead. */
+  locationSearch?: boolean;
+  /** The map point the student just picked; a fresh object each pick. */
+  pickedLatLng?: { lat: number; lng: number } | null;
+  /** True while the map is armed for a pick: the dialog steps aside but keeps its state. */
+  hidden?: boolean;
 }
 
 // T7 (Input Map v2) — dropped-pin / right-click / copy → new added entity.
@@ -109,10 +119,30 @@ function MapCreateEntityDialog({
   medianDemand,
   onSubmit,
   onCancel,
+  onPickOnMap,
+  locationSearch = false,
+  pickedLatLng,
+  hidden = false,
 }: MapCreateEntityDialogProps) {
-  const nearest = useMemo(() => nearestCity(lat, lng), [lat, lng]);
-  const [city, setCity] = useState(nearest.city);
-  const [state, setState] = useState(nearest.state);
+  const nearest = useMemo(() => (lat != null && lng != null ? nearestCity(lat, lng) : null), [lat, lng]);
+  const [city, setCity] = useState(nearest?.city ?? "");
+  const [state, setState] = useState(nearest?.state ?? "");
+  const [latText, setLatText] = useState(lat != null ? String(lat) : "");
+  const [lngText, setLngText] = useState(lng != null ? String(lng) : "");
+  const latN = latText.trim() === "" ? NaN : Number(latText);
+  const lngN = lngText.trim() === "" ? NaN : Number(lngText);
+  const located = Number.isFinite(latN) && Number.isFinite(lngN);
+
+  useEffect(() => {
+    if (!pickedLatLng) return;
+    setLatText(String(pickedLatLng.lat));
+    setLngText(String(pickedLatLng.lng));
+    if (locationSearch) {
+      const near = nearestCity(pickedLatLng.lat, pickedLatLng.lng);
+      setCity(near.city);
+      setState(near.state);
+    }
+  }, [pickedLatLng, locationSearch]);
   // DD-7 — the uid/display-code prefix comes from the role's `uidKind`, not
   // `kind`: a mine (kind="wh", so it renders as a triangle) still mints an
   // "am-"/"MN-..." id, never "aw-"/"WH-...".
@@ -163,8 +193,8 @@ function MapCreateEntityDialog({
         displayCode,
         city,
         state,
-        lat,
-        lng,
+        lat: latN,
+        lng: lngN,
         demand: Number(demand) || 0,
         ...(showCustomerExclusion ? { status: csStatus } : {}),
       };
@@ -182,8 +212,8 @@ function MapCreateEntityDialog({
         displayCode,
         city,
         state,
-        lat,
-        lng,
+        lat: latN,
+        lng: lngN,
         ...(showCapacity ? { capacity: capacity === "" ? null : Number(capacity) } : {}),
         ...(role.hasStatus ? { status } : {}),
       };
@@ -194,7 +224,7 @@ function MapCreateEntityDialog({
   const title = `New ${role.label}`;
 
   return (
-    <Dialog open onOpenChange={open => !open && onCancel()}>
+    <Dialog open={!hidden} onOpenChange={open => !open && onCancel()}>
       <DialogContent data-testid="create-entity-dialog">
         <DialogHeader>
           <DialogTitle className="font-heading">
@@ -204,16 +234,45 @@ function MapCreateEntityDialog({
         </DialogHeader>
 
         <div className="space-y-4 py-2">
-          <div className="grid grid-cols-2 gap-3 text-sm">
-            <div>
-              <span className="text-xs text-muted-foreground">Latitude</span>
-              <p className="font-mono" data-testid="create-entity-lat">{formatCoord(lat)}</p>
+          {onPickOnMap && (
+            <div className="space-y-2">
+              <LocationSearchField
+                enabled={locationSearch}
+                onSelect={hit => {
+                  setCity(hit.city);
+                  setState(hit.state);
+                  setLatText(String(hit.lat));
+                  setLngText(String(hit.lng));
+                }}
+              />
+              <Button type="button" variant="outline" size="sm" className="h-7 text-xs" onClick={onPickOnMap} data-testid="create-entity-pick-on-map">
+                Pick on map
+              </Button>
             </div>
-            <div>
-              <span className="text-xs text-muted-foreground">Longitude</span>
-              <p className="font-mono" data-testid="create-entity-lng">{formatCoord(lng)}</p>
+          )}
+          {onPickOnMap ? (
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <Label htmlFor="create-entity-lat" className="text-xs font-semibold text-foreground">Latitude</Label>
+                <Input id="create-entity-lat" inputMode="decimal" value={latText} onChange={e => setLatText(e.target.value)} className="font-mono" data-testid="create-entity-lat" />
+              </div>
+              <div>
+                <Label htmlFor="create-entity-lng" className="text-xs font-semibold text-foreground">Longitude</Label>
+                <Input id="create-entity-lng" inputMode="decimal" value={lngText} onChange={e => setLngText(e.target.value)} className="font-mono" data-testid="create-entity-lng" />
+              </div>
             </div>
-          </div>
+          ) : (
+            <div className="grid grid-cols-2 gap-3 text-sm">
+              <div>
+                <span className="text-xs text-muted-foreground">Latitude</span>
+                <p className="font-mono" data-testid="create-entity-lat">{formatCoord(latN)}</p>
+              </div>
+              <div>
+                <span className="text-xs text-muted-foreground">Longitude</span>
+                <p className="font-mono" data-testid="create-entity-lng">{formatCoord(lngN)}</p>
+              </div>
+            </div>
+          )}
 
           <div className="grid grid-cols-2 gap-3">
             <div>
@@ -338,7 +397,7 @@ function MapCreateEntityDialog({
           <Button type="button" variant="outline" onClick={onCancel} data-testid="create-entity-cancel">
             Cancel
           </Button>
-          <Button type="button" onClick={handleSubmit} data-testid="create-entity-submit">
+          <Button type="button" onClick={handleSubmit} disabled={!located} title={located ? undefined : "Set a location first"} data-testid="create-entity-submit">
             Create
           </Button>
         </DialogFooter>

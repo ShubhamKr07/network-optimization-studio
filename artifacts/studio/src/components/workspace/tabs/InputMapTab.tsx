@@ -6,7 +6,7 @@ import { useListModels } from "@workspace/api-client-react";
 import type { Product } from "@workspace/api-client-react";
 import { getMapBoundsProps, type CountryBounds } from "@/lib/mapBounds";
 import { Button } from "@/components/ui/button";
-import { MapEventsBridge, GhostFollower, AddEntityMenu, ToggleChip, LayerCheckbox, type OverlayAnchor } from "@/components/workspace/map/mapControls";
+import { MapEventsBridge, GhostFollower, AddEntityMenu, LayerCheckbox, type OverlayAnchor } from "@/components/workspace/map/mapControls";
 import { SuperInputMap } from "@/components/workspace/super/SuperInputMap";
 import type { SuperInputsLike } from "@/lib/superNetwork";
 import { EntityMarkers, markerEnvelope, type EntityMarkersToggles } from "@/components/workspace/map/EntityMarkers";
@@ -19,6 +19,8 @@ import { MapDetailsCard } from "@/components/workspace/map/MapDetailsCard";
 import { MapActionMenu, actionsInContext, type EntityActionKey } from "@/components/workspace/map/MapActionMenu";
 import { EditWarehouseDialog } from "@/components/workspace/map/dialogs/EditWarehouseDialog";
 import { EditCustomerDialog } from "@/components/workspace/map/dialogs/EditCustomerDialog";
+import { AddEntitiesMenu, WH_CS_OPTIONS, MINE_STATION_OPTIONS, REFINERY_CUSTOMER_OPTIONS, PLANT_WH_CS_OPTIONS } from "@/components/workspace/map/AddEntitiesMenu";
+import { PickStatusBar, usePickOnMap } from "@/components/workspace/map/usePickOnMap";
 import { CreateEntityDialog } from "@/components/workspace/map/dialogs/CreateEntityDialog";
 import { MoveConfirmDialog } from "@/components/workspace/map/dialogs/MoveConfirmDialog";
 import type { WhStatus } from "@/components/workspace/map/statusPresentation";
@@ -416,8 +418,10 @@ function median(values: number[]): number {
 // additive only.
 type CreateState = {
   kind: "wh" | "cs" | "pl";
-  lat: number;
-  lng: number;
+  /** Omitted when opened from "Add Entities" (`menu`): the dialog collects the location. */
+  lat?: number;
+  lng?: number;
+  menu?: true;
   copyFrom?: AddedWarehouseInput | AddedCustomerInput | { capacity?: number | null; demand?: number };
 };
 
@@ -441,7 +445,6 @@ function PMedianInputMap({
 }: Extract<InputMapTabProps, { mode: "pmedian" }>) {
   const supportsAddedCustomerExclusion = useSupportsAddedCustomerExclusion(modelId);
   const [toggles, setToggles] = useState<EntityMarkersToggles>({ warehouses: true, customers: true, showInactive: false, sizeByDemand: false });
-  const [pinMode, setPinMode] = useState<{ key: "wh" | "cs" } | null>(null);
   const [selected, setSelected] = useState<{ entity: MapEntity; containerSize?: Size } | null>(null);
   const [anchor, setAnchor] = useState<Point | null>(null);
   const [actionMenu, setActionMenu] = useState<
@@ -451,6 +454,7 @@ function PMedianInputMap({
   const [addMenu, setAddMenu] = useState<({ lat: number; lng: number } & OverlayAnchor) | null>(null);
   const [editEntity, setEditEntity] = useState<MapEntity | null>(null);
   const [createState, setCreateState] = useState<CreateState | null>(null);
+  const pick = usePickOnMap(createState?.menu === true);
   const [armed, setArmed] = useState<{ kind: "move" | "copy"; entity: MapEntity } | null>(null);
   const [moveConfirm, setMoveConfirm] = useState<{ entity: MapEntity; newLat: number; newLng: number } | null>(null);
   const [livePreview, setLivePreview] = useState<{ id: string; demand: number } | null>(null);
@@ -574,6 +578,7 @@ function PMedianInputMap({
   }
 
   function handleMapClick(e: L.LeafletMouseEvent) {
+    if (pick.consume(e)) return;
     if (armed) {
       const { kind, entity } = armed.entity;
       if (armed.kind === "move") {
@@ -583,10 +588,6 @@ function PMedianInputMap({
         setCreateState({ kind, lat: e.latlng.lat, lng: e.latlng.lng, copyFrom });
       }
       setArmed(null);
-      return;
-    }
-    if (pinMode) {
-      setCreateState({ kind: pinMode.key, lat: e.latlng.lat, lng: e.latlng.lng });
       return;
     }
     closeOverlays();
@@ -679,15 +680,7 @@ function PMedianInputMap({
             geometry change, still refused by §14.5. Gated here at this
             arm's own render site, not inside a shared component. */}
         {!fixedGeography && (
-          <>
-            <span className="text-xs text-muted-foreground ml-2">Add on map:</span>
-            <ToggleChip testId="button-input-map-place-wh" active={pinMode?.key === "wh"} onClick={() => setPinMode(p => (p?.key === "wh" ? null : { key: "wh" }))}>
-              + Warehouse
-            </ToggleChip>
-            <ToggleChip testId="button-input-map-place-cs" active={pinMode?.key === "cs"} onClick={() => setPinMode(p => (p?.key === "cs" ? null : { key: "cs" }))}>
-              + Customer
-            </ToggleChip>
-          </>
+          <AddEntitiesMenu options={WH_CS_OPTIONS} onChoose={kind => setCreateState({ kind, menu: true })} />
         )}
         {!fixedGeography && armed && (
           <div className="flex items-center gap-2 text-xs bg-warning-bg border border-warning-border rounded px-2 py-1" data-testid="armed-status-bar">
@@ -699,6 +692,7 @@ function PMedianInputMap({
             </Button>
           </div>
         )}
+        {pick.picking && <PickStatusBar label={WH_CS_OPTIONS.find(o => o.kind === createState?.kind)?.label.toLowerCase() ?? "entity"} onCancel={pick.cancel} />}
       </div>
 
       <div className="flex-1 min-h-0 relative" ref={wrapperRef}>
@@ -834,6 +828,7 @@ function PMedianInputMap({
           existingCodes={existingCodes}
           copyFrom={createState.copyFrom}
           medianDemand={medianDemand}
+          {...(createState.menu ? { onPickOnMap: pick.start, locationSearch: modelId !== "p-median-brazil", pickedLatLng: pick.picked, hidden: pick.picking } : {})}
           onSubmit={handleCreateSubmit}
           onCancel={() => setCreateState(null)}
         />
@@ -950,7 +945,6 @@ function TransportInputMap({
   mapCornerSlot,
 }: Extract<InputMapTabProps, { mode: "transport" }>) {
   const [toggles, setToggles] = useState<EntityMarkersToggles>({ warehouses: true, customers: true, showInactive: false, sizeByDemand: false });
-  const [pinMode, setPinMode] = useState<{ key: "wh" | "cs" } | null>(null);
   const [selected, setSelected] = useState<{ entity: MapEntity; containerSize?: Size } | null>(null);
   const [anchor, setAnchor] = useState<Point | null>(null);
   const [actionMenu, setActionMenu] = useState<
@@ -960,6 +954,7 @@ function TransportInputMap({
   const [addMenu, setAddMenu] = useState<({ lat: number; lng: number } & OverlayAnchor) | null>(null);
   const [editEntity, setEditEntity] = useState<MapEntity | null>(null);
   const [createState, setCreateState] = useState<CreateState | null>(null);
+  const pick = usePickOnMap(createState?.menu === true);
   const [armed, setArmed] = useState<{ kind: "move" | "copy"; entity: MapEntity } | null>(null);
   const [moveConfirm, setMoveConfirm] = useState<{ entity: MapEntity; newLat: number; newLng: number } | null>(null);
   const [livePreview, setLivePreview] = useState<{ id: string; demand: number } | null>(null);
@@ -1050,6 +1045,7 @@ function TransportInputMap({
   }
 
   function handleMapClick(e: L.LeafletMouseEvent) {
+    if (pick.consume(e)) return;
     if (armed) {
       const { kind, entity } = armed.entity;
       if (armed.kind === "move") {
@@ -1059,10 +1055,6 @@ function TransportInputMap({
         setCreateState({ kind, lat: e.latlng.lat, lng: e.latlng.lng, copyFrom });
       }
       setArmed(null);
-      return;
-    }
-    if (pinMode) {
-      setCreateState({ kind: pinMode.key, lat: e.latlng.lat, lng: e.latlng.lng });
       return;
     }
     closeOverlays();
@@ -1152,13 +1144,7 @@ function TransportInputMap({
         <LayerCheckbox testId="toggle-layer-size-by-demand" checked={toggles.sizeByDemand ?? false} onToggle={() => setToggles(t => ({ ...t, sizeByDemand: !(t.sizeByDemand ?? false) }))}>
           Size customers by demand
         </LayerCheckbox>
-        <span className="text-xs text-muted-foreground ml-2">Add on map:</span>
-        <ToggleChip testId="button-input-map-place-wh" active={pinMode?.key === "wh"} onClick={() => setPinMode(p => (p?.key === "wh" ? null : { key: "wh" }))}>
-          + Mine
-        </ToggleChip>
-        <ToggleChip testId="button-input-map-place-cs" active={pinMode?.key === "cs"} onClick={() => setPinMode(p => (p?.key === "cs" ? null : { key: "cs" }))}>
-          + Station
-        </ToggleChip>
+        <AddEntitiesMenu options={MINE_STATION_OPTIONS} onChoose={kind => setCreateState({ kind, menu: true })} />
         {armed && (
           <div className="flex items-center gap-2 text-xs bg-warning-bg border border-warning-border rounded px-2 py-1" data-testid="armed-status-bar">
             <span>
@@ -1169,6 +1155,7 @@ function TransportInputMap({
             </Button>
           </div>
         )}
+        {pick.picking && <PickStatusBar label={MINE_STATION_OPTIONS.find(o => o.kind === createState?.kind)?.label.toLowerCase() ?? "entity"} onCancel={pick.cancel} />}
       </div>
 
       <div className="flex-1 min-h-0 relative" ref={wrapperRef}>
@@ -1270,6 +1257,7 @@ function TransportInputMap({
           existingCodes={existingCodes}
           copyFrom={createState.copyFrom}
           medianDemand={medianDemand}
+          {...(createState.menu ? { onPickOnMap: pick.start, locationSearch: true, pickedLatLng: pick.picked, hidden: pick.picking } : {})}
           onSubmit={handleCreateSubmit}
           onCancel={() => setCreateState(null)}
         />
@@ -1426,7 +1414,6 @@ function TwoEchelonInputMap({
   // changes).
   const supportsAddedCustomerExclusion = useSupportsAddedCustomerExclusion("two-echelon-gold-au");
   const [toggles, setToggles] = useState<EntityMarkersToggles>({ warehouses: true, customers: true, showInactive: false, sizeByDemand: false });
-  const [pinMode, setPinMode] = useState<{ key: "wh" | "cs" } | null>(null);
   const [selected, setSelected] = useState<{ entity: MapEntity; containerSize?: Size } | null>(null);
   const [anchor, setAnchor] = useState<Point | null>(null);
   const [actionMenu, setActionMenu] = useState<
@@ -1436,6 +1423,7 @@ function TwoEchelonInputMap({
   const [addMenu, setAddMenu] = useState<({ lat: number; lng: number } & OverlayAnchor) | null>(null);
   const [editEntity, setEditEntity] = useState<MapEntity | null>(null);
   const [createState, setCreateState] = useState<CreateState | null>(null);
+  const pick = usePickOnMap(createState?.menu === true);
   const [armed, setArmed] = useState<{ kind: "move" | "copy"; entity: MapEntity } | null>(null);
   const [moveConfirm, setMoveConfirm] = useState<{ entity: MapEntity; newLat: number; newLng: number } | null>(null);
   const [livePreview, setLivePreview] = useState<{ id: string; demand: number } | null>(null);
@@ -1529,6 +1517,7 @@ function TwoEchelonInputMap({
   }
 
   function handleMapClick(e: L.LeafletMouseEvent) {
+    if (pick.consume(e)) return;
     if (armed) {
       const { kind, entity } = armed.entity;
       if (armed.kind === "move") {
@@ -1538,10 +1527,6 @@ function TwoEchelonInputMap({
         setCreateState({ kind, lat: e.latlng.lat, lng: e.latlng.lng, copyFrom });
       }
       setArmed(null);
-      return;
-    }
-    if (pinMode) {
-      setCreateState({ kind: pinMode.key, lat: e.latlng.lat, lng: e.latlng.lng });
       return;
     }
     closeOverlays();
@@ -1626,13 +1611,7 @@ function TwoEchelonInputMap({
         <LayerCheckbox testId="toggle-layer-size-by-demand" checked={toggles.sizeByDemand ?? false} onToggle={() => setToggles(t => ({ ...t, sizeByDemand: !(t.sizeByDemand ?? false) }))}>
           Size customers by demand
         </LayerCheckbox>
-        <span className="text-xs text-muted-foreground ml-2">Add on map:</span>
-        <ToggleChip testId="button-input-map-place-wh" active={pinMode?.key === "wh"} onClick={() => setPinMode(p => (p?.key === "wh" ? null : { key: "wh" }))}>
-          + Refinery
-        </ToggleChip>
-        <ToggleChip testId="button-input-map-place-cs" active={pinMode?.key === "cs"} onClick={() => setPinMode(p => (p?.key === "cs" ? null : { key: "cs" }))}>
-          + Customer
-        </ToggleChip>
+        <AddEntitiesMenu options={REFINERY_CUSTOMER_OPTIONS} onChoose={kind => setCreateState({ kind, menu: true })} />
         {armed && (
           <div className="flex items-center gap-2 text-xs bg-warning-bg border border-warning-border rounded px-2 py-1" data-testid="armed-status-bar">
             <span>
@@ -1643,6 +1622,7 @@ function TwoEchelonInputMap({
             </Button>
           </div>
         )}
+        {pick.picking && <PickStatusBar label={REFINERY_CUSTOMER_OPTIONS.find(o => o.kind === createState?.kind)?.label.toLowerCase() ?? "entity"} onCancel={pick.cancel} />}
       </div>
 
       <div className="flex-1 min-h-0 relative" ref={wrapperRef}>
@@ -1774,6 +1754,7 @@ function TwoEchelonInputMap({
           existingCodes={existingCodes}
           copyFrom={createState.copyFrom}
           medianDemand={medianDemand}
+          {...(createState.menu ? { onPickOnMap: pick.start, locationSearch: false, pickedLatLng: pick.picked, hidden: pick.picking } : {})}
           onSubmit={handleCreateSubmit}
           onCancel={() => setCreateState(null)}
         />
@@ -1970,7 +1951,6 @@ function JadeInputMap({
     showInactive: false,
     sizeByDemand: false,
   });
-  const [pinMode, setPinMode] = useState<{ key: "wh" | "cs" | "pl" } | null>(null);
   const [selected, setSelected] = useState<{ entity: MapEntity; containerSize?: Size } | null>(null);
   const [anchor, setAnchor] = useState<Point | null>(null);
   const [actionMenu, setActionMenu] = useState<
@@ -1980,6 +1960,7 @@ function JadeInputMap({
   const [addMenu, setAddMenu] = useState<({ lat: number; lng: number } & OverlayAnchor) | null>(null);
   const [editEntity, setEditEntity] = useState<MapEntity | null>(null);
   const [createState, setCreateState] = useState<CreateState | null>(null);
+  const pick = usePickOnMap(createState?.menu === true);
   const [armed, setArmed] = useState<{ kind: "move" | "copy"; entity: MapEntity } | null>(null);
   const [moveConfirm, setMoveConfirm] = useState<{ entity: MapEntity; newLat: number; newLng: number } | null>(null);
   const [livePreview, setLivePreview] = useState<{ id: string; demand: number } | null>(null);
@@ -2072,6 +2053,7 @@ function JadeInputMap({
   }
 
   function handleMapClick(e: L.LeafletMouseEvent) {
+    if (pick.consume(e)) return;
     if (armed) {
       const { kind, entity } = armed.entity;
       if (armed.kind === "move") {
@@ -2088,10 +2070,6 @@ function JadeInputMap({
         setCreateState({ kind, lat: e.latlng.lat, lng: e.latlng.lng, copyFrom });
       }
       setArmed(null);
-      return;
-    }
-    if (pinMode) {
-      setCreateState({ kind: pinMode.key, lat: e.latlng.lat, lng: e.latlng.lng });
       return;
     }
     closeOverlays();
@@ -2186,16 +2164,7 @@ function JadeInputMap({
         <LayerCheckbox testId="toggle-layer-size-by-demand" checked={toggles.sizeByDemand ?? false} onToggle={() => setToggles(t => ({ ...t, sizeByDemand: !(t.sizeByDemand ?? false) }))}>
           Size customers by demand
         </LayerCheckbox>
-        <span className="text-xs text-muted-foreground ml-2">Add on map:</span>
-        <ToggleChip testId="button-input-map-place-pl" active={pinMode?.key === "pl"} onClick={() => setPinMode(p => (p?.key === "pl" ? null : { key: "pl" }))}>
-          + Plant
-        </ToggleChip>
-        <ToggleChip testId="button-input-map-place-wh" active={pinMode?.key === "wh"} onClick={() => setPinMode(p => (p?.key === "wh" ? null : { key: "wh" }))}>
-          + Warehouse
-        </ToggleChip>
-        <ToggleChip testId="button-input-map-place-cs" active={pinMode?.key === "cs"} onClick={() => setPinMode(p => (p?.key === "cs" ? null : { key: "cs" }))}>
-          + Customer
-        </ToggleChip>
+        <AddEntitiesMenu options={PLANT_WH_CS_OPTIONS} onChoose={kind => setCreateState({ kind, menu: true })} />
         {armed && (
           <div className="flex items-center gap-2 text-xs bg-warning-bg border border-warning-border rounded px-2 py-1" data-testid="armed-status-bar">
             <span>
@@ -2206,6 +2175,7 @@ function JadeInputMap({
             </Button>
           </div>
         )}
+        {pick.picking && <PickStatusBar label={PLANT_WH_CS_OPTIONS.find(o => o.kind === createState?.kind)?.label.toLowerCase() ?? "entity"} onCancel={pick.cancel} />}
       </div>
 
       <div className="flex-1 min-h-0 relative" ref={wrapperRef}>
@@ -2319,6 +2289,7 @@ function JadeInputMap({
           existingCodes={existingCodes}
           copyFrom={createState.copyFrom}
           medianDemand={medianDemand}
+          {...(createState.menu ? { onPickOnMap: pick.start, locationSearch: true, pickedLatLng: pick.picked, hidden: pick.picking } : {})}
           onSubmit={handleCreateSubmit}
           onCancel={() => setCreateState(null)}
         />

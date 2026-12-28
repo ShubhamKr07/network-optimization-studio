@@ -15,6 +15,7 @@ const render = (
 import { InputMapTab } from "@/components/workspace/tabs/InputMapTab";
 import type { MapWarehouse, MapCustomer } from "@/components/workspace/map/types";
 import type { TransportMapInputs } from "@/components/workspace/tabs/InputMapTab";
+import { addEntityOnMap } from "./helpers/addEntity";
 
 // T6 (Bundle 2) — transport-coal's full-v2 Input Map editor. Same
 // composition/real-jsdom convention InputMapTabV2.test.tsx already
@@ -157,9 +158,7 @@ describe("InputMapTab — transport mode: create", () => {
 
   it("the '+ Mine' pin-mode toggle opens CreateEntityDialog directly on the next map click", () => {
     const { container, onInputsChange } = renderTransport();
-    fireEvent.click(screen.getByTestId("button-input-map-place-wh"));
-    const mapEl = container.querySelector(".leaflet-container") as HTMLElement;
-    fireEvent.click(mapEl, { clientX: 30, clientY: 30 });
+    addEntityOnMap(container, "button-input-map-place-wh", { clientX: 30, clientY: 30 });
 
     expect(screen.getByTestId("create-entity-dialog")).toBeInTheDocument();
     fireEvent.click(screen.getByTestId("create-entity-submit"));

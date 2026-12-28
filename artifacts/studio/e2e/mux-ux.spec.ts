@@ -20,8 +20,8 @@ async function register(page: Page, tag: string): Promise<void> {
   expect(reg.status()).toBe(201);
 }
 
-async function createScenario(page: Page, name: string): Promise<string> {
-  const res = await page.request.post("/api/scenarios", { data: { name, modelId: "p-median-us", inputs: SOLVED_MODEL_INPUTS["p-median-us"] } });
+async function createScenario(page: Page, name: string, modelId: keyof typeof SOLVED_MODEL_INPUTS = "p-median-us"): Promise<string> {
+  const res = await page.request.post("/api/scenarios", { data: { name, modelId, inputs: SOLVED_MODEL_INPUTS[modelId] } });
   expect(res.status(), await res.text()).toBe(201);
   return String((await res.json()).id);
 }
@@ -97,5 +97,49 @@ test.describe("MUX-3 WatBot launcher", () => {
     await expect(panel).toHaveAttribute("data-layout", "dock", { timeout: T });
     await expect(page.getByTestId("button-watbot")).toHaveAttribute("aria-pressed", "true");
     expect((await page.getByTestId("output-map-tab").boundingBox())!.width).toBeLessThan(mapBefore); // the page narrows
+  });
+});
+
+test.describe("MUX-7 Add Entities", () => {
+  test("adds a warehouse by ZIP on p-median-us, a station by Pick on map on transport-coal, and delivery shows no menu", async ({ page }) => {
+    test.setTimeout(120_000);
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await register(page, "mux7");
+    const pm = await createScenario(page, "E2E mux7 pm");
+    const tc = await createScenario(page, "E2E mux7 tc", "transport-coal");
+    const dl = await createScenario(page, "E2E mux7 dl", "delivery-teaching-us");
+    const added = async (id: string, key: string) =>
+      ((await (await page.request.get(`/api/scenarios/${id}`)).json()).inputs?.[key] ?? []).length;
+
+    // p-median-us: search by ZIP (the ZIP file loads on first focus), pick the result, create.
+    await page.goto(`/chapter-3?scenario=${pm}`);
+    await expect(page.getByTestId("input-map-tab")).toBeVisible({ timeout: T });
+    await page.getByTestId("button-add-entities").click();
+    await expect(page.getByRole("menuitem")).toHaveText(["Warehouse", "Customer"]);
+    await page.getByTestId("button-input-map-place-wh").click();
+    await page.getByTestId("location-search-input").fill("75201");
+    await page.getByRole("option", { name: /75201/ }).click({ timeout: T });
+    await expect(page.getByTestId("create-entity-city")).toHaveValue("Dallas");
+    await page.getByTestId("create-entity-submit").click();
+    await expect(page.getByTestId("create-entity-dialog")).toHaveCount(0);
+    await expect.poll(() => added(pm, "addedWarehouses"), { timeout: T }).toBe(1);
+
+    // transport-coal: Station by Pick on map.
+    await page.goto(`/chapter-5/transport?scenario=${tc}`);
+    await expect(page.getByTestId("input-map-tab")).toBeVisible({ timeout: T });
+    await page.getByTestId("button-add-entities").click();
+    await expect(page.getByRole("menuitem")).toHaveText(["Mine", "Station"]);
+    await page.getByTestId("button-input-map-place-cs").click();
+    await page.getByTestId("create-entity-pick-on-map").click();
+    await expect(page.getByTestId("armed-status-bar")).toBeVisible();
+    await page.locator('[data-testid="input-map-tab"] .leaflet-container').click({ position: { x: 40, y: 200 } });
+    await expect(page.getByTestId("create-entity-lat")).not.toHaveValue("");
+    await page.getByTestId("create-entity-submit").click();
+    await expect.poll(() => added(tc, "addedStations"), { timeout: T }).toBe(1);
+
+    // delivery: geometry fixed, no menu.
+    await page.goto(`/chapter-5/delivery?scenario=${dl}`);
+    await expect(page.getByTestId("input-map-tab")).toBeVisible({ timeout: T });
+    await expect(page.getByTestId("button-add-entities")).toHaveCount(0);
   });
 });

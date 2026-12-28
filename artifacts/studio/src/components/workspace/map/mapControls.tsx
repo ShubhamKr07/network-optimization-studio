@@ -116,36 +116,9 @@ export function AddEntityMenu({
   );
 }
 
-export function ToggleChip({
-  active,
-  onClick,
-  testId,
-  children,
-}: {
-  active: boolean;
-  onClick: () => void;
-  testId: string;
-  children: ReactNode;
-}) {
-  return (
-    <button
-      type="button"
-      data-testid={testId}
-      onClick={onClick}
-      className={`px-2 py-1 rounded text-2xs border transition-colors whitespace-nowrap ${
-        active ? "bg-primary text-primary-foreground border-primary" : "bg-card text-muted-foreground border-border hover:bg-muted"
-      }`}
-    >
-      {children}
-    </button>
-  );
-}
-
 // T3 (Bundle 2.2, A1) — layer-visibility toggles (Warehouses/Customers/
 // Mines/Stations/Refineries/Show-inactive/Size-by-demand) render as real
-// shadcn `Checkbox`es now, not `ToggleChip` buttons — only the "Add on map:"
-// place-pin controls stay `ToggleChip`s (they're a mode selector, not a
-// layer-visibility flag). The outer wrapper is a plain `<div role="checkbox">`
+// shadcn `Checkbox`es now, not toggle-chip buttons. The outer wrapper is a plain `<div role="checkbox">`
 // (deliberately NOT a `<label>`): a `<label>` wrapping a labelable descendant
 // (the inner `Checkbox` renders a real `<button>`, which IS a labelable
 // element per the HTML spec) triggers jsdom's native label-activation

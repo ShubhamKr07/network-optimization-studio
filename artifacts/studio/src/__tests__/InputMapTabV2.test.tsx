@@ -14,6 +14,7 @@ const render = (
 
 import { InputMapTab } from "@/components/workspace/tabs/InputMapTab";
 import type { AddedWarehouseInput, MapWarehouse, MapCustomer, PMedianMapInputs } from "@/components/workspace/map/types";
+import { addEntityOnMap } from "./helpers/addEntity";
 
 // T8 (Bundle 2.2, A3) — PMedianInputMap now calls `useListModels()`
 // internally (to derive `supportsAddedCustomerExclusion`), so every render
@@ -164,9 +165,7 @@ describe("InputMapTab — pmedian mode: create", () => {
 
   it("the '+ Warehouse' pin-mode toggle opens CreateEntityDialog directly on the next map click", () => {
     const { container, onInputsChange } = renderPMedian();
-    fireEvent.click(screen.getByTestId("button-input-map-place-wh"));
-    const mapEl = container.querySelector(".leaflet-container") as HTMLElement;
-    fireEvent.click(mapEl, { clientX: 30, clientY: 30 });
+    addEntityOnMap(container, "button-input-map-place-wh", { clientX: 30, clientY: 30 });
 
     expect(screen.getByTestId("create-entity-dialog")).toBeInTheDocument();
     fireEvent.click(screen.getByTestId("create-entity-submit"));

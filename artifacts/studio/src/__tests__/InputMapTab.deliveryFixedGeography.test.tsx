@@ -128,6 +128,7 @@ describe("InputMapTab pmedian — fixedGeography (delivery-teaching-us, §14.5)"
   // `armed`, asserting their absence here was true regardless of the
   // fixedGeography gate, not because of it.
   it.each([
+    "button-add-entities",
     "button-input-map-place-wh",
     "button-input-map-place-cs",
   ])("still hides %s — geography stays fixed", testid => {

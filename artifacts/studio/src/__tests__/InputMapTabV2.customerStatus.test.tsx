@@ -15,6 +15,7 @@ const render = (
 import { InputMapTab } from "@/components/workspace/tabs/InputMapTab";
 import type { MapCustomer, PMedianMapInputs } from "@/components/workspace/map/types";
 import type { TwoEchelonMapInputs } from "@/components/workspace/tabs/InputMapTab";
+import { addEntityOnMap } from "./helpers/addEntity";
 
 // T8 (Bundle 2.2, A3) — integration coverage for customer Active/Excluded
 // flowing all the way through InputMapTab's own mutators (dialogs alone are
@@ -137,9 +138,7 @@ describe("InputMapTab — pmedian mode: base customer Active/Excluded", () => {
 describe("InputMapTab — pmedian mode: ADDED customer Active/Excluded (capability-gated)", () => {
   it("with modelId='p-median-us' (supportsAddedCustomerExclusion=true), creating a customer as Excluded writes status into the new addedCustomers row", () => {
     const { container, onInputsChange } = renderPMedian({ modelId: "p-median-us" });
-    const mapEl = container.querySelector(".leaflet-container") as HTMLElement;
-    fireEvent.click(screen.getByTestId("button-input-map-place-cs"));
-    fireEvent.click(mapEl, { clientX: 20, clientY: 20 });
+    addEntityOnMap(container, "button-input-map-place-cs", { clientX: 20, clientY: 20 });
 
     expect(screen.getByTestId("create-entity-dialog")).toBeInTheDocument();
     expect(screen.getByTestId("create-entity-cs-status")).toBeInTheDocument();
@@ -153,9 +152,7 @@ describe("InputMapTab — pmedian mode: ADDED customer Active/Excluded (capabili
 
   it("with modelId='p-median-us', creating a customer without touching status defaults to active", () => {
     const { container, onInputsChange } = renderPMedian({ modelId: "p-median-us" });
-    const mapEl = container.querySelector(".leaflet-container") as HTMLElement;
-    fireEvent.click(screen.getByTestId("button-input-map-place-cs"));
-    fireEvent.click(mapEl, { clientX: 20, clientY: 20 });
+    addEntityOnMap(container, "button-input-map-place-cs", { clientX: 20, clientY: 20 });
     fireEvent.click(screen.getByTestId("create-entity-submit"));
 
     const next = onInputsChange.mock.calls[0][0] as PMedianMapInputs;
@@ -207,9 +204,7 @@ describe("InputMapTab — pmedian mode: ADDED customer Active/Excluded (capabili
 describe("InputMapTab — twoEchelon mode: ADDED customer Active/Excluded", () => {
   it("two-echelon-gold-au supports added-customer exclusion unconditionally (no modelId prop needed) — creating a customer as Excluded writes status", () => {
     const { container, onInputsChange } = renderTwoEchelon();
-    const mapEl = container.querySelector(".leaflet-container") as HTMLElement;
-    fireEvent.click(screen.getByTestId("button-input-map-place-cs"));
-    fireEvent.click(mapEl, { clientX: 20, clientY: 20 });
+    addEntityOnMap(container, "button-input-map-place-cs", { clientX: 20, clientY: 20 });
 
     expect(screen.getByTestId("create-entity-cs-status")).toBeInTheDocument();
     fireEvent.click(screen.getByTestId("create-entity-cs-status-excluded"));

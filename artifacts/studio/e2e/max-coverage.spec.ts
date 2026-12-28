@@ -347,11 +347,13 @@ test.describe("Chapter 4 — Al's Athletics Max Coverage", () => {
       await expect(page.getByTestId("input-map-tab")).toBeVisible({ timeout: HEADER_TIMEOUT });
       // 26 warehouses + 200 customers over the continental US — hide both
       // layers first so the placement click reliably lands on the map, not
-      // on an existing marker (placement/pinMode is independent of the
+      // on an existing marker (placement via Pick on map is independent of the
       // display toggles).
       await page.getByTestId("toggle-layer-warehouses").click();
       await page.getByTestId("toggle-layer-customers").click();
+      await page.getByTestId("button-add-entities").click();
       await page.getByTestId("button-input-map-place-wh").click();
+      await page.getByTestId("create-entity-pick-on-map").click();
       const mapCanvas = page.locator('[data-testid="input-map-tab"] .leaflet-container');
       await expect(mapCanvas).toBeVisible({ timeout: HEADER_TIMEOUT });
       await mapCanvas.click({ position: { x: 260, y: 200 } });
