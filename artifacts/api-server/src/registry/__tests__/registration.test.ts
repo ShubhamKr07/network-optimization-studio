@@ -14,6 +14,7 @@ import { PACKAGE_SPECS, readVersion, MODEL_IDS } from "@workspace/dataset-schema
 import { VALID_MODEL_IDS } from "../../routes/scenarios.js";
 import { buildPayload, type SolveInput } from "../../solver/pmedian.js";
 import { SUPER_DEFAULT_INPUTS } from "../../validation/inputs/superInputs.js";
+import { noOverlay } from "../../__tests__/fixtures/noOverlay.js";
 
 // The five models that are fully solvable end-to-end today (each has a
 // manifest + dataset package + Zod input validator + solver dispatch).
@@ -162,7 +163,7 @@ const STUB_INPUTS: Record<string, unknown> = {
 
 /** model-id → modelType wire string, read straight from buildPayload (the real mapping). */
 function modelTypeFor(modelId: string): string {
-  const payload = buildPayload({ modelId, inputs: STUB_INPUTS[modelId] } as unknown as SolveInput);
+  const payload = buildPayload(noOverlay({ modelId, inputs: STUB_INPUTS[modelId] } as unknown as SolveInput));
   return (payload.modelType as string) ?? "p_median";
 }
 

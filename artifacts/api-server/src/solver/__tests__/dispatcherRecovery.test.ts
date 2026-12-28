@@ -42,6 +42,7 @@ import {
   VERSION_MISMATCH_SAFE_MESSAGE,
 } from "../jobRunner.js";
 import type { SolveInput } from "../pmedian.js";
+import { noOverlay } from "../../__tests__/fixtures/noOverlay.js";
 
 const TEST_USER_ID = `a2-dispatcher-${Date.now()}`;
 const scenarioIds: number[] = [];
@@ -569,7 +570,7 @@ describe("A2 — never-claimed queued work stays queued during drain (shutdown c
     try {
       const input = { modelId: "p-median-us", inputs: validPmedianInputs } as unknown as SolveInput;
       const depthBefore = getQueueDepth();
-      registerQueuedJob(jobId, scenarioId, TEST_USER_ID, input);
+      registerQueuedJob(jobId, scenarioId, TEST_USER_ID, noOverlay(input));
       // pump() sees draining=true and does nothing — the job stays parked
       // in the in-process queue array (never claimed by THIS process), and
       // its DB row is never touched.

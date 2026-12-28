@@ -11,6 +11,7 @@
     "outputGrids": ["openWarehouses", "assignments", "flows", "costSummary", "serviceStats"],
     "supportsFacilityStatus": true,
     "supportsReferenceDistances": true,
+    "distanceMethods": ["textbook", "haversine"],
     "supportsAddedCustomerExclusion": true,
     "supportsPlantProductCapability": true
   },
@@ -39,6 +40,7 @@
         "minItems": 1,
         "description": "Optional inbound-leg reporting lens; absent = inbound lanes use distanceBands"
       },
+      "distanceMethod": { "type": "string", "enum": ["textbook", "haversine"] },
       "gap": { "type": "number", "minimum": 0 },
       "timeLimitSec": { "type": "integer", "minimum": 1 },
       "transportCosts": {

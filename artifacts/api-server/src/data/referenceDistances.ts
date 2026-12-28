@@ -3,6 +3,9 @@ import path from "path";
 import { SOLVERS_ROOT, readVersion } from "@workspace/dataset-schema";
 import { WAREHOUSES, CUSTOMERS, type WarehouseCandidate, type Customer } from "./dataset.js";
 import { MAX_COVERAGE_WAREHOUSES, MAX_COVERAGE_CUSTOMERS } from "./maxCoverageDataset.js";
+import { BRAZIL_WAREHOUSES, BRAZIL_REGIONS } from "./dataset.js";
+import { TRANSPORT_COAL_WAREHOUSES, TRANSPORT_COAL_CUSTOMERS } from "./transportCoalDataset.js";
+import { GOLD_MINES, GOLD_REFINERIES } from "./twoEchelonDataset.js";
 
 // Bundle 2.2 (B2.2-T2, B3 backend) — boot-time loader for the immutable
 // base×base reference-distance matrix backing GET
@@ -30,7 +33,7 @@ export interface ReferenceDistancePair {
   toCode: string;
   distance: number;
   /** Chapter 9 JADE only — which leg this pair belongs to, since its single distances.json mixes both leg key-namespaces (plant->warehouse + warehouse->customer). Absent for single-leg models. */
-  leg?: "plant_to_warehouse" | "warehouse_to_customer";
+  leg?: "plant_to_warehouse" | "warehouse_to_customer" | "mine_to_refinery" | "refinery_to_customer";
 }
 
 export interface ReferenceDistancesData {
@@ -140,8 +143,8 @@ function buildJadeReferenceDistances(): ReferenceDistancesData {
 // complete product — no pair missing/extra).
 export function buildMaxCoverageReferenceDistancePairs(
   distancesRaw: Record<string, number>,
-  warehouses: WarehouseCandidate[],
-  customers: Customer[],
+  warehouses: readonly { id: string }[],
+  customers: readonly { id: string }[],
 ): ReferenceDistancePair[] {
   const warehouseIds = new Set(warehouses.map((w) => w.id));
   const customerIds = new Set(customers.map((c) => c.id));
@@ -177,10 +180,43 @@ function buildMaxCoverageReferenceDistances(): ReferenceDistancesData {
   };
 }
 
+// MUX-9 — the three remaining distance models. Brazil and transport-coal are
+// id-keyed warehouse->customer products exactly like max-coverage-us, so they
+// reuse its builder (and its full-product check); transport-coal's matrix is
+// `costs.json` (a lane cost IS a distance in miles). Gold is two legs in one flat file.
+function idKeyedReferenceDistances(
+  modelId: string,
+  file: string,
+  warehouses: readonly { id: string }[],
+  customers: readonly { id: string }[],
+): ReferenceDistancesData {
+  const raw = JSON.parse(readFileSync(path.join(SOLVERS_ROOT, modelId, "dataset", file), "utf8")) as Record<string, number>;
+  return { modelId, pairs: buildMaxCoverageReferenceDistancePairs(raw, warehouses, customers), etag: `"${readVersion(modelId).sha256}"` };
+}
+
+export function buildGoldReferenceDistancePairs(distancesRaw: Record<string, number>): ReferenceDistancePair[] {
+  const mines = new Set(GOLD_MINES.map((m) => m.id));
+  const refineries = new Set(GOLD_REFINERIES.map((r) => r.id));
+  return Object.entries(distancesRaw).map(([key, distance]) => {
+    const [fromId, toId] = key.split(",");
+    const leg = mines.has(fromId) && refineries.has(toId) ? "mine_to_refinery" : refineries.has(fromId) ? "refinery_to_customer" : undefined;
+    if (!leg) throw new Error(`referenceDistances: unrecognized gold leg for pair "${key}"`);
+    return { fromId, fromCode: fromId, toId, toCode: toId, distance, leg };
+  });
+}
+
+function buildGoldReferenceDistances(): ReferenceDistancesData {
+  const raw = JSON.parse(readFileSync(path.join(SOLVERS_ROOT, "two-echelon-gold-au", "dataset", "distances.json"), "utf8")) as Record<string, number>;
+  return { modelId: "two-echelon-gold-au", pairs: buildGoldReferenceDistancePairs(raw), etag: `"${readVersion("two-echelon-gold-au").sha256}"` };
+}
+
 const REFERENCE_DISTANCES_BY_MODEL: Record<string, ReferenceDistancesData> = {
   "p-median-us": buildPMedianUsReferenceDistances(),
   "two-echelon-jade-us": buildJadeReferenceDistances(),
   "max-coverage-us": buildMaxCoverageReferenceDistances(),
+  "p-median-brazil": idKeyedReferenceDistances("p-median-brazil", "distances.json", BRAZIL_WAREHOUSES, BRAZIL_REGIONS),
+  "transport-coal": idKeyedReferenceDistances("transport-coal", "costs.json", TRANSPORT_COAL_WAREHOUSES, TRANSPORT_COAL_CUSTOMERS),
+  "two-echelon-gold-au": buildGoldReferenceDistances(),
 };
 
 /** Undefined for any model that hasn't registered a builder above (route 422s on that, gated first by the manifest capability). */

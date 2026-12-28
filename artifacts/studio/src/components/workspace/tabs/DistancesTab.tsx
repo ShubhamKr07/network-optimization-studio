@@ -228,7 +228,7 @@ export function DistancesTab({
   // B3 — fetched only for a model with a reference matrix (an unsupported
   // model would 422); `staleTime: Infinity`, the base matrix is immutable.
   const referenceEnabled = Boolean(referenceCapable && modelId);
-  const referenceQuery = useGetReferenceDistances(modelId ?? "", {
+  const referenceQuery = useGetReferenceDistances(modelId ?? "", undefined, {
     query: {
       enabled: referenceEnabled,
       staleTime: Infinity,

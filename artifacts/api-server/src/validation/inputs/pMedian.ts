@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { distanceMethodField } from "./distanceMethodField.js";
 
 const warehouseOverrideSchema = z.object({
   id: z.string(),
@@ -93,6 +94,7 @@ export const pMedianInputsSchema = z.object({
   // p-median-brazil only (solve_capacitated_pmedian reads this; plain
   // p-median's dispatch ignores it). Kept on the shared schema per D0.3
   // rather than forking a second validator for one extra field.
+  distanceMethod: distanceMethodField,
   singleSource: z.boolean().optional(),
   addedWarehouses: z.array(addedWarehouseSchema).default([]),
   addedCustomers: z.array(addedCustomerSchema).default([]),

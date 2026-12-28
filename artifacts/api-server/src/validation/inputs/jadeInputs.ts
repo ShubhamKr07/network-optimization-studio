@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { distanceMethodField } from "./distanceMethodField.js";
 
 // jade-T5 — scenario-local inputs for two-echelon-jade-us (Chapter 9, JADE
 // Investment Decision: plant -> warehouse -> customer, multi-product,
@@ -231,6 +232,7 @@ export const jadeInputsSchema = z.object({
       },
       { message: "plantProductCapability must not contain duplicate (plantId, productId) pairs" },
     ),
+  distanceMethod: distanceMethodField,
   addedPlants: z.array(addedPlantSchema).default([]),
   addedWarehouses: z.array(addedWarehouseSchema).default([]),
   addedCustomers: z.array(addedCustomerSchema).default([]),

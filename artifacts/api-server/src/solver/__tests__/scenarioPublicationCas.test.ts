@@ -23,6 +23,7 @@ import {
 import type { ResultEnvelope } from "../resultEnvelope.js";
 import type { SolveInput } from "../pmedian.js";
 import app from "../../app.js";
+import { noOverlay } from "../../__tests__/fixtures/noOverlay.js";
 
 // This whole file drives markSucceeded DIRECTLY, with its own manually
 // chosen (jobId, generation, revision) arguments — it must never race
@@ -266,7 +267,7 @@ describe("A7 — a mutation racing a cache-hit publication", () => {
 
     // Pre-populate result_cache under this exact scenario's v1 inputsHash —
     // simulating a PRIOR job having already cached this same-inputs result.
-    const inputsHash = computeInputsHash(baseSolveInput);
+    const inputsHash = computeInputsHash(noOverlay(baseSolveInput));
     const cachedEnvelope = envelope({ objective: 777 });
     await db.insert(resultCacheTable).values({
       inputsHash, modelId: "p-median-us", result: cachedEnvelope as unknown as Record<string, unknown>,

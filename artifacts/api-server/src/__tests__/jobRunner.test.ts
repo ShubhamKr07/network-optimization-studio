@@ -90,6 +90,7 @@ const SUCCESS_ENVELOPE = {
 };
 
 import type { SolveInput } from "../solver/pmedian.js";
+import { noOverlay } from "./fixtures/noOverlay.js";
 
 type JobRunnerModule = typeof import("../solver/jobRunner.js");
 let enqueueSolveJob: JobRunnerModule["enqueueSolveJob"];
@@ -1251,18 +1252,18 @@ describe("buildSolveJobValues (A1 — durable payload + requested-limit shaping)
     } as unknown as SolveInput;
 
     expect(() =>
-      buildSolveJobValues({ scenarioId: 1, userId: "user-1", input: invalidInput, enqueuedSolveInputRevision: null }),
+      buildSolveJobValues({ scenarioId: 1, userId: "user-1", input: noOverlay(invalidInput), enqueuedSolveInputRevision: null }),
     ).toThrow(/input_snapshot rejected/);
   });
 
   it("builds a valid insert row: durable payload, requested-limit values/sources pinned to 'request', and the recovery identity", () => {
-    const values = buildSolveJobValues({ scenarioId: 42, userId: "user-1", input: baseInput, enqueuedSolveInputRevision: 3 });
+    const values = buildSolveJobValues({ scenarioId: 42, userId: "user-1", input: noOverlay(baseInput), enqueuedSolveInputRevision: 3 });
 
     expect(values.scenarioId).toBe(42);
     expect(values.userId).toBe("user-1");
     expect(values.status).toBe("queued");
     expect(values.modelId).toBe("p-median-us");
-    expect(values.inputSnapshot).toEqual({ modelId: "p-median-us", inputs: baseInput.inputs });
+    expect(values.inputSnapshot).toEqual({ modelId: "p-median-us", inputs: baseInput.inputs, resolved: null });
     expect(values.enqueuedSolveInputRevision).toBe(3);
     expect(values.requestedGap).toBe(baseInput.inputs.gap);
     expect(values.requestedGapSource).toBe("request");
@@ -1273,7 +1274,7 @@ describe("buildSolveJobValues (A1 — durable payload + requested-limit shaping)
   });
 
   it("preserves a null enqueuedSolveInputRevision for a caller with no locked-scenario context (Class 1 — never fabricated)", () => {
-    const values = buildSolveJobValues({ scenarioId: 1, userId: "user-1", input: baseInput, enqueuedSolveInputRevision: null });
+    const values = buildSolveJobValues({ scenarioId: 1, userId: "user-1", input: noOverlay(baseInput), enqueuedSolveInputRevision: null });
     expect(values.enqueuedSolveInputRevision).toBeNull();
   });
 });

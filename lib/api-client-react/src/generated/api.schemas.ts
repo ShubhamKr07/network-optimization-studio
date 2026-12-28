@@ -644,6 +644,14 @@ export type ModelInfoCountryBounds = {
   ne: number[];
 };
 
+export type ModelInfoCapabilitiesDistanceMethodsItem = typeof ModelInfoCapabilitiesDistanceMethodsItem[keyof typeof ModelInfoCapabilitiesDistanceMethodsItem];
+
+
+export const ModelInfoCapabilitiesDistanceMethodsItem = {
+  textbook: 'textbook',
+  haversine: 'haversine',
+} as const;
+
 export type ModelInfoCapabilities = {
   supportsP: boolean;
   capacityModes: string[];
@@ -657,6 +665,8 @@ export type ModelInfoCapabilities = {
   supportsAddedCustomerExclusion: boolean;
   /** Chapter 9 JADE only — true when this model has a plant echelon with a plant×product capability matrix editor. Optional, defaults false at the public boundary so existing manifests are unaffected. Gate the Capability Matrix UI on this, never on modelId. */
   supportsPlantProductCapability?: boolean;
+  /** MUX-9 — the distance methods a scenario of this model may select via inputs.distanceMethod (absent means Textbook, always). Absent on delivery-teaching-us (its distances are a fixed company matrix) and on super-model (which keeps its own method input). Gate the distance-method toggle on this, never on modelId. */
+  distanceMethods?: ModelInfoCapabilitiesDistanceMethodsItem[];
   /** Chapter 5 (delivery-teaching-us) only — true when this model exposes its immutable base×base reference lane-cost matrix. The registry always emits this field (defaulting false for pre-existing manifests). Gate the reference-costs UI on this, never on modelId. */
   supportsReferenceCosts: boolean;
 };
@@ -723,7 +733,7 @@ export interface ModelInfo {
 }
 
 /**
- * Chapter 9 JADE only — which leg this pair belongs to, since its single distances.json mixes both leg key-namespaces. Optional; absent for single-leg models.
+ * Two-echelon models only (JADE plant/warehouse/customer legs; gold mine/refinery/customer legs) — which leg this pair belongs to, since one distances.json mixes both legs' key-namespaces. Optional; absent for single-leg models.
  */
 export type ReferenceDistancePairLeg = typeof ReferenceDistancePairLeg[keyof typeof ReferenceDistancePairLeg];
 
@@ -731,6 +741,8 @@ export type ReferenceDistancePairLeg = typeof ReferenceDistancePairLeg[keyof typ
 export const ReferenceDistancePairLeg = {
   plant_to_warehouse: 'plant_to_warehouse',
   warehouse_to_customer: 'warehouse_to_customer',
+  mine_to_refinery: 'mine_to_refinery',
+  refinery_to_customer: 'refinery_to_customer',
 } as const;
 
 /**
@@ -742,8 +754,46 @@ export interface ReferenceDistancePair {
   toId: string;
   toCode: string;
   distance: number;
-  /** Chapter 9 JADE only — which leg this pair belongs to, since its single distances.json mixes both leg key-namespaces. Optional; absent for single-leg models. */
+  /** Two-echelon models only (JADE plant/warehouse/customer legs; gold mine/refinery/customer legs) — which leg this pair belongs to, since one distances.json mixes both legs' key-namespaces. Optional; absent for single-leg models. */
   leg?: ReferenceDistancePairLeg;
+}
+
+export type DistanceTableRowLeg = typeof DistanceTableRowLeg[keyof typeof DistanceTableRowLeg];
+
+
+export const DistanceTableRowLeg = {
+  plant_to_warehouse: 'plant_to_warehouse',
+  warehouse_to_customer: 'warehouse_to_customer',
+  mine_to_refinery: 'mine_to_refinery',
+  refinery_to_customer: 'refinery_to_customer',
+} as const;
+
+export type DistanceTableRowSource = typeof DistanceTableRowSource[keyof typeof DistanceTableRowSource];
+
+
+export const DistanceTableRowSource = {
+  textbook: 'textbook',
+  haversine: 'haversine',
+  override: 'override',
+  estimated: 'estimated',
+} as const;
+
+/**
+ * One pair of a scenario's distance table. `distance` is null (and counted in `missing`) when the method has no number for the pair.
+ */
+export interface DistanceTableRow {
+  fromId: string;
+  toId: string;
+  leg?: DistanceTableRowLeg;
+  /** @nullable */
+  distance: number | null;
+  source: DistanceTableRowSource;
+}
+
+export interface DistanceTable {
+  pairs: DistanceTableRow[];
+  /** @minimum 0 */
+  missing: number;
 }
 
 export type ReferenceDistancesDistanceUnit = typeof ReferenceDistancesDistanceUnit[keyof typeof ReferenceDistancesDistanceUnit];
@@ -926,7 +976,7 @@ export const SolveResultStatus = {
 } as const;
 
 /**
- * Model-specific extras opaque to this contract — e.g. p-median's openWarehouseIds/assignments, transport's per-shipment flowFraction.
+ * Model-specific extras opaque to this contract — e.g. p-median's openWarehouseIds/assignments, transport's per-shipment flowFraction. MUX-9 — every solve stamps `distanceMethod` ("textbook" or "haversine") here, the method that solve ACTUALLY used; Compare and Solver details read this stamp, never the scenario's current inputs. A result cached before MUX-9 has no stamp (read as textbook).
  */
 export type SolveResultDetails = { [key: string]: unknown };
 
@@ -960,7 +1010,7 @@ export interface SolveResult {
   quality: string;
   edges: Edge[];
   metrics: SolveMetrics;
-  /** Model-specific extras opaque to this contract — e.g. p-median's openWarehouseIds/assignments, transport's per-shipment flowFraction. */
+  /** Model-specific extras opaque to this contract — e.g. p-median's openWarehouseIds/assignments, transport's per-shipment flowFraction. MUX-9 — every solve stamps `distanceMethod` ("textbook" or "haversine") here, the method that solve ACTUALLY used; Compare and Solver details read this stamp, never the scenario's current inputs. A result cached before MUX-9 has no stamp (read as textbook). */
   details: SolveResultDetails;
   solverUsed: string;
   /** @nullable */
@@ -1954,6 +2004,21 @@ export const GetDatasetModelId = {
   'super-model': 'super-model',
 } as const;
 
+export type GetReferenceDistancesParams = {
+/**
+ * MUX-9 — which distance method the matrix is computed with. Defaults to textbook (the dataset's own matrix, unchanged). haversine is the great-circle matrix over the same base pairs. 422 when the model's capabilities.distanceMethods omits it.
+ */
+method?: GetReferenceDistancesMethod;
+};
+
+export type GetReferenceDistancesMethod = typeof GetReferenceDistancesMethod[keyof typeof GetReferenceDistancesMethod];
+
+
+export const GetReferenceDistancesMethod = {
+  textbook: 'textbook',
+  haversine: 'haversine',
+} as const;
+
 export type GetSolveHistoryParams = {
 /**
  * Max number of scenarios to return (one row each = that scenario's latest solve job)
@@ -1980,6 +2045,18 @@ export const ListScenariosModelId = {
   'max-coverage-us': 'max-coverage-us',
   'delivery-teaching-us': 'delivery-teaching-us',
   'super-model': 'super-model',
+} as const;
+
+export type GetScenarioDistanceTableParams = {
+method?: GetScenarioDistanceTableMethod;
+};
+
+export type GetScenarioDistanceTableMethod = typeof GetScenarioDistanceTableMethod[keyof typeof GetScenarioDistanceTableMethod];
+
+
+export const GetScenarioDistanceTableMethod = {
+  textbook: 'textbook',
+  haversine: 'haversine',
 } as const;
 
 export type ImportScenarioNetworkParams = {

@@ -34,7 +34,7 @@ describe("data/referenceDistances loader", () => {
   });
 
   it("returns undefined for a model with no registered builder", () => {
-    expect(getReferenceDistances("transport-coal")).toBeUndefined();
+    expect(getReferenceDistances("delivery-teaching-us")).toBeUndefined();
     expect(getReferenceDistances("not-a-real-model")).toBeUndefined();
   });
 
@@ -94,16 +94,17 @@ describe("GET /api/models/:id/reference-distances", () => {
   });
 
   it("returns 422 for a known-but-unsupported model (supportsReferenceDistances: false)", async () => {
-    const res = await request(testApp).get("/api/models/transport-coal/reference-distances");
+    const res = await request(testApp).get("/api/models/delivery-teaching-us/reference-distances");
     expect(res.status).toBe(422);
     expect(res.body.error).toMatch(/does not support reference distances/i);
   });
 
-  it("returns 422 for two-echelon-gold-au and p-median-brazil (also unsupported)", async () => {
-    const twoEchelon = await request(testApp).get("/api/models/two-echelon-gold-au/reference-distances");
-    expect(twoEchelon.status).toBe(422);
-    const brazil = await request(testApp).get("/api/models/p-median-brazil/reference-distances");
-    expect(brazil.status).toBe(422);
+  it("MUX-9: two-echelon-gold-au, p-median-brazil and transport-coal now serve their base matrix (sizes from the dataset files)", async () => {
+    for (const [id, n] of [["two-echelon-gold-au", 22], ["p-median-brazil", 625], ["transport-coal", 60]] as const) {
+      const res = await request(testApp).get(`/api/models/${id}/reference-distances`);
+      expect(res.status).toBe(200);
+      expect(res.body.pairs).toHaveLength(n);
+    }
   });
 
   it("returns 422 for a genuinely unknown model id", async () => {

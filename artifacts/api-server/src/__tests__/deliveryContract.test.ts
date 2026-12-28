@@ -58,10 +58,10 @@ describe("deliveryInputsSchema", () => {
 
 describe("buildPayload — delivery-teaching-us", () => {
   it("emits modelType 'delivery' and passes every rate field through", () => {
-    const payload = buildPayload({
+    const payload = buildPayload(noOverlay({
       modelId: "delivery-teaching-us",
       inputs: deliveryInputsSchema.parse({ ...baseInputs(), costAdjustEnabled: true }),
-    }) as Record<string, unknown>;
+    })) as Record<string, unknown>;
 
     expect(payload.modelType).toBe("delivery");
     expect(payload.pValue).toBe(3);
@@ -75,16 +75,17 @@ describe("buildPayload — delivery-teaching-us", () => {
   // The dispatcher's old failure mode was a missing branch landing in
   // solve_pmedian and returning a plausible WRONG answer.
   it("never emits p_median for this model", () => {
-    const payload = buildPayload({
+    const payload = buildPayload(noOverlay({
       modelId: "delivery-teaching-us",
       inputs: deliveryInputsSchema.parse(baseInputs()),
-    }) as Record<string, unknown>;
+    })) as Record<string, unknown>;
     expect(payload.modelType).not.toBe("p_median");
   });
 });
 
 import request from "supertest";
 import app from "../app.js";
+import { noOverlay } from "./fixtures/noOverlay.js";
 
 describe("GET /dataset — delivery-teaching-us", () => {
   it("returns 33 warehouses and 313 customers and no lane tables", async () => {
@@ -197,7 +198,7 @@ describe("deliveryInputsSchema — editable overrides (section 14)", () => {
 
 describe("buildPayload — section 14 wire fields", () => {
   it("derives customerDemands, excludedCustomerIds and warehouseStatuses", () => {
-    const payload = buildPayload({
+    const payload = buildPayload(noOverlay({
       modelId: "delivery-teaching-us",
       inputs: deliveryInputsSchema.parse({
         ...baseInputs(),
@@ -211,7 +212,7 @@ describe("buildPayload — section 14 wire fields", () => {
           { id: "C2", demand: null, status: "excluded" },
         ],
       }),
-    }) as Record<string, unknown>;
+    })) as Record<string, unknown>;
 
     expect(payload.customerDemands).toEqual({ C1: 20_000_000 });
     expect(payload.excludedCustomerIds).toEqual(["C2"]);
@@ -223,12 +224,12 @@ describe("buildPayload — section 14 wire fields", () => {
   });
 
   it("keeps the ids role-prefixed with no translation", () => {
-    const payload = buildPayload({
+    const payload = buildPayload(noOverlay({
       modelId: "delivery-teaching-us",
       inputs: deliveryInputsSchema.parse({
         ...baseInputs(), customerOverrides: [{ id: "C269", demand: 1, status: "active" }],
       }),
-    }) as Record<string, Record<string, unknown>>;
+    })) as Record<string, Record<string, unknown>>;
     expect(Object.keys(payload.customerDemands)).toEqual(["C269"]);
   });
 });

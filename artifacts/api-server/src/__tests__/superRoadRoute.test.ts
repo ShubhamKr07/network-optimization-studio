@@ -7,6 +7,7 @@ import { SUPER_DEFAULT_INPUTS } from "../validation/inputs/superInputs.js";
 import { setOrsFetchForTests } from "../services/orsClient.js";
 import { validRoadPairs } from "../services/superRoad.js";
 import { superInputsSchema } from "../validation/inputs/superInputs.js";
+import { noOverlay } from "./fixtures/noOverlay.js";
 
 const registeredUserIds: string[] = [];
 const scenarioIds: number[] = [];
@@ -156,7 +157,7 @@ describe("POST /network/road-distances", () => {
     const id = await create("super-model", { ...tiny, distanceOverrides: [{ fromId: "W", toId: "C", miles: 1 }] });
     await fetchRoad(id).expect(200);
     const { buildPayload } = await import("../solver/pmedian.js");
-    const payload = buildPayload({ modelId: "super-model", inputs: superInputsSchema.parse((await stored(id)).inputs) }) as Record<string, unknown>;
+    const payload = buildPayload(noOverlay({ modelId: "super-model", inputs: superInputsSchema.parse((await stored(id)).inputs) })) as Record<string, unknown>;
     expect(payload.roadPairs).toHaveLength(2);
     expect(payload.distanceOverrides).toEqual([{ fromId: "W", toId: "C", miles: 1 }]);
   });

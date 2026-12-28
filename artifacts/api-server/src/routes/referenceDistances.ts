@@ -1,6 +1,7 @@
 import { Router } from "express";
 import { getManifest } from "../registry/modelRegistry.js";
 import { getReferenceDistances } from "../data/referenceDistances.js";
+import { baseHaversinePairs } from "../services/distanceMethod.js";
 
 // Bundle 2.2 (B2.2-T2, B3 backend) — GET /models/:id/reference-distances.
 // Unauthenticated + model-scoped (matches how /dataset and /models are
@@ -34,17 +35,29 @@ router.get("/models/:id/reference-distances", (req, res) => {
     return;
   }
 
-  res.set("ETag", data.etag);
+  // MUX-9 — `?method=` (default textbook, today's body). Haversine is the same
+  // base x base pair set recomputed from coordinates; it is just as immutable.
+  const method = (req.query.method as string | undefined) ?? "textbook";
+  if (method !== "textbook" && !(manifest.capabilities.distanceMethods as string[] | undefined)?.includes(method)) {
+    res.status(422).json({ error: `Model ${modelId} does not support distance method ${method}` });
+    return;
+  }
+  const pairs = method === "haversine"
+    ? baseHaversinePairs(modelId).map((p) => ({ fromId: p.fromId, fromCode: p.fromId, toId: p.toId, toCode: p.toId, distance: p.distance, ...(p.leg ? { leg: p.leg } : {}) }))
+    : data.pairs;
+  const etag = method === "haversine" ? data.etag.replace(/"$/, '-haversine"') : data.etag;
+
+  res.set("ETag", etag);
   res.set("Cache-Control", "public, max-age=0, must-revalidate");
 
   const ifNoneMatch = req.headers["if-none-match"];
-  if (ifNoneMatch === data.etag) {
+  if (ifNoneMatch === etag) {
     res.status(304).end();
     return;
   }
 
   res.json({
-    pairs: data.pairs,
+    pairs,
     distanceUnit: manifest.distanceUnit ?? "mi",
   });
 });

@@ -13,7 +13,9 @@ import { logger } from "../lib/logger.js";
 import { ResultEnvelopeSchema, ResultCacheEntryV2Schema, composePublishedResult, sanitizeCacheEntryV2Objective } from "./resultEnvelope.js";
 import type { ResultEnvelope, StoredScenarioResult, JobRequestedLimits } from "./resultEnvelope.js";
 import { buildPayload } from "./pmedian.js";
-import type { SolveInput } from "./pmedian.js";
+import type { ResolvedSolveInput, SolveInput } from "./pmedian.js";
+import { resolveSolveInput } from "../services/solveInputResolver.js";
+import { z } from "zod";
 import { getManifest } from "../registry/modelRegistry.js";
 import { posthog } from "../lib/posthog.js";
 import { captureSolveFailure } from "../lib/sentry.js";
@@ -163,7 +165,7 @@ const queue: number[] = [];
 interface PendingJobHint {
   scenarioId: number;
   userId: string;
-  input: SolveInput;
+  input: ResolvedSolveInput;
 }
 const pendingJobs = new Map<number, PendingJobHint>();
 // A2 — tracked so SIGTERM drain can wait for genuinely in-flight jobs to
@@ -222,11 +224,19 @@ function canonicalJson(value: unknown): string {
   return JSON.stringify(value);
 }
 
-export function computeInputsHash(input: SolveInput): string {
+// MUX-9 (CX-1) — the cache key covers the overlay's digest as well as the inputs,
+// so two scenarios with equal inputs but different resolved distances never
+// share a result. A null overlay (Textbook) adds nothing, keeping every
+// pre-existing key unchanged.
+function overlayKey(input: ResolvedSolveInput): string {
+  return input.resolved ? "|" + input.resolved.digest : "";
+}
+
+export function computeInputsHash(input: ResolvedSolveInput): string {
   const datasetVersion = String(readVersion(input.modelId).version);
   return crypto
     .createHash("sha256")
-    .update(input.modelId + datasetVersion + SOLVER_CODE_HASH + canonicalJson(input.inputs))
+    .update(input.modelId + datasetVersion + SOLVER_CODE_HASH + canonicalJson(input.inputs) + overlayKey(input))
     .digest("hex");
 }
 
@@ -249,11 +259,11 @@ export function computeInputsHash(input: SolveInput): string {
 // construction, never read, never trusted, left in place; no row is ever
 // rewritten in-place from v1 to v2, and no separate "is this a v2 row"
 // marker column is needed.
-export function computeInputsHashV2(input: SolveInput): string {
+export function computeInputsHashV2(input: ResolvedSolveInput): string {
   const datasetVersion = String(readVersion(input.modelId).version);
   return crypto
     .createHash("sha256")
-    .update(input.modelId + datasetVersion + SOLVER_CONTRACT_IDENTITY + canonicalJson(input.inputs))
+    .update(input.modelId + datasetVersion + SOLVER_CONTRACT_IDENTITY + canonicalJson(input.inputs) + overlayKey(input))
     .digest("hex");
 }
 
@@ -263,13 +273,26 @@ export function computeInputsHashV2(input: SolveInput): string {
 // queued row's snapshot must be independently executable after process loss
 // (A2 consumes it) — persisting a schema-invalid payload would silently
 // create an unrecoverable row. Throws, never silently narrows/coerces.
-function buildValidatedInputSnapshot(input: SolveInput): Record<string, unknown> {
+function buildValidatedInputSnapshot(input: ResolvedSolveInput): Record<string, unknown> {
   const validation = validateInputsForModel(input.modelId, input.inputs);
   if (!validation.success) {
     throw new Error(`input_snapshot rejected: ${input.modelId} inputs fail validation (${validation.error})`);
   }
-  return { modelId: input.modelId, inputs: validation.data };
+  // MUX-9 (S-4) — the overlay is stored IN FULL (never a digest to re-resolve
+  // later): recovery must run the very numbers this job was keyed on.
+  return { modelId: input.modelId, inputs: validation.data, resolved: input.resolved };
 }
+
+const ResolvedOverlaySchema = z.object({
+  method: z.enum(["textbook", "haversine"]),
+  pairs: z.array(z.object({
+    fromId: z.string(),
+    toId: z.string(),
+    leg: z.enum(["plant_to_warehouse", "warehouse_to_customer", "mine_to_refinery", "refinery_to_customer"]).optional(),
+    distance: z.number(),
+  })),
+  digest: z.string(),
+});
 
 // A2 — the inverse of buildValidatedInputSnapshot: reconstructs a
 // SolveInput from a claimed row's durable input_snapshot + model_id, for a
@@ -280,18 +303,21 @@ function buildValidatedInputSnapshot(input: SolveInput): Record<string, unknown>
 // stored JSON blob shape — defense in depth, matching buildValidatedInputSnapshot's
 // own stance. Returns null (never throws) on anything invalid; the caller
 // terminal-fails the job rather than executing an unrecoverable snapshot.
-function reconstructInputFromSnapshot(row: SolveJob): SolveInput | null {
+function reconstructInputFromSnapshot(row: SolveJob): ResolvedSolveInput | null {
   if (!row.modelId || !row.inputSnapshot) return null;
-  const snapshot = row.inputSnapshot as { modelId?: string; inputs?: unknown };
+  const snapshot = row.inputSnapshot as { modelId?: string; inputs?: unknown; resolved?: unknown };
   const validation = validateInputsForModel(row.modelId, snapshot.inputs);
   if (!validation.success) return null;
-  return { modelId: row.modelId, inputs: validation.data } as SolveInput;
+  // A pre-MUX-9 snapshot has no `resolved`: read as null (Textbook).
+  const resolved = ResolvedOverlaySchema.nullable().safeParse(snapshot.resolved ?? null);
+  if (!resolved.success) return null;
+  return { modelId: row.modelId, inputs: validation.data, resolved: resolved.data } as ResolvedSolveInput;
 }
 
 export interface BuildSolveJobValuesParams {
   scenarioId: number;
   userId: string;
-  input: SolveInput;
+  input: ResolvedSolveInput;
   /** Class 1 (nullable) — null for a caller with no locked-scenario context. */
   enqueuedSolveInputRevision: number | null;
 }
@@ -321,7 +347,7 @@ export function buildSolveJobValues(params: BuildSolveJobValuesParams): InsertSo
 // pool and kicks the pump — split out from the DB insert so a caller that
 // inserted the row inside its OWN transaction (enqueueScenarioSolve) only
 // registers for dispatch AFTER that transaction has actually committed.
-export function registerQueuedJob(jobId: number, scenarioId: number, userId: string, input: SolveInput): void {
+export function registerQueuedJob(jobId: number, scenarioId: number, userId: string, input: ResolvedSolveInput): void {
   pendingJobs.set(jobId, { scenarioId, userId, input });
   queue.push(jobId);
   pump();
@@ -335,7 +361,8 @@ export function registerQueuedJob(jobId: number, scenarioId: number, userId: str
 // PRODUCTION route path goes through `enqueueScenarioSolve` below instead,
 // which additionally closes the TOCTOU race between reading a scenario's
 // inputs and enqueueing a job for them.
-export async function enqueueSolveJob(scenarioId: number, userId: string, input: SolveInput): Promise<number> {
+export async function enqueueSolveJob(scenarioId: number, userId: string, bare: SolveInput): Promise<number> {
+  const input = await resolveSolveInput(bare);
   const values = buildSolveJobValues({ scenarioId, userId, input, enqueuedSolveInputRevision: null });
   const [job] = await db.insert(solveJobsTable).values(values).returning();
   registerQueuedJob(job.id, scenarioId, userId, input);
@@ -432,7 +459,8 @@ export async function enqueueScenarioSolve(scenarioId: number, userId: string): 
     // two-step workflow.
     const solveInputs: Record<string, unknown> = validation.data as Record<string, unknown>;
 
-    const input = { modelId: scenario.modelId, inputs: solveInputs } as SolveInput;
+    // CX-1 — the one resolution of this solve; everything below consumes `input`.
+    const input = await resolveSolveInput({ modelId: scenario.modelId, inputs: solveInputs });
     const values = buildSolveJobValues({
       scenarioId: scenario.id,
       userId,
@@ -1609,7 +1637,7 @@ async function claimAndRun(jobId: number, hint: PendingJobHint | null): Promise<
 
   let scenarioId: number;
   let userId: string;
-  let input: SolveInput;
+  let input: ResolvedSolveInput;
   if (hint) {
     scenarioId = hint.scenarioId;
     userId = hint.userId;
@@ -1703,15 +1731,15 @@ export const MAX_SOLVE_TIME_LIMIT_SEC = 300;
 // ponytail: per-process, matching the single nos-api instance; a second
 // instance would need this in the DB (e.g. a "cancelling" status).
 const executingJobsByUser = new Map<string, number>();
-function clampTimeLimit(input: SolveInput): SolveInput {
-  return { ...input, inputs: { ...input.inputs, timeLimitSec: Math.min(input.inputs.timeLimitSec, MAX_SOLVE_TIME_LIMIT_SEC) } } as SolveInput;
+function clampTimeLimit(input: ResolvedSolveInput): ResolvedSolveInput {
+  return { ...input, inputs: { ...input.inputs, timeLimitSec: Math.min(input.inputs.timeLimitSec, MAX_SOLVE_TIME_LIMIT_SEC) } } as ResolvedSolveInput;
 }
 
 async function runJob(
   jobId: number,
   scenarioId: number,
   userId: string,
-  requestedInput: SolveInput,
+  requestedInput: ResolvedSolveInput,
   generation: number,
   enqueuedSolveInputRevision: number | null,
 ): Promise<void> {
@@ -1877,7 +1905,12 @@ async function runJob(
     // regardless of cache eligibility — a `no_solution`/uncached `feasible`
     // result is still the truthful, published answer, it just isn't reused
     // as a cache entry.
-    const legacy = toLegacyStoredResult(outcome.envelope);
+    // MUX-9 (S-5) — stamp the method the solve ACTUALLY used before the result is
+    // cached or published, so a cache hit republishes the stamp of the run it
+    // reuses (the cache key already separates methods). Compare reads this,
+    // never the scenario's current inputs.
+    const envelope = { ...outcome.envelope, details: { ...outcome.envelope.details, distanceMethod: input.resolved?.method ?? "textbook" } };
+    const legacy = toLegacyStoredResult(envelope);
     if (isOutcomeCacheable(legacy.status, v2Enabled)) {
       await writeThroughCache(inputsHash, input.modelId, legacy);
     }
@@ -1890,7 +1923,7 @@ async function runJob(
     // byte-for-byte unchanged.
     const toPublish: StoredScenarioResult = v2Enabled
       ? composePublishedResult(
-          ResultCacheEntryV2Schema.parse(sanitizeCacheEntryV2Objective(outcome.envelope as unknown as Record<string, unknown>)),
+          ResultCacheEntryV2Schema.parse(sanitizeCacheEntryV2Objective(envelope as unknown as Record<string, unknown>)),
           requestedLimits,
         )
       : legacy;

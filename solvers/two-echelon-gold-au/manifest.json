@@ -4,7 +4,7 @@
   "chapter": "Chapter 10",
   "datasetDir": "solvers/two-echelon-gold-au/dataset",
   "countryBounds": { "sw": [-38.5, 113.0], "ne": [-16.0, 154.5] },
-  "capabilities": { "supportsP": false, "capacityModes": [], "demandEditable": true, "outputGrids": ["openWarehouses", "flows", "assignments", "costSummary", "serviceStats"], "supportsFacilityStatus": true, "supportsAddedCustomerExclusion": true },
+  "capabilities": { "distanceMethods": ["textbook", "haversine"], "supportsReferenceDistances": true, "supportsP": false, "capacityModes": [], "demandEditable": true, "outputGrids": ["openWarehouses", "flows", "assignments", "costSummary", "serviceStats"], "supportsFacilityStatus": true, "supportsAddedCustomerExclusion": true },
   "distanceUnit": "mi",
   "tutor": {
     "readingList": [{ "kind": "book", "chapter": 10 }, { "kind": "book", "chapter": 9 }, { "kind": "notebook", "chapter": 10 }],
@@ -53,6 +53,7 @@
         "minItems": 1,
         "description": "Optional inbound-leg reporting lens; absent = inbound lanes use distanceBands"
       },
+      "distanceMethod": { "type": "string", "enum": ["textbook", "haversine"] },
       "gap": { "type": "number", "minimum": 0 },
       "timeLimitSec": { "type": "integer", "minimum": 1 },
       "addedRefineries": {

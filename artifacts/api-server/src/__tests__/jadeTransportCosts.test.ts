@@ -18,6 +18,7 @@ import {
 import { buildPayload } from "../solver/pmedian.js";
 import { computeInputsHash, computeInputsHashV2 } from "../solver/jobRunner.js";
 import { fillEstimatedJadeDistances } from "../services/autoDistance.js";
+import { noOverlay } from "./fixtures/noOverlay.js";
 
 const BASE = {
   p: 2,
@@ -186,19 +187,19 @@ describe("ch9-tc — buildPayload", () => {
   const jadeInputs = jadeInputsSchema.parse({ ...BASE, transportCosts: RATES });
 
   it("passes transportCosts straight through for JADE", () => {
-    const payload = buildPayload({ modelId: "two-echelon-jade-us", inputs: jadeInputs });
+    const payload = buildPayload(noOverlay({ modelId: "two-echelon-jade-us", inputs: jadeInputs }));
     expect(payload.modelType).toBe("two_echelon_jade");
     expect(payload.transportCosts).toEqual(RATES);
   });
 
   it("omits the key entirely when the scenario has no transportCosts", () => {
     const bare = jadeInputsSchema.parse({ ...BASE });
-    const payload = buildPayload({ modelId: "two-echelon-jade-us", inputs: bare });
+    const payload = buildPayload(noOverlay({ modelId: "two-echelon-jade-us", inputs: bare }));
     expect(payload.transportCosts).toBeUndefined();
   });
 
   it("never emits transportCosts for a non-JADE model", () => {
-    const payload = buildPayload({
+    const payload = buildPayload(noOverlay({
       modelId: "transport-coal",
       inputs: {
         distanceBands: [500, 1000], gap: 0, timeLimitSec: 60,
@@ -206,7 +207,7 @@ describe("ch9-tc — buildPayload", () => {
         mineCapacities: {}, stationDemands: {},
         addedMines: [], addedStations: [], laneCostOverrides: [],
       } as never,
-    });
+    }));
     expect("transportCosts" in payload).toBe(false);
   });
 });
@@ -224,11 +225,11 @@ describe("ch9-tc — cache key separation", () => {
   };
 
   it("gives two scenarios differing only in transportCosts different v1 hashes", () => {
-    expect(computeInputsHash(a)).not.toBe(computeInputsHash(b));
+    expect(computeInputsHash(noOverlay(a))).not.toBe(computeInputsHash(noOverlay(b)));
   });
 
   it("gives them different v2 hashes too", () => {
-    expect(computeInputsHashV2(a)).not.toBe(computeInputsHashV2(b));
+    expect(computeInputsHashV2(noOverlay(a))).not.toBe(computeInputsHashV2(noOverlay(b)));
   });
 });
 

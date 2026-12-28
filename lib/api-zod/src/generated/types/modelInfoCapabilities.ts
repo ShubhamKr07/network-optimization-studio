@@ -5,6 +5,7 @@
  * Network Optimization Studio API
  * OpenAPI spec version: 0.1.0
  */
+import type { ModelInfoCapabilitiesDistanceMethodsItem } from './modelInfoCapabilitiesDistanceMethodsItem';
 
 export type ModelInfoCapabilities = {
   supportsP: boolean;
@@ -19,6 +20,8 @@ export type ModelInfoCapabilities = {
   supportsAddedCustomerExclusion: boolean;
   /** Chapter 9 JADE only — true when this model has a plant echelon with a plant×product capability matrix editor. Optional, defaults false at the public boundary so existing manifests are unaffected. Gate the Capability Matrix UI on this, never on modelId. */
   supportsPlantProductCapability?: boolean;
+  /** MUX-9 — the distance methods a scenario of this model may select via inputs.distanceMethod (absent means Textbook, always). Absent on delivery-teaching-us (its distances are a fixed company matrix) and on super-model (which keeps its own method input). Gate the distance-method toggle on this, never on modelId. */
+  distanceMethods?: ModelInfoCapabilitiesDistanceMethodsItem[];
   /** Chapter 5 (delivery-teaching-us) only — true when this model exposes its immutable base×base reference lane-cost matrix. The registry always emits this field (defaulting false for pre-existing manifests). Gate the reference-costs UI on this, never on modelId. */
   supportsReferenceCosts: boolean;
 };

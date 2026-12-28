@@ -92,6 +92,14 @@ paths:
           required: false
           schema:
             type: string
+        - name: method
+          in: query
+          required: false
+          description: MUX-9 — which distance method the matrix is computed with. Defaults to textbook (the dataset's own matrix, unchanged). haversine is the great-circle matrix over the same base pairs. 422 when the model's capabilities.distanceMethods omits it.
+          schema:
+            type: string
+            enum: [textbook, haversine]
+            default: textbook
       responses:
         "200":
           description: Reference distance matrix
@@ -406,6 +414,38 @@ paths:
           description: Not authenticated
         "404":
           description: Not found
+
+  /scenarios/{scenarioId}/distance-table:
+    get:
+      operationId: getScenarioDistanceTable
+      tags: [scenarios]
+      summary: The distances a method gives every pair of this scenario (MUX-9) — base plus added entities; saved non-estimated overrides win
+      description: Read-only and owner-scoped (a non-owned scenario is 404, never 403). `method` defaults to the scenario's own inputs.distanceMethod, else textbook. 422 when the model's capabilities.distanceMethods omits the method (delivery-teaching-us, super-model).
+      parameters:
+        - name: scenarioId
+          in: path
+          required: true
+          schema:
+            type: integer
+        - name: method
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [textbook, haversine]
+      responses:
+        "200":
+          description: Per-pair distances
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DistanceTable"
+        "401":
+          description: Not authenticated
+        "404":
+          description: Not found
+        "422":
+          description: The model does not offer this distance method
 
   /scenarios/{scenarioId}/network/import:
     post:
@@ -2304,6 +2344,12 @@ components:
               type: boolean
               default: false
               description: Chapter 9 JADE only — true when this model has a plant echelon with a plant×product capability matrix editor. Optional, defaults false at the public boundary so existing manifests are unaffected. Gate the Capability Matrix UI on this, never on modelId.
+            distanceMethods:
+              type: array
+              description: MUX-9 — the distance methods a scenario of this model may select via inputs.distanceMethod (absent means Textbook, always). Absent on delivery-teaching-us (its distances are a fixed company matrix) and on super-model (which keeps its own method input). Gate the distance-method toggle on this, never on modelId.
+              items:
+                type: string
+                enum: [textbook, haversine]
             supportsReferenceCosts:
               type: boolean
               description: Chapter 5 (delivery-teaching-us) only — true when this model exposes its immutable base×base reference lane-cost matrix. The registry always emits this field (defaulting false for pre-existing manifests). Gate the reference-costs UI on this, never on modelId.
@@ -2359,9 +2405,39 @@ components:
           type: number
         leg:
           type: string
-          enum: [plant_to_warehouse, warehouse_to_customer]
-          description: Chapter 9 JADE only — which leg this pair belongs to, since its single distances.json mixes both leg key-namespaces. Optional; absent for single-leg models.
+          enum: [plant_to_warehouse, warehouse_to_customer, mine_to_refinery, refinery_to_customer]
+          description: Two-echelon models only (JADE plant/warehouse/customer legs; gold mine/refinery/customer legs) — which leg this pair belongs to, since one distances.json mixes both legs' key-namespaces. Optional; absent for single-leg models.
       required: [fromId, fromCode, toId, toCode, distance]
+
+    DistanceTableRow:
+      type: object
+      description: One pair of a scenario's distance table. `distance` is null (and counted in `missing`) when the method has no number for the pair.
+      properties:
+        fromId:
+          type: string
+        toId:
+          type: string
+        leg:
+          type: string
+          enum: [plant_to_warehouse, warehouse_to_customer, mine_to_refinery, refinery_to_customer]
+        distance:
+          type: ["number", "null"]
+        source:
+          type: string
+          enum: [textbook, haversine, override, estimated]
+      required: [fromId, toId, distance, source]
+
+    DistanceTable:
+      type: object
+      properties:
+        pairs:
+          type: array
+          items:
+            $ref: "#/components/schemas/DistanceTableRow"
+        missing:
+          type: integer
+          minimum: 0
+      required: [pairs, missing]
 
     ReferenceDistances:
       type: object
@@ -2632,7 +2708,7 @@ components:
           $ref: "#/components/schemas/SolveMetrics"
         details:
           type: object
-          description: Model-specific extras opaque to this contract — e.g. p-median's openWarehouseIds/assignments, transport's per-shipment flowFraction.
+          description: Model-specific extras opaque to this contract — e.g. p-median's openWarehouseIds/assignments, transport's per-shipment flowFraction. MUX-9 — every solve stamps `distanceMethod` ("textbook" or "haversine") here, the method that solve ACTUALLY used; Compare and Solver details read this stamp, never the scenario's current inputs. A result cached before MUX-9 has no stamp (read as textbook).
         solverUsed:
           type: string
         infeasibilityReason:

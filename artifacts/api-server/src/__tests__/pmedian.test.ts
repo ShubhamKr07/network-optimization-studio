@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { buildPayload } from "../solver/pmedian.js";
 import type { SolveInput } from "../solver/pmedian.js";
+import { noOverlay } from "./fixtures/noOverlay.js";
 
 // Phase 3.5 (G3.1): buildPayload is a pure translation function now (the
 // async spawn + job lifecycle lives in jobRunner.ts, tested separately in
@@ -46,7 +47,7 @@ const transportInput: SolveInput = {
 
 describe("buildPayload()", () => {
   it("sends modelType=p_median for modelId p-median-us", () => {
-    expect(buildPayload(baseInput).modelType).toBe("p_median");
+    expect(buildPayload(noOverlay(baseInput)).modelType).toBe("p_median");
   });
 
   it("sends modelType=capacitated_pmedian, warehouseCapacity, pValue, singleSource for modelId p-median-brazil", () => {
@@ -67,7 +68,7 @@ describe("buildPayload()", () => {
         distanceOverrides: [],
       },
     };
-    const payload = buildPayload(input);
+    const payload = buildPayload(noOverlay(input));
     expect(payload.modelType).toBe("capacitated_pmedian");
     expect(payload.warehouseCapacity).toBe(20000000);
     expect(payload.pValue).toBe(5);
@@ -91,7 +92,7 @@ describe("buildPayload()", () => {
         laneCostOverrides: [],
       },
     };
-    const payload = buildPayload(input);
+    const payload = buildPayload(noOverlay(input));
     expect(payload.mineCapacities).toEqual({ KY: 1000000 });
     expect(payload.stationDemands).toEqual({ CHI: 12000000 });
   });
@@ -113,14 +114,14 @@ describe("buildPayload()", () => {
         laneCostOverrides: [{ fromId: "KY", toId: "LAX", cost: 123.4 }],
       },
     };
-    const payload = buildPayload(input);
+    const payload = buildPayload(noOverlay(input));
     expect(payload.addedMines).toEqual(input.inputs.addedMines);
     expect(payload.addedStations).toEqual(input.inputs.addedStations);
     expect(payload.laneCostOverrides).toEqual(input.inputs.laneCostOverrides);
   });
 
   it("sends modelType=transport and all transport fields for modelId transport-coal", () => {
-    const payload = buildPayload(transportInput);
+    const payload = buildPayload(noOverlay(transportInput));
     expect(payload.modelType).toBe("transport");
     expect(payload.capacityFactor).toBe(1.1);
     expect(payload.singleSource).toBe(true);
@@ -145,7 +146,7 @@ describe("buildPayload()", () => {
       },
     };
 
-    const payload = buildPayload(input);
+    const payload = buildPayload(noOverlay(input));
     expect(payload.pValue).toBe(5);
     expect(payload.distanceBands).toEqual([100, 500, 1000]);
     expect(payload.uniformCapacity).toBe(50000000);
@@ -159,7 +160,7 @@ describe("buildPayload()", () => {
       ...baseInput,
       inputs: { ...baseInput.inputs, capacityMode: "none", uniformCapacity: 999 },
     };
-    expect(buildPayload(input).uniformCapacity).toBeNull();
+    expect(buildPayload(noOverlay(input)).uniformCapacity).toBeNull();
   });
 
   it("excludes only non-active warehouseOverrides from warehouseStatuses", () => {
@@ -173,7 +174,7 @@ describe("buildPayload()", () => {
         ],
       },
     };
-    expect(buildPayload(input).warehouseStatuses).toEqual([{ warehouseId: "LA", status: "inactive" }]);
+    expect(buildPayload(noOverlay(input)).warehouseStatuses).toEqual([{ warehouseId: "LA", status: "inactive" }]);
   });
 
   it("translates excluded customerOverrides into excludedCustomerIds", () => {
@@ -187,7 +188,7 @@ describe("buildPayload()", () => {
         ],
       },
     };
-    expect(buildPayload(input).excludedCustomerIds).toEqual(["C1"]);
+    expect(buildPayload(noOverlay(input)).excludedCustomerIds).toEqual(["C1"]);
   });
 
   it("translates per-warehouse capacity overrides into warehouseCapacities, omitting entries with no capacity", () => {
@@ -206,7 +207,7 @@ describe("buildPayload()", () => {
         ],
       },
     };
-    expect(buildPayload(input).warehouseCapacities).toEqual({ CHI: 500000 });
+    expect(buildPayload(noOverlay(input)).warehouseCapacities).toEqual({ CHI: 500000 });
   });
 
   // Task 27: code review found the prior task-24 fix (capacityMode "none"
@@ -231,7 +232,7 @@ describe("buildPayload()", () => {
         ],
       },
     };
-    expect(buildPayload(input).warehouseCapacities).toEqual({});
+    expect(buildPayload(noOverlay(input)).warehouseCapacities).toEqual({});
   });
 
   it("capacityMode 'uniform' still forwards per-warehouse capacity overrides as-authored (no regression)", () => {
@@ -244,7 +245,7 @@ describe("buildPayload()", () => {
         warehouseOverrides: [{ id: "CHI", status: "active", capacity: 500000 }],
       },
     };
-    expect(buildPayload(input).warehouseCapacities).toEqual({ CHI: 500000 });
+    expect(buildPayload(noOverlay(input)).warehouseCapacities).toEqual({ CHI: 500000 });
   });
 
   it("capacityMode 'per_wh' still forwards per-warehouse capacity overrides as-authored (no regression)", () => {
@@ -256,7 +257,7 @@ describe("buildPayload()", () => {
         warehouseOverrides: [{ id: "CHI", status: "active", capacity: 500000 }],
       },
     };
-    expect(buildPayload(input).warehouseCapacities).toEqual({ CHI: 500000 });
+    expect(buildPayload(noOverlay(input)).warehouseCapacities).toEqual({ CHI: 500000 });
   });
 
   it("translates per-customer demand overrides into customerDemands, omitting entries with no demand", () => {
@@ -270,7 +271,7 @@ describe("buildPayload()", () => {
         ],
       },
     };
-    expect(buildPayload(input).customerDemands).toEqual({ C1: 42 });
+    expect(buildPayload(noOverlay(input)).customerDemands).toEqual({ C1: 42 });
   });
 
   // Task 24: wire addedWarehouses/addedCustomers/distanceOverrides through to
@@ -280,7 +281,7 @@ describe("buildPayload()", () => {
   // can't silently regress the empty/absent case (DD-8's rollback-safety
   // story depends on this staying true).
   it("byte-identical no-regression: full payload for baseInput (empty added*/distanceOverrides) matches the pre-existing shape exactly", () => {
-    expect(buildPayload(baseInput)).toEqual({
+    expect(buildPayload(noOverlay(baseInput))).toEqual({
       modelType: "p_median",
       pValue: 3,
       distanceBands: [200, 400, 800, 1600],
@@ -321,7 +322,7 @@ describe("buildPayload()", () => {
         distanceOverrides,
       },
     };
-    const payload = buildPayload(input);
+    const payload = buildPayload(noOverlay(input));
     expect(payload.addedWarehouses).toEqual(addedWarehouses);
     expect(payload.addedCustomers).toEqual(addedCustomers);
     expect(payload.distanceOverrides).toEqual(distanceOverrides);
@@ -348,7 +349,7 @@ describe("buildPayload()", () => {
         distanceOverrides: [],
       },
     };
-    const payload = buildPayload(input);
+    const payload = buildPayload(noOverlay(input));
     expect(payload.addedCustomers).toEqual(addedCustomers);
   });
 
@@ -371,7 +372,7 @@ describe("buildPayload()", () => {
       ...baseInput,
       inputs: { ...baseInput.inputs, capacityMode: "none", addedWarehouses },
     };
-    const payload = buildPayload(input);
+    const payload = buildPayload(noOverlay(input));
     expect(payload.addedWarehouses).toEqual([{ ...addedWarehouses[0], capacity: null }]);
   });
 
@@ -383,12 +384,12 @@ describe("buildPayload()", () => {
       ...baseInput,
       inputs: { ...baseInput.inputs, capacityMode: "per_wh", addedWarehouses },
     };
-    const payload = buildPayload(input);
+    const payload = buildPayload(noOverlay(input));
     expect(payload.addedWarehouses).toEqual(addedWarehouses);
   });
 
   it("buildPayload forwards two-echelon-gold-au inputs to the solver payload", () => {
-    const payload = buildPayload({
+    const payload = buildPayload(noOverlay({
       modelId: "two-echelon-gold-au",
       inputs: {
         bomRatio: 1.5,
@@ -397,7 +398,7 @@ describe("buildPayload()", () => {
         distanceBands: [500, 1000, 1500, 2000, 2600], gap: 0, timeLimitSec: 120,
         addedRefineries: [], addedCustomers: [], distanceOverrides: [],
       },
-    });
+    }));
     expect(payload.modelType).toBe("two_echelon");
     expect(payload.bomRatio).toBe(1.5);
     expect(payload.refineryStatuses).toEqual([{ refineryId: "daggar-hills", status: "inactive" }]);
@@ -419,7 +420,7 @@ describe("buildPayload()", () => {
         ],
       },
     };
-    expect(buildPayload(input).excludedCustomerIds).toEqual(["NEWC1"]);
+    expect(buildPayload(noOverlay(input)).excludedCustomerIds).toEqual(["NEWC1"]);
   });
 
   it("p-median-us: an added customer with status:'active' (or default) is absent from excludedCustomerIds", () => {
@@ -432,7 +433,7 @@ describe("buildPayload()", () => {
         ],
       },
     };
-    expect(buildPayload(input).excludedCustomerIds).toEqual([]);
+    expect(buildPayload(noOverlay(input)).excludedCustomerIds).toEqual([]);
   });
 
   it("p-median-us: excludedCustomerIds combines excluded base customerOverrides and excluded added customers", () => {
@@ -446,7 +447,7 @@ describe("buildPayload()", () => {
         ],
       },
     };
-    expect(buildPayload(input).excludedCustomerIds).toEqual(["C1", "NEWC1"]);
+    expect(buildPayload(noOverlay(input)).excludedCustomerIds).toEqual(["C1", "NEWC1"]);
   });
 
   // Brazil-negative (review-mandated): p-median-brazil shares this exact
@@ -473,7 +474,7 @@ describe("buildPayload()", () => {
         distanceOverrides: [],
       },
     };
-    expect(buildPayload(input).excludedCustomerIds).toEqual([]);
+    expect(buildPayload(noOverlay(input)).excludedCustomerIds).toEqual([]);
   });
 
   it("p-median-brazil: base-customer exclusion via customerOverrides is unaffected by the added-customer capability gate", () => {
@@ -494,7 +495,7 @@ describe("buildPayload()", () => {
         distanceOverrides: [],
       },
     };
-    expect(buildPayload(input).excludedCustomerIds).toEqual(["C1"]);
+    expect(buildPayload(noOverlay(input)).excludedCustomerIds).toEqual(["C1"]);
   });
 
   it("two-echelon-gold-au: an added customer with status:'excluded' lands in excludedCustomerIds", () => {
@@ -512,7 +513,7 @@ describe("buildPayload()", () => {
         distanceOverrides: [],
       },
     };
-    expect(buildPayload(input).excludedCustomerIds).toEqual(["perth"]);
+    expect(buildPayload(noOverlay(input)).excludedCustomerIds).toEqual(["perth"]);
   });
 
   it("two-echelon-gold-au: an added customer with default status is absent from excludedCustomerIds", () => {
@@ -530,7 +531,7 @@ describe("buildPayload()", () => {
         distanceOverrides: [],
       },
     };
-    expect(buildPayload(input).excludedCustomerIds).toEqual([]);
+    expect(buildPayload(noOverlay(input)).excludedCustomerIds).toEqual([]);
   });
 
   it("forwards addedRefineries/addedCustomers/distanceOverrides for two-echelon-gold-au (B6.2)", () => {
@@ -546,7 +547,7 @@ describe("buildPayload()", () => {
         distanceOverrides: [{ fromId: "kalgoorlie", toId: "ref-new-1", distance: 123.4 }],
       },
     };
-    const payload = buildPayload(input);
+    const payload = buildPayload(noOverlay(input));
     expect(payload.addedRefineries).toEqual(input.inputs.addedRefineries);
     expect(payload.addedCustomers).toEqual(input.inputs.addedCustomers);
     expect(payload.distanceOverrides).toEqual(input.inputs.distanceOverrides);
@@ -574,7 +575,7 @@ describe("buildPayload()", () => {
   };
 
   it("sends modelType=two_echelon_jade and forwards p/distanceBands/gap/timeLimitSec for two-echelon-jade-us", () => {
-    const payload = buildPayload({ modelId: "two-echelon-jade-us", inputs: jadeBaseInputs });
+    const payload = buildPayload(noOverlay({ modelId: "two-echelon-jade-us", inputs: jadeBaseInputs }));
     expect(payload.modelType).toBe("two_echelon_jade");
     expect(payload.p).toBe(2);
     expect(payload.distanceBands).toEqual([200, 400, 800, 1600]);
@@ -583,7 +584,7 @@ describe("buildPayload()", () => {
   });
 
   it("two-echelon-jade-us: forced_open warehouseOverrides land in warehouseStatuses, active ones are omitted", () => {
-    const payload = buildPayload({
+    const payload = buildPayload(noOverlay({
       modelId: "two-echelon-jade-us",
       inputs: {
         ...jadeBaseInputs,
@@ -593,7 +594,7 @@ describe("buildPayload()", () => {
           { id: "wh-3", status: "inactive" },
         ],
       },
-    });
+    }));
     expect(payload.warehouseStatuses).toEqual([
       { warehouseId: "wh-11", status: "forced_open" },
       { warehouseId: "wh-3", status: "inactive" },
@@ -601,7 +602,7 @@ describe("buildPayload()", () => {
   });
 
   it("two-echelon-jade-us: customerOverrides.demands translate to a nested customerDemands map", () => {
-    const payload = buildPayload({
+    const payload = buildPayload(noOverlay({
       modelId: "two-echelon-jade-us",
       inputs: {
         ...jadeBaseInputs,
@@ -610,12 +611,12 @@ describe("buildPayload()", () => {
           { id: "customer-2", status: "active" }, // no demands -> omitted from the map
         ],
       },
-    });
+    }));
     expect(payload.customerDemands).toEqual({ "customer-1": { "product-1": 500 } });
   });
 
   it("two-echelon-jade-us: excludedCustomerIds combines excluded base customerOverrides and excluded added customers", () => {
-    const payload = buildPayload({
+    const payload = buildPayload(noOverlay({
       modelId: "two-echelon-jade-us",
       inputs: {
         ...jadeBaseInputs,
@@ -628,12 +629,12 @@ describe("buildPayload()", () => {
           },
         ],
       },
-    });
+    }));
     expect(payload.excludedCustomerIds).toEqual(["customer-1", "customer-new-1"]);
   });
 
   it("two-echelon-jade-us: an added customer with status:'active' (default) is absent from excludedCustomerIds", () => {
-    const payload = buildPayload({
+    const payload = buildPayload(noOverlay({
       modelId: "two-echelon-jade-us",
       inputs: {
         ...jadeBaseInputs,
@@ -645,12 +646,12 @@ describe("buildPayload()", () => {
           },
         ],
       },
-    });
+    }));
     expect(payload.excludedCustomerIds).toEqual([]);
   });
 
   it("two-echelon-jade-us: plantProductCapability translates to capabilityOverrides, including a disabled cell", () => {
-    const payload = buildPayload({
+    const payload = buildPayload(noOverlay({
       modelId: "two-echelon-jade-us",
       inputs: {
         ...jadeBaseInputs,
@@ -659,7 +660,7 @@ describe("buildPayload()", () => {
           { plantId: "plant-2", productId: "product-1", enabled: true },
         ],
       },
-    });
+    }));
     expect(payload.capabilityOverrides).toEqual([
       { plantId: "plant-1", productId: "product-2", enabled: false },
       { plantId: "plant-2", productId: "product-1", enabled: true },
@@ -681,10 +682,10 @@ describe("buildPayload()", () => {
     const distanceOverrides = [
       { leg: "plant_to_warehouse" as const, fromId: "plant-new-1", toId: "wh-new-1", distance: 123.4 },
     ];
-    const payload = buildPayload({
+    const payload = buildPayload(noOverlay({
       modelId: "two-echelon-jade-us",
       inputs: { ...jadeBaseInputs, addedPlants, addedWarehouses, addedCustomers, distanceOverrides },
-    });
+    }));
     expect(payload.addedPlants).toEqual(addedPlants);
     expect(payload.addedWarehouses).toEqual(addedWarehouses);
     expect(payload.addedCustomers).toEqual(addedCustomers);
@@ -732,7 +733,7 @@ describe("buildPayload()", () => {
   };
 
   it("sends modelType=max_coverage_us with scalar params for max-coverage-us", () => {
-    const payload = buildPayload({ modelId: "max-coverage-us", inputs: maxCoverageBaseInputs });
+    const payload = buildPayload(noOverlay({ modelId: "max-coverage-us", inputs: maxCoverageBaseInputs }));
     expect(payload.modelType).toBe("max_coverage_us");
     expect(payload.objective).toBe("coverage");
     expect(payload.p).toBe(3);
@@ -746,7 +747,7 @@ describe("buildPayload()", () => {
   });
 
   it("normalizes distanceBands to [highServiceDistMi, maxDistMi] on the payload", () => {
-    const payload = buildPayload({ modelId: "max-coverage-us", inputs: maxCoverageBaseInputs });
+    const payload = buildPayload(noOverlay({ modelId: "max-coverage-us", inputs: maxCoverageBaseInputs }));
     expect(payload.distanceBands).toEqual([600, 5000]);
   });
 
@@ -759,7 +760,7 @@ describe("buildPayload()", () => {
       addedCustomers: [{ id: "cs-new-1", city: "Reno", state: "NV", lat: 39.5, lng: -119.8, demand: 500, status: "active" as const }],
       distanceOverrides: [{ fromId: "wh-15", toId: "cs-1", distance: 3660 }],
     };
-    const payload = buildPayload({ modelId: "max-coverage-us", inputs });
+    const payload = buildPayload(noOverlay({ modelId: "max-coverage-us", inputs }));
     expect(payload.warehouseOverrides).toEqual(inputs.warehouseOverrides);
     expect(payload.customerOverrides).toEqual(inputs.customerOverrides);
     expect(payload.addedWarehouses).toEqual(inputs.addedWarehouses);

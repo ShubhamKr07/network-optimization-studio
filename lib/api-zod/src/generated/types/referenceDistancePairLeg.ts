@@ -7,7 +7,7 @@
  */
 
 /**
- * Chapter 9 JADE only — which leg this pair belongs to, since its single distances.json mixes both leg key-namespaces. Optional; absent for single-leg models.
+ * Two-echelon models only (JADE plant/warehouse/customer legs; gold mine/refinery/customer legs) — which leg this pair belongs to, since one distances.json mixes both legs' key-namespaces. Optional; absent for single-leg models.
  */
 export type ReferenceDistancePairLeg = typeof ReferenceDistancePairLeg[keyof typeof ReferenceDistancePairLeg];
 
@@ -15,4 +15,6 @@ export type ReferenceDistancePairLeg = typeof ReferenceDistancePairLeg[keyof typ
 export const ReferenceDistancePairLeg = {
   plant_to_warehouse: 'plant_to_warehouse',
   warehouse_to_customer: 'warehouse_to_customer',
+  mine_to_refinery: 'mine_to_refinery',
+  refinery_to_customer: 'refinery_to_customer',
 } as const;

@@ -87,9 +87,9 @@ describe("GET /api/models", () => {
       listModels().map(m => [m.id, m.capabilities.supportsReferenceDistances]),
     );
     expect(byId["p-median-us"]).toBe(true);
-    expect(byId["p-median-brazil"]).toBe(false);
-    expect(byId["two-echelon-gold-au"]).toBe(false);
-    expect(byId["transport-coal"]).toBe(false);
+    expect(byId["p-median-brazil"]).toBe(true); // MUX-9: registers its own base matrix
+    expect(byId["two-echelon-gold-au"]).toBe(true); // MUX-9: registers its own base matrix
+    expect(byId["transport-coal"]).toBe(true); // MUX-9: registers its own base matrix
     // C4.4 — max-coverage-us registers its own direct-id reference-distance builder.
     expect(byId["max-coverage-us"]).toBe(true);
   });

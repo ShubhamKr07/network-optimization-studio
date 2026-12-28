@@ -2,6 +2,7 @@ import { describe, it, expect } from "vitest";
 import { superInputsSchema, SUPER_DEFAULT_INPUTS } from "../validation/inputs/superInputs.js";
 import { missingRequiredRoadPairs, validRoadPairs } from "../services/superRoad.js";
 import { buildPayload } from "../solver/pmedian.js";
+import { noOverlay } from "./fixtures/noOverlay.js";
 
 const net = (over: object = {}) => superInputsSchema.parse({
   ...SUPER_DEFAULT_INPUTS, distanceMethod: "road", p: 1,
@@ -58,9 +59,9 @@ describe("required road pairs: ids containing '|'", () => {
 describe("solve payload", () => {
   it("passes only valid pairs as roadPairs and never roadDistances", () => {
     const moved = net({ customers: [{ id: "C1", lat: 9, lng: 9, status: "active" }] });
-    const payload = buildPayload({ modelId: "super-model", inputs: moved }) as Record<string, unknown>;
+    const payload = buildPayload(noOverlay({ modelId: "super-model", inputs: moved })) as Record<string, unknown>;
     expect(payload).not.toHaveProperty("roadDistances");
     expect(payload.roadPairs).toEqual([{ fromId: "P", toId: "W1", miles: 10 }, { fromId: "P", toId: "W2", miles: 30 }]);
-    expect((buildPayload({ modelId: "super-model", inputs: net({ distanceMethod: "haversine" }) }) as Record<string, unknown>).roadPairs).toEqual([]);
+    expect((buildPayload(noOverlay({ modelId: "super-model", inputs: net({ distanceMethod: "haversine" }) })) as Record<string, unknown>).roadPairs).toEqual([]);
   });
 });

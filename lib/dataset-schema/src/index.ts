@@ -303,6 +303,10 @@ export const ManifestSchema = z.object({
     // the cost-side mirror of supportsReferenceDistances. Defaults false so no
     // existing model's behaviour changes.
     supportsReferenceCosts: z.boolean().optional().default(false),
+    // MUX-9 (D-3) — the distance methods a student may pick for this model's
+    // scenarios. Absent = the model offers no choice (Textbook only); delivery
+    // is excluded on purpose (S-7) and super-model keeps its own method input.
+    distanceMethods: z.array(z.enum(["textbook", "haversine"])).optional(),
   }),
   inputsSchema: z.record(z.string(), z.unknown()),
   // R5 (Workspace UX bundle) — the unit distances/bands are reported in for

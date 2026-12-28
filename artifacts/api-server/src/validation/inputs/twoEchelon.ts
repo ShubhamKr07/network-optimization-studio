@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { distanceMethodField } from "./distanceMethodField.js";
 
 // SCN v0.3 Phase B, task B6.2 (fast-follow of B1.1/B6.1's established
 // pattern) — scenario-local network edits for two-echelon-gold-au. Own
@@ -104,6 +105,7 @@ export const twoEchelonInputsSchema = z.object({
   inboundDistanceBands: bandsSchema.optional(),
   gap: z.number().min(0),
   timeLimitSec: z.number().int().min(1),   // required -- NaN here kills every solve
+  distanceMethod: distanceMethodField,
   addedRefineries: z.array(addedRefinerySchema).default([]),
   addedCustomers: z.array(addedCustomerSchema).default([]),
   distanceOverrides: z.array(distanceOverrideSchema)

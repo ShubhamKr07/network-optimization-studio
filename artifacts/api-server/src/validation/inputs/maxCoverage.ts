@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { distanceMethodField } from "./distanceMethodField.js";
 
 // C4.6 — Al's Athletics — Max Coverage (`max-coverage-us`, Chapter 4) scenario
 // `inputs` validator. A US single-echelon warehouse->customer service-level
@@ -121,6 +122,7 @@ export const maxCoverageInputsSchema = z
     // max-coverage-us has no capacity concept — persisted as "none"
     // (defaulted so an omitting client still stores it explicitly).
     capacityMode: z.literal("none").default("none"),
+    distanceMethod: distanceMethodField,
     // Optional: a supplied valid array is preserved VERBATIM (see the
     // `.transform` below). Omitted ONLY for a legacy payload that predates
     // this contract — then `[highServiceDistMi, maxDistMi]` is derived as a

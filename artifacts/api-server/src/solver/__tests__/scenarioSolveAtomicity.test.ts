@@ -125,7 +125,7 @@ describe("A1 — enqueueScenarioSolve (the atomic enqueue authority transaction)
     const [job] = await db.select().from(solveJobsTable).where(eq(solveJobsTable.id, outcome.jobId));
     expect(job).toBeDefined();
     expect(job!.modelId).toBe("p-median-us");
-    expect(job!.inputSnapshot).toEqual({ modelId: "p-median-us", inputs: validPmedianInputs });
+    expect(job!.inputSnapshot).toEqual({ modelId: "p-median-us", inputs: validPmedianInputs, resolved: null });
     // Requested-limit values/sources (Q79) — read straight off the locked
     // row's own inputs, source pinned to the literal 'request'.
     expect(job!.requestedGap).toBe(0);

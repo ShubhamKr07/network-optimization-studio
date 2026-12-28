@@ -83,6 +83,7 @@ const envelope = {
 };
 
 import type { SolveInput } from "../solver/pmedian.js";
+import { noOverlay } from "./fixtures/noOverlay.js";
 
 type JobRunnerModule = typeof import("../solver/jobRunner.js");
 let enqueueSolveJob: JobRunnerModule["enqueueSolveJob"];
@@ -128,16 +129,16 @@ describe("SOLVER_CONTRACT_IDENTITY (module load, flag ON)", () => {
 
 describe("computeInputsHashV2 (pure function, no DB)", () => {
   it("is deterministic for the same input", () => {
-    expect(computeInputsHashV2(baseInput)).toBe(computeInputsHashV2(baseInput));
+    expect(computeInputsHashV2(noOverlay(baseInput))).toBe(computeInputsHashV2(noOverlay(baseInput)));
   });
 
   it("differs from computeInputsHash (v1) for the SAME logical inputs — different key spaces", () => {
-    expect(computeInputsHashV2(baseInput)).not.toBe(computeInputsHash(baseInput));
+    expect(computeInputsHashV2(noOverlay(baseInput))).not.toBe(computeInputsHash(noOverlay(baseInput)));
   });
 
   it("changes when the inputs change", () => {
     const changed: SolveInput = { ...baseInput, inputs: { ...baseInput.inputs, p: 4 } };
-    expect(computeInputsHashV2(changed)).not.toBe(computeInputsHashV2(baseInput));
+    expect(computeInputsHashV2(noOverlay(changed))).not.toBe(computeInputsHashV2(noOverlay(baseInput)));
   });
 });
 
@@ -169,8 +170,8 @@ describe("v2 cache path (isV2WriteEnabled()=true)", () => {
     });
     const written = (cacheInsertChain.values as ReturnType<typeof vi.fn>).mock.calls[0][0] as Record<string, unknown>;
     // Written under the v2 key, not the v1 key.
-    expect(written.inputsHash).toBe(computeInputsHashV2(baseInput));
-    expect(written.inputsHash).not.toBe(computeInputsHash(baseInput));
+    expect(written.inputsHash).toBe(computeInputsHashV2(noOverlay(baseInput)));
+    expect(written.inputsHash).not.toBe(computeInputsHash(noOverlay(baseInput)));
   });
 
   it("a cache hit under the v2 key skips spawning the solver entirely", async () => {
@@ -182,7 +183,7 @@ describe("v2 cache path (isV2WriteEnabled()=true)", () => {
       .mockReturnValueOnce(jobUpdateChain)
       .mockReturnValueOnce(scenarioUpdateChain);
     mockDb.select.mockReturnValueOnce(makeChain([
-      { inputsHash: computeInputsHashV2(baseInput), modelId: "p-median-us", result: envelope },
+      { inputsHash: computeInputsHashV2(noOverlay(baseInput)), modelId: "p-median-us", result: envelope },
     ]));
 
     await enqueueSolveJob(2, "user-1", baseInput);
@@ -210,7 +211,7 @@ describe("v2 cache path (isV2WriteEnabled()=true)", () => {
       expect((cacheInsertChain.values as ReturnType<typeof vi.fn>).mock.calls.length).toBe(1);
     });
     const written = (cacheInsertChain.values as ReturnType<typeof vi.fn>).mock.calls[0][0] as Record<string, unknown>;
-    expect(written.inputsHash).toBe(computeInputsHashV2(baseInput));
+    expect(written.inputsHash).toBe(computeInputsHashV2(noOverlay(baseInput)));
   });
 });
 
@@ -279,7 +280,7 @@ describe("A7 — outcome-specific cache/publish lifecycle (flag ON)", () => {
       expect((cacheInsertChain.values as ReturnType<typeof vi.fn>).mock.calls.length).toBe(1);
     });
     const written = (cacheInsertChain.values as ReturnType<typeof vi.fn>).mock.calls[0][0] as Record<string, unknown>;
-    expect(written.inputsHash).toBe(computeInputsHashV2(baseInput)); // the "complete" key
+    expect(written.inputsHash).toBe(computeInputsHashV2(noOverlay(baseInput))); // the "complete" key
     await vi.waitFor(() => expect(setValues(scenarioUpdateChain).some((s) => (s.result as { status: string })?.status === status)).toBe(true));
   });
 
@@ -331,7 +332,7 @@ describe("A7 — outcome-specific cache/publish lifecycle (flag ON)", () => {
     // no_solution's own invariant row instead.
     mockDb.select.mockReturnValueOnce(makeChain([
       {
-        inputsHash: computeInputsHashV2(baseInput), modelId: "p-median-us",
+        inputsHash: computeInputsHashV2(noOverlay(baseInput)), modelId: "p-median-us",
         result: {
           status: "no_solution", objective: 0, runTimeSec: 0.2, quality: "No incumbent",
           solutionStatus: "no_solution", terminationReason: "time_limit",

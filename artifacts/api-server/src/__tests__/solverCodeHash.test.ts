@@ -5,6 +5,7 @@ import path from "path";
 import { readVersion } from "@workspace/dataset-schema";
 import { computeInputsHash } from "../solver/jobRunner.js";
 import type { SolveInput } from "../solver/pmedian.js";
+import { noOverlay } from "./fixtures/noOverlay.js";
 
 // SM-2: the cache key's solver-code component must cover merge_inputs.py as
 // well as solve.py (jade's merge and super's distance logic live there).
@@ -22,9 +23,9 @@ describe("SOLVER_CODE_HASH covers merge_inputs.py", () => {
   const input = { modelId: "p-median-us", inputs: {} } as unknown as SolveInput;
 
   it("equals the hash over solve.py + merge_inputs.py", () => {
-    expect(computeInputsHash(input)).toBe(key([solvePy, mergePy]));
+    expect(computeInputsHash(noOverlay(input))).toBe(key([solvePy, mergePy]));
   });
   it("differs from a hash of solve.py alone", () => {
-    expect(computeInputsHash(input)).not.toBe(key([solvePy]));
+    expect(computeInputsHash(noOverlay(input))).not.toBe(key([solvePy]));
   });
 });

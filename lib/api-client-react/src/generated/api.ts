@@ -29,6 +29,7 @@ import type {
   CreateWatBotConversationRequest,
   Dataset,
   DeleteAccountRequest,
+  DistanceTable,
   ErrorEnvelope,
   ExportEnvelope,
   ExportScenarioNetwork200,
@@ -43,6 +44,8 @@ import type {
   GetAdminWatBotMetricsParams,
   GetAdminWatBotQuestionsParams,
   GetDatasetParams,
+  GetReferenceDistancesParams,
+  GetScenarioDistanceTableParams,
   GetSolveHistoryParams,
   HealthStatus,
   ImportApplyRejection,
@@ -341,21 +344,30 @@ export function useListModels<TData = Awaited<ReturnType<typeof listModels>>, TE
 
 
 
-export const getGetReferenceDistancesUrl = (id: string,) => {
+export const getGetReferenceDistancesUrl = (id: string,
+    params?: GetReferenceDistancesParams,) => {
+  const normalizedParams = new URLSearchParams();
 
+  Object.entries(params || {}).forEach(([key, value]) => {
 
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : value.toString())
+    }
+  });
 
+  const stringifiedParams = normalizedParams.toString();
 
-  return `/api/models/${id}/reference-distances`
+  return stringifiedParams.length > 0 ? `/api/models/${id}/reference-distances?${stringifiedParams}` : `/api/models/${id}/reference-distances`
 }
 
 /**
  * Unauthenticated, model-scoped, ownerless (matches /dataset and /models — no user_id, no 404-vs-403 concern). Returns the complete, unfiltered base×base distance matrix for the model — never includes scenario-local added entities or distanceOverrides (DD-1, base dataset files are read-only). The API disables Express's automatic ETags globally, so this route sets an explicit ETag derived from the dataset package's version/hash and supports If-None-Match revalidation.
  * @summary Get a model's immutable base×base reference-distance matrix (Bundle 2.2, B3)
  */
-export const getReferenceDistances = async (id: string, options?: RequestInit): Promise<ReferenceDistances> => {
+export const getReferenceDistances = async (id: string,
+    params?: GetReferenceDistancesParams, options?: RequestInit): Promise<ReferenceDistances> => {
 
-  return customFetch<ReferenceDistances>(getGetReferenceDistancesUrl(id),
+  return customFetch<ReferenceDistances>(getGetReferenceDistancesUrl(id,params),
   {
     ...options,
     method: 'GET'
@@ -368,23 +380,25 @@ export const getReferenceDistances = async (id: string, options?: RequestInit): 
 
 
 
-export const getGetReferenceDistancesQueryKey = (id: string,) => {
+export const getGetReferenceDistancesQueryKey = (id: string,
+    params?: GetReferenceDistancesParams,) => {
     return [
-    `/api/models/${id}/reference-distances`
+    `/api/models/${id}/reference-distances`, ...(params ? [params] : [])
     ] as const;
     }
 
 
-export const getGetReferenceDistancesQueryOptions = <TData = Awaited<ReturnType<typeof getReferenceDistances>>, TError = ErrorType<void>>(id: string, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getReferenceDistances>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+export const getGetReferenceDistancesQueryOptions = <TData = Awaited<ReturnType<typeof getReferenceDistances>>, TError = ErrorType<void>>(id: string,
+    params?: GetReferenceDistancesParams, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getReferenceDistances>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
 ) => {
 
 const {query: queryOptions, request: requestOptions} = options ?? {};
 
-  const queryKey =  queryOptions?.queryKey ?? getGetReferenceDistancesQueryKey(id);
+  const queryKey =  queryOptions?.queryKey ?? getGetReferenceDistancesQueryKey(id,params);
 
 
 
-    const queryFn: QueryFunction<Awaited<ReturnType<typeof getReferenceDistances>>> = ({ signal }) => getReferenceDistances(id, { signal, ...requestOptions });
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getReferenceDistances>>> = ({ signal }) => getReferenceDistances(id,params, { signal, ...requestOptions });
 
 
 
@@ -402,11 +416,12 @@ export type GetReferenceDistancesQueryError = ErrorType<void>
  */
 
 export function useGetReferenceDistances<TData = Awaited<ReturnType<typeof getReferenceDistances>>, TError = ErrorType<void>>(
- id: string, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getReferenceDistances>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+ id: string,
+    params?: GetReferenceDistancesParams, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getReferenceDistances>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
 
  ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
 
-  const queryOptions = getGetReferenceDistancesQueryOptions(id,options)
+  const queryOptions = getGetReferenceDistancesQueryOptions(id,params,options)
 
   const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
 
@@ -1249,6 +1264,96 @@ export function usePrecheckScenario<TData = Awaited<ReturnType<typeof precheckSc
  ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
 
   const queryOptions = getPrecheckScenarioQueryOptions(scenarioId,options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+
+
+
+
+
+
+export const getGetScenarioDistanceTableUrl = (scenarioId: number,
+    params?: GetScenarioDistanceTableParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : value.toString())
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/scenarios/${scenarioId}/distance-table?${stringifiedParams}` : `/api/scenarios/${scenarioId}/distance-table`
+}
+
+/**
+ * Read-only and owner-scoped (a non-owned scenario is 404, never 403). `method` defaults to the scenario's own inputs.distanceMethod, else textbook. 422 when the model's capabilities.distanceMethods omits the method (delivery-teaching-us, super-model).
+ * @summary The distances a method gives every pair of this scenario (MUX-9) — base plus added entities; saved non-estimated overrides win
+ */
+export const getScenarioDistanceTable = async (scenarioId: number,
+    params?: GetScenarioDistanceTableParams, options?: RequestInit): Promise<DistanceTable> => {
+
+  return customFetch<DistanceTable>(getGetScenarioDistanceTableUrl(scenarioId,params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetScenarioDistanceTableQueryKey = (scenarioId: number,
+    params?: GetScenarioDistanceTableParams,) => {
+    return [
+    `/api/scenarios/${scenarioId}/distance-table`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getGetScenarioDistanceTableQueryOptions = <TData = Awaited<ReturnType<typeof getScenarioDistanceTable>>, TError = ErrorType<void>>(scenarioId: number,
+    params?: GetScenarioDistanceTableParams, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getScenarioDistanceTable>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetScenarioDistanceTableQueryKey(scenarioId,params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getScenarioDistanceTable>>> = ({ signal }) => getScenarioDistanceTable(scenarioId,params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: !!(scenarioId), ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getScenarioDistanceTable>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type GetScenarioDistanceTableQueryResult = NonNullable<Awaited<ReturnType<typeof getScenarioDistanceTable>>>
+export type GetScenarioDistanceTableQueryError = ErrorType<void>
+
+
+/**
+ * @summary The distances a method gives every pair of this scenario (MUX-9) — base plus added entities; saved non-estimated overrides win
+ */
+
+export function useGetScenarioDistanceTable<TData = Awaited<ReturnType<typeof getScenarioDistanceTable>>, TError = ErrorType<void>>(
+ scenarioId: number,
+    params?: GetScenarioDistanceTableParams, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getScenarioDistanceTable>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getGetScenarioDistanceTableQueryOptions(scenarioId,params,options)
 
   const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
 

@@ -296,7 +296,7 @@ export function JadeDistancesTab({
   const unit = canonicalUnit == null ? null : effectiveUnit(canonicalUnit);
 
   const referenceEnabled = Boolean(referenceCapable && modelId);
-  const referenceQuery = useGetReferenceDistances(modelId ?? "", {
+  const referenceQuery = useGetReferenceDistances(modelId ?? "", undefined, {
     query: {
       enabled: referenceEnabled,
       staleTime: Infinity,
@@ -346,13 +346,13 @@ export function JadeDistancesTab({
   const mergedRowsAll: MergedRow[] = useMemo(() => {
     const base: MergedRow[] = referencePairs
       .filter(p => {
-        const leg = p.leg ?? "warehouse_to_customer";
+        const leg = (p.leg ?? "warehouse_to_customer") as JadeLeg; // JADE has only these two legs
         const k = tripleKey(leg, p.fromId, p.toId);
         const hasOverrideOrSaved = overrideByKey.has(k);
         return passesStatus(leg, p.fromId, p.toId) || hasOverrideOrSaved;
       })
       .map(p => {
-        const leg = p.leg ?? "warehouse_to_customer";
+        const leg = (p.leg ?? "warehouse_to_customer") as JadeLeg; // JADE has only these two legs
         return {
           leg,
           fromId: p.fromId,

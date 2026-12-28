@@ -16,6 +16,6 @@ export interface ReferenceDistancePair {
   toId: string;
   toCode: string;
   distance: number;
-  /** Chapter 9 JADE only — which leg this pair belongs to, since its single distances.json mixes both leg key-namespaces. Optional; absent for single-leg models. */
+  /** Two-echelon models only (JADE plant/warehouse/customer legs; gold mine/refinery/customer legs) — which leg this pair belongs to, since one distances.json mixes both legs' key-namespaces. Optional; absent for single-leg models. */
   leg?: ReferenceDistancePairLeg;
 }

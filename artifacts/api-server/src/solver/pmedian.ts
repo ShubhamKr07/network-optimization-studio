@@ -7,6 +7,7 @@ import type { DeliveryInputs } from "../validation/inputs/delivery.js";
 import type { SuperInputs } from "../validation/inputs/superInputs.js";
 import { validRoadPairs } from "../services/superRoad.js";
 import { getManifest } from "../registry/modelRegistry.js";
+import type { DistanceMethod, ResolvedPair } from "../services/distanceMethod.js";
 
 export type SolveInput =
   | { modelId: "p-median-us" | "p-median-brazil"; inputs: PMedianInputs }
@@ -17,11 +18,36 @@ export type SolveInput =
   | { modelId: "delivery-teaching-us"; inputs: DeliveryInputs }
   | { modelId: "super-model"; inputs: SuperInputs };
 
+// MUX-9 (CX-1) — the ONE object the whole solve path consumes. Built once by
+// services/solveInputResolver.ts at enqueue; the job hash, result-cache key,
+// stored input_snapshot, buildPayload, the cache-hit path and recovery all take
+// this exact value and none recomputes the overlay. `resolved` is null for
+// Textbook (no overlay) and for every model without a distance method.
+export interface ResolvedOverlay { method: DistanceMethod; pairs: ResolvedPair[]; digest: string }
+export type ResolvedSolveInput = SolveInput & { resolved: ResolvedOverlay | null };
+
+// Lays the resolved overlay over a model's override channel. Saved rows a
+// student authored (no `estimated`) win; auto-estimated stand-ins are dropped
+// because the overlay already holds the method's number for that pair. A null
+// overlay returns `saved` untouched, so Textbook payloads stay byte-identical.
+function withOverlay<T extends { fromId: string; toId: string; estimated?: boolean }>(
+  saved: T[],
+  resolved: ResolvedOverlay | null,
+  toRow: (p: ResolvedPair) => T,
+): T[] {
+  if (!resolved) return saved;
+  const kept = saved.filter((r) => !r.estimated);
+  const own = new Set(kept.map((r) => r.fromId + "|" + r.toId));
+  return [...resolved.pairs.filter((p) => !own.has(p.fromId + "|" + p.toId)).map(toRow), ...kept];
+}
+
+const distanceRow = (p: ResolvedPair) => ({ fromId: p.fromId, toId: p.toId, distance: p.distance });
+
 // Translates the model's validated `inputs` (DB/contract shape) into the
 // flat dict solve.py's dispatcher and per-model solve_* functions read
 // (an internal wire format, not part of the public API contract). Used by
 // jobRunner.ts to build solve.py's stdin payload.
-export function buildPayload(input: SolveInput): Record<string, unknown> {
+export function buildPayload(input: ResolvedSolveInput): Record<string, unknown> {
   if (input.modelId === "transport-coal") {
     const i = input.inputs;
     return {
@@ -43,7 +69,7 @@ export function buildPayload(input: SolveInput): Record<string, unknown> {
       // passthrough below).
       addedMines: i.addedMines,
       addedStations: i.addedStations,
-      laneCostOverrides: i.laneCostOverrides,
+      laneCostOverrides: withOverlay(i.laneCostOverrides, input.resolved, (p) => ({ fromId: p.fromId, toId: p.toId, cost: p.distance })),
     };
   }
 
@@ -84,7 +110,7 @@ export function buildPayload(input: SolveInput): Record<string, unknown> {
       // passthrough above).
       addedRefineries: i.addedRefineries,
       addedCustomers: i.addedCustomers,
-      distanceOverrides: i.distanceOverrides,
+      distanceOverrides: withOverlay(i.distanceOverrides, input.resolved, distanceRow),
     };
   }
 
@@ -135,7 +161,7 @@ export function buildPayload(input: SolveInput): Record<string, unknown> {
       addedPlants: i.addedPlants,
       addedWarehouses: i.addedWarehouses,
       addedCustomers: i.addedCustomers,
-      distanceOverrides: i.distanceOverrides,
+      distanceOverrides: withOverlay(i.distanceOverrides, input.resolved, (p) => ({ ...distanceRow(p), leg: p.leg! })),
       // ch9-tc — the four editable transportation rates (spec §3.2 point 4).
       // Same key name on both sides, so this is a pure passthrough, not a
       // translation; `undefined` when the scenario never set them, which
@@ -180,7 +206,7 @@ export function buildPayload(input: SolveInput): Record<string, unknown> {
       customerOverrides: i.customerOverrides,
       addedWarehouses: i.addedWarehouses,
       addedCustomers: i.addedCustomers,
-      distanceOverrides: i.distanceOverrides,
+      distanceOverrides: withOverlay(i.distanceOverrides, input.resolved, distanceRow),
     };
   }
 
@@ -306,7 +332,7 @@ export function buildPayload(input: SolveInput): Record<string, unknown> {
     singleSource: i.singleSource,
     addedWarehouses,
     addedCustomers: i.addedCustomers,
-    distanceOverrides: i.distanceOverrides,
+    distanceOverrides: withOverlay(i.distanceOverrides, input.resolved, distanceRow),
   };
 }
 

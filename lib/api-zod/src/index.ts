@@ -13,3 +13,6 @@ export type { UpdateDistanceBandsBody, UpdateInboundDistanceBandsBody } from "./
 // SM-6: the network import/export operations hit the same ambiguous-star-export
 // pattern (Zod path-params value vs same-named TS query-params type).
 export type { ImportScenarioNetworkBody, ImportScenarioNetworkParams, ExportScenarioNetworkParams } from "./generated/types";
+// MUX-9: getReferenceDistances (now with a `method` query) and the new
+// getScenarioDistanceTable hit the same Zod-path-params vs TS-query-params collision.
+export type { GetReferenceDistancesParams, GetScenarioDistanceTableParams } from "./generated/types";

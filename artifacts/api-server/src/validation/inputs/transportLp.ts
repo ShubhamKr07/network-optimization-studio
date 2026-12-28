@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { distanceMethodField } from "./distanceMethodField.js";
 
 // SCN v0.3 Phase B, task B6.1 (fast-follow of B1.1/DD-8) — scenario-local
 // network edits for transport-coal. Mirrors addedWarehouseSchema/
@@ -73,6 +74,7 @@ export const transportLpInputsSchema = z.object({
   timeLimitSec: z.number().int().min(1),
   mineCapacities: z.record(z.string(), z.number().nonnegative()).optional().default({}),
   stationDemands: z.record(z.string(), z.number().nonnegative()).optional().default({}),
+  distanceMethod: distanceMethodField,
   addedMines: z.array(addedMineSchema).default([]),
   addedStations: z.array(addedStationSchema).default([]),
   laneCostOverrides: z.array(laneCostOverrideSchema)

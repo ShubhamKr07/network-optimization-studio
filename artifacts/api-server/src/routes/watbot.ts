@@ -412,10 +412,19 @@ router.post("/watbot/conversations/:conversationId/messages", async (req, res) =
 // Context summary is built server-side from the owned DB row — never client text.
 // It carries what the student's own screen already shows (objective, open sites),
 // which D14 lets WatBot discuss; anything not in it stays protected.
-function summarizeScenario(row: typeof scenariosTable.$inferSelect): { summary: string; facts: string } {
+export function summarizeScenario(row: typeof scenariosTable.$inferSelect): { summary: string; facts: string } {
   const s = toApiScenario(row);
-  const inputs = s.inputs as { p?: unknown } | null;
-  const head = [`Scenario: ${s.name}`, ...(typeof inputs?.p === "number" ? [`p = ${inputs.p}`] : [])];
+  const inputs = s.inputs as { p?: unknown; distanceMethod?: unknown } | null;
+  // MUX-9 — name the distance basis when it is not the textbook matrix, so the
+  // tutor never explains an objective without knowing it. Gated on the manifest
+  // capability: super-model's own `distanceMethod` is a different field.
+  const method = inputs?.distanceMethod;
+  const offered = (getManifest(row.modelId)?.capabilities.distanceMethods ?? []) as unknown[];
+  const head = [
+    `Scenario: ${s.name}`,
+    ...(typeof inputs?.p === "number" ? [`p = ${inputs.p}`] : []),
+    ...(method === "haversine" && offered.includes(method) ? ["distances: Haversine"] : []),
+  ];
   const parts: string[] = [];
   const result = s.result as { objective?: unknown; avgDistance?: unknown } | null;
   if (!result) parts.push("not solved yet");
