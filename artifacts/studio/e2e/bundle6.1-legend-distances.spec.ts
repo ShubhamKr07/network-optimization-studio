@@ -192,8 +192,9 @@ test.describe("Bundle 6.1 — Map legend (Input size ramp, Output states, layer-
       await expect(page.getByTestId("legend-output-open")).toBeVisible();
       await expect(legend.getByText("Open", { exact: true })).toBeVisible();
       await expect(legend).not.toContainText("Forced Open");
-      await expect(page.getByTestId("legend-output-potential")).toBeVisible();
-      await expect(legend.getByText("Candidate", { exact: true })).toBeVisible(); // MPR-6: was "Potential"
+      // MUX-18c (A9): the solved map draws only opened warehouses, so the legend lists no Candidate row.
+      await expect(page.getByTestId("legend-output-potential")).toHaveCount(0);
+      await expect(legend.getByText("Candidate", { exact: true })).toHaveCount(0);
       await expect(page.getByTestId("legend-output-customer")).toBeVisible();
 
       // Resolution #1 — Output has no demand ramp at all (no "size by

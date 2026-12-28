@@ -1050,6 +1050,7 @@ export function NetworkMap({
           inFlow
           modelId={modelId}
           hasMine={dataset.warehouses.some((w) => w.kind === "mine")}
+          hasCandidates={!hideClosedWarehouses && dataset.warehouses.some((w) => w.kind !== "mine" && getStatus(w.id) === "potential")}
           showWarehouseLayer={showWarehouseMarkers}
           showCustomerLayer={showCustomerMarkers}
           hintText={hintText}

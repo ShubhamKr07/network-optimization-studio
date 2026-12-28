@@ -12,7 +12,7 @@ import { HEADER } from "@/components/data-table/vocabulary";
 import { useEntityFileMenus } from "@/components/data-table/useEntityFileMenus";
 import { EntityIdCell } from "@/components/tables/EntityIdCell";
 import { useDisplayUnit } from "@/contexts/UnitContext";
-import { SOURCE_LABELS, useDistanceMethodUi, type DistanceMethodProps } from "./DistanceMethodToggle";
+import { SOURCE_LABELS, DistancesReadOnlyNote, useDistanceMethodUi, type DistanceMethodProps } from "./DistanceMethodToggle";
 
 export interface DistanceOverride {
   fromId: string;
@@ -186,7 +186,7 @@ export function distanceColumns(c: DistanceColumnCtx): ColumnDef<MergedRow>[] {
     {
       id: "source",
       header: HEADER.source,
-      term: "Override",
+      term: "Distance source",
       kind: "text",
       value: r => r.source ?? overrideSource(r.override),
       cell: r => r.source ?? overrideSource(r.override),
@@ -360,9 +360,7 @@ export function DistancesTab({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col" data-testid="distances-tab">
-      <p className="text-xs text-muted-foreground mb-2" data-testid="distances-read-only-note">
-        This table is read only. Change the distance method above, or Import a file to override pairs.
-      </p>
+      <DistancesReadOnlyNote canSwitch={!!method.toggle} />
       {method.note}
       {referenceCapable && referenceQuery.isError && (
         <p className="text-xs text-destructive mb-2" data-testid="distances-reference-error">

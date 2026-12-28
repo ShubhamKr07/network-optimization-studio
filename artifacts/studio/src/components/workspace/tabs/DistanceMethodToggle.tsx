@@ -36,6 +36,8 @@ export function DistanceMethodToggle({ value, options, onChange, readOnly }: Dis
     onChange(options[next]);
   }
   return (
+    <div className="inline-flex items-center gap-2">
+    <span className="text-xs text-muted-foreground" data-testid="distance-method-label" aria-hidden="true">Distance method</span>
     <div role="radiogroup" aria-label="Distance method" data-testid="distance-method" className="inline-flex rounded-md border p-0.5">
       {options.map((m, i) => {
         const checked = m === value;
@@ -62,6 +64,18 @@ export function DistanceMethodToggle({ value, options, onChange, readOnly }: Dis
         );
       })}
     </div>
+    </div>
+  );
+}
+
+/** MUX-18c — the read-only note every distance tab shows; the switch sits in the toolbar below it. */
+export function DistancesReadOnlyNote({ canSwitch }: { canSwitch: boolean }) {
+  return (
+    <p className="text-xs text-muted-foreground mb-2" data-testid="distances-read-only-note">
+      {canSwitch
+        ? "This table is read only. Use the Distance method switch below, or Import a file to override pairs. Haversine (straight-line) distances change the solve and differ from the textbook answer."
+        : "This table is read only. Import a file to override pairs."}
+    </p>
   );
 }
 

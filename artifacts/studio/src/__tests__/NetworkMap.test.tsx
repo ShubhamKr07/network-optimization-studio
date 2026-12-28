@@ -1425,6 +1425,26 @@ describe("NetworkMap Output legend (Bundle 6.1 T1)", () => {
     expect(queryByText("Mine (fixed)")).not.toBeInTheDocument();
   });
 
+  it("MUX-18c (A9): no Candidate legend row when every drawn warehouse is open (closed ones hidden)", () => {
+    const { getByTestId } = render(
+      <UnitProvider><NetworkMap
+        dataset={legendDataset}
+        warehouseStatuses={[]}
+        result={forcedOpenResult}
+        showRoutes={false}
+        hideClosedWarehouses
+        bands={[500, 1000, 1500, 2000]}
+        multiSelectedWarehouseIds={[]}
+        multiSelectedCustomerIds={[]}
+        onToggleWarehouseMultiSelect={() => {}}
+        onToggleCustomerMultiSelect={() => {}}
+      /></UnitProvider>,
+    );
+    const legend = getByTestId("map-legend");
+    expect(legend.textContent).not.toContain("Candidate");
+    expect(legend.textContent).toContain("Open");
+  });
+
   it("hides the Customer legend entry (but not facility entries) when showCustomerMarkers is false", () => {
     const { getByTestId } = render(
       <UnitProvider><NetworkMap

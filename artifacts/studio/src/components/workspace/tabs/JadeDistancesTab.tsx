@@ -13,7 +13,7 @@ import { useEntityFileMenus } from "@/components/data-table/useEntityFileMenus";
 import { entityFilterText } from "@/lib/formatLocation";
 import { EntityIdCell } from "@/components/tables/EntityIdCell";
 import { useDisplayUnit } from "@/contexts/UnitContext";
-import { SOURCE_LABELS, useDistanceMethodUi, type DistanceMethodProps } from "./DistanceMethodToggle";
+import { SOURCE_LABELS, DistancesReadOnlyNote, useDistanceMethodUi, type DistanceMethodProps } from "./DistanceMethodToggle";
 import { laneCostPerTon, minChargeBinds, TEXTBOOK_TRANSPORT_COSTS, type TransportCosts } from "@/lib/transportCosts";
 
 // jade-T15 — Chapter 9 JADE's Distances tab: single `distances.json` covering
@@ -229,7 +229,7 @@ export function jadeDistanceColumns(c: JadeDistanceColumnCtx): ColumnDef<MergedR
     {
       id: "source",
       header: HEADER.source,
-      term: "Override",
+      term: "Distance source",
       kind: "text",
       value: r => r.source ?? overrideSource(r.override),
       cell: r => r.source ?? overrideSource(r.override),
@@ -452,6 +452,7 @@ export function JadeDistancesTab({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col" data-testid="jade-distances-tab">
+      <DistancesReadOnlyNote canSwitch={!!method.toggle} />
       {method.note}
       {referenceCapable && referenceQuery.isError && (
         <p className="text-xs text-destructive mb-2" data-testid="jadedistances-reference-error">

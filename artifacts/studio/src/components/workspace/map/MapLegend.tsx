@@ -119,6 +119,8 @@ export interface MapLegendProps {
   inFlow?: boolean;
   /** QA-1 — the model's own entity names (Mine/Station on transport-coal); default is the Warehouse/Customer vocabulary. */
   modelId?: string;
+  /** MUX-18c (A9) — Output variant: whether any drawn marker is candidate-styled; false drops the Candidate row. Default true. */
+  hasCandidates?: boolean;
 }
 
 // Static overlay — status swatches + demand reference bubbles (Input) or
@@ -142,6 +144,7 @@ export function MapLegend({
   hasPlants = false,
   inFlow = false,
   modelId,
+  hasCandidates = true,
 }: MapLegendProps = {}) {
   const rootRef = useRef<HTMLDivElement>(null);
   useToastClearance(inFlow ? NO_REF : rootRef); // an in-flow legend sits in NetworkMap's stack, which handles clearance
@@ -163,7 +166,7 @@ export function MapLegend({
         ...(showWarehouseLayer && hasMine
           ? [{ key: "mine", testid: "legend-output-mine", svg: MINE_STAR_SVG, label: "Mine (fixed)" }]
           : []),
-        ...(showWarehouseLayer
+        ...(showWarehouseLayer && hasCandidates
           ? [{ key: "potential", testid: "legend-output-potential", svg: warehouseGlyph("outline", false, OUTPUT_POTENTIAL_STROKE), label: "Candidate" }]
           : []),
         ...(showWarehouseLayer
@@ -218,7 +221,7 @@ export function MapLegend({
       // without this its corner rect intercepts map clicks (swallowing a
       // "+ Add on map" pin drop near the corner). Only the collapse button
       // opts back in. MPR-6 (F30): it never dims under a tooltip.
-      className={`${inFlow ? "relative self-end" : `absolute bottom-4 ${corner === "br" ? "right-4" : "left-4"}`} ${collapsed ? "" : "bg-card border border-border rounded-md shadow p-2"} z-10 text-xs pointer-events-none w-fit max-w-[260px] flex flex-col items-start gap-2`}
+      className={`${inFlow ? "relative self-end" : `absolute bottom-5 ${corner === "br" ? "right-4" : "left-4"}`} ${collapsed ? "" : "bg-card border border-border rounded-md shadow p-2"} z-10 text-xs pointer-events-none w-fit max-w-[260px] flex flex-col items-start gap-2`}
       data-testid="map-legend"
     >
       <button
