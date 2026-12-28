@@ -5,7 +5,7 @@ export const HEADER = {
   latitude: "Latitude", longitude: "Longitude", zip: "ZIP", status: "Status",
   demand: "Demand", demandServed: "Demand served", flow: "Flow", distance: "Distance", distanceBand: "Distance band",
   capacity: "Capacity", costPerUnit: "Cost per unit", rate: "Rate", minimum: "Minimum", cost: "Cost", base: "Base",
-  override: "Override", utilization: "Utilization", share: "Share of demand", customersServed: "Customers served",
+  source: "Source", utilization: "Utilization", share: "Share of demand", customersServed: "Customers served",
   actualProduction: "Actual production", enabledCapacity: "Enabled capacity", products: "Products", total: "Total",
 } as const;
 export const HEADER_VALUES: ReadonlySet<string> = new Set(Object.values(HEADER));

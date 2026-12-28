@@ -38,54 +38,15 @@ describe("SuperAddRowDialog", () => {
     expect(options("super-add-status")).toEqual(["active", "forced_open", "inactive"]);
   });
 
-  it("Distances: To offers warehouses for a plant, customers for a warehouse; a new From clears an unreachable To", async () => {
-    render(<SuperAddRowDialog table="distanceOverrides" network={base} onAdd={vi.fn()} onCancel={vi.fn()} />);
-    expect(screen.getByRole("dialog", { name: "Add distance override" })).toBeInTheDocument();
-    await pickEntity("super-add-fromId", "Perth");
-    await userEvent.click(screen.getByTestId("super-add-toId"));
-    expect(screen.getAllByRole("option").map(o => o.textContent)).toEqual(["Allentown, PAW1"]);
-    await userEvent.click(screen.getByRole("option", { name: /Allentown/ }));
-    expect(screen.getByTestId("super-add-toId")).toHaveTextContent("Allentown, PA");
-    await pickEntity("super-add-fromId", "Allentown");
-    expect(screen.getByTestId("super-add-toId")).toHaveTextContent("Select…");
-    await userEvent.click(screen.getByTestId("super-add-toId"));
-    expect(screen.getAllByRole("option").map(o => o.textContent)).toEqual(["Dallas, TXC1"]);
-  });
-
-  it("F17: id fields are searchable pickers showing city names with the id as the quiet second line", async () => {
-    render(<SuperAddRowDialog table="distanceOverrides" network={base} onAdd={vi.fn()} onCancel={vi.fn()} />);
-    expect(document.querySelector("select#super-add-fromId")).toBeNull();
-    const from = screen.getByRole("combobox", { name: /From/ });
-    await userEvent.click(from);
-    expect(screen.getByText(/Allentown, PA/)).toBeInTheDocument();
-    expect(screen.getByText("W1")).toHaveClass("font-mono");
-    await userEvent.type(screen.getByPlaceholderText("Search"), "allen");
-    expect(screen.queryByText(/Perth/)).toBeNull();
-    await userEvent.click(screen.getByText(/Allentown, PA/));
-    expect(from).toHaveTextContent("Allentown, PA");
-    await userEvent.click(screen.getByRole("combobox", { name: /To/ }));
-    expect(screen.queryByText("W1")).toBeNull();
-  });
-
-  it("F17: the submitted row carries canonical ids, never city text", async () => {
-    const onAdd = vi.fn();
-    render(<SuperAddRowDialog table="distanceOverrides" network={base} onAdd={onAdd} onCancel={vi.fn()} />);
-    await pickEntity("super-add-fromId", "Allentown");
-    await pickEntity("super-add-toId", "Dallas");
-    await userEvent.type(screen.getByTestId("super-add-miles"), "100");
-    await userEvent.click(screen.getByTestId("super-add-confirm"));
-    expect(onAdd).toHaveBeenCalledWith({ fromId: "W1", toId: "C1", miles: 100 });
-  });
-
   it("a required picker left unchosen shows its error under it, tied by aria-describedby", async () => {
-    render(<SuperAddRowDialog table="distanceOverrides" network={base} onAdd={vi.fn()} onCancel={vi.fn()} />);
-    const from = screen.getByTestId("super-add-fromId");
-    expect(screen.queryByTestId("super-add-fromId-error")).toBeNull();
-    await userEvent.click(from);
+    render(<SuperAddRowDialog table="plantProducts" network={base} onAdd={vi.fn()} onCancel={vi.fn()} />);
+    const plant = screen.getByTestId("super-add-plantId");
+    expect(screen.queryByTestId("super-add-plantId-error")).toBeNull();
+    await userEvent.click(plant);
     await userEvent.keyboard("{Escape}");
-    expect(screen.getByTestId("super-add-fromId-error")).toHaveTextContent("Required.");
-    expect(from).toHaveAttribute("aria-invalid", "true");
-    expect(from).toHaveAttribute("aria-describedby", "super-add-fromId-error");
+    expect(screen.getByTestId("super-add-plantId-error")).toHaveTextContent("Required.");
+    expect(plant).toHaveAttribute("aria-invalid", "true");
+    expect(plant).toHaveAttribute("aria-describedby", "super-add-plantId-error");
   });
 
   it("a duplicate pair is shown inline and cannot be added", async () => {

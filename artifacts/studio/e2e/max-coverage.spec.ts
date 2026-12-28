@@ -52,7 +52,6 @@ import { chooseMenuItem, closePopover, fillTableFilter, readGroupedNumber } from
 // `objective: "coverage"` rationale (CH4OS).
 import { maxCoverageInputs } from "./helpers/maxCoverageInputs";
 import { waitForAutosave } from "./helpers/autosave";
-import { pickEntity } from "./helpers/entityPicker";
 
 const HEADER_TIMEOUT = 10_000;
 // ch4-2s-9 — widened from 120_000: a real CBC solve of this 26-warehouse/
@@ -119,11 +118,6 @@ async function solveViaUi(page: Page, id: string): Promise<MaxCoverageResult> {
   expect(after.result).not.toBeNull();
   expect(after.result!.status).toBe("optimal");
   return after.result!;
-}
-
-// DU-6.2 — no Save button: wait for the edit just made to autosave.
-async function saveViaHeader(page: Page): Promise<void> {
-  await waitForAutosave(page);
 }
 
 /** Locates the row whose FIRST cell (the entity-id column) is exactly
@@ -315,19 +309,26 @@ test.describe("Chapter 4 — Al's Athletics Max Coverage", () => {
       const otherOpenWh = afterDemand.details.openWarehouseIds!.find(w => w !== originWh)!;
       expect(otherOpenWh).toBeTruthy();
 
+      // MUX-8 (D-5): the Distances table is read-only and overrides arrive only through Import, so this
+      // step seeds the override straight into the saved inputs (the same write Import's apply performs),
+      // reloads, and checks the table shows it as an imported override.
+      const current = await (await page.request.get(`/api/scenarios/${id}`)).json();
+      const seeded = await page.request.patch(`/api/scenarios/${id}`, {
+        data: { inputs: { ...current.inputs, distanceOverrides: [{ fromId: otherOpenWh, toId: targetCustomer, distance: 1 }] } },
+      });
+      expect(seeded.status()).toBe(200);
+      await page.reload();
+      await expect(page.getByTestId("workspace-page")).toBeVisible({ timeout: HEADER_TIMEOUT });
       await page.getByTestId("sidebar-input-distances").click();
       await expect(page.getByTestId("distances-tab-toolbar")).toBeVisible({ timeout: HEADER_TIMEOUT });
-      await page.getByTestId("button-add-distance-row").click();
-      await pickEntity(page, "input-new-distance-from", otherOpenWh);
-      await pickEntity(page, "input-new-distance-to", targetCustomer);
-      await page.getByTestId("input-new-distance-value").fill("1");
-      // `button-add-distance-confirm`'s own handler commits the value
-      // draft synchronously before reading it (DistancesTab.tsx's
-      // `handleAddRow`), so a plain click reaches the write path with no
-      // separate blur required — this ADDS to the localInputs draft (does
-      // NOT PATCH immediately), so an explicit Save is still needed.
-      await page.getByTestId("button-add-distance-confirm").click();
-      await saveViaHeader(page);
+      await expect(page.getByTestId("button-add-distance-row")).toHaveCount(0);
+      await fillTableFilter(page, "from", otherOpenWh);
+      await fillTableFilter(page, "to", targetCustomer);
+      await closePopover(page);
+      await expect(page.getByTestId(`row-distance-${otherOpenWh}-${targetCustomer}`)).toContainText("Imported override", { timeout: HEADER_TIMEOUT });
+      await fillTableFilter(page, "from", "");
+      await fillTableFilter(page, "to", "");
+      await closePopover(page);
 
       const afterOverride = await solveViaUi(page, id);
       const reassigned = afterOverride.edges.find(e => e.toId === targetCustomer);
@@ -373,9 +374,9 @@ test.describe("Chapter 4 — Al's Athletics Max Coverage", () => {
       await page.getByTestId("sidebar-input-distances").click();
       await expect(page.getByTestId("distances-tab-toolbar")).toBeVisible({ timeout: HEADER_TIMEOUT });
       await fillTableFilter(page, "from", newWhCode);
-      const estimatedBadges = page.locator('[data-testid^="badge-distance-estimated-"]');
-      await expect(estimatedBadges.first()).toBeVisible({ timeout: HEADER_TIMEOUT });
-      expect(await estimatedBadges.count()).toBeGreaterThan(0);
+      const estimatedRows = page.locator('tr[data-testid^="row-distance-"]', { hasText: "Estimated" });
+      await expect(estimatedRows.first()).toBeVisible({ timeout: HEADER_TIMEOUT });
+      expect(await estimatedRows.count()).toBeGreaterThan(0);
       await fillTableFilter(page, "from", "");
       await closePopover(page);
 

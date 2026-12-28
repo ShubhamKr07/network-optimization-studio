@@ -738,36 +738,34 @@ describe("Workspace — Distances tab (B5.1)", () => {
     expect(screen.queryByTestId("button-save")).not.toBeInTheDocument();
   });
 
-  it("adding a row and saving PATCHes the new entry into inputs.distanceOverrides", async () => {
+  it("MUX-8: Clear Overrides confirms, then autosaves distanceOverrides: [] through the normal scenario update", async () => {
+    mockUseGetScenario.mockReturnValue({
+      data: { ...scenario, inputs: { ...pmedianInputs, distanceOverrides: [{ fromId: "CHI", toId: "C1", distance: 250 }, { fromId: "FILL0", toId: "C1", distance: 90 }] } },
+    } as unknown as ReturnType<typeof useGetScenario>);
     renderWorkspace();
     fireEvent.click(screen.getByTestId("sidebar-input-distances"));
-    fireEvent.click(screen.getByTestId("button-add-distance-row"));
-    await pickEntity("input-new-distance-from", "CHI");
-    await pickEntity("input-new-distance-to", "C1");
-    fireEvent.change(screen.getByTestId("input-new-distance-value"), { target: { value: "250" } });
-    fireEvent.click(screen.getByTestId("button-add-distance-confirm"));
+    expect(screen.getByTestId("row-distance-CHI-C1")).toHaveTextContent("Imported override");
+    fireEvent.click(screen.getByTestId("button-import-distances"));
+    fireEvent.click(screen.getByTestId("button-clear-overrides-distances"));
+    expect(screen.getByTestId("clear-overrides-count")).toHaveTextContent("Clear 2 distance overrides from this scenario?");
+    expect(mockPatchScenario).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByTestId("clear-overrides-confirm-button"));
 
     await waitFor(() => expect(mockPatchScenario).toHaveBeenCalledTimes(1));
     const args = await autosavedArgs();
     expect(args).toEqual({
       scenarioId: 1,
-      data: {
-        inputs: expect.objectContaining({
-          distanceOverrides: [{ fromId: "CHI", toId: "C1", distance: 250 }],
-        }),
-      },
+      data: { inputs: expect.objectContaining({ distanceOverrides: [] }) },
     });
   });
 
-  it("the grid's known-ids existence check is sourced from the loaded dataset (CHI/C1 resolve, no warning)", async () => {
+  it("the grid's known-ids existence check is sourced from the loaded dataset (CHI/C1 resolve, no warning)", () => {
+    mockUseGetScenario.mockReturnValue({
+      data: { ...scenario, inputs: { ...pmedianInputs, distanceOverrides: [{ fromId: "CHI", toId: "C1", distance: 250 }] } },
+    } as unknown as ReturnType<typeof useGetScenario>);
     renderWorkspace();
     fireEvent.click(screen.getByTestId("sidebar-input-distances"));
-    fireEvent.click(screen.getByTestId("button-add-distance-row"));
-    await pickEntity("input-new-distance-from", "CHI");
-    await pickEntity("input-new-distance-to", "C1");
-    fireEvent.change(screen.getByTestId("input-new-distance-value"), { target: { value: "250" } });
-    fireEvent.click(screen.getByTestId("button-add-distance-confirm"));
-
+    expect(screen.getByTestId("row-distance-CHI-C1")).toBeInTheDocument();
     expect(screen.queryByTestId("warning-unknown-from-CHI-C1")).not.toBeInTheDocument();
     expect(screen.queryByTestId("warning-unknown-to-CHI-C1")).not.toBeInTheDocument();
   });
@@ -1202,26 +1200,6 @@ describe("Workspace — transport-coal Mines/Stations/Lane costs tabs (Task 30)"
     expect(screen.queryByTestId("button-save")).not.toBeInTheDocument();
   });
 
-  it("adding a lane cost row and saving PATCHes the new entry into inputs.laneCostOverrides", async () => {
-    renderTransportWorkspace();
-    fireEvent.click(screen.getByTestId("sidebar-input-laneCosts"));
-    fireEvent.click(screen.getByTestId("button-add-lanecost-row"));
-    await pickEntity("input-new-lanecost-from", "CHI");
-    await pickEntity("input-new-lanecost-to", "C1");
-    fireEvent.change(screen.getByTestId("input-new-lanecost-value"), { target: { value: "250" } });
-    fireEvent.click(screen.getByTestId("button-add-lanecost-confirm"));
-
-    await waitFor(() => expect(mockPatchScenario).toHaveBeenCalledTimes(1));
-    const args = await autosavedArgs();
-    expect(args).toEqual({
-      scenarioId: 8,
-      data: {
-        inputs: expect.objectContaining({
-          laneCostOverrides: [{ fromId: "CHI", toId: "C1", cost: 250 }],
-        }),
-      },
-    });
-  });
 });
 
 // Task 11 — delivery-teaching-us's Delivery Costs tab. Mirrors the
@@ -3736,7 +3714,7 @@ describe("Workspace — Chen Input-Map parity + all gates (C4.13)", () => {
     await waitFor(() => expect(screen.getByTestId("autosave-status")).toHaveAttribute("data-status", "saved"));
 
     fireEvent.click(screen.getByTestId("sidebar-input-distances"));
-    expect(screen.getByTestId("badge-distance-estimated-aw-cn-1-C1")).toBeInTheDocument();
+    expect(screen.getByTestId("row-distance-aw-cn-1-C1")).toHaveTextContent("Estimated");
   });
 });
 

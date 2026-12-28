@@ -17,6 +17,7 @@ import { describeWriteError } from "@/lib/describeWriteError";
 import { superTableToFile } from "@/lib/superFiles";
 import { SuperTableUploadDialog } from "./SuperTableUploadDialog";
 import { SUPER_ADD_FORMS, superAddDisabledReason } from "./superAddForms";
+import { ClearOverridesConfirm } from "@/components/data-table/ClearOverridesConfirm";
 import { SuperAddRowDialog } from "./SuperAddRowDialog";
 
 const COUNT_NOUN: Record<SuperTable, string> = {
@@ -40,9 +41,11 @@ export interface SuperTableTabProps {
 export function SuperTableTab({ table, rows, onChange, onDelete, readOnly, options = {}, network }: SuperTableTabProps) {
   const items = useMemo<Item[]>(() => rows.map((r, i) => ({ r, i })), [rows]);
   const [adding, setAdding] = useState(false);
+  const [confirmingClear, setConfirmingClear] = useState(false);
+  const addTable = table === "distanceOverrides" ? null : table; // D-23: overrides arrive only through Import
   const networkActions = useContext(SuperNetworkActionsContext);
   const net = useMemo(() => ({ ...network, [table]: rows }) as SuperInputsLike, [network, table, rows]);
-  const addBlocked = readOnly ? READ_ONLY_TITLE : superAddDisabledReason(table, net);
+  const addBlocked = readOnly ? READ_ONLY_TITLE : addTable && superAddDisabledReason(addTable, net);
   const columns = superColumns(
     table, options, readOnly,
     (i, key, value) => onChange(rows.map((r, j) => (j === i ? { ...r, [key]: value } : r))),
@@ -91,21 +94,26 @@ export function SuperTableTab({ table, rows, onChange, onDelete, readOnly, optio
           // MPR-10b (F10): one Data menu (this table's Upload/Download + the whole network), then the primary Add.
           upload: (
             <SuperDataMenu network={networkActions}
-              tableFiles={{ table, uploadDisabledReason: readOnly ? READ_ONLY_TITLE : undefined, onUpload: setUploadFormat, onDownload: format => void handleDownload(format) }} />
+              tableFiles={{ table, uploadDisabledReason: readOnly ? READ_ONLY_TITLE : undefined, onUpload: setUploadFormat, onDownload: format => void handleDownload(format),
+                clearOverrides: !addTable ? { count: rows.length, onSelect: () => setConfirmingClear(true) } : undefined }} />
           ),
-          add: (
+          add: !addTable ? undefined : (
             <span className="flex items-center gap-2">
               <Button size="sm" variant="outline" disabled={addBlocked !== null} title={addBlocked ?? undefined}
                 data-testid={`super-${table}-add`} onClick={() => setAdding(true)}>
-                {SUPER_ADD_FORMS[table].label}
+                {SUPER_ADD_FORMS[addTable].label}
               </Button>
               {addBlocked && !readOnly && <span className="text-xs text-muted-foreground" data-testid={`super-${table}-add-reason`}>{addBlocked}</span>}
             </span>
           ),
         }}
       />
-      {adding && (
-        <SuperAddRowDialog table={table} network={net}
+      {confirmingClear && (
+        <ClearOverridesConfirm count={rows.length} onCancel={() => setConfirmingClear(false)}
+          onConfirm={() => { setConfirmingClear(false); onChange([]); }} />
+      )}
+      {adding && addTable && (
+        <SuperAddRowDialog table={addTable} network={net}
           onAdd={row => { onChange([...rows, row]); setAdding(false); }}
           onCancel={() => setAdding(false)} />
       )}

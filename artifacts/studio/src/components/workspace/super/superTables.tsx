@@ -2,9 +2,9 @@ import type { ComponentProps } from "react";
 import { Input } from "@/components/ui/input";
 import { useCellLabel } from "@/components/data-table/cellLabel";
 import type { ColumnDef } from "@/components/data-table/types";
-import { DeleteRowButton, DemandCell, DraftNumberInput, READ_ONLY_TITLE, StatusToggle } from "@/components/data-table/entityCells";
+import { DeleteRowButton, DemandCell, DraftNumberInput, overrideSource, READ_ONLY_TITLE, StatusToggle } from "@/components/data-table/entityCells";
 import { PlaceCell } from "@/components/data-table/PlaceCell";
-import { formatQuantity } from "@/components/data-table/formatCell";
+import { formatDistance, formatQuantity } from "@/components/data-table/formatCell";
 import { HEADER } from "@/components/data-table/vocabulary";
 import type { SuperTable } from "@/lib/superNetwork";
 import { superRowKey } from "@/lib/superFiles";
@@ -18,8 +18,6 @@ export type Row = Record<string, unknown>;
 export type Item = { r: Row; i: number };
 export interface SuperOptions {
   productIds?: string[]; plantIds?: string[]; customerIds?: string[];
-  /** distanceOverrides only: plant + warehouse ids / warehouse + customer ids. */
-  fromIds?: string[]; toIds?: string[];
   /** id -> display name (product name, "City, ST"); the select lists names with the ID as a hint. */
   labels?: Record<string, string>;
 }
@@ -52,8 +50,8 @@ export const SPECS: Record<SuperTable, Spec[]> = {
     { key: "demand", kind: "number" },
   ],
   distanceOverrides: [
-    { key: "fromId", kind: "select", options: "fromIds" },
-    { key: "toId", kind: "select", options: "toIds" },
+    { key: "fromId", kind: "text" },
+    { key: "toId", kind: "text" },
     { key: "miles", kind: "number" },
   ],
 };
@@ -88,6 +86,17 @@ export function superColumns(
   remove: (item: Item) => void,
 ): ColumnDef<Item>[] {
   const tid = (it: Item, col: string) => `super-${table}-${superRowKey(table, it.r)}-${col}`;
+  // MUX-8 (D-23): distance overrides are import-only — plain text, no editor and no per-row delete (Clear Overrides is the only removal).
+  if (table === "distanceOverrides") {
+    const name = (id: unknown) => { const l = o.labels?.[String(id)]; return l ? `${l} · ${id}` : String(id ?? ""); };
+    return [
+      { id: "fromId", header: HEADERS.fromId, kind: "reference", value: it => String(it.r.fromId ?? ""), cell: it => name(it.r.fromId) },
+      { id: "toId", header: HEADERS.toId, kind: "reference", value: it => String(it.r.toId ?? ""), cell: it => name(it.r.toId) },
+      { id: "miles", header: HEADERS.miles, kind: "distance", unit: UNIT.miles, filter: false, value: it => (it.r.miles as number) ?? null, cell: it => formatDistance(it.r.miles as number),
+        cellTestId: it => `cell-${tid(it, "miles")}` },
+      { id: "source", header: HEADER.source, kind: "text", filter: false, value: () => overrideSource({}), cell: () => overrideSource({}) },
+    ];
+  }
   const cols: ColumnDef<Item>[] = SPECS[table].map((s): ColumnDef<Item> => {
     const base = { id: s.key, header: HEADERS[s.key], value: (it: Item) => (it.r[s.key] as string | number | null) ?? null, cellTestId: (it: Item) => `cell-${tid(it, s.key)}` };
     if (s.kind === "number") {

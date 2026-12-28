@@ -2,6 +2,7 @@ import { createContext, useState } from "react";
 import { ChevronDown } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { NO_OVERRIDES_REASON } from "@/components/data-table/ClearOverridesConfirm";
 import type { DownloadFormat } from "@/components/data-table/DownloadMenu";
 
 // MPR-10b (F10) — the Super Model's one "Data ▾" menu. It replaces the loose
@@ -25,6 +26,8 @@ export interface SuperTableFileActions {
   uploadDisabledReason?: string;
   onUpload: (format: DownloadFormat) => void;
   onDownload: (format: DownloadFormat) => void;
+  /** MUX-8 (D-19/D-23) — "Clear Overrides", only on the distance-overrides table. `count` saved rows. */
+  clearOverrides?: { count: number; onSelect: () => void };
 }
 
 const FORMATS: Array<{ format: DownloadFormat; label: string }> = [
@@ -80,6 +83,15 @@ export function SuperDataMenu({ network, tableFiles }: { network: SuperNetworkAc
               ids={{ csv: `super-${t}-upload-csv`, json: `super-${t}-upload-json`, xlsx: `super-${t}-upload-xlsx` }} />
             <FormatRow label="Export" onPick={close(tableFiles.onDownload)}
               ids={{ csv: `super-${t}-download-csv`, json: `super-${t}-download-json`, xlsx: `super-${t}-download-xlsx` }} />
+            {tableFiles.clearOverrides && (
+              <button type="button" data-testid={`super-${t}-clear-overrides`}
+                disabled={tableFiles.uploadDisabledReason != null || tableFiles.clearOverrides.count === 0}
+                title={tableFiles.uploadDisabledReason ?? (tableFiles.clearOverrides.count === 0 ? NO_OVERRIDES_REASON : undefined)}
+                onClick={close(tableFiles.clearOverrides.onSelect)}
+                className="block w-full rounded px-2 py-1 text-left text-xs hover:bg-muted disabled:cursor-not-allowed disabled:opacity-50">
+                Clear Overrides
+              </button>
+            )}
           </div>
         )}
         {network && (

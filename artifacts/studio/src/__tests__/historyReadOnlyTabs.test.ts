@@ -17,10 +17,8 @@ const INPUT_TAB_HISTORY_PROP: Record<string, "readOnly" | "disabled"> = {
   WarehousesTab: "disabled", // warehouses + refineries mounts (pre-existing)
   CustomersTab: "disabled", // pre-existing
   TransportCostsTab: "disabled", // pre-existing
-  DistancesTab: "readOnly", // SCU-2.P4.3
-  LegDistancesTab: "readOnly", // SCU-2.P4.4
-  JadeDistancesTab: "readOnly", // SCU-2.P4.5
-  LaneCostsTab: "readOnly", // SCU-2.P4.6
+  // MUX-8 (D-5): Distances, Leg distances, JADE distances and Lane costs are read-only tables with no editable cell,
+  // so they no longer take the history flag (the Import menu is disabled in history by `inputDisabledReason`).
   DeliveryCostsTab: "readOnly", // SCU-2.P4.7
   CapabilityMatrixTab: "readOnly", // SCU-2.P4.9
   PlantsTab: "readOnly", // SCU-2.P4.12

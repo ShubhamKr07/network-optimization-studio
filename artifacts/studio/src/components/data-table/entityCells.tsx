@@ -7,8 +7,6 @@
 import { useId, useState } from "react";
 import { X } from "lucide-react";
 import { Input } from "@/components/ui/input";
-import type { CanonicalUnit } from "@workspace/units";
-import { useDistanceDraft } from "@/hooks/useDistanceDraft";
 import { FormattedNumberInput } from "./FormattedNumberInput";
 import { useCellLabel } from "./cellLabel";
 
@@ -200,52 +198,8 @@ export function DemandCell({
   );
 }
 
-/** A distance (or distance-valued cost) cell: `useDistanceDraft` once per row
- * instance. Every row already holds a real value and an invalid draft is
- * simply never committed. Shared by the Lane costs and Leg distances tabs. */
-export function DistanceValueCell({
-  canonicalUnit,
-  currentValue,
-  resetKey,
-  onCommitValid,
-  inputTestId,
-  readOnly,
-}: {
-  canonicalUnit: CanonicalUnit | null;
-  currentValue: number;
-  resetKey: unknown;
-  onCommitValid: (canonicalValue: number) => void;
-  inputTestId: string;
-  readOnly: boolean;
-}) {
-  const label = useCellLabel();
-  const draft = useDistanceDraft({
-    canonicalUnit,
-    value: currentValue,
-    resetKey,
-    presentation: "grouped",
-    onCommit: v => {
-      if (Number.isFinite(v) && v > 0) onCommitValid(v);
-    },
-  });
-  return (
-    <Input
-      type="text"
-      inputMode="decimal"
-      min={0}
-      value={draft.text}
-      disabled={readOnly || draft.disabled}
-      title={readOnly ? READ_ONLY_TITLE : undefined}
-      onChange={e => draft.onChange(e.target.value)}
-      onFocus={draft.onFocus}
-      onBlur={draft.commit}
-      onKeyDown={e => {
-        if (e.key === "Enter") draft.commit();
-        else if (e.key === "Escape") draft.discard();
-      }}
-      aria-label={label}
-      className="h-7 text-xs w-[13ch] text-right tabular-nums"
-      data-testid={inputTestId}
-    />
-  );
-}
+/** MUX-8 (D-5) — where a distance-table row's number comes from. The tables are read-only: a saved override is
+ * "Imported override" (or "Estimated" when the backend filled it in), anything else is the model's own matrix. */
+export type DistanceSource = "Textbook" | "Road" | "Haversine" | "Imported override" | "Estimated";
+export const overrideSource = (o?: { estimated?: boolean }): DistanceSource =>
+  !o ? "Textbook" : o.estimated ? "Estimated" : "Imported override";

@@ -4023,9 +4023,6 @@ export function Workspace({ modelId, userEmail, writeLimitBytes = MAX_IMPORT_BYT
               if (!isBrowsingHistoryNow) setLocalInputs(prev => (prev ? { ...prev, ...patch } : prev));
             }}
             readOnly={isBrowsingHistoryNow}
-            plantIds={idsOf("plants")}
-            warehouseIds={idsOf("warehouses")}
-            customerIds={idsOf("customers")}
             labels={superLabels}
             network={localInputs as SuperInputsLike}
           />
@@ -4066,15 +4063,11 @@ export function Workspace({ modelId, userEmail, writeLimitBytes = MAX_IMPORT_BYT
       if (!dataset || !localInputs) return <span className="text-muted-foreground" data-testid="tab-content-loading">Loading…</span>;
       return (
         <DistancesTab
-          readOnly={isBrowsingHistoryNow}
           canonicalUnit={canonicalUnit}
           distanceOverrides={distanceOverridesFromInputs(localInputs)}
           warehouseIds={knownWarehouseIds(dataset, localInputs)}
           customerIds={knownCustomerIds(dataset, localInputs)}
-          onChange={next => {
-            track("distance override set", { scenario_id: currentScenario?.id, model_id: modelId });
-            updateInputsField("distanceOverrides", next);
-          }}
+          onChange={next => updateInputsField("distanceOverrides", next)}
           scenarioId={currentScenario?.id}
           onImportApplied={handleImportApplied}
           focusEntityId={focusEntityId}
@@ -4108,16 +4101,12 @@ export function Workspace({ modelId, userEmail, writeLimitBytes = MAX_IMPORT_BYT
       if (!dataset || !localInputs) return <span className="text-muted-foreground" data-testid="tab-content-loading">Loading…</span>;
       return (
         <LegDistancesTab
-          readOnly={isBrowsingHistoryNow}
           canonicalUnit={canonicalUnit}
           distanceOverrides={distanceOverridesFromInputs(localInputs)}
           mineIds={knownGoldMineIds(dataset)}
           refineryIds={knownGoldRefineryIds(dataset, localInputs)}
           customerIds={knownGoldCustomerIds(dataset, localInputs)}
-          onChange={next => {
-            track("distance override set", { scenario_id: currentScenario?.id, model_id: modelId });
-            updateInputsField("distanceOverrides", next);
-          }}
+          onChange={next => updateInputsField("distanceOverrides", next)}
           scenarioId={currentScenario?.id}
           onImportApplied={handleImportApplied}
           focusEntityId={focusEntityId}
@@ -4143,16 +4132,12 @@ export function Workspace({ modelId, userEmail, writeLimitBytes = MAX_IMPORT_BYT
       if (!dataset || !localInputs) return <span className="text-muted-foreground" data-testid="tab-content-loading">Loading…</span>;
       return (
         <JadeDistancesTab
-          readOnly={isBrowsingHistoryNow}
           canonicalUnit={canonicalUnit}
           distanceOverrides={jadeDistanceOverridesFromInputs(localInputs)}
           plantIds={knownJadePlantIds(dataset, localInputs)}
           warehouseIds={knownWarehouseIds(dataset, localInputs)}
           customerIds={knownCustomerIds(dataset, localInputs)}
-          onChange={next => {
-            track("distance override set", { scenario_id: currentScenario?.id, model_id: modelId });
-            updateInputsField("distanceOverrides", next);
-          }}
+          onChange={next => updateInputsField("distanceOverrides", next)}
           scenarioId={currentScenario?.id}
           onImportApplied={handleImportApplied}
           focusEntityId={focusEntityId}
@@ -4196,7 +4181,6 @@ export function Workspace({ modelId, userEmail, writeLimitBytes = MAX_IMPORT_BYT
       if (!dataset || !localInputs) return <span className="text-muted-foreground" data-testid="tab-content-loading">Loading…</span>;
       return (
         <LaneCostsTab
-          readOnly={isBrowsingHistoryNow}
           canonicalUnit={canonicalUnit}
           laneCostOverrides={laneCostOverridesFromInputs(localInputs)}
           mineIds={knownMineIds(dataset, localInputs)}

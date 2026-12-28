@@ -143,3 +143,52 @@ test.describe("MUX-7 Add Entities", () => {
     await expect(page.getByTestId("button-add-entities")).toHaveCount(0);
   });
 });
+
+test.describe("MUX-8 read-only distance tables", () => {
+  test("a saved override is shown (Source: Imported override) with no editor; Clear Overrides counts, cancels, then clears and survives a reload", async ({ page }) => {
+    test.setTimeout(90_000);
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await register(page, "mux8");
+    const ds = await (await page.request.get("/api/dataset?modelId=p-median-us")).json();
+    const wh = ds.warehouses[0].id as string;
+    const cust = ds.customers[0].id as string;
+    const res = await page.request.post("/api/scenarios", {
+      data: { name: "E2E mux8", modelId: "p-median-us", inputs: { ...SOLVED_MODEL_INPUTS["p-median-us"], distanceOverrides: [{ fromId: wh, toId: cust, distance: 321 }] } },
+    });
+    expect(res.status(), await res.text()).toBe(201);
+    const id = String((await res.json()).id);
+    try {
+      await page.goto(`/chapter-3?scenario=${id}`);
+      await expect(page.getByTestId("workspace-page")).toBeVisible({ timeout: T });
+      await page.getByTestId("sidebar-input-distances").click();
+      await expect(page.getByTestId("distances-tab")).toBeVisible({ timeout: T });
+      await expect(page.getByTestId("button-add-distance-row")).toHaveCount(0);
+      await expect(page.locator('[data-testid^="input-distance-"]')).toHaveCount(0);
+      const row = page.getByTestId(`row-distance-${wh}-${cust}`);
+      await page.getByRole("searchbox", { name: /Search/ }).fill(cust);
+      await expect(row).toContainText("Imported override", { timeout: T });
+
+      // Cancel changes nothing.
+      await page.getByTestId("button-import-distances").click();
+      await page.getByTestId("button-clear-overrides-distances").click();
+      await expect(page.getByTestId("clear-overrides-count")).toHaveText("Clear 1 distance override from this scenario?");
+      await page.getByTestId("clear-overrides-cancel").click();
+      expect((await (await page.request.get(`/api/scenarios/${id}`)).json()).inputs.distanceOverrides).toHaveLength(1);
+
+      // Confirm clears, saved through the normal scenario update, and the row falls back to Textbook.
+      await page.getByTestId("button-import-distances").click();
+      await page.getByTestId("button-clear-overrides-distances").click();
+      await page.getByTestId("clear-overrides-confirm-button").click();
+      await expect
+        .poll(async () => (await (await page.request.get(`/api/scenarios/${id}`)).json()).inputs.distanceOverrides, { timeout: T })
+        .toEqual([]);
+      await page.reload();
+      await page.getByTestId("sidebar-input-distances").click();
+      await page.getByTestId("button-import-distances").click();
+      await expect(page.getByTestId("button-clear-overrides-distances")).toBeDisabled();
+      await expect(page.getByTestId("button-clear-overrides-distances")).toHaveAttribute("title", "No overrides to clear");
+    } finally {
+      await page.request.delete(`/api/scenarios/${id}`);
+    }
+  });
+});

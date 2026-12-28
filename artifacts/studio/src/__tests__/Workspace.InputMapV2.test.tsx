@@ -232,7 +232,7 @@ describe("Workspace — Input Map v2 autosave reconciliation + estimate toast (T
   // T10 — bridges this file's own "adopts the RESPONSE inputs" assertion with DistancesTab's own already-tested
   // "Estimated chip" rendering: that the exact distanceOverrides row the autosave ack adopts is what DistancesTab
   // (Workspace.tsx's real prop wiring, not a hand-built fixture) goes on to render with the chip.
-  it("after the autosave adopts an estimated-distance response, switching to the Distances tab shows the Estimated chip on that row", async () => {
+  it("after the autosave adopts an estimated-distance response, switching to the Distances tab shows Source Estimated on that row", async () => {
     mockNormalizerResponse();
     renderWorkspace();
     fireEvent.click(screen.getByTestId("sidebar-input-input-map"));
@@ -245,7 +245,7 @@ describe("Workspace — Input Map v2 autosave reconciliation + estimate toast (T
 
     fireEvent.click(screen.getByTestId("sidebar-input-distances"));
     expect(screen.getByTestId("distances-tab")).toBeInTheDocument();
-    expect(screen.getByTestId(`badge-distance-estimated-${newId}-C1`)).toBeInTheDocument();
+    expect(screen.getByTestId(`row-distance-${newId}-C1`)).toHaveTextContent("Estimated");
   });
 });
 

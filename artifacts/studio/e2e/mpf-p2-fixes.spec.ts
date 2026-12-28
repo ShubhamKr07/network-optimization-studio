@@ -364,24 +364,6 @@ test.describe("MPF-6 — table scroll cue and row-aware names", () => {
     }
   });
 
-  test("N1: ch3 Distances override inputs each have a distinct accessible name", async ({ page }) => {
-    test.setTimeout(60_000);
-    await page.setViewportSize({ width: 1440, height: 900 });
-    await registerAndGoHome(page);
-    const id = await createModelScenario(page, "p-median-us");
-    try {
-      await page.goto(`/chapter-3?scenario=${id}`);
-      await expect(page.getByTestId("workspace-page")).toBeVisible({ timeout: 10_000 });
-      await page.getByTestId("sidebar-input-distances").click();
-      const inputs = page.locator('[data-testid^="input-distance-"]');
-      await expect(inputs).toHaveCount(100, { timeout: 15_000 });
-      const names = await inputs.evaluateAll(els => els.map(e => e.getAttribute("aria-label") ?? ""));
-      expect(names.every(n => n.length > 0)).toBe(true);
-      expect(new Set(names).size).toBe(100);
-    } finally {
-      await page.request.delete(`/api/scenarios/${id}`);
-    }
-  });
 });
 
 async function savedInputs(page: Page, id: string | number): Promise<Record<string, any>> {
@@ -390,78 +372,33 @@ async function savedInputs(page: Page, id: string | number): Promise<Record<stri
   return (await r.json()).inputs;
 }
 
-/** Opens `addBtn`'s form and asserts it sits within 80 px under the button, not under the table's last row. */
-async function openFormUnderButton(page: Page, btn: string, form: string): Promise<void> {
-  const b = (await page.getByTestId(btn).boundingBox())!;
-  await page.getByTestId(btn).click();
-  const f = (await page.getByTestId(form).boundingBox())!;
-  expect(f.y).toBeGreaterThanOrEqual(b.y + b.height - 1);
-  expect(f.y - (b.y + b.height)).toBeLessThanOrEqual(80);
-}
-
-test.describe("MPF-7 — add-override forms use named pickers", () => {
-  const cases = [
-    { name: "ch3 Distances", model: "p-median-us", path: "/chapter-3", sidebar: "sidebar-input-distances", key: "distanceOverrides", prefix: "distance", fromSearch: "Alle", toSearch: "Dal", value: "321" },
-    { name: "ch9 JADE Distances", model: "two-echelon-jade-us", path: "/chapter-9/jade", sidebar: "sidebar-input-distances", key: "distanceOverrides", prefix: "jadedistance", fromSearch: "Ashland", toSearch: "Los Angeles", value: "321" },
-    { name: "ch5 transport Lane costs", model: "transport-coal", path: "/chapter-5/transport", sidebar: "sidebar-input-laneCosts", key: "laneCostOverrides", prefix: "lanecost", fromSearch: "Pikeville", toSearch: "Los Angeles", value: "7" },
-  ];
-  for (const c of cases) {
-    test(`F17: ${c.name} form opens under its button, shows city names with the id below, and saves canonical ids`, async ({ page }) => {
-      test.setTimeout(90_000);
-      await page.setViewportSize({ width: 1440, height: 900 });
-      await registerAndGoHome(page);
-      const id = await createModelScenario(page, c.model);
-      try {
-        await page.goto(`${c.path}?scenario=${id}`);
-        await expect(page.getByTestId("workspace-page")).toBeVisible({ timeout: 10_000 });
-        await page.getByTestId(c.sidebar).click();
-        await openFormUnderButton(page, `button-add-${c.prefix}-row`, `add-${c.prefix}-row-form`);
-        // Search lists the city with its id as the quiet mono line.
-        await page.getByTestId(`input-new-${c.prefix}-from`).click();
-        await page.locator("[data-radix-popper-content-wrapper] [cmdk-input]").fill(c.fromSearch);
-        const first = page.locator("[data-radix-popper-content-wrapper] [cmdk-item]").first();
-        await expect(first).toContainText(c.fromSearch);
-        await expect(first.locator(".font-mono")).toBeVisible();
-        await page.keyboard.press("Escape");
-        await expect(page.locator("[data-radix-popper-content-wrapper]")).toHaveCount(0);
-        const from = await pickEntity(page, `input-new-${c.prefix}-from`, c.fromSearch);
-        const to = await pickEntity(page, `input-new-${c.prefix}-to`, c.toSearch);
-        await page.getByTestId(`input-new-${c.prefix}-value`).fill(c.value);
-        await autosaved(page, () => page.getByTestId(`button-add-${c.prefix}-confirm`).click());
-        const fromId = from.split("\n").pop()!.trim();
-        const toId = to.split("\n").pop()!.trim();
-        const rows = (await savedInputs(page, id))[c.key] as { fromId: string; toId: string }[];
-        expect(rows.some(r => r.fromId === fromId && r.toId === toId), JSON.stringify({ rows, fromId, toId })).toBe(true);
-      } finally {
-        await page.request.delete(`/api/scenarios/${id}`);
-      }
-    });
-  }
-
+test.describe("MPF-7 — Super add dialogs use named pickers", () => {
+  // MUX-8 (D-5, D-23): the three override add forms and Super's distance Add are gone, so the F17 picker
+  // behaviour is now proven on Super's "Add capability" dialog, which uses the same EntityPicker.
   test("F17: Super's add dialog uses searchable pickers (keyboard-only works, popover stacks above the dialog)", async ({ page }) => {
     test.setTimeout(90_000);
     await page.setViewportSize({ width: 1440, height: 900 });
     await registerAndGoHome(page);
     const id = await createModelScenario(page, "super-model");
-    // Free one pair so the add is not a duplicate: drop wh-2 -> customer-3 (Chicago) from the draft.
+    // Free one pair so the add is not a duplicate: drop plant-2 x product-1 from the draft.
     const sample = JSON.parse(fs.readFileSync(SUPER_SAMPLE_PATH, "utf8"));
-    sample.distanceOverrides = sample.distanceOverrides.filter((o: { fromId: string; toId: string }) => !(o.fromId === "wh-2" && o.toId === "customer-3"));
+    sample.plantProducts = sample.plantProducts.filter((r: { plantId: string; productId: string }) => !(r.plantId === "plant-2" && r.productId === "product-1"));
     const imp = await page.request.post(`/api/scenarios/${id}/network/import?mode=replace`, { data: sample });
     expect(imp.status(), await imp.text()).toBe(200);
     try {
       await page.goto(`/super-model?scenario=${id}`);
       await expect(page.getByTestId("workspace-page")).toBeVisible({ timeout: 10_000 });
-      await page.getByTestId("sidebar-input-distances").click();
-      await page.getByTestId("super-distanceOverrides-add").click();
+      await page.getByTestId("sidebar-input-plantProducts").click();
+      await page.getByTestId("super-plantProducts-add").click();
       const dialog = page.getByTestId("super-add-dialog");
       await expect(dialog).toBeVisible();
-      await expect(dialog.locator("select#super-add-fromId")).toHaveCount(0);
+      await expect(dialog.locator("select#super-add-plantId")).toHaveCount(0);
       // Pointer: the list shows a city with its id below, typing narrows it.
-      await page.getByTestId("super-add-fromId").click();
-      await page.locator("[data-radix-popper-content-wrapper] [cmdk-input]").fill("New York");
+      await page.getByTestId("super-add-plantId").click();
+      await page.locator("[data-radix-popper-content-wrapper] [cmdk-input]").fill("Dayton");
       const opt = page.locator("[data-radix-popper-content-wrapper] [cmdk-item]").first();
-      await expect(opt).toContainText("New York City");
-      await expect(opt.locator(".font-mono")).toHaveText("wh-2");
+      await expect(opt).toContainText("Dayton");
+      await expect(opt.locator(".font-mono")).toHaveText("plant-2");
       // The popover renders above the dialog: the element at its centre belongs to the popover.
       const box = (await page.locator("[data-radix-popper-content-wrapper] [cmdk-root]").boundingBox())!;
       const topmostInPopover = await page.evaluate(({ x, y }) => !!document.elementFromPoint(x, y)?.closest("[cmdk-root]"), { x: box.x + box.width / 2, y: box.y + box.height / 2 });
@@ -470,25 +407,26 @@ test.describe("MPF-7 — add-override forms use named pickers", () => {
       await expect(page.locator("[data-radix-popper-content-wrapper]")).toHaveCount(0);
       await expect(dialog).toBeVisible(); // Escape closes the popover first, not the dialog
       // Keyboard only: Enter on the trigger, type, ArrowDown, Enter.
-      const fromTrigger = page.getByTestId("super-add-fromId");
-      await fromTrigger.focus();
+      const plantTrigger = page.getByTestId("super-add-plantId");
+      await plantTrigger.focus();
       await page.keyboard.press("Enter");
-      await page.keyboard.type("New York");
+      await page.keyboard.type("Dayton");
       await page.keyboard.press("ArrowDown");
       await page.keyboard.press("Enter");
-      await expect(fromTrigger).toHaveText(/New York City/);
+      await expect(plantTrigger).toHaveText(/Dayton/);
       await expect(page.locator("[data-radix-popper-content-wrapper]")).toHaveCount(0);
-      const toTrigger = page.getByTestId("super-add-toId");
-      await toTrigger.focus();
+      const productTrigger = page.getByTestId("super-add-productId");
+      await productTrigger.focus();
       await page.keyboard.press("Enter");
-      await page.keyboard.type("Chicago");
+      await page.keyboard.type("product-1");
       await page.keyboard.press("ArrowDown");
       await page.keyboard.press("Enter");
-      await expect(toTrigger).toHaveText(/Chicago/);
-      await dialog.getByTestId("super-add-miles").fill("654");
+      await expect(productTrigger).toHaveText(/Product Family 1/);
+      await dialog.getByTestId("super-add-capacity").fill("654");
+      await dialog.getByTestId("super-add-costPerUnit").fill("2");
       await autosaved(page, () => dialog.getByTestId("super-add-confirm").click());
-      const rows = (await savedInputs(page, id)).distanceOverrides as { fromId: string; toId: string; miles: number }[];
-      expect(rows.find(r => r.fromId === "wh-2" && r.toId === "customer-3")?.miles).toBe(654);
+      const rows = (await savedInputs(page, id)).plantProducts as { plantId: string; productId: string; capacity: number }[];
+      expect(rows.find(r => r.plantId === "plant-2" && r.productId === "product-1")?.capacity).toBe(654);
       // A 100-customer list scrolls with the mouse wheel inside the modal dialog (the dialog's scroll lock must not eat it).
       await page.getByTestId("sidebar-input-demand").click();
       await page.getByTestId("super-demand-add").click();

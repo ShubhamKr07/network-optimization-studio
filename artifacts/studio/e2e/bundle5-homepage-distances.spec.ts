@@ -226,16 +226,11 @@ test.describe("Bundle 5 — Distances pagination + global filter", () => {
       const isolatedRow = page.getByTestId(`row-distance-${warehouseIds[0]}-${toFilterId}`);
       await expect(isolatedRow).toBeVisible();
 
-      // This override was seeded via the scenario-creation API. What this
-      // proves is the merge itself: the override's distance (126, i.e.
-      // 100+26) renders in the editable Override input, alongside a real,
-      // DIFFERENT base value in the read-only Base column of the SAME row.
-      await expect(page.getByTestId(`input-distance-${warehouseIds[0]}-${toFilterId}`)).toHaveValue("126");
-      const baseValue = (await isolatedRow.locator("td").nth(2).textContent())?.trim();
-      expect(baseValue).toBeTruthy();
-      expect(baseValue).not.toBe("—");
-      expect(baseValue).not.toBe("unavailable");
-      expect(baseValue).not.toBe("126");
+      // MUX-8 (D-5): the table is read-only. The seeded override (126, i.e. 100+26)
+      // wins over the matrix value and the row's Source says so; no input exists.
+      await expect(page.getByTestId(`input-distance-${warehouseIds[0]}-${toFilterId}`)).toHaveCount(0);
+      await expect(isolatedRow.locator("td").nth(2)).toHaveText("126");
+      await expect(isolatedRow.locator("td").nth(3)).toHaveText("Imported override");
     } finally {
       await page.request.delete(`/api/scenarios/${scenarioId}`);
     }

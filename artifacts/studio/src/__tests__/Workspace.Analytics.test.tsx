@@ -132,7 +132,6 @@ vi.mock("@workspace/api-client-react", () => ({
 
 import { Workspace } from "@/pages/Workspace";
 import { useGetSolveJob, useGetScenario, useListScenarios } from "@workspace/api-client-react";
-import { pickEntity } from "@/__tests__/helpers/pickEntity";
 
 const mockUseGetSolveJob = vi.mocked(useGetSolveJob);
 const mockUseGetScenario = vi.mocked(useGetScenario);
@@ -272,25 +271,6 @@ describe("Workspace — analytics: override edits (POSTHOG-6)", () => {
       expect(mockTrack).toHaveBeenCalledWith(
         "override edited",
         expect.objectContaining({ entity: "customers", field: "demand", model_id: "p-median-us" }),
-      ),
-    );
-  });
-});
-
-describe("Workspace — analytics: distance override set (POSTHOG-6)", () => {
-  it("tracks 'distance override set' when a distance override is entered", async () => {
-    renderWorkspace();
-    fireEvent.click(screen.getByTestId("sidebar-input-distances"));
-    fireEvent.click(screen.getByTestId("button-add-distance-row"));
-    await pickEntity("input-new-distance-from", "CHI");
-    await pickEntity("input-new-distance-to", "C1");
-    fireEvent.change(screen.getByTestId("input-new-distance-value"), { target: { value: "500" } });
-    fireEvent.click(screen.getByTestId("button-add-distance-confirm"));
-
-    await waitFor(() =>
-      expect(mockTrack).toHaveBeenCalledWith(
-        "distance override set",
-        expect.objectContaining({ model_id: "p-median-us", scenario_id: 1 }),
       ),
     );
   });

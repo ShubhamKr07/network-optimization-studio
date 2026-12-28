@@ -1,23 +1,17 @@
-import { useMemo, useRef, useState, type ReactNode } from "react";
+import { useMemo, type ReactNode } from "react";
 import { AlertTriangle } from "lucide-react";
 import type { Scenario } from "@workspace/api-client-react";
 import { useGetReferenceDistances, getGetReferenceDistancesQueryKey } from "@workspace/api-client-react";
 import type { CanonicalUnit } from "@workspace/units";
-import { Input } from "@/components/ui/input";
-import { EntityPicker, pickerOptions } from "@/components/data-table/EntityPicker";
-import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import { DataTable } from "@/components/data-table/DataTable";
 import type { ColumnDef } from "@/components/data-table/types";
-import { DeleteRowButton, READ_ONLY_TITLE } from "@/components/data-table/entityCells";
-import { useCellLabel } from "@/components/data-table/cellLabel";
+import { overrideSource } from "@/components/data-table/entityCells";
 import { formatDistance } from "@/components/data-table/formatCell";
 import { HEADER } from "@/components/data-table/vocabulary";
 import { useEntityFileMenus } from "@/components/data-table/useEntityFileMenus";
 import { EntityIdCell } from "@/components/tables/EntityIdCell";
 import { useDisplayUnit } from "@/contexts/UnitContext";
-import { useDistanceDraft } from "@/hooks/useDistanceDraft";
-import { stripGrouping } from "@/lib/formatDistanceDisplay";
 
 export interface DistanceOverride {
   fromId: string;
@@ -105,103 +99,11 @@ interface DistancesTabProps {
    * exactly the disabled/unresolved state, not a behavior regression for
    * those callers since none of them previously carried unit awareness. */
   canonicalUnit?: CanonicalUnit | null;
-  /** SCU-2.P4.3 (D2) — browsing result history: every override cell, remove
-   * button and the add-row trigger are disabled (the write was silently
-   * dropped by Workspace's `updateInputsField` before). */
-  readOnly?: boolean;
 }
 
 function pairKey(fromId: string, toId: string): string {
   return `${fromId}|${toId}`;
 }
-
-// chen-bands-units, Task 12 — one row's Override cell. A dedicated child
-// component (not a hook called inline inside the parent's `.map()`) because
-// `useDistanceDraft` must be called unconditionally, the same number of times
-// on every render of ITS OWN component instance — the parent's row list
-// changes shape across renders (pagination/filter/add/remove), which would
-// violate the Rules of Hooks if the hook were invoked directly inside the
-// parent's map callback. `currentValue` is undefined for a base row with no
-// override yet (its own "revert to" baseline is genuinely blank, not a real
-// canonical number) — text is forced blank whenever there's no override AND
-// no in-progress draft, regardless of what baseline value the hook itself is
-// keyed on.
-function DistanceOverrideCell({
-  canonicalUnit,
-  currentValue,
-  resetKey,
-  onCommitValid,
-  inputTestId,
-  errorTestId,
-  readOnly,
-}: {
-  canonicalUnit: CanonicalUnit | null;
-  currentValue: number | undefined;
-  resetKey: unknown;
-  onCommitValid: (canonicalValue: number) => void;
-  inputTestId: string;
-  errorTestId: string;
-  readOnly: boolean;
-}) {
-  const label = useCellLabel();
-  const draft = useDistanceDraft({
-    canonicalUnit,
-    value: currentValue ?? 0,
-    resetKey,
-    presentation: "grouped",
-    onCommit: v => {
-      if (Number.isFinite(v) && v > 0) onCommitValid(v);
-    },
-  });
-  const text = !draft.isDirty && currentValue == null ? "" : draft.text;
-
-  // Live, as-you-type domain validation (positive-number business rule) —
-  // deliberately independent of the unit-toggle grammar's own notion of
-  // "complete" (e.g. "5." shows no error here, matching this field's
-  // pre-existing whole-value `Number()` behavior; it just won't COMMIT on
-  // blur/Enter until it becomes grammar-complete, per the hook's contract).
-  // ch4-fixes item 4 — strip grouping BEFORE the numeric check: the idle text
-  // is now formatted ("1,234.57") and `Number("1,234.57")` is NaN, which
-  // would render a false "must be a positive number" on a perfectly valid
-  // committed override.
-  const trimmed = stripGrouping(text).trim();
-  const numeric = trimmed === "" ? null : Number(trimmed);
-  const error =
-    trimmed !== "" && (numeric === null || Number.isNaN(numeric) || numeric <= 0) ? "Distance must be a positive number." : null;
-
-  return (
-    <div className="flex flex-col items-end gap-0.5">
-      {/* text (not type="number") — a native number input's own
-          sanitization silently strips a malformed string like "12abc" to
-          "" before onChange ever fires, which would make the whole-value
-          Number()-vs-parseFloat distinction below unreachable/untestable. */}
-      <Input
-        type="text"
-        inputMode="decimal"
-        aria-label={label}
-        value={text}
-        disabled={readOnly || draft.disabled}
-        title={readOnly ? READ_ONLY_TITLE : undefined}
-        onChange={e => draft.onChange(e.target.value)}
-        onFocus={draft.onFocus}
-        onBlur={draft.commit}
-        onKeyDown={e => {
-          if (e.key === "Enter") draft.commit();
-          else if (e.key === "Escape") draft.discard();
-        }}
-        aria-invalid={error ? "true" : undefined}
-        className={`h-7 text-xs w-[13ch] text-right tabular-nums ${error ? "border-destructive" : ""}`}
-        data-testid={inputTestId}
-      />
-      {error && (
-        <p className="text-[11px] text-destructive mt-0.5" data-testid={errorTestId}>
-          {error}
-        </p>
-      )}
-    </div>
-  );
-}
-
 
 // Bundle 6.1, T2 — one row of the merged base+override table. `base === null`
 // means there's genuinely no reference pair for this (fromId, toId) — either
@@ -217,18 +119,13 @@ export interface MergedRow {
 export interface DistanceColumnCtx {
   unit: string | null;
   pref: string;
-  canonicalUnit: CanonicalUnit | null;
-  readOnly: boolean;
-  scenarioId?: number;
   displayValue: (id: string) => string;
   resolvedDisplayId: (id: string) => string;
   resolvedLocation: (id: string) => { city: string; state: string } | undefined;
   warehouseIdSet: Set<string>;
   customerIdSet: Set<string>;
   displayNumber: (v: number | null | undefined) => number | null;
-  baseCell: (r: MergedRow) => ReactNode;
-  commitOverride: (r: MergedRow, canonicalValue: number) => void;
-  clearOverride: (r: MergedRow) => void;
+  distanceCell: (r: MergedRow) => ReactNode;
 }
 
 /** Pure column set, registered in `TABLE_TABS`. */
@@ -275,60 +172,21 @@ export function distanceColumns(c: DistanceColumnCtx): ColumnDef<MergedRow>[] {
       ),
     },
     {
-      id: "base",
-      header: HEADER.base,
-      term: "Base",
+      id: "distance",
+      header: HEADER.distance,
       unit: c.unit,
       kind: "distance",
       filterResetKey: c.pref,
-      value: r => c.displayNumber(r.base),
-      cell: r => c.baseCell(r),
+      value: r => c.displayNumber(r.override?.distance ?? r.base),
+      cell: r => c.distanceCell(r),
     },
     {
-      id: "override",
-      header: HEADER.override,
+      id: "source",
+      header: HEADER.source,
       term: "Override",
-      unit: c.unit,
-      kind: "editNumber",
-      filterResetKey: c.pref,
-      value: r => c.displayNumber(r.override?.distance),
-      cell: r => {
-        return (
-          <div className="flex items-center justify-end gap-1.5">
-            <DistanceOverrideCell
-              canonicalUnit={c.canonicalUnit}
-              currentValue={r.override?.distance}
-              // Discards a stale draft on scenario switch AND when this row's
-              // override is cleared out from under it (the remove button).
-              resetKey={`${c.scenarioId ?? ""}:${r.override ? "1" : "0"}`}
-              onCommitValid={v => c.commitOverride(r, v)}
-              inputTestId={`input-distance-${r.fromId}-${r.toId}`}
-              errorTestId={`text-distance-error-${r.fromId}-${r.toId}`}
-              readOnly={c.readOnly}
-            />
-            {r.override?.estimated && (
-              <span
-                className="text-2xs text-info bg-info-bg border border-info-border rounded px-1"
-                data-testid={`badge-distance-estimated-${r.fromId}-${r.toId}`}
-              >
-                Estimated
-              </span>
-            )}
-          </div>
-        );
-      },
-    },
-    {
-      id: "remove",
-      header: "",
-      sortable: false,
-      kind: "actions",
-      filter: false,
-      value: () => null,
-      cell: r =>
-        (r.override || r.base == null) && (
-          <DeleteRowButton label={`Remove distance override ${r.fromId} → ${r.toId}`} onClick={() => c.clearOverride(r)} disabled={c.readOnly} testId={`button-remove-distance-${r.fromId}-${r.toId}`} />
-        ),
+      kind: "text",
+      value: r => overrideSource(r.override),
+      cell: r => overrideSource(r.override),
     },
   ];
 }
@@ -336,8 +194,8 @@ export function distanceColumns(c: DistanceColumnCtx): ColumnDef<MergedRow>[] {
 // B5.1 — long-format `{fromId, toId, distance}` grid over scenario.inputs'
 // distanceOverrides (B1.1), merged (Bundle 6.1, T2) with the model's
 // read-only base×base reference matrix (B3) into ONE table: every base pair
-// shows its reference distance plus an editable Override cell; added-entity
-// pairs (no base counterpart) append with a "—" base.
+// shows its distance (an imported override wins) with its Source; MUX-8 made the
+// table read-only — overrides arrive only through Import.
 // SCU-2.P4.3 (B2.1/B2.2) — rendered by the shared DataTable: the From/To
 // boxes are gone (FilterMenu > 10 rows, column ids `from`/`to` keep the
 // `input-filter-from`/`-to` testids inside the menu), the pager shows only
@@ -359,30 +217,13 @@ export function DistancesTab({
   locationById,
   identityById,
   canonicalUnit = null,
-  readOnly = false,
 }: DistancesTabProps) {
-  const files = useEntityFileMenus({ entity: "distances", testIdEntity: "distances", modelId, scenarioId, onImportApplied });
-  const [addingRow, setAddingRow] = useState(false);
-  const [newFrom, setNewFrom] = useState("");
-  const [newTo, setNewTo] = useState("");
-  const [addError, setAddError] = useState<string | null>(null);
-
+  const files = useEntityFileMenus({
+    entity: "distances", testIdEntity: "distances", modelId, scenarioId, onImportApplied,
+    clearOverrides: { count: distanceOverrides.length, onClear: () => onChange([]) },
+  });
   const { effectiveUnit, toDisplay, pref } = useDisplayUnit();
   const unit = canonicalUnit == null ? null : effectiveUnit(canonicalUnit);
-  const unitSuffix = (label: string) => (unit ? `${label} (${unit})` : label); // add-row placeholder only
-
-  // The add-row Distance field (see `DistanceOverrideCell` for why the hook
-  // is called unconditionally and why the committed value is read from a ref).
-  const newDistanceCanonicalRef = useRef<number | null>(null);
-  const newDistanceDraft = useDistanceDraft({
-    canonicalUnit,
-    value: 0,
-    resetKey: scenarioId,
-    onCommit: v => {
-      newDistanceCanonicalRef.current = v;
-    },
-  });
-  const newDistanceText = newDistanceDraft.isDirty ? newDistanceDraft.text : "";
 
   // B3 — fetched only for a model with a reference matrix (an unsupported
   // model would 422); `staleTime: Infinity`, the base matrix is immutable.
@@ -441,29 +282,15 @@ export function DistancesTab({
   }
 
 
-  function commitOverride(r: MergedRow, canonicalValue: number) {
-    const key = pairKey(r.fromId, r.toId);
-    const nextOverride: DistanceOverride = { fromId: r.fromId, toId: r.toId, distance: canonicalValue, estimated: undefined };
-    onChange(
-      overrideByKey.has(key)
-        ? distanceOverrides.map(o => (pairKey(o.fromId, o.toId) === key ? nextOverride : o))
-        : [...distanceOverrides, nextOverride],
-    );
-  }
-
-  function clearOverride(r: MergedRow) {
-    const key = pairKey(r.fromId, r.toId);
-    onChange(distanceOverrides.filter(o => pairKey(o.fromId, o.toId) !== key));
-  }
-
   // Resolution #6 + chen-bands-units Task 12 "no fallback unit" (unchanged).
-  function baseCell(r: MergedRow) {
+  function distanceCell(r: MergedRow) {
     if (canonicalUnit == null) {
       return <Spinner className="w-3 h-3" data-testid={`spinner-distance-unit-${r.fromId}-${r.toId}`} />;
     }
     if (referenceCapable && referenceQuery.isError) return "unavailable";
-    if (r.base == null) return "—";
-    return formatDistance(toDisplay(r.base, canonicalUnit));
+    const d = r.override?.distance ?? r.base;
+    if (d == null) return "—";
+    return formatDistance(toDisplay(d, canonicalUnit));
   }
 
   // Filter values are in the DISPLAY unit — what the student reads in the cell.
@@ -474,132 +301,14 @@ export function DistancesTab({
   const columns = distanceColumns({
     unit,
     pref,
-    canonicalUnit,
-    readOnly,
-    scenarioId,
     displayValue,
     resolvedDisplayId,
     resolvedLocation,
     warehouseIdSet,
     customerIdSet,
     displayNumber,
-    baseCell,
-   
-    commitOverride,
-    clearOverride,
+    distanceCell,
   });
-
-  function handleAddRow() {
-    const fromId = newFrom.trim();
-    const toId = newTo.trim();
-    // Resolve a pending typed value synchronously (see newDistanceCanonicalRef).
-    newDistanceDraft.commit();
-    const distance = newDistanceCanonicalRef.current;
-
-    if (!fromId || !toId) {
-      setAddError("From ID and To ID are both required.");
-      return;
-    }
-    if (distance == null || !Number.isFinite(distance) || distance <= 0) {
-      setAddError("Distance must be a positive number.");
-      return;
-    }
-    if (distanceOverrides.some(o => o.fromId === fromId && o.toId === toId)) {
-      setAddError("A distance override for this pair already exists — edit it in the table instead.");
-      return;
-    }
-
-    setAddError(null);
-    onChange([...distanceOverrides, { fromId, toId, distance }]);
-    setNewFrom("");
-    setNewTo("");
-    newDistanceDraft.discard();
-    newDistanceCanonicalRef.current = null;
-    setAddingRow(false);
-  }
-
-  function cancelAddRow() {
-    setAddingRow(false);
-    setNewFrom("");
-    setNewTo("");
-    newDistanceDraft.discard();
-    newDistanceCanonicalRef.current = null;
-    setAddError(null);
-  }
-
-  const addRowUi = addingRow ? (
-    <div className="mb-2 flex items-start gap-1.5" data-testid="add-distance-row-form">
-      <EntityPicker
-        value={newFrom}
-        onChange={setNewFrom}
-        options={pickerOptions(warehouseIds, resolvedLocation, resolvedDisplayId)}
-        placeholder="Choose warehouse"
-        ariaLabel="From (warehouse)"
-        disabled={readOnly}
-        title={readOnly ? READ_ONLY_TITLE : undefined}
-        testId="input-new-distance-from"
-      />
-      <EntityPicker
-        value={newTo}
-        onChange={setNewTo}
-        options={pickerOptions(customerIds, resolvedLocation, resolvedDisplayId)}
-        placeholder="Choose customer"
-        ariaLabel="To (customer)"
-        disabled={readOnly}
-        title={readOnly ? READ_ONLY_TITLE : undefined}
-        testId="input-new-distance-to"
-      />
-      <Input
-        type="text"
-        inputMode="decimal"
-        placeholder={unitSuffix("Distance")}
-        value={newDistanceText}
-        disabled={readOnly || newDistanceDraft.disabled}
-        title={readOnly ? READ_ONLY_TITLE : undefined}
-        onChange={e => newDistanceDraft.onChange(e.target.value)}
-        onBlur={newDistanceDraft.commit}
-        onKeyDown={e => {
-          if (e.key === "Enter") newDistanceDraft.commit();
-          else if (e.key === "Escape") newDistanceDraft.discard();
-        }}
-        className="h-7 text-xs w-24 font-mono"
-        data-testid="input-new-distance-value"
-      />
-      <Button
-        size="sm"
-        className="h-7 px-2 text-xs"
-        onClick={handleAddRow}
-        disabled={readOnly}
-        title={readOnly ? READ_ONLY_TITLE : undefined}
-        data-testid="button-add-distance-confirm"
-      >
-        Add
-      </Button>
-      <Button
-        size="sm"
-        variant="ghost"
-        className="h-7 px-2 text-xs"
-        onClick={cancelAddRow}
-        data-testid="button-add-distance-cancel"
-      >
-        Cancel
-      </Button>
-    </div>
-  ) : null;
-
-  const addButton = !addingRow && (
-    <Button
-      size="sm"
-      variant="outline"
-      className="h-7 px-2 text-xs"
-      onClick={() => setAddingRow(true)}
-      disabled={readOnly}
-      title={readOnly ? READ_ONLY_TITLE : undefined}
-      data-testid="button-add-distance-row"
-    >
-      + Add distance override
-    </Button>
-  );
 
   const nameOf = (id: string) => { const l = resolvedLocation(id); return l?.city ? `${l.city}, ${l.state}` : resolvedDisplayId(id); };
   const table = (
@@ -616,22 +325,14 @@ export function DistancesTab({
         pageIndicator: "distances-page-indicator",
         empty: "distances-tab-empty",
       }}
-      toolbar={{ upload: files.upload, download: files.download, add: addButton }}
-      belowToolbar={<>
-        {addRowUi}
-        {addError && (
-          <p className="text-[11px] text-destructive mb-2" data-testid="text-add-distance-error">
-            {addError}
-          </p>
-        )}
-      </>}
+      toolbar={{ upload: files.upload, download: files.download }}
       tableId="distances"
       countNoun="distances"
       rowLabel={r => `${nameOf(r.fromId)} to ${nameOf(r.toId)}`}
       search={r => `${resolvedDisplayId(r.fromId)} ${resolvedDisplayId(r.toId)} ${resolvedLocation(r.fromId)?.city ?? ""} ${resolvedLocation(r.toId)?.city ?? ""}`}
       loading={referenceCapable && referenceQuery.isLoading}
       emptyState={
-        <p className="text-sm text-muted-foreground">No distance overrides yet — use "+ Add distance override" above, or import a CSV/JSON file.</p>
+        <p className="text-sm text-muted-foreground">No imported distance overrides. Use Import to add some.</p>
       }
       // Phase 3.2 Task 4 — the precheck toast's "jump to it": clear filters,
       // go to the target's page, scroll it into view. A jump requested before the
@@ -650,6 +351,9 @@ export function DistancesTab({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col" data-testid="distances-tab">
+      <p className="text-xs text-muted-foreground mb-2" data-testid="distances-read-only-note">
+        This table is read only. Import a file to override pairs.
+      </p>
       {referenceCapable && referenceQuery.isError && (
         <p className="text-xs text-destructive mb-2" data-testid="distances-reference-error">
           Failed to load reference distances.

@@ -1,16 +1,12 @@
-import { useRef, useState } from "react";
 import { AlertTriangle } from "lucide-react";
 import type { Scenario } from "@workspace/api-client-react";
 import type { CanonicalUnit } from "@workspace/units";
-import { Input } from "@/components/ui/input";
-import { EntityPicker, pickerOptions } from "@/components/data-table/EntityPicker";
-import { Button } from "@/components/ui/button";
 import { DataTable } from "@/components/data-table/DataTable";
 import type { ColumnDef } from "@/components/data-table/types";
-import { DeleteRowButton, DistanceValueCell, READ_ONLY_TITLE } from "@/components/data-table/entityCells";
-import { useDistanceDraft } from "@/hooks/useDistanceDraft";
+import { overrideSource } from "@/components/data-table/entityCells";
 import { useEntityFileMenus } from "@/components/data-table/useEntityFileMenus";
 import { EntityIdCell } from "@/components/tables/EntityIdCell";
+import { formatDistance } from "@/components/data-table/formatCell";
 import { HEADER } from "@/components/data-table/vocabulary";
 import { useDisplayUnit } from "@/contexts/UnitContext";
 
@@ -25,14 +21,10 @@ export interface LaneCostColumnCtx {
   pref: string;
   canonicalUnit: CanonicalUnit | null;
   toDisplay: (v: number, unit: CanonicalUnit) => number;
-  readOnly: boolean;
-  scenarioId?: number;
   resolvedDisplayId: (id: string) => string;
   resolvedLocation: (id: string) => { city: string; state: string } | undefined;
   mineIdSet: Set<string>;
   stationIdSet: Set<string>;
-  commitCost: (fromId: string, toId: string, canonicalValue: number) => void;
-  removeRow: (fromId: string, toId: string) => void;
 }
 
 /** Pure column set, registered in `TABLE_TABS`. */
@@ -84,32 +76,18 @@ export function laneCostColumns(c: LaneCostColumnCtx): ColumnDef<LaneCostOverrid
       id: "cost",
       header: HEADER.cost,
       unit: c.unit,
-      kind: "editNumber",
+      kind: "distance",
       filterResetKey: c.pref,
       value: o => (c.canonicalUnit == null ? null : c.toDisplay(o.cost, c.canonicalUnit)),
-      cell: o => (
-        <div className="flex items-center justify-end gap-1.5">
-          <DistanceValueCell
-            canonicalUnit={c.canonicalUnit}
-            currentValue={o.cost}
-            resetKey={c.scenarioId}
-            onCommitValid={v => c.commitCost(o.fromId, o.toId, v)}
-            inputTestId={`input-lanecost-${o.fromId}-${o.toId}`}
-            readOnly={c.readOnly}
-          />
-        </div>
-      ),
+      cell: o => (c.canonicalUnit == null ? "" : formatDistance(c.toDisplay(o.cost, c.canonicalUnit))),
     },
     {
-      id: "remove",
-      header: "",
-      sortable: false,
-      kind: "actions",
-      filter: false,
-      value: () => null,
-      cell: o => (
-        <DeleteRowButton label={`Remove lane cost override ${o.fromId} → ${o.toId}`} onClick={() => c.removeRow(o.fromId, o.toId)} disabled={c.readOnly} testId={`button-remove-lanecost-${o.fromId}-${o.toId}`} />
-      ),
+      id: "source",
+      header: HEADER.source,
+      term: "Override",
+      kind: "text",
+      value: () => overrideSource({}),
+      cell: () => overrideSource({}),
     },
   ];
 }
@@ -153,9 +131,6 @@ interface LaneCostsTabProps {
    * undefined while unresolved — no fallback (Part D). Wired by
    * Workspace.tsx (Task 14). */
   canonicalUnit?: CanonicalUnit | null;
-  /** SCU-2.P4.6 (D2) — browsing result history: cost cells, remove buttons
-   * and the add-row trigger are disabled. */
-  readOnly?: boolean;
 }
 
 function pairKey(fromId: string, toId: string): string {
@@ -182,7 +157,6 @@ export function LaneCostsTab({
   displayCodeById,
   identityById,
   canonicalUnit = null,
-  readOnly = false,
 }: LaneCostsTabProps) {
   const files = useEntityFileMenus({
     entity: "laneCosts",
@@ -190,25 +164,10 @@ export function LaneCostsTab({
     modelId: "transport-coal",
     scenarioId,
     onImportApplied,
+    clearOverrides: { count: laneCostOverrides.length, onClear: () => onChange([]), noun: "lane cost override" },
   });
-  const [addingRow, setAddingRow] = useState(false);
-  const [newFrom, setNewFrom] = useState("");
-  const [newTo, setNewTo] = useState("");
-  const [addError, setAddError] = useState<string | null>(null);
-
   const { effectiveUnit, toDisplay, pref } = useDisplayUnit();
   const unit = canonicalUnit == null ? null : effectiveUnit(canonicalUnit);
-  const unitSuffix = (label: string) => (unit ? `${label} (${unit})` : label);
-  const newCostCanonicalRef = useRef<number | null>(null);
-  const newCostDraft = useDistanceDraft({
-    canonicalUnit,
-    value: 0,
-    resetKey: scenarioId,
-    onCommit: v => {
-      newCostCanonicalRef.current = v;
-    },
-  });
-  const newCostText = newCostDraft.isDirty ? newCostDraft.text : "";
 
   const mineIdSet = new Set(mineIds);
   const stationIdSet = new Set(stationIds);
@@ -227,130 +186,10 @@ export function LaneCostsTab({
   const nameOf = (id: string) => { const l = resolvedLocation(id); return l?.city ? `${l.city}, ${l.state}` : resolvedDisplayId(id); };
 
 
-  function commitCost(fromId: string, toId: string, canonicalValue: number) {
-    onChange(laneCostOverrides.map(o => (o.fromId === fromId && o.toId === toId ? { ...o, cost: canonicalValue } : o)));
-  }
-
-  function removeRow(fromId: string, toId: string) {
-    onChange(laneCostOverrides.filter(o => !(o.fromId === fromId && o.toId === toId)));
-  }
-
-  function handleAddRow() {
-    const fromId = newFrom.trim();
-    const toId = newTo.trim();
-    newCostDraft.commit();
-    const cost = newCostCanonicalRef.current;
-
-    if (!fromId || !toId) {
-      setAddError("From ID and To ID are both required.");
-      return;
-    }
-    if (cost == null || !Number.isFinite(cost) || cost <= 0) {
-      setAddError("Cost must be a positive number.");
-      return;
-    }
-    if (laneCostOverrides.some(o => o.fromId === fromId && o.toId === toId)) {
-      setAddError("A lane cost override for this pair already exists — edit it in the table instead.");
-      return;
-    }
-
-    setAddError(null);
-    onChange([...laneCostOverrides, { fromId, toId, cost }]);
-    setNewFrom("");
-    setNewTo("");
-    newCostDraft.discard();
-    newCostCanonicalRef.current = null;
-    setAddingRow(false);
-  }
-
-  function cancelAddRow() {
-    setAddingRow(false);
-    setNewFrom("");
-    setNewTo("");
-    newCostDraft.discard();
-    newCostCanonicalRef.current = null;
-    setAddError(null);
-  }
-
   // Rebuilt every render: cells close over live props (see DistancesTab).
   const columns = laneCostColumns({
-    unit, pref, canonicalUnit, toDisplay, readOnly, scenarioId, resolvedDisplayId, resolvedLocation,
-    mineIdSet, stationIdSet, commitCost, removeRow,
+    unit, pref, canonicalUnit, toDisplay, resolvedDisplayId, resolvedLocation, mineIdSet, stationIdSet,
   });
-
-  const addRowUi = addingRow ? (
-    <div className="mb-2 flex items-start gap-1.5" data-testid="add-lanecost-row-form">
-      <EntityPicker
-        value={newFrom}
-        onChange={setNewFrom}
-        options={pickerOptions(mineIds, resolvedLocation, resolvedDisplayId)}
-        placeholder="Choose mine"
-        ariaLabel="From (mine)"
-        disabled={readOnly}
-        title={readOnly ? READ_ONLY_TITLE : undefined}
-        testId="input-new-lanecost-from"
-      />
-      <EntityPicker
-        value={newTo}
-        onChange={setNewTo}
-        options={pickerOptions(stationIds, resolvedLocation, resolvedDisplayId)}
-        placeholder="Choose station"
-        ariaLabel="To (station)"
-        disabled={readOnly}
-        title={readOnly ? READ_ONLY_TITLE : undefined}
-        testId="input-new-lanecost-to"
-      />
-      <Input
-        type="text"
-        inputMode="decimal"
-        placeholder={unitSuffix("Cost")}
-        value={newCostText}
-        disabled={readOnly || newCostDraft.disabled}
-        title={readOnly ? READ_ONLY_TITLE : undefined}
-        onChange={e => newCostDraft.onChange(e.target.value)}
-        onBlur={newCostDraft.commit}
-        onKeyDown={e => {
-          if (e.key === "Enter") newCostDraft.commit();
-          else if (e.key === "Escape") newCostDraft.discard();
-        }}
-        className="h-7 text-xs w-24 font-mono"
-        data-testid="input-new-lanecost-value"
-      />
-      <Button
-        size="sm"
-        className="h-7 px-2 text-xs"
-        onClick={handleAddRow}
-        disabled={readOnly}
-        title={readOnly ? READ_ONLY_TITLE : undefined}
-        data-testid="button-add-lanecost-confirm"
-      >
-        Add
-      </Button>
-      <Button
-        size="sm"
-        variant="ghost"
-        className="h-7 px-2 text-xs"
-        onClick={cancelAddRow}
-        data-testid="button-add-lanecost-cancel"
-      >
-        Cancel
-      </Button>
-    </div>
-  ) : null;
-
-  const addButton = !addingRow && (
-    <Button
-      size="sm"
-      variant="outline"
-      className="h-7 px-2 text-xs"
-      onClick={() => setAddingRow(true)}
-      disabled={readOnly}
-      title={readOnly ? READ_ONLY_TITLE : undefined}
-      data-testid="button-add-lanecost-row"
-    >
-      + Add lane cost override
-    </Button>
-  );
 
   return (
     <div className="flex min-h-0 flex-1 flex-col" data-testid="lanecosts-tab">
@@ -366,21 +205,13 @@ export function LaneCostsTab({
           pageIndicator: "lanecosts-page-indicator",
           empty: "lanecosts-tab-empty",
         }}
-        toolbar={{ upload: files.upload, download: files.download, add: addButton }}
+        toolbar={{ upload: files.upload, download: files.download }}
         tableId="lane-costs"
-        belowToolbar={<>
-          {addRowUi}
-          {addError && (
-            <p className="text-[11px] text-destructive mb-2" data-testid="text-add-lanecost-error">
-              {addError}
-            </p>
-          )}
-        </>}
         countNoun="lane costs"
         rowLabel={o => `${nameOf(o.fromId)} to ${nameOf(o.toId)}`}
         search={o => `${resolvedDisplayId(o.fromId)} ${resolvedDisplayId(o.toId)} ${resolvedLocation(o.fromId)?.city ?? ""} ${resolvedLocation(o.toId)?.city ?? ""}`}
         emptyState={
-          <p className="text-sm text-muted-foreground">No lane cost overrides yet — use "+ Add lane cost override" above, or import a CSV/JSON file.</p>
+          <p className="text-sm text-muted-foreground">No imported lane cost overrides. Use Import to add some.</p>
         }
         focus={
           focusEntityId ? { token: focusEntityId, matches: o => o.fromId === focusEntityId || o.toId === focusEntityId } : null

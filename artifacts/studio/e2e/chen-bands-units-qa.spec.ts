@@ -44,7 +44,6 @@ import { test, expect, type Page } from "./fixtures";
 import { readSolvedAt } from "./helpers/solvedAt";
 import { closePopover, fillTableFilter, grouped, readGroupedNumber } from "./helpers/inputTable";
 import { waitForAutosave } from "./helpers/autosave";
-import { pickEntity } from "./helpers/entityPicker";
 import { openDisplaySettings } from "./helpers/displaySettings";
 
 const HEADER_TIMEOUT = 10_000;
@@ -275,14 +274,11 @@ test.describe("chen-bands-units QA — unit toggle + no-wrong-unit-render", () =
       // No band chip (which would show a converted mi number) is present yet.
       await expect(page.getByTestId("band-700")).toHaveCount(0);
 
-      // Distances tab: the override input is disabled/empty while unresolved.
+      // Distances tab (MUX-8, D-5: read-only): no add form and no override input exist while unresolved.
       await page.getByTestId("sidebar-input-distances").click();
       await expect(page.getByTestId("distances-tab-toolbar")).toBeVisible({ timeout: HEADER_TIMEOUT });
-      const addBtn = page.getByTestId("button-add-distance-row");
-      await addBtn.click();
-      const valueInput = page.getByTestId("input-new-distance-value");
-      await expect(valueInput).toBeDisabled();
-      await expect(valueInput).toHaveValue("");
+      await expect(page.getByTestId("button-add-distance-row")).toHaveCount(0);
+      await expect(page.locator('[data-testid^="input-distance-"]')).toHaveCount(0);
 
       // Release the held manifest request now.
       releaseModels();
@@ -419,121 +415,57 @@ test.describe("chen-bands-units QA — free band editor, overflow bucket, live r
   });
 });
 
-test.describe("chen-bands-units QA — distance-edit commit correctness", () => {
-  test("unit-aware commit stores the correct canonical value, repeated toggles introduce no drift, an incomplete draft never commits", async ({ page }) => {
+test.describe("chen-bands-units QA — read-only distance display conversion", () => {
+  // MUX-8 (D-5) replaced the old "distance-edit commit correctness" test: the Distances table no longer
+  // has an add form or override inputs, so there is no edit to commit. What stays worth proving is that a
+  // SAVED override is shown converted under the display unit, with no drift on repeated toggles, and that
+  // the stored canonical value is never touched by a display toggle.
+  test("a saved override converts under the display unit, repeated toggles introduce no drift, nothing is written", async ({ page }) => {
     test.setTimeout(120_000);
     await registerAndGoHome(page);
-    const id = await createScenario(page, "max-coverage-us", "/chapter-4", maxCoverageInputs());
+    const id = await createScenario(
+      page,
+      "max-coverage-us",
+      "/chapter-4",
+      maxCoverageInputs({ distanceOverrides: [{ fromId: "ALN", toId: "C4", distance: 500 }] }),
+    );
 
     try {
       await page.getByTestId("sidebar-input-distances").click();
       await expect(page.getByTestId("distances-tab-toolbar")).toBeVisible({ timeout: HEADER_TIMEOUT });
-
-      // ── Incomplete draft never commits ──────────────────────────────────
-      await page.getByTestId("button-add-distance-row").click();
-      await pickEntity(page, "input-new-distance-from", "ALN");
-      await pickEntity(page, "input-new-distance-to", "C4");
-      await page.getByTestId("input-new-distance-value").fill("5.");
-      await page.getByTestId("button-add-distance-confirm").click();
-      // Row was not added — the incomplete draft never reached `onCommit`, so
-      // the add-row's value field (which has no anchor value to revert to)
-      // reverts to blank rather than committing "5" or keeping "5." on screen.
-      await expect(page.getByTestId("text-add-distance-error")).toContainText("Distance must be a positive number.", { timeout: HEADER_TIMEOUT });
-      await expect(page.getByTestId("input-new-distance-value")).toHaveValue("");
-      // ALN-C4 is a real base pair (solvers/max-coverage-us/dataset/distances.json
-      // has "ALN,C4") — the merged base+override table always renders a base row
-      // for it via `input-distance-${fromId}-${toId}`, regardless of whether an
-      // override was ever committed, so `toHaveCount(0)` on the input itself is
-      // never a valid "no override" check. A base row only shows its remove control
-      // once an override exists, so that control's absence is the proof the
-      // incomplete draft never committed.
-      await expect(page.getByTestId("button-remove-distance-ALN-C4")).toHaveCount(0);
-
-      await page.getByTestId("input-new-distance-value").fill("5e");
-      await page.getByTestId("button-add-distance-confirm").click();
-      await expect(page.getByTestId("text-add-distance-error")).toContainText("Distance must be a positive number.");
-      await expect(page.getByTestId("button-remove-distance-ALN-C4")).toHaveCount(0);
-
-      // ── Now commit a real value (mi, since unit=auto for max-coverage-us
-      // post-CH4O-8 — the canonical unit flipped from km to mi) ──────────
-      await page.getByTestId("input-new-distance-value").fill("500");
-      await page.getByTestId("button-add-distance-confirm").click();
-      // The merged base+override table is paginated (100/page) and this pair
-      // may not land on page 1 — filter down to it (same pattern the
-      // Distances tab's own filter fields exist for).
       await fillTableFilter(page, "from", "ALN");
       await fillTableFilter(page, "to", "C4");
       await closePopover(page);
-      await expect(page.getByTestId("input-distance-ALN-C4")).toBeVisible({ timeout: HEADER_TIMEOUT });
-      await expect(page.getByTestId("input-distance-ALN-C4")).toHaveValue("500");
-      await saveViaHeader(page);
+      const row = page.getByTestId("row-distance-ALN-C4");
+      await expect(row).toBeVisible({ timeout: HEADER_TIMEOUT });
+      const distanceCell = row.locator("td").nth(2);
+      await expect(row.locator("td").nth(3)).toHaveText("Imported override");
+      await expect(page.locator('[data-testid^="input-distance-"]')).toHaveCount(0);
 
-      const inputsResp = await page.request.get(`/api/scenarios/${id}`);
-      const scenarioBody = await inputsResp.json();
-      const savedOverride = (scenarioBody.inputs.distanceOverrides as Array<{ fromId: string; toId: string; distance: number }>).find(
-        o => o.fromId === "ALN" && o.toId === "C4",
-      );
-      expect(savedOverride).toBeDefined();
-      expect(savedOverride!.distance).toBe(500);
-
-      // ── Toggle to km: displays the converted value. mi -> km MULTIPLIES
-      // (the opposite direction from the old km-canonical world) ─────────
-      await openDisplaySettings(page);
-      await page.getByTestId("unit-toggle-km").click();
-      const kmInput = page.getByTestId("input-distance-ALN-C4");
-      // ch4-fixes item 2 — `inputValue()` does not auto-retry, so a React
-      // re-render lagging under 4-worker load could still return the
-      // pre-toggle string; assert with the auto-retrying `toHaveValue`
-      // FIRST, then read once the value is confirmed settled.
-      // ch4-fixes item 4 — the IDLE override cell is grouped at max 2 dp
-      // (formatDistanceDisplay), not `roundForFile`'s 4 dp: 500*1.609344 =
-      // 804.672 renders "804.67". Full precision is still there — it is
-      // revealed on focus — so this asserts the DISPLAY contract at 2 dp and
-      // the focused round-trip below still proves no precision was lost.
-      await expect(kmInput).toHaveValue("804.67", { timeout: HEADER_TIMEOUT });
-      const kmText1 = await kmInput.inputValue(); // still needed: reused below for equality checks
-      expect(Number(kmText1.replace(/,/g, ""))).toBeCloseTo(500 * 1.609344, 1);
-
-      // ── Repeated toggles introduce no drift ─────────────────────────────
-      await openDisplaySettings(page);
-      await page.getByTestId("unit-toggle-auto").click();
-      await expect(kmInput).toHaveValue("500", { timeout: HEADER_TIMEOUT });
-      await openDisplaySettings(page);
-      await page.getByTestId("unit-toggle-km").click();
-      // idempotent — not accumulating drift; dynamic expected value, so
-      // assert directly against `kmText1` rather than a hardcoded literal.
-      await expect(kmInput).toHaveValue(kmText1, { timeout: HEADER_TIMEOUT });
+      // mi is canonical for max-coverage-us: 500 mi as stored.
       await openDisplaySettings(page);
       await page.getByTestId("unit-toggle-mi").click();
-      await expect(kmInput).toHaveValue("500", { timeout: HEADER_TIMEOUT }); // explicit "mi" button matches canonical too
+      await expect(distanceCell).toHaveText("500", { timeout: HEADER_TIMEOUT });
 
-      // ── Edit while displayed in km: confirm the stored CANONICAL value ──
+      // km display: 500 mi x 1.609344 = 804.672.
       await openDisplaySettings(page);
       await page.getByTestId("unit-toggle-km").click();
-      const overrideInput = page.getByTestId("input-distance-ALN-C4");
-      // ch4-fixes item 4's "grouped" presentation swaps the idle 2-dp text
-      // (`kmText1`, e.g. "804.67") for the full-precision raw value the
-      // instant the field is focused (onFocus -> setFocused(true) ->
-      // re-render). `.fill()` focuses the element as its first step, and if
-      // it selects-and-replaces before that focus-triggered re-render has
-      // committed, the new text lands next to (not over) the stale grouped
-      // value instead of replacing it — e.g. "1000" + "804.67" both in the
-      // field, which fails the draft's completeness grammar and silently
-      // discards on blur. Click first and wait for the raw swap to actually
-      // land before filling, so .fill() operates on a stable value.
-      await overrideInput.click();
-      await expect(overrideInput).not.toHaveValue(kmText1);
-      await overrideInput.fill("1000");
-      await overrideInput.blur();
-      await saveViaHeader(page);
+      await expect
+        .poll(async () => Number(((await distanceCell.textContent()) ?? "").replace(/,/g, "")), { timeout: HEADER_TIMEOUT })
+        .toBeCloseTo(500 * 1.609344, 0);
+      const kmText = (await distanceCell.textContent())?.trim();
 
-      const finalBody = await (await page.request.get(`/api/scenarios/${id}`)).json();
-      const finalOverride = (finalBody.inputs.distanceOverrides as Array<{ fromId: string; toId: string; distance: number }>).find(
-        o => o.fromId === "ALN" && o.toId === "C4",
-      );
-      expect(finalOverride).toBeDefined();
-      // fromDisplay(1000, "km"->"mi") = 1000 / 1.609344
-      expect(finalOverride!.distance).toBeCloseTo(1000 / 1.609344, 3);
+      // Repeated toggles: back to mi is exactly 500 again, back to km is the same text (no accumulated drift).
+      await openDisplaySettings(page);
+      await page.getByTestId("unit-toggle-mi").click();
+      await expect(distanceCell).toHaveText("500", { timeout: HEADER_TIMEOUT });
+      await openDisplaySettings(page);
+      await page.getByTestId("unit-toggle-km").click();
+      await expect(distanceCell).toHaveText(kmText!, { timeout: HEADER_TIMEOUT });
+
+      // A display toggle never writes: the stored override is still the canonical 500.
+      const body = await (await page.request.get(`/api/scenarios/${id}`)).json();
+      expect(body.inputs.distanceOverrides).toEqual([{ fromId: "ALN", toId: "C4", distance: 500 }]);
     } finally {
       await page.request.delete(`/api/scenarios/${id}`);
     }

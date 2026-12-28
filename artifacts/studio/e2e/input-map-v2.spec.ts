@@ -128,7 +128,7 @@ test.describe("Distances focus jump on DataTable (SCU-2.P4.3, p-median-us)", () 
       // …the pager moved off page 1 (the added warehouse's rows follow all 5,200 base pairs)…
       await expect(page.getByTestId("distances-page-indicator")).not.toHaveText(/^Page 1 of/, { timeout: HEADER_TIMEOUT });
       // …and the target row is actually on screen.
-      const target = page.locator('tr:has([data-testid^="badge-distance-estimated-"])').first();
+      const target = page.locator('tr[data-testid^="row-distance-"]', { hasText: "Estimated" }).first();
       await expect(target).toBeInViewport({ timeout: HEADER_TIMEOUT });
     } finally {
       await page.request.delete(`/api/scenarios/${id}`);
@@ -137,7 +137,7 @@ test.describe("Distances focus jump on DataTable (SCU-2.P4.3, p-median-us)", () 
 });
 
 test.describe("Input Map v2 — money path (p-median-us)", () => {
-  test("add on map → Save → estimated-distance toast → Distances grid shows it → editing clears the chip → Run Optimizer solves", async ({ page }) => {
+  test("add on map → Save → estimated-distance toast → Distances grid shows it as Estimated → Run Optimizer solves", async ({ page }) => {
     test.setTimeout(120_000);
     await registerAndGoHome(page);
     const id = await createPMedianScenario(page);
@@ -196,16 +196,10 @@ test.describe("Input Map v2 — money path (p-median-us)", () => {
       // added warehouse's rows are not guaranteed to be on.
       await toastItem.getByRole("button", { name: "Distances" }).click();
       await expect(page.getByTestId("distances-tab")).toBeVisible({ timeout: HEADER_TIMEOUT });
-      const estimatedBadge = page.locator('[data-testid^="badge-distance-estimated-"]').first();
-      await expect(estimatedBadge).toBeVisible();
-      const badgeTestId = (await estimatedBadge.getAttribute("data-testid"))!;
-      const suffix = badgeTestId.replace("badge-distance-estimated-", "");
-
-      // Editing that row's distance clears the Estimated chip (confirm-on-edit).
-      const distanceInput = page.getByTestId(`input-distance-${suffix}`);
-      await distanceInput.fill("250");
-      await distanceInput.blur();
-      await expect(page.getByTestId(`badge-distance-estimated-${suffix}`)).not.toBeVisible();
+      // MUX-8 (D-5): the row is read-only; its Source says Estimated and there is no override input to edit.
+      const estimatedRow = page.locator('tr[data-testid^="row-distance-"]', { hasText: "Estimated" }).first();
+      await expect(estimatedRow).toBeVisible();
+      await expect(page.locator('[data-testid^="input-distance-"]')).toHaveCount(0);
       await waitForAutosave(page);
 
       // Run Optimizer -> a real CBC solve completes (Output Map ungates).

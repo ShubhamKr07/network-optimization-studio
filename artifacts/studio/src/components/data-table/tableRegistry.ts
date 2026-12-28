@@ -65,19 +65,19 @@ export const TABLE_TABS: RegisteredTable[] = [
     return [...stationColumns(ctx, false), ...stationColumns(ctx, true)];
   } },
   { tab: "distances", countNoun: "distances", columns: () => distanceColumns({
-    unit: "mi", pref: "auto", canonicalUnit: "mi", readOnly: false, displayValue: label, resolvedDisplayId: label, resolvedLocation: loc,
-    warehouseIdSet: ids, customerIdSet: ids, displayNumber: v => v ?? null, baseCell: () => null, commitOverride: noop, clearOverride: noop,
+    unit: "mi", pref: "auto", displayValue: label, resolvedDisplayId: label, resolvedLocation: loc,
+    warehouseIdSet: ids, customerIdSet: ids, displayNumber: v => v ?? null, distanceCell: () => null,
   }) },
   { tab: "legDistances", countNoun: "distances", columns: () => legDistanceColumns({
-    unit: "mi", pref: "auto", canonicalUnit: "mi", toDisplay: v => v, readOnly: false, resolvedDisplayId: label, resolvedLocation: loc, commitDistance: noop, removeRow: noop,
+    unit: "mi", pref: "auto", canonicalUnit: "mi", toDisplay: v => v, resolvedDisplayId: label, resolvedLocation: loc,
   }) },
   { tab: "jadeDistances", countNoun: "distances", columns: () => jadeDistanceColumns({
-    unit: "mi", pref: "auto", canonicalUnit: "mi", readOnly: false, searchText: label, resolvedDisplayId: label, resolvedLocation: loc,
-    fromRoleId: () => ids, toRoleId: () => ids, displayNumber: v => v ?? null, baseCell: () => null, laneCost: () => null, commitOverride: noop, clearOverride: noop,
+    unit: "mi", pref: "auto", searchText: label, resolvedDisplayId: label, resolvedLocation: loc,
+    fromRoleId: () => ids, toRoleId: () => ids, displayNumber: v => v ?? null, distanceCell: () => null, laneCost: () => null,
   }) },
   { tab: "laneCosts", countNoun: "lane costs", columns: () => laneCostColumns({
-    unit: "mi", pref: "auto", canonicalUnit: "mi", toDisplay: v => v, readOnly: false, resolvedDisplayId: label, resolvedLocation: loc,
-    mineIdSet: ids, stationIdSet: ids, commitCost: noop, removeRow: noop,
+    unit: "mi", pref: "auto", canonicalUnit: "mi", toDisplay: v => v, resolvedDisplayId: label, resolvedLocation: loc,
+    mineIdSet: ids, stationIdSet: ids,
   }) },
   { tab: "deliveryCosts", countNoun: "lanes", columns: () => deliveryCostColumns({ readOnly: false, commitOverride: noop, clearOverride: noop }) },
   { tab: "transportCosts", countNoun: "legs", columns: () => transportCostColumns({

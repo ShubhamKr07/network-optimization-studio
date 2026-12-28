@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import type { SuperInputsLike } from "@/lib/superNetwork";
-import { superAddDefaults, superAddDisabledReason, superAddOptions, validateSuperAdd } from "@/components/workspace/super/superAddForms";
+import { superAddDefaults, superAddDisabledReason, validateSuperAdd } from "@/components/workspace/super/superAddForms";
 
 const net = (over: Partial<SuperInputsLike> = {}): SuperInputsLike => ({
   products: [], plants: [], warehouses: [], customers: [], plantProducts: [], demand: [], distanceOverrides: [], ...over,
@@ -18,10 +18,6 @@ describe("superAddDisabledReason", () => {
     expect(superAddDisabledReason("plantProducts", net({ plants: [loc("P")], products: products(1) }))).toBeNull();
     expect(superAddDisabledReason("demand", net({ products: products(1) }))).toBe("Add a customer and a product first.");
     expect(superAddDisabledReason("demand", net({ customers: [loc("C")], products: products(1) }))).toBeNull();
-    expect(superAddDisabledReason("distanceOverrides", net({ plants: [loc("P")], customers: [loc("C")] }))).toBe("Add warehouses with plants or customers first.");
-    expect(superAddDisabledReason("distanceOverrides", net({ warehouses: [loc("W")] }))).toBe("Add warehouses with plants or customers first.");
-    expect(superAddDisabledReason("distanceOverrides", net({ warehouses: [loc("W")], customers: [loc("C")] }))).toBeNull();
-    expect(superAddDisabledReason("distanceOverrides", net({ plants: [loc("P")], warehouses: [loc("W")] }))).toBeNull();
   });
   it("at a table's server limit the button is disabled with that limit", () => {
     expect(superAddDisabledReason("products", net({ products: products(10) }))).toBe("Limit reached: at most 10 products.");
@@ -42,7 +38,6 @@ describe("superAddDefaults", () => {
   it("products and pair tables start empty", () => {
     expect(superAddDefaults("products", net())).toEqual({ id: "", name: "" });
     expect(superAddDefaults("demand", net())).toEqual({ customerId: "", productId: "", demand: "" });
-    expect(superAddDefaults("distanceOverrides", net())).toEqual({ fromId: "", toId: "", miles: "" });
   });
 });
 
@@ -82,23 +77,9 @@ describe("validateSuperAdd", () => {
     expect(r.row).toBeNull();
     const d = net({ ...base, demand: [{ customerId: "C1", productId: "K1", demand: 2 }] });
     expect(validateSuperAdd("demand", { customerId: "C1", productId: "K1", demand: "1" }, d).formError).toBe("Customer C1 already has demand for product K1.");
-    const o = net({ ...base, distanceOverrides: [{ fromId: "W1", toId: "C1", miles: 2 }] });
-    expect(validateSuperAdd("distanceOverrides", { fromId: "W1", toId: "C1", miles: "1" }, o).formError).toBe("An override for W1 → C1 already exists.");
   });
   it("a select value not in its list is rejected", () => {
     expect(validateSuperAdd("demand", { customerId: "nope", productId: "K1", demand: "1" }, base).errors.customerId).toBe("Choose from the list.");
-  });
-  it("Distances: To is filtered by From (plant→warehouse, warehouse→customer only)", () => {
-    expect(superAddOptions("fromId", {}, base)).toEqual(["P1", "W1"]);
-    expect(superAddOptions("toId", { fromId: "P1" }, base)).toEqual(["W1"]);
-    expect(superAddOptions("toId", { fromId: "W1" }, base)).toEqual(["C1"]);
-    expect(superAddOptions("toId", { fromId: "" }, base)).toEqual([]);
-    expect(validateSuperAdd("distanceOverrides", { fromId: "P1", toId: "C1", miles: "3" }, base).errors.toId).toBe("Choose from the list.");
-    expect(validateSuperAdd("distanceOverrides", { fromId: "W1", toId: "C1", miles: "0" }, base).row).toEqual({ fromId: "W1", toId: "C1", miles: 0 });
-  });
-  it("a From with nothing reachable is not offered", () => {
-    expect(superAddOptions("fromId", {}, net({ plants: [loc("P1")], warehouses: [loc("W1")] }))).toEqual(["P1"]);
-    expect(superAddOptions("fromId", {}, net({ warehouses: [loc("W1")], customers: [loc("C1")] }))).toEqual(["W1"]);
   });
   it("warehouses × customers × products may reach 50,000 but not exceed it", () => {
     const at = net({ products: products(10), customers: many(500, "c"), warehouses: many(9, "w") });

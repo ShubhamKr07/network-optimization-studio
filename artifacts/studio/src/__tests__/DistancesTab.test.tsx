@@ -124,10 +124,13 @@ describe("DistancesTab — rendering (no reference matrix)", () => {
     expect(screen.getByTestId("row-distance-WH01-C001")).toBeInTheDocument();
     expect(screen.getByTestId("row-distance-WH01-C002")).toBeInTheDocument();
     expect(screen.getByTestId("row-distance-WH02-C001")).toBeInTheDocument();
-    expect(screen.getByTestId("input-distance-WH01-C001")).toHaveValue("120.5");
+    // MUX-8: plain read-only text plus its Source, never an input.
+    expect(screen.getByTestId("row-distance-WH01-C001")).toHaveTextContent("121");
+    expect(screen.getByTestId("row-distance-WH01-C001")).toHaveTextContent("Imported override");
+    expect(screen.queryByTestId("input-distance-WH01-C001")).not.toBeInTheDocument();
   });
 
-  it("shows an empty message plus the add-row affordance when there are no overrides and no reference matrix", () => {
+  it("shows an empty message and no add-row affordance when there are no overrides and no reference matrix", () => {
     renderWithQueryClient(
       <DistancesTab
         distanceOverrides={[]}
@@ -137,7 +140,7 @@ describe("DistancesTab — rendering (no reference matrix)", () => {
       />,
     );
     expect(screen.getByTestId("distances-tab-empty")).toBeInTheDocument();
-    expect(screen.getByTestId("button-add-distance-row")).toBeInTheDocument();
+    expect(screen.queryByTestId("button-add-distance-row")).not.toBeInTheDocument();
   });
 
   it("no separate reference section exists — the merged table is the only table (no old row-reference-distance- rows)", () => {
@@ -157,7 +160,7 @@ describe("DistancesTab — rendering (no reference matrix)", () => {
 });
 
 describe("DistancesTab — merged table with a reference matrix", () => {
-  it("a base pair with no override shows its read-only base distance and a blank Override field", async () => {
+  it("a base pair with no override shows its read-only base distance with Source Textbook", async () => {
     mockReferenceDistancesFetch();
     renderWithQueryClient(
       <DistancesTab
@@ -173,7 +176,8 @@ describe("DistancesTab — merged table with a reference matrix", () => {
     const row = screen.getByTestId("row-distance-WH01-C001");
     // WH01/C001's reference distance (buildReferencePairs) is 100+1+1=102.
     expect(row).toHaveTextContent("102");
-    expect(screen.getByTestId("input-distance-WH01-C001")).toHaveValue("");
+    expect(row).toHaveTextContent("Textbook");
+    expect(screen.queryByTestId("input-distance-WH01-C001")).not.toBeInTheDocument();
   });
 
   it("compat: `distances-reference-section` wraps the merged table when referenceCapable is true (other call sites depend on this presence/absence)", async () => {
@@ -363,173 +367,6 @@ describe("DistancesTab — from/to filters", () => {
   });
 });
 
-describe("DistancesTab — the 4 mandated override transitions (resolution #4)", () => {
-  it("ADD: editing a base row's blank Override field creates a new override and keeps the base value shown", async () => {
-    mockReferenceDistancesFetch();
-    const onChange = vi.fn();
-    renderWithQueryClient(
-      <DistancesTab
-        distanceOverrides={[]}
-        warehouseIds={["WH01"]}
-        customerIds={["C001"]}
-        onChange={onChange}
-        modelId="p-median-us"
-        referenceCapable
-      />,
-    );
-    await waitFor(() => expect(screen.getByTestId("row-distance-WH01-C001")).toBeInTheDocument());
-
-    // chen-bands-units, Task 12 — commit now happens on blur/Enter, not on
-    // every keystroke (the draft-contract's whole point: a value must sit in
-    // a raw-string draft long enough to survive a mid-edit unit toggle). An
-    // explicit blur after the keystroke is the mechanical update every
-    // edit/add test in this file needs.
-    fireEvent.change(screen.getByTestId("input-distance-WH01-C001"), { target: { value: "500" } });
-    fireEvent.blur(screen.getByTestId("input-distance-WH01-C001"));
-
-    expect(onChange).toHaveBeenCalledWith([{ fromId: "WH01", toId: "C001", distance: 500, estimated: undefined }]);
-  });
-
-  it("EDIT: changing an existing override's value updates it in place, leaving other rows untouched", () => {
-    const onChange = vi.fn();
-    renderWithQueryClient(
-      <DistancesTab
-        distanceOverrides={overrides}
-        warehouseIds={["WH01", "WH02"]}
-        customerIds={["C001", "C002"]}
-        onChange={onChange}
-      />,
-    );
-    fireEvent.change(screen.getByTestId("input-distance-WH01-C001"), { target: { value: "500" } });
-    fireEvent.blur(screen.getByTestId("input-distance-WH01-C001"));
-    expect(onChange).toHaveBeenCalledWith([
-      { fromId: "WH01", toId: "C001", distance: 500, estimated: undefined },
-      { fromId: "WH01", toId: "C002", distance: 340 },
-      { fromId: "WH02", toId: "C001", distance: 88 },
-    ]);
-  });
-
-  it("CLEAR: removing a current (unsaved) override reverts the base row to base — no override", () => {
-    const onChange = vi.fn();
-    renderWithQueryClient(
-      <DistancesTab
-        distanceOverrides={[{ fromId: "WH01", toId: "C001", distance: 999 }]}
-        warehouseIds={["WH01"]}
-        customerIds={["C001"]}
-        onChange={onChange}
-      />,
-    );
-    fireEvent.click(screen.getByTestId("button-remove-distance-WH01-C001"));
-    expect(onChange).toHaveBeenCalledWith([]);
-  });
-
-  it("CLEAR an override on an active base pair: the row stays visible, reverted to base", async () => {
-    // A real base pair (WH01/C001, part of the mocked reference matrix) with
-    // no inactive/excluded status at all — clearing its override keeps the
-    // row visible as a plain base row.
-    mockReferenceDistancesFetch();
-    const saved = [{ fromId: "WH01", toId: "C001", distance: 999 }];
-    const onChange = vi.fn();
-    const Wrapper = () => {
-      const [rows, setRows] = useState(saved);
-      return (
-        <DistancesTab
-          distanceOverrides={rows}
-          warehouseIds={["WH01"]}
-          customerIds={["C001"]}
-          onChange={next => {
-            onChange(next);
-            setRows(next);
-          }}
-          modelId="p-median-us"
-          referenceCapable
-          canonicalUnit="mi"
-        />
-      );
-    };
-    renderWithQueryClient(<Wrapper />);
-    await waitFor(() => expect(screen.queryByTestId("data-table-loading")).not.toBeInTheDocument());
-
-    fireEvent.click(screen.getByTestId("button-remove-distance-WH01-C001"));
-
-    expect(onChange).toHaveBeenCalledWith([]);
-    // The row stays visible (it's a real base pair, WH01/C001 = 102),
-    // reverted to base.
-    const row = screen.getByTestId("row-distance-WH01-C001");
-    expect(row).toBeInTheDocument();
-    expect(row).toHaveTextContent("102");
-  });
-});
-
-describe("DistancesTab — resolution #2 combined regression: inactive/excluded base pair + override + clear", () => {
-  it("an inactive-warehouse pair with an override, then cleared, drops out like any inactive/excluded base pair", async () => {
-    mockReferenceDistancesFetch();
-    const saved = [{ fromId: "WH01", toId: "C001", distance: 55 }];
-    const onChange = vi.fn();
-    const Wrapper = () => {
-      const [rows, setRows] = useState(saved);
-      return (
-        <DistancesTab
-          distanceOverrides={rows}
-          warehouseIds={["WH01"]}
-          customerIds={["C001"]}
-          onChange={next => {
-            onChange(next);
-            setRows(next);
-          }}
-          modelId="p-median-us"
-          referenceCapable
-          canonicalUnit="mi"
-          inactiveWarehouseIds={["WH01"]}
-        />
-      );
-    };
-    renderWithQueryClient(<Wrapper />);
-    // Wait for the reference matrix to fully resolve (not just the row's
-    // first appearance, which can happen mid-loading as a base===null "added"
-    // row before baseByKey picks it up).
-    await waitFor(() => expect(screen.queryByTestId("data-table-loading")).not.toBeInTheDocument());
-    expect(screen.getByTestId("row-distance-WH01-C001")).toBeInTheDocument();
-
-    fireEvent.click(screen.getByTestId("button-remove-distance-WH01-C001"));
-
-    expect(onChange).toHaveBeenCalledWith([]);
-    expect(screen.queryByTestId("row-distance-WH01-C001")).not.toBeInTheDocument();
-  });
-
-  it("an excluded-customer pair with an override, then cleared, drops out like any inactive/excluded base pair", async () => {
-    mockReferenceDistancesFetch();
-    const saved = [{ fromId: "WH01", toId: "C001", distance: 55 }];
-    const onChange = vi.fn();
-    const Wrapper = () => {
-      const [rows, setRows] = useState(saved);
-      return (
-        <DistancesTab
-          distanceOverrides={rows}
-          warehouseIds={["WH01"]}
-          customerIds={["C001"]}
-          onChange={next => {
-            onChange(next);
-            setRows(next);
-          }}
-          modelId="p-median-us"
-          referenceCapable
-          canonicalUnit="mi"
-          excludedCustomerIds={["C001"]}
-        />
-      );
-    };
-    renderWithQueryClient(<Wrapper />);
-    await waitFor(() => expect(screen.queryByTestId("data-table-loading")).not.toBeInTheDocument());
-    expect(screen.getByTestId("row-distance-WH01-C001")).toBeInTheDocument();
-
-    fireEvent.click(screen.getByTestId("button-remove-distance-WH01-C001"));
-
-    expect(onChange).toHaveBeenCalledWith([]);
-    expect(screen.queryByTestId("row-distance-WH01-C001")).not.toBeInTheDocument();
-  });
-});
-
 describe("DistancesTab — resolution #3: an override on an inactive/excluded base pair stays visible (not just cleared ones)", () => {
   it("a CURRENT override on an inactive warehouse's base pair is not hidden by the status filter", async () => {
     mockReferenceDistancesFetch();
@@ -566,7 +403,7 @@ describe("DistancesTab — resolution #3: an override on an inactive/excluded ba
 });
 
 describe("DistancesTab — added-entity override rows", () => {
-  it("an added-entity override (key not in the base matrix) appends with Base '—'", async () => {
+  it("an added-entity override (key not in the base matrix) appends with its override as the distance", async () => {
     mockReferenceDistancesFetch();
     renderWithQueryClient(
       <DistancesTab
@@ -583,24 +420,8 @@ describe("DistancesTab — added-entity override rows", () => {
     // all of it (page ~104) — filter down to it so it's on the current page.
     filterText("from", "aw-1234");
     const row = screen.getByTestId("row-distance-aw-1234-C001");
-    expect(row).toHaveTextContent("—");
-  });
-
-  it("editing an added entity's row still writes the uid-keyed row to onChange, not the displayCode", () => {
-    const onChange = vi.fn();
-    const uidOverrides = [{ fromId: "aw-1234", toId: "C001", distance: 55 }];
-    renderWithQueryClient(
-      <DistancesTab
-        distanceOverrides={uidOverrides}
-        warehouseIds={["aw-1234"]}
-        customerIds={["C001"]}
-        onChange={onChange}
-        displayCodeById={{ "aw-1234": "WH-CO-DENVER-01" }}
-      />,
-    );
-    fireEvent.change(screen.getByTestId("input-distance-aw-1234-C001"), { target: { value: "99" } });
-    fireEvent.blur(screen.getByTestId("input-distance-aw-1234-C001"));
-    expect(onChange).toHaveBeenCalledWith([{ fromId: "aw-1234", toId: "C001", distance: 99, estimated: undefined }]);
+    expect(row).toHaveTextContent("42");
+    expect(row).toHaveTextContent("Imported override");
   });
 
   it("renders an added entity's displayCode instead of its raw uid", () => {
@@ -633,97 +454,6 @@ describe("DistancesTab — added-entity override rows", () => {
   });
 });
 
-describe("DistancesTab — resolution #7: invalid input handling (whole-value validation, not a numeric prefix)", () => {
-  it("typing 0 sets aria-invalid + shows the inline error and does NOT call onChange", () => {
-    const onChange = vi.fn();
-    renderWithQueryClient(
-      <DistancesTab
-        distanceOverrides={overrides}
-        warehouseIds={["WH01", "WH02"]}
-        customerIds={["C001", "C002"]}
-        onChange={onChange}
-      />,
-    );
-    fireEvent.change(screen.getByTestId("input-distance-WH01-C001"), { target: { value: "0" } });
-    expect(screen.getByTestId("input-distance-WH01-C001")).toHaveAttribute("aria-invalid", "true");
-    expect(screen.getByTestId("text-distance-error-WH01-C001")).toBeInTheDocument();
-    expect(onChange).not.toHaveBeenCalled();
-  });
-
-  it("typing a negative value sets aria-invalid + shows the inline error and does NOT call onChange", () => {
-    const onChange = vi.fn();
-    renderWithQueryClient(
-      <DistancesTab
-        distanceOverrides={overrides}
-        warehouseIds={["WH01", "WH02"]}
-        customerIds={["C001", "C002"]}
-        onChange={onChange}
-      />,
-    );
-    fireEvent.change(screen.getByTestId("input-distance-WH01-C001"), { target: { value: "-5" } });
-    expect(screen.getByTestId("input-distance-WH01-C001")).toHaveAttribute("aria-invalid", "true");
-    expect(screen.getByTestId("text-distance-error-WH01-C001")).toBeInTheDocument();
-    expect(onChange).not.toHaveBeenCalled();
-  });
-
-  it("typing a malformed value ('12abc') sets aria-invalid + shows the inline error and does NOT call onChange (whole-value Number(), not parseFloat's numeric-prefix)", () => {
-    const onChange = vi.fn();
-    renderWithQueryClient(
-      <DistancesTab
-        distanceOverrides={overrides}
-        warehouseIds={["WH01", "WH02"]}
-        customerIds={["C001", "C002"]}
-        onChange={onChange}
-      />,
-    );
-    fireEvent.change(screen.getByTestId("input-distance-WH01-C001"), { target: { value: "12abc" } });
-    expect(screen.getByTestId("input-distance-WH01-C001")).toHaveAttribute("aria-invalid", "true");
-    expect(screen.getByTestId("text-distance-error-WH01-C001")).toBeInTheDocument();
-    expect(onChange).not.toHaveBeenCalled();
-    // parseFloat("12abc") would silently accept 12 — Number() must not.
-    expect(onChange).not.toHaveBeenCalledWith(expect.arrayContaining([expect.objectContaining({ distance: 12 })]));
-  });
-
-  it("an empty draft (mid-clear) shows no error and does NOT call onChange", () => {
-    const onChange = vi.fn();
-    renderWithQueryClient(
-      <DistancesTab
-        distanceOverrides={overrides}
-        warehouseIds={["WH01", "WH02"]}
-        customerIds={["C001", "C002"]}
-        onChange={onChange}
-      />,
-    );
-    fireEvent.change(screen.getByTestId("input-distance-WH01-C001"), { target: { value: "" } });
-    expect(screen.getByTestId("input-distance-WH01-C001")).not.toHaveAttribute("aria-invalid", "true");
-    expect(screen.queryByTestId("text-distance-error-WH01-C001")).not.toBeInTheDocument();
-    expect(onChange).not.toHaveBeenCalled();
-  });
-
-  it("a valid positive number after an invalid draft clears the error and commits", () => {
-    const onChange = vi.fn();
-    renderWithQueryClient(
-      <DistancesTab
-        distanceOverrides={overrides}
-        warehouseIds={["WH01", "WH02"]}
-        customerIds={["C001", "C002"]}
-        onChange={onChange}
-      />,
-    );
-    fireEvent.change(screen.getByTestId("input-distance-WH01-C001"), { target: { value: "-5" } });
-    expect(screen.getByTestId("text-distance-error-WH01-C001")).toBeInTheDocument();
-
-    fireEvent.change(screen.getByTestId("input-distance-WH01-C001"), { target: { value: "42" } });
-    expect(screen.queryByTestId("text-distance-error-WH01-C001")).not.toBeInTheDocument();
-    fireEvent.blur(screen.getByTestId("input-distance-WH01-C001"));
-    expect(onChange).toHaveBeenCalledWith([
-      { fromId: "WH01", toId: "C001", distance: 42, estimated: undefined },
-      { fromId: "WH01", toId: "C002", distance: 340 },
-      { fromId: "WH02", toId: "C001", distance: 88 },
-    ]);
-  });
-});
-
 describe("DistancesTab — load/error states (resolution #6)", () => {
   it("loading: the skeleton replaces the body (DU-2.6) — no rows, no emptyState — and goes away once the matrix resolves", async () => {
     let resolveFetch: (r: Response) => void = () => {};
@@ -752,7 +482,7 @@ describe("DistancesTab — load/error states (resolution #6)", () => {
     await waitFor(() => expect(screen.queryByTestId("data-table-loading")).not.toBeInTheDocument());
   });
 
-  it("error: base cells show 'unavailable', and override rows stay editable", async () => {
+  it("error: the distance cells show 'unavailable'", async () => {
     fetchMock.mockResolvedValue(new Response(JSON.stringify({ error: "boom" }), { status: 500 }));
     renderWithQueryClient(
       <DistancesTab
@@ -767,10 +497,9 @@ describe("DistancesTab — load/error states (resolution #6)", () => {
     await waitFor(() => expect(screen.getByTestId("distances-reference-error")).toBeInTheDocument());
     const row = screen.getByTestId("row-distance-aw-1234-C001");
     expect(row).toHaveTextContent("unavailable");
-    expect(screen.getByTestId("input-distance-aw-1234-C001")).not.toBeDisabled();
   });
 
-  it("success + a genuinely base-absent pair shows '—' (only after the query has succeeded)", async () => {
+  it("success + an added-entity pair shows its override, not '—'", async () => {
     mockReferenceDistancesFetch();
     renderWithQueryClient(
       <DistancesTab
@@ -787,67 +516,7 @@ describe("DistancesTab — load/error states (resolution #6)", () => {
     // matrix has loaded — filter down to it so it's actually on the current
     // page (this test is about its Base cell's content, not pagination).
     filterText("from", "aw-1234");
-    expect(screen.getByTestId("row-distance-aw-1234-C001")).toHaveTextContent("—");
-  });
-});
-
-describe("DistancesTab — add row (unchanged form, separate from the merged table's inline Override editing)", () => {
-  it("adding a new row via the form produces a new distanceOverrides entry", async () => {
-    const onChange = vi.fn();
-    renderWithQueryClient(
-      <DistancesTab
-        distanceOverrides={overrides}
-        warehouseIds={["WH01", "WH02"]}
-        customerIds={["C001", "C002"]}
-        onChange={onChange}
-      />,
-    );
-    await userEvent.click(screen.getByTestId("button-add-distance-row"));
-    await pickEntity("input-new-distance-from", "WH02");
-    await pickEntity("input-new-distance-to", "C002");
-    await userEvent.type(screen.getByTestId("input-new-distance-value"), "77");
-    await userEvent.click(screen.getByTestId("button-add-distance-confirm"));
-
-    expect(onChange).toHaveBeenCalledWith([...overrides, { fromId: "WH02", toId: "C002", distance: 77 }]);
-  });
-
-  it("rejects an add with a missing id or non-positive distance, without calling onChange", async () => {
-    const onChange = vi.fn();
-    renderWithQueryClient(
-      <DistancesTab
-        distanceOverrides={overrides}
-        warehouseIds={["WH01", "WH02"]}
-        customerIds={["C001", "C002"]}
-        onChange={onChange}
-      />,
-    );
-    await userEvent.click(screen.getByTestId("button-add-distance-row"));
-    await pickEntity("input-new-distance-to", "C002");
-    await userEvent.type(screen.getByTestId("input-new-distance-value"), "77");
-    await userEvent.click(screen.getByTestId("button-add-distance-confirm"));
-
-    expect(onChange).not.toHaveBeenCalled();
-    expect(screen.getByTestId("text-add-distance-error")).toBeInTheDocument();
-  });
-
-  it("rejects an add that duplicates an existing (fromId, toId) pair", async () => {
-    const onChange = vi.fn();
-    renderWithQueryClient(
-      <DistancesTab
-        distanceOverrides={overrides}
-        warehouseIds={["WH01", "WH02"]}
-        customerIds={["C001", "C002"]}
-        onChange={onChange}
-      />,
-    );
-    await userEvent.click(screen.getByTestId("button-add-distance-row"));
-    await pickEntity("input-new-distance-from", "WH01");
-    await pickEntity("input-new-distance-to", "C001");
-    await userEvent.type(screen.getByTestId("input-new-distance-value"), "77");
-    await userEvent.click(screen.getByTestId("button-add-distance-confirm"));
-
-    expect(onChange).not.toHaveBeenCalled();
-    expect(screen.getByTestId("text-add-distance-error")).toBeInTheDocument();
+    expect(screen.getByTestId("row-distance-aw-1234-C001")).toHaveTextContent("42");
   });
 });
 
@@ -898,7 +567,7 @@ describe("DistancesTab — client-side reference validation (nice-to-have)", () 
 // concern here — editing the distance is a "confirm" action that drops the
 // flag, so the row becomes a normal (non-estimated) override going forward.
 describe("DistancesTab — estimated rows (T9)", () => {
-  it("shows an Estimated chip on a row flagged estimated:true", () => {
+  it("shows Source Estimated on a row flagged estimated:true", () => {
     const estimatedOverrides = [{ fromId: "WH01", toId: "C001", distance: 120.5, estimated: true }, overrides[1], overrides[2]];
     renderWithQueryClient(
       <DistancesTab
@@ -908,11 +577,11 @@ describe("DistancesTab — estimated rows (T9)", () => {
         onChange={vi.fn()}
       />,
     );
-    expect(screen.getByTestId("badge-distance-estimated-WH01-C001")).toBeInTheDocument();
-    expect(screen.queryByTestId("badge-distance-estimated-WH01-C002")).not.toBeInTheDocument();
+    expect(screen.getByTestId("row-distance-WH01-C001")).toHaveTextContent("Estimated");
+    expect(screen.getByTestId("row-distance-WH01-C002")).not.toHaveTextContent("Estimated");
   });
 
-  it("does not show an Estimated chip on a row with no estimated flag", () => {
+  it("does not show Estimated on a row with no estimated flag", () => {
     renderWithQueryClient(
       <DistancesTab
         distanceOverrides={overrides}
@@ -921,27 +590,9 @@ describe("DistancesTab — estimated rows (T9)", () => {
         onChange={vi.fn()}
       />,
     );
-    expect(screen.queryByTestId("badge-distance-estimated-WH01-C001")).not.toBeInTheDocument();
+    expect(screen.getByTestId("row-distance-WH01-C001")).not.toHaveTextContent("Estimated");
   });
 
-  it("editing an estimated row's distance drops the estimated flag in the onChange payload (confirm-on-edit)", () => {
-    const onChange = vi.fn();
-    const estimatedOverrides = [{ fromId: "WH01", toId: "C001", distance: 120.5, estimated: true }, overrides[1], overrides[2]];
-    renderWithQueryClient(
-      <DistancesTab
-        distanceOverrides={estimatedOverrides}
-        warehouseIds={["WH01", "WH02"]}
-        customerIds={["C001", "C002"]}
-        onChange={onChange}
-      />,
-    );
-    fireEvent.change(screen.getByTestId("input-distance-WH01-C001"), { target: { value: "500" } });
-    fireEvent.blur(screen.getByTestId("input-distance-WH01-C001"));
-    const [updated] = onChange.mock.calls[0];
-    const editedRow = updated.find((o: { fromId: string; toId: string }) => o.fromId === "WH01" && o.toId === "C001");
-    expect(editedRow.distance).toBe(500);
-    expect(editedRow.estimated).toBeFalsy();
-  });
 });
 
 describe("DistancesTab — Upload/Download (mirrors WarehousesTab's A1.3 wiring)", () => {
@@ -1068,34 +719,6 @@ describe("DistancesTab — pagination (single pager over the merged set)", () =>
     expect(screen.getByTestId(`row-distance-${many[100].fromId}-${many[100].toId}`)).toBeInTheDocument();
     expect(screen.getByTestId(`row-distance-${many[199].fromId}-${many[199].toId}`)).toBeInTheDocument();
     expect(screen.queryByTestId(`row-distance-${many[0].fromId}-${many[0].toId}`)).not.toBeInTheDocument();
-  });
-
-  // SCU-2.P4.3 (spec B2.2 rev 4) — deleting a row changes the row set, which
-  // resets to page 1 (was: clamp to the new last page).
-  it("deleting a row resets to page 1 of the new page count", async () => {
-    const many = buildManyOverrides(201); // 3 pages: 100/100/1
-    const Wrapper = () => {
-      const [rows, setRows] = useState(many);
-      return (
-        <DistancesTab
-          distanceOverrides={rows}
-          warehouseIds={rows.map(o => o.fromId)}
-          customerIds={rows.map(o => o.toId)}
-          onChange={next => setRows(next)}
-          canonicalUnit="mi"
-        />
-      );
-    };
-    renderWithQueryClient(<Wrapper />);
-
-    await userEvent.click(screen.getByTestId("button-distances-next"));
-    await userEvent.click(screen.getByTestId("button-distances-next"));
-    expect(screen.getByTestId("distances-page-indicator")).toHaveTextContent("Page 3 of 3");
-
-    const last = many[200];
-    await userEvent.click(screen.getByTestId(`button-remove-distance-${last.fromId}-${last.toId}`));
-
-    expect(screen.getByTestId("distances-page-indicator")).toHaveTextContent("Page 1 of 2");
   });
 
   it("focus across pages, starting on a non-empty filter: clears the filter and lands on the target's real page without snapping back to page 1", async () => {
@@ -1328,126 +951,6 @@ describe("DistancesTab — chen-bands-units Task 12: display-unit draft contract
   // ever inherits a forced km/mi preference from here.
   afterEach(() => {
     window.localStorage.removeItem("nos:display-unit-pref");
-  });
-
-  it("a display-unit entry commits the correct CANONICAL value (typing 500 under a forced mi display in a km-canonical model stores 804.672)", () => {
-    const onChange = vi.fn();
-    renderWithToggle(
-      <DistancesTab
-        distanceOverrides={[{ fromId: "WH01", toId: "C001", distance: 10 }]}
-        warehouseIds={["WH01"]}
-        customerIds={["C001"]}
-        onChange={onChange}
-        canonicalUnit="km"
-      />,
-    );
-    fireEvent.click(screen.getByTestId("toggle-unit-mi"));
-    fireEvent.change(screen.getByTestId("input-distance-WH01-C001"), { target: { value: "500" } });
-    fireEvent.blur(screen.getByTestId("input-distance-WH01-C001"));
-    expect(onChange).toHaveBeenCalledWith([{ fromId: "WH01", toId: "C001", distance: 804.672, estimated: undefined }]);
-  });
-
-  it("an incomplete draft ('5.') never commits, even on blur", () => {
-    const onChange = vi.fn();
-    renderWithToggle(
-      <DistancesTab
-        distanceOverrides={[{ fromId: "WH01", toId: "C001", distance: 10 }]}
-        warehouseIds={["WH01"]}
-        customerIds={["C001"]}
-        onChange={onChange}
-        canonicalUnit="mi"
-      />,
-    );
-    fireEvent.change(screen.getByTestId("input-distance-WH01-C001"), { target: { value: "5." } });
-    fireEvent.blur(screen.getByTestId("input-distance-WH01-C001"));
-    expect(onChange).not.toHaveBeenCalled();
-    // Reverts to the stored value, not left showing the incomplete "5.".
-    expect(screen.getByTestId("input-distance-WH01-C001")).toHaveValue("10");
-  });
-
-  it("a unit toggle mid-edit converts a complete draft in place and visibly discards an incomplete one", () => {
-    renderWithToggle(
-      <DistancesTab
-        distanceOverrides={[{ fromId: "WH01", toId: "C001", distance: 10 }]}
-        warehouseIds={["WH01"]}
-        customerIds={["C001"]}
-        onChange={vi.fn()}
-        canonicalUnit="km"
-      />,
-    );
-    // pref starts "auto" -> effective unit "km" -> field shows "10".
-    fireEvent.change(screen.getByTestId("input-distance-WH01-C001"), { target: { value: "20" } });
-    fireEvent.click(screen.getByTestId("toggle-unit-mi"));
-    // 20 km -> mi, rounded to 4dp.
-    expect(screen.getByTestId("input-distance-WH01-C001")).toHaveValue("12.4274");
-
-    // Now an incomplete draft, toggled again — discarded, reverts to the
-    // STORED value (10 km) rendered in the now-current display unit (mi).
-    fireEvent.change(screen.getByTestId("input-distance-WH01-C001"), { target: { value: "5." } });
-    fireEvent.click(screen.getByTestId("toggle-unit-km"));
-    expect(screen.getByTestId("input-distance-WH01-C001")).toHaveValue("10");
-  });
-
-  it("repeated toggling introduces no drift — the eventually-committed value equals the original conversion exactly", () => {
-    const onChange = vi.fn();
-    renderWithToggle(
-      <DistancesTab
-        distanceOverrides={[{ fromId: "WH01", toId: "C001", distance: 10 }]}
-        warehouseIds={["WH01"]}
-        customerIds={["C001"]}
-        onChange={onChange}
-        canonicalUnit="km"
-      />,
-    );
-    fireEvent.change(screen.getByTestId("input-distance-WH01-C001"), { target: { value: "20" } });
-    fireEvent.click(screen.getByTestId("toggle-unit-mi"));
-    fireEvent.click(screen.getByTestId("toggle-unit-km"));
-    fireEvent.click(screen.getByTestId("toggle-unit-mi"));
-    fireEvent.click(screen.getByTestId("toggle-unit-auto"));
-    fireEvent.blur(screen.getByTestId("input-distance-WH01-C001"));
-    // The anchor (20 canonical km) is fixed at first keystroke and re-projected
-    // on every toggle, never re-derived from the displayed string — four
-    // toggles later it still commits exactly 20, not a drifted value.
-    expect(onChange).toHaveBeenCalledWith([{ fromId: "WH01", toId: "C001", distance: 20, estimated: undefined }]);
-  });
-
-  it("the add-row form converts too — asserts the stored CANONICAL value, not the typed text", async () => {
-    const onChange = vi.fn();
-    renderWithToggle(
-      <DistancesTab
-        distanceOverrides={[]}
-        warehouseIds={["WH01"]}
-        customerIds={["C001"]}
-        onChange={onChange}
-        canonicalUnit="km"
-      />,
-    );
-    fireEvent.click(screen.getByTestId("toggle-unit-mi"));
-    fireEvent.click(screen.getByTestId("button-add-distance-row"));
-    await pickEntity("input-new-distance-from", "WH01");
-    await pickEntity("input-new-distance-to", "C001");
-    fireEvent.change(screen.getByTestId("input-new-distance-value"), { target: { value: "500" } });
-    fireEvent.click(screen.getByTestId("button-add-distance-confirm"));
-    expect(onChange).toHaveBeenCalledWith([{ fromId: "WH01", toId: "C001", distance: 804.672 }]);
-  });
-
-  it("the editor is disabled and commits nothing while the canonical unit is unresolved (no fallback)", () => {
-    const onChange = vi.fn();
-    renderWithToggle(
-      <DistancesTab
-        distanceOverrides={[{ fromId: "WH01", toId: "C001", distance: 10 }]}
-        warehouseIds={["WH01"]}
-        customerIds={["C001"]}
-        onChange={onChange}
-        canonicalUnit={null}
-      />,
-    );
-    const input = screen.getByTestId("input-distance-WH01-C001");
-    expect(input).toBeDisabled();
-    expect(input).toHaveValue("");
-    fireEvent.change(input, { target: { value: "500" } });
-    fireEvent.blur(input);
-    expect(onChange).not.toHaveBeenCalled();
   });
 
   it("toggling units never mutates the parent onChange payload by itself (no write on toggle alone)", () => {

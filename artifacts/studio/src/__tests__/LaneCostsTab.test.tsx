@@ -89,12 +89,14 @@ describe("LaneCostsTab — rendering", () => {
     expect(screen.getByTestId("row-lanecost-MN01-ST001")).toBeInTheDocument();
     expect(screen.getByTestId("row-lanecost-MN01-ST002")).toBeInTheDocument();
     expect(screen.getByTestId("row-lanecost-MN02-ST001")).toBeInTheDocument();
-    // chen-bands-units, Task 12 — the value cell is now `type="text"` (was
-    // `type="number"`), so its committed value is a rendered STRING.
-    expect(screen.getByTestId("input-lanecost-MN01-ST001")).toHaveValue("120.5");
+    // MUX-8: read-only plain text with a Source, never an input.
+    const row = screen.getByTestId("row-lanecost-MN01-ST001");
+    expect(row).toHaveTextContent("121");
+    expect(row).toHaveTextContent("Imported override");
+    expect(screen.queryByTestId("input-lanecost-MN01-ST001")).not.toBeInTheDocument();
   });
 
-  it("shows an empty message plus the add-row affordance when there are no overrides yet", () => {
+  it("shows an empty message and no add-row affordance when there are no overrides yet", () => {
     render(
       <LaneCostsTab
         laneCostOverrides={[]}
@@ -104,7 +106,7 @@ describe("LaneCostsTab — rendering", () => {
       />,
     );
     expect(screen.getByTestId("lanecosts-tab-empty")).toBeInTheDocument();
-    expect(screen.getByTestId("button-add-lanecost-row")).toBeInTheDocument();
+    expect(screen.queryByTestId("button-add-lanecost-row")).not.toBeInTheDocument();
   });
 });
 
@@ -144,106 +146,6 @@ describe("LaneCostsTab — from/to filters", () => {
     expect(screen.queryByTestId("row-lanecost-MN01-ST001")).not.toBeInTheDocument();
     expect(screen.getByTestId("row-lanecost-MN01-ST002")).toBeInTheDocument();
     expect(screen.queryByTestId("row-lanecost-MN02-ST001")).not.toBeInTheDocument();
-  });
-});
-
-describe("LaneCostsTab — inline edit", () => {
-  it("editing a row's cost value calls onChange with the updated array, leaving other rows untouched", () => {
-    const onChange = vi.fn();
-    render(
-      <LaneCostsTab
-        laneCostOverrides={overrides}
-        mineIds={["MN01", "MN02"]}
-        stationIds={["ST001", "ST002"]}
-        onChange={onChange}
-      />,
-    );
-    // chen-bands-units, Task 12 — commit now happens on blur/Enter, not on
-    // every keystroke.
-    fireEvent.change(screen.getByTestId("input-lanecost-MN01-ST001"), { target: { value: "500" } });
-    fireEvent.blur(screen.getByTestId("input-lanecost-MN01-ST001"));
-    expect(onChange).toHaveBeenCalledWith([
-      { fromId: "MN01", toId: "ST001", cost: 500 },
-      { fromId: "MN01", toId: "ST002", cost: 340 },
-      { fromId: "MN02", toId: "ST001", cost: 88 },
-    ]);
-  });
-
-  it("removing a row calls onChange with that row dropped", () => {
-    const onChange = vi.fn();
-    render(
-      <LaneCostsTab
-        laneCostOverrides={overrides}
-        mineIds={["MN01", "MN02"]}
-        stationIds={["ST001", "ST002"]}
-        onChange={onChange}
-      />,
-    );
-    fireEvent.click(screen.getByTestId("button-remove-lanecost-MN01-ST001"));
-    expect(onChange).toHaveBeenCalledWith([
-      { fromId: "MN01", toId: "ST002", cost: 340 },
-      { fromId: "MN02", toId: "ST001", cost: 88 },
-    ]);
-  });
-});
-
-describe("LaneCostsTab — add row", () => {
-  it("adding a new row via the form produces a new laneCostOverrides entry", async () => {
-    const onChange = vi.fn();
-    render(
-      <LaneCostsTab
-        laneCostOverrides={overrides}
-        mineIds={["MN01", "MN02"]}
-        stationIds={["ST001", "ST002"]}
-        onChange={onChange}
-      />,
-    );
-    await userEvent.click(screen.getByTestId("button-add-lanecost-row"));
-    await pickEntity("input-new-lanecost-from", "MN02");
-    await pickEntity("input-new-lanecost-to", "ST002");
-    await userEvent.type(screen.getByTestId("input-new-lanecost-value"), "77");
-    await userEvent.click(screen.getByTestId("button-add-lanecost-confirm"));
-
-    expect(onChange).toHaveBeenCalledWith([...overrides, { fromId: "MN02", toId: "ST002", cost: 77 }]);
-  });
-
-  it("rejects an add with a missing id or non-positive cost, without calling onChange", async () => {
-    const onChange = vi.fn();
-    render(
-      <LaneCostsTab
-        laneCostOverrides={overrides}
-        mineIds={["MN01", "MN02"]}
-        stationIds={["ST001", "ST002"]}
-        onChange={onChange}
-      />,
-    );
-    await userEvent.click(screen.getByTestId("button-add-lanecost-row"));
-    await pickEntity("input-new-lanecost-to", "ST002");
-    await userEvent.type(screen.getByTestId("input-new-lanecost-value"), "77");
-    await userEvent.click(screen.getByTestId("button-add-lanecost-confirm"));
-
-    expect(onChange).not.toHaveBeenCalled();
-    expect(screen.getByTestId("text-add-lanecost-error")).toBeInTheDocument();
-  });
-
-  it("rejects an add that duplicates an existing (fromId, toId) pair", async () => {
-    const onChange = vi.fn();
-    render(
-      <LaneCostsTab
-        laneCostOverrides={overrides}
-        mineIds={["MN01", "MN02"]}
-        stationIds={["ST001", "ST002"]}
-        onChange={onChange}
-      />,
-    );
-    await userEvent.click(screen.getByTestId("button-add-lanecost-row"));
-    await pickEntity("input-new-lanecost-from", "MN01");
-    await pickEntity("input-new-lanecost-to", "ST001");
-    await userEvent.type(screen.getByTestId("input-new-lanecost-value"), "77");
-    await userEvent.click(screen.getByTestId("button-add-lanecost-confirm"));
-
-    expect(onChange).not.toHaveBeenCalled();
-    expect(screen.getByTestId("text-add-lanecost-error")).toBeInTheDocument();
   });
 });
 
@@ -322,22 +224,6 @@ describe("LaneCostsTab — displayCodeById (Followup)", () => {
     expect(screen.getByTestId("row-lanecost-MN01-ST001")).toHaveTextContent("MN01");
   });
 
-  it("editing an added entity's row still writes the uid-keyed row to onChange, not the displayCode", () => {
-    const onChange = vi.fn();
-    const uidOverrides = [{ fromId: "am-5678", toId: "ST001", cost: 55 }];
-    render(
-      <LaneCostsTab
-        laneCostOverrides={uidOverrides}
-        mineIds={["am-5678"]}
-        stationIds={["ST001"]}
-        onChange={onChange}
-        displayCodeById={{ "am-5678": "MN-CO-DENVER-01" }}
-      />,
-    );
-    fireEvent.change(screen.getByTestId("input-lanecost-am-5678-ST001"), { target: { value: "99" } });
-    fireEvent.blur(screen.getByTestId("input-lanecost-am-5678-ST001"));
-    expect(onChange).toHaveBeenCalledWith([{ fromId: "am-5678", toId: "ST001", cost: 99 }]);
-  });
 });
 
 describe("LaneCostsTab — Upload/Download (mirrors DistancesTab's wiring)", () => {
@@ -542,16 +428,10 @@ describe("LaneCostsTab — chen-bands-units Task 12: display-unit draft contract
         canonicalUnit="km"
       />,
     );
-    // Forcing the display unit to mi while the model's canonical unit is km:
-    // if `cost` did NOT convert (i.e. were treated as an opaque monetary
-    // figure), the stored value after committing a typed "500" would be the
-    // literal 500. Because it DOES convert (it's a distance), it must come
-    // out as 500 mi -> km = 804.672 canonical, exactly like every sibling
-    // tab's distance field.
+    // `cost` is a distance: under a forced mi display a km-canonical 10 renders as 6.2 (formatDistance), not as a literal 10.
     fireEvent.click(screen.getByTestId("toggle-unit-mi"));
-    fireEvent.change(screen.getByTestId("input-lanecost-MN01-ST001"), { target: { value: "500" } });
-    fireEvent.blur(screen.getByTestId("input-lanecost-MN01-ST001"));
-    expect(onChange).toHaveBeenCalledWith([{ fromId: "MN01", toId: "ST001", cost: 804.672 }]);
+    expect(screen.getByTestId("row-lanecost-MN01-ST001")).toHaveTextContent("6.2");
+    expect(onChange).not.toHaveBeenCalled();
   });
 
   it("the Cost column header carries a unit suffix (it had none before this bundle)", () => {
@@ -567,97 +447,4 @@ describe("LaneCostsTab — chen-bands-units Task 12: display-unit draft contract
     expect(screen.getByRole("columnheader", { name: /Cost \(mi\)/ })).toBeInTheDocument();
   });
 
-  it("an incomplete draft ('5.') never commits, even on blur", () => {
-    const onChange = vi.fn();
-    renderWithToggle(
-      <LaneCostsTab
-        laneCostOverrides={[{ fromId: "MN01", toId: "ST001", cost: 10 }]}
-        mineIds={["MN01"]}
-        stationIds={["ST001"]}
-        onChange={onChange}
-        canonicalUnit="mi"
-      />,
-    );
-    fireEvent.change(screen.getByTestId("input-lanecost-MN01-ST001"), { target: { value: "5." } });
-    fireEvent.blur(screen.getByTestId("input-lanecost-MN01-ST001"));
-    expect(onChange).not.toHaveBeenCalled();
-    expect(screen.getByTestId("input-lanecost-MN01-ST001")).toHaveValue("10");
-  });
-
-  it("a unit toggle mid-edit converts a complete draft in place and visibly discards an incomplete one", () => {
-    renderWithToggle(
-      <LaneCostsTab
-        laneCostOverrides={[{ fromId: "MN01", toId: "ST001", cost: 10 }]}
-        mineIds={["MN01"]}
-        stationIds={["ST001"]}
-        onChange={vi.fn()}
-        canonicalUnit="km"
-      />,
-    );
-    fireEvent.change(screen.getByTestId("input-lanecost-MN01-ST001"), { target: { value: "20" } });
-    fireEvent.click(screen.getByTestId("toggle-unit-mi"));
-    expect(screen.getByTestId("input-lanecost-MN01-ST001")).toHaveValue("12.4274");
-
-    fireEvent.change(screen.getByTestId("input-lanecost-MN01-ST001"), { target: { value: "5." } });
-    fireEvent.click(screen.getByTestId("toggle-unit-km"));
-    expect(screen.getByTestId("input-lanecost-MN01-ST001")).toHaveValue("10");
-  });
-
-  it("repeated toggling introduces no drift in the eventually-committed value", () => {
-    const onChange = vi.fn();
-    renderWithToggle(
-      <LaneCostsTab
-        laneCostOverrides={[{ fromId: "MN01", toId: "ST001", cost: 10 }]}
-        mineIds={["MN01"]}
-        stationIds={["ST001"]}
-        onChange={onChange}
-        canonicalUnit="km"
-      />,
-    );
-    fireEvent.change(screen.getByTestId("input-lanecost-MN01-ST001"), { target: { value: "20" } });
-    fireEvent.click(screen.getByTestId("toggle-unit-mi"));
-    fireEvent.click(screen.getByTestId("toggle-unit-km"));
-    fireEvent.click(screen.getByTestId("toggle-unit-mi"));
-    fireEvent.click(screen.getByTestId("toggle-unit-auto"));
-    fireEvent.blur(screen.getByTestId("input-lanecost-MN01-ST001"));
-    expect(onChange).toHaveBeenCalledWith([{ fromId: "MN01", toId: "ST001", cost: 20 }]);
-  });
-
-  it("the add-row form converts too — asserts the stored CANONICAL value, not the typed text", async () => {
-    const onChange = vi.fn();
-    renderWithToggle(
-      <LaneCostsTab
-        laneCostOverrides={[]}
-        mineIds={["MN01"]}
-        stationIds={["ST001"]}
-        onChange={onChange}
-        canonicalUnit="km"
-      />,
-    );
-    fireEvent.click(screen.getByTestId("toggle-unit-mi"));
-    fireEvent.click(screen.getByTestId("button-add-lanecost-row"));
-    await pickEntity("input-new-lanecost-from", "MN01");
-    await pickEntity("input-new-lanecost-to", "ST001");
-    fireEvent.change(screen.getByTestId("input-new-lanecost-value"), { target: { value: "500" } });
-    fireEvent.click(screen.getByTestId("button-add-lanecost-confirm"));
-    expect(onChange).toHaveBeenCalledWith([{ fromId: "MN01", toId: "ST001", cost: 804.672 }]);
-  });
-
-  it("the editor is disabled and commits nothing while the canonical unit is unresolved (no fallback)", () => {
-    const onChange = vi.fn();
-    renderWithToggle(
-      <LaneCostsTab
-        laneCostOverrides={[{ fromId: "MN01", toId: "ST001", cost: 10 }]}
-        mineIds={["MN01"]}
-        stationIds={["ST001"]}
-        onChange={onChange}
-        canonicalUnit={null}
-      />,
-    );
-    const input = screen.getByTestId("input-lanecost-MN01-ST001");
-    expect(input).toBeDisabled();
-    fireEvent.change(input, { target: { value: "500" } });
-    fireEvent.blur(input);
-    expect(onChange).not.toHaveBeenCalled();
-  });
 });

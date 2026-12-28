@@ -3,12 +3,12 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { EntityPicker, pickerOptions, type PickerOption } from "@/components/data-table/EntityPicker";
-import type { SuperInputsLike, SuperTable } from "@/lib/superNetwork";
+import type { SuperInputsLike } from "@/lib/superNetwork";
 import type { Row } from "./superTables";
-import { SUPER_ADD_FORMS, superAddDefaults, superAddFields, superAddOptions, validateSuperAdd } from "./superAddForms";
+import { type AddTable, SUPER_ADD_FORMS, superAddDefaults, superAddFields, superAddOptions, validateSuperAdd } from "./superAddForms";
 
 export interface SuperAddRowDialogProps {
-  table: SuperTable;
+  table: AddTable;
   /** The whole draft, with this table's on-screen rows. */
   network: SuperInputsLike;
   onAdd(row: Row): void;
@@ -30,12 +30,7 @@ export function SuperAddRowDialog({ table, network, onAdd, onCancel }: SuperAddR
       : pickerOptions(ids, id => place.get(id), id => id);
   const set = (key: string, v: string) => {
     touch(key);
-    setValues(prev => {
-      const next = { ...prev, [key]: v };
-      // To depends on From: drop a To the new From cannot reach.
-      if (key === "fromId" && !superAddOptions("toId", next, network).includes(next.toId)) next.toId = "";
-      return next;
-    });
+    setValues(prev => ({ ...prev, [key]: v }));
   };
 
   return (
@@ -50,7 +45,7 @@ export function SuperAddRowDialog({ table, network, onAdd, onCancel }: SuperAddR
             const id = `super-add-${f.key}`;
             const err = touched.has(f.key) ? check.errors[f.key] : undefined;
             const common = { id, value: values[f.key] ?? "", "data-testid": id, "aria-invalid": err ? true : undefined, "aria-describedby": err ? `${id}-error` : undefined };
-            const opts = f.spec.kind === "select" ? superAddOptions(f.key, values, network) : f.spec.kind === "status" ? f.spec.values : null;
+            const opts = f.spec.kind === "select" ? superAddOptions(f.key, network) : f.spec.kind === "status" ? f.spec.values : null;
             return (
               <div key={f.key} className="space-y-1">
                 <label htmlFor={id} className="block text-xs font-medium">{f.label}{f.required ? " *" : ""}</label>

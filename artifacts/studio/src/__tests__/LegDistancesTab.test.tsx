@@ -96,13 +96,14 @@ describe("LegDistancesTab — rendering", () => {
     expect(screen.getByTestId("row-legdistance-kalgoorlie-daggar-hills")).toBeInTheDocument();
     expect(screen.getByTestId("row-legdistance-cunnamulla-sydney")).toBeInTheDocument();
     expect(screen.getByTestId("row-legdistance-daggar-hills-melbourne")).toBeInTheDocument();
-    // chen-bands-units, Task 12 — the value cell is now `type="text"` (was
-    // `type="number"`), so its committed value is a rendered STRING, not a
-    // number.
-    expect(screen.getByTestId("input-legdistance-kalgoorlie-daggar-hills")).toHaveValue("293.7");
+    // MUX-8: the table is read-only; the value and its Source are plain text, never an input.
+    const row = screen.getByTestId("row-legdistance-kalgoorlie-daggar-hills");
+    expect(row).toHaveTextContent("294");
+    expect(row).toHaveTextContent("Imported override");
+    expect(screen.queryByTestId("input-legdistance-kalgoorlie-daggar-hills")).not.toBeInTheDocument();
   });
 
-  it("shows an empty message plus the add-row affordance when there are no overrides yet", () => {
+  it("shows an empty message and no add-row affordance when there are no overrides yet", () => {
     render(
       <LegDistancesTab
         distanceOverrides={[]}
@@ -113,7 +114,7 @@ describe("LegDistancesTab — rendering", () => {
       />,
     );
     expect(screen.getByTestId("legdistances-tab-empty")).toBeInTheDocument();
-    expect(screen.getByTestId("button-add-legdistance-row")).toBeInTheDocument();
+    expect(screen.queryByTestId("button-add-legdistance-row")).not.toBeInTheDocument();
   });
 });
 
@@ -204,129 +205,6 @@ describe("LegDistancesTab — from/to filters", () => {
   });
 });
 
-describe("LegDistancesTab — inline edit", () => {
-  it("editing a row's distance value calls onChange with the updated array", () => {
-    const onChange = vi.fn();
-    render(
-      <LegDistancesTab
-        distanceOverrides={overrides}
-        mineIds={mineIds}
-        refineryIds={refineryIds}
-        customerIds={customerIds}
-        onChange={onChange}
-      />,
-    );
-    // chen-bands-units, Task 12 — commit now happens on blur/Enter, not on
-    // every keystroke.
-    fireEvent.change(screen.getByTestId("input-legdistance-kalgoorlie-daggar-hills"), { target: { value: "500" } });
-    fireEvent.blur(screen.getByTestId("input-legdistance-kalgoorlie-daggar-hills"));
-    expect(onChange).toHaveBeenCalledWith([
-      { fromId: "kalgoorlie", toId: "daggar-hills", distance: 500 },
-      overrides[1],
-      overrides[2],
-    ]);
-  });
-
-  it("removing a row calls onChange with that row dropped", () => {
-    const onChange = vi.fn();
-    render(
-      <LegDistancesTab
-        distanceOverrides={overrides}
-        mineIds={mineIds}
-        refineryIds={refineryIds}
-        customerIds={customerIds}
-        onChange={onChange}
-      />,
-    );
-    fireEvent.click(screen.getByTestId("button-remove-legdistance-kalgoorlie-daggar-hills"));
-    expect(onChange).toHaveBeenCalledWith([overrides[1], overrides[2]]);
-  });
-});
-
-describe("LegDistancesTab — add row", () => {
-  it("adding a new mine->refinery row via the form produces a new entry", async () => {
-    const onChange = vi.fn();
-    render(
-      <LegDistancesTab
-        distanceOverrides={overrides}
-        mineIds={mineIds}
-        refineryIds={refineryIds}
-        customerIds={customerIds}
-        onChange={onChange}
-      />,
-    );
-    await userEvent.click(screen.getByTestId("button-add-legdistance-row"));
-    await pickEntity("input-new-legdistance-from", "kalgoorlie");
-    await pickEntity("input-new-legdistance-to", "cunnamulla");
-    await userEvent.type(screen.getByTestId("input-new-legdistance-value"), "1464.5");
-    await userEvent.click(screen.getByTestId("button-add-legdistance-confirm"));
-
-    expect(onChange).toHaveBeenCalledWith([...overrides, { fromId: "kalgoorlie", toId: "cunnamulla", distance: 1464.5 }]);
-  });
-
-  it("rejects an add whose pair resolves as neither leg, without calling onChange", async () => {
-    const onChange = vi.fn();
-    render(
-      <LegDistancesTab
-        distanceOverrides={overrides}
-        mineIds={mineIds}
-        refineryIds={refineryIds}
-        customerIds={customerIds}
-        onChange={onChange}
-      />,
-    );
-    await userEvent.click(screen.getByTestId("button-add-legdistance-row"));
-    await pickEntity("input-new-legdistance-from", "kalgoorlie");
-    await pickEntity("input-new-legdistance-to", "sydney");
-    await userEvent.type(screen.getByTestId("input-new-legdistance-value"), "99");
-    await userEvent.click(screen.getByTestId("button-add-legdistance-confirm"));
-
-    expect(onChange).not.toHaveBeenCalled();
-    expect(screen.getByTestId("text-add-legdistance-error")).toBeInTheDocument();
-  });
-
-  it("rejects an add that duplicates an existing (fromId, toId) pair", async () => {
-    const onChange = vi.fn();
-    render(
-      <LegDistancesTab
-        distanceOverrides={overrides}
-        mineIds={mineIds}
-        refineryIds={refineryIds}
-        customerIds={customerIds}
-        onChange={onChange}
-      />,
-    );
-    await userEvent.click(screen.getByTestId("button-add-legdistance-row"));
-    await pickEntity("input-new-legdistance-from", "kalgoorlie");
-    await pickEntity("input-new-legdistance-to", "daggar-hills");
-    await userEvent.type(screen.getByTestId("input-new-legdistance-value"), "77");
-    await userEvent.click(screen.getByTestId("button-add-legdistance-confirm"));
-
-    expect(onChange).not.toHaveBeenCalled();
-    expect(screen.getByTestId("text-add-legdistance-error")).toBeInTheDocument();
-  });
-
-  it("rejects an add with a missing id or non-positive distance, without calling onChange", async () => {
-    const onChange = vi.fn();
-    render(
-      <LegDistancesTab
-        distanceOverrides={overrides}
-        mineIds={mineIds}
-        refineryIds={refineryIds}
-        customerIds={customerIds}
-        onChange={onChange}
-      />,
-    );
-    await userEvent.click(screen.getByTestId("button-add-legdistance-row"));
-    await pickEntity("input-new-legdistance-to", "cunnamulla");
-    await userEvent.type(screen.getByTestId("input-new-legdistance-value"), "77");
-    await userEvent.click(screen.getByTestId("button-add-legdistance-confirm"));
-
-    expect(onChange).not.toHaveBeenCalled();
-    expect(screen.getByTestId("text-add-legdistance-error")).toBeInTheDocument();
-  });
-});
-
 // Followup — displayCodeById: an added refinery's uid shows its human-
 // readable displayCode in the From/To columns; base ids (never present in
 // the map) keep showing the raw id. The underlying stored row (and what
@@ -366,23 +244,6 @@ describe("LegDistancesTab — displayCodeById (Followup)", () => {
     expect(screen.getByTestId("row-legdistance-kalgoorlie-daggar-hills")).toHaveTextContent("kalgoorlie");
   });
 
-  it("editing an added refinery's row still writes the uid-keyed row to onChange, not the displayCode", () => {
-    const onChange = vi.fn();
-    const uidOverrides = [{ fromId: "ar-9012", toId: "sydney", distance: 55 }];
-    render(
-      <LegDistancesTab
-        distanceOverrides={uidOverrides}
-        mineIds={mineIds}
-        refineryIds={addedRefineryIds}
-        customerIds={customerIds}
-        onChange={onChange}
-        displayCodeById={{ "ar-9012": "RF-QLD-CUNNAMULLA-02" }}
-      />,
-    );
-    fireEvent.change(screen.getByTestId("input-legdistance-ar-9012-sydney"), { target: { value: "99" } });
-    fireEvent.blur(screen.getByTestId("input-legdistance-ar-9012-sydney"));
-    expect(onChange).toHaveBeenCalledWith([{ fromId: "ar-9012", toId: "sydney", distance: 99 }]);
-  });
 });
 
 describe("LegDistancesTab — Upload/Download (mirrors LaneCostsTab's wiring)", () => {
@@ -577,11 +438,11 @@ describe("LegDistancesTab — chen-bands-units Task 12: display-unit draft contr
     window.localStorage.removeItem("nos:display-unit-pref");
   });
 
-  it("a display-unit entry commits the correct CANONICAL value (typing 500 under a forced mi display in a km-canonical model stores 804.672)", () => {
+  it("MUX-8: the read-only distance converts under the display unit and nothing is written", () => {
     const onChange = vi.fn();
     renderWithToggle(
       <LegDistancesTab
-        distanceOverrides={[{ fromId: "kalgoorlie", toId: "daggar-hills", distance: 10 }]}
+        distanceOverrides={[{ fromId: "kalgoorlie", toId: "daggar-hills", distance: 100 }]}
         mineIds={mineIds}
         refineryIds={refineryIds}
         customerIds={customerIds}
@@ -590,107 +451,8 @@ describe("LegDistancesTab — chen-bands-units Task 12: display-unit draft contr
       />,
     );
     fireEvent.click(screen.getByTestId("toggle-unit-mi"));
-    fireEvent.change(screen.getByTestId("input-legdistance-kalgoorlie-daggar-hills"), { target: { value: "500" } });
-    fireEvent.blur(screen.getByTestId("input-legdistance-kalgoorlie-daggar-hills"));
-    expect(onChange).toHaveBeenCalledWith([{ fromId: "kalgoorlie", toId: "daggar-hills", distance: 804.672 }]);
-  });
-
-  it("an incomplete draft ('5.') never commits, even on blur", () => {
-    const onChange = vi.fn();
-    renderWithToggle(
-      <LegDistancesTab
-        distanceOverrides={[{ fromId: "kalgoorlie", toId: "daggar-hills", distance: 10 }]}
-        mineIds={mineIds}
-        refineryIds={refineryIds}
-        customerIds={customerIds}
-        onChange={onChange}
-        canonicalUnit="mi"
-      />,
-    );
-    fireEvent.change(screen.getByTestId("input-legdistance-kalgoorlie-daggar-hills"), { target: { value: "5." } });
-    fireEvent.blur(screen.getByTestId("input-legdistance-kalgoorlie-daggar-hills"));
-    expect(onChange).not.toHaveBeenCalled();
-    expect(screen.getByTestId("input-legdistance-kalgoorlie-daggar-hills")).toHaveValue("10");
-  });
-
-  it("a unit toggle mid-edit converts a complete draft in place and visibly discards an incomplete one", () => {
-    renderWithToggle(
-      <LegDistancesTab
-        distanceOverrides={[{ fromId: "kalgoorlie", toId: "daggar-hills", distance: 10 }]}
-        mineIds={mineIds}
-        refineryIds={refineryIds}
-        customerIds={customerIds}
-        onChange={vi.fn()}
-        canonicalUnit="km"
-      />,
-    );
-    fireEvent.change(screen.getByTestId("input-legdistance-kalgoorlie-daggar-hills"), { target: { value: "20" } });
-    fireEvent.click(screen.getByTestId("toggle-unit-mi"));
-    expect(screen.getByTestId("input-legdistance-kalgoorlie-daggar-hills")).toHaveValue("12.4274");
-
-    fireEvent.change(screen.getByTestId("input-legdistance-kalgoorlie-daggar-hills"), { target: { value: "5." } });
-    fireEvent.click(screen.getByTestId("toggle-unit-km"));
-    expect(screen.getByTestId("input-legdistance-kalgoorlie-daggar-hills")).toHaveValue("10");
-  });
-
-  it("repeated toggling introduces no drift in the eventually-committed value", () => {
-    const onChange = vi.fn();
-    renderWithToggle(
-      <LegDistancesTab
-        distanceOverrides={[{ fromId: "kalgoorlie", toId: "daggar-hills", distance: 10 }]}
-        mineIds={mineIds}
-        refineryIds={refineryIds}
-        customerIds={customerIds}
-        onChange={onChange}
-        canonicalUnit="km"
-      />,
-    );
-    fireEvent.change(screen.getByTestId("input-legdistance-kalgoorlie-daggar-hills"), { target: { value: "20" } });
-    fireEvent.click(screen.getByTestId("toggle-unit-mi"));
-    fireEvent.click(screen.getByTestId("toggle-unit-km"));
-    fireEvent.click(screen.getByTestId("toggle-unit-mi"));
-    fireEvent.click(screen.getByTestId("toggle-unit-auto"));
-    fireEvent.blur(screen.getByTestId("input-legdistance-kalgoorlie-daggar-hills"));
-    expect(onChange).toHaveBeenCalledWith([{ fromId: "kalgoorlie", toId: "daggar-hills", distance: 20 }]);
-  });
-
-  it("the add-row form converts too — asserts the stored CANONICAL value, not the typed text", async () => {
-    const onChange = vi.fn();
-    renderWithToggle(
-      <LegDistancesTab
-        distanceOverrides={[]}
-        mineIds={mineIds}
-        refineryIds={refineryIds}
-        customerIds={customerIds}
-        onChange={onChange}
-        canonicalUnit="km"
-      />,
-    );
-    fireEvent.click(screen.getByTestId("toggle-unit-mi"));
-    fireEvent.click(screen.getByTestId("button-add-legdistance-row"));
-    await pickEntity("input-new-legdistance-from", "kalgoorlie");
-    await pickEntity("input-new-legdistance-to", "daggar-hills");
-    fireEvent.change(screen.getByTestId("input-new-legdistance-value"), { target: { value: "500" } });
-    fireEvent.click(screen.getByTestId("button-add-legdistance-confirm"));
-    expect(onChange).toHaveBeenCalledWith([{ fromId: "kalgoorlie", toId: "daggar-hills", distance: 804.672 }]);
-  });
-
-  it("the editor is disabled and commits nothing while the canonical unit is unresolved (no fallback)", () => {
-    const onChange = vi.fn();
-    renderWithToggle(
-      <LegDistancesTab
-        distanceOverrides={[{ fromId: "kalgoorlie", toId: "daggar-hills", distance: 10 }]}
-        mineIds={mineIds}
-        refineryIds={refineryIds}
-        customerIds={customerIds}
-        onChange={onChange}
-        canonicalUnit={null}
-      />,
-    );
-    const input = screen.getByTestId("input-legdistance-kalgoorlie-daggar-hills");
-    expect(input).toBeDisabled();
-    fireEvent.change(input, { target: { value: "500" } });
-    fireEvent.blur(input);
+    expect(screen.getByTestId("row-legdistance-kalgoorlie-daggar-hills")).toHaveTextContent("62");
     expect(onChange).not.toHaveBeenCalled();
   });
+
 });

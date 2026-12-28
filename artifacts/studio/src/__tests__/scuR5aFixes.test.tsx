@@ -5,7 +5,7 @@
 
 import { useState, type ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { AllProviders } from "@/__tests__/helpers/renderWithExportProvider";
 import { filterText } from "@/__tests__/helpers/inputTable";
@@ -101,7 +101,7 @@ describe("number inputs in table cells are right-aligned (D2)", () => {
     expect(screen.getByTestId("demand")).toHaveClass("text-right");
   });
 
-  it("distance / lane-cost value cells and the Distances override cell", () => {
+  it("MUX-8: distance / lane-cost values are read-only right-aligned cells (no input)", () => {
     render(
       <>
         <LaneCostsTab laneCostOverrides={[{ fromId: "MN01", toId: "ST1", cost: 5 }]} mineIds={["MN01"]} stationIds={["ST1"]} onChange={vi.fn()} canonicalUnit="mi" scenarioId={1} />
@@ -109,10 +109,10 @@ describe("number inputs in table cells are right-aligned (D2)", () => {
       </>,
       { wrapper: Providers },
     );
-    expect(screen.getByTestId("input-lanecost-MN01-ST1")).toHaveClass("text-right");
-    // DistancesTab renders its own override input (not DistanceValueCell); MPR-2 moved it onto the editNumber standard (D2).
-    expect(screen.getByTestId("input-distance-WH01-C1")).toHaveClass("text-right", "tabular-nums", "w-[13ch]");
-    expect(screen.getByTestId("input-distance-WH01-C1")).not.toHaveClass("text-center", "font-mono");
+    expect(screen.queryByTestId("input-lanecost-MN01-ST1")).toBeNull();
+    expect(screen.queryByTestId("input-distance-WH01-C1")).toBeNull();
+    for (const row of ["row-lanecost-MN01-ST1", "row-distance-WH01-C1"])
+      expect(within(screen.getByTestId(row)).getAllByRole("cell")[2]).toHaveClass("text-right");
   });
 });
 

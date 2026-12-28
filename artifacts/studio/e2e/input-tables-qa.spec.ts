@@ -113,7 +113,7 @@ const TABS = [
 ] as const;
 
 test.describe("Input tables — history read-only (D2) and unit-reset (SCU-2.P4.15, transport-coal)", () => {
-  test("every control in Mines / Stations / Lane Costs is disabled while browsing history, including an inline add form opened at the latest entry", async ({ page }) => {
+  test("every control in Mines / Stations / Lane Costs is disabled while browsing history", async ({ page }) => {
     test.setTimeout(240_000);
     await registerAndGoHome(page);
     const id = await createTransportScenario(page);
@@ -141,15 +141,11 @@ test.describe("Input tables — history read-only (D2) and unit-reset (SCU-2.P4.
         expect(enabled, `${tab.label}: ${enabled}/${total} enabled at the latest entry — the history assertion would be vacuous`).toBeGreaterThan(0);
       }
 
-      // Open Lane Costs' inline add-row form at the latest entry, then step back with it open.
+      // MUX-8 (D-5): Lane Costs is read-only now, so there is no add-row form to hold open. Step back from it.
       await openTab(page, "sidebar-input-laneCosts", "lanecosts-tab");
-      await page.getByTestId("button-add-lanecost-row").click();
-      await expect(page.getByTestId("add-lanecost-row-form")).toBeVisible();
+      await expect(page.getByTestId("button-add-lanecost-row")).toHaveCount(0);
       await page.getByTestId("button-result-back").click();
       await expect(page.getByTestId("text-result-history-position")).toHaveText("Run 1 of 2", { timeout: HEADER_TIMEOUT });
-      for (const tid of ["input-new-lanecost-from", "input-new-lanecost-to", "input-new-lanecost-value", "button-add-lanecost-confirm"]) {
-        await expect(page.getByTestId(tid), `${tid} must be disabled in history`).toBeDisabled();
-      }
 
       // History: nothing editable in any tab; Upload/Download carry the export reason.
       for (const tab of TABS) {

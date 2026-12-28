@@ -303,7 +303,7 @@ describe("Workspace — two-echelon-jade-us autosave reconciliation (Gate 6.5)",
     // proving the augmented distanceOverrides was adopted into the live
     // draft, not silently discarded/overwritten on the next render.
     fireEvent.click(screen.getByTestId("sidebar-input-distances"));
-    expect(screen.getByTestId(`badge-jadedistance-estimated-plant_to_warehouse-${plantId}-wh-11`)).toBeInTheDocument();
+    expect(screen.getByTestId(`row-jadedistance-plant_to_warehouse-${plantId}-wh-11`)).toHaveTextContent("Estimated");
   });
 });
 

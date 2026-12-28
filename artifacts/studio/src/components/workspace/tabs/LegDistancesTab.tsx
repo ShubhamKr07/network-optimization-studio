@@ -1,17 +1,13 @@
-import { useRef, useState } from "react";
 import { AlertTriangle } from "lucide-react";
 import type { Scenario } from "@workspace/api-client-react";
 import type { CanonicalUnit } from "@workspace/units";
-import { Input } from "@/components/ui/input";
-import { EntityPicker, pickerOptions } from "@/components/data-table/EntityPicker";
-import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { DataTable } from "@/components/data-table/DataTable";
 import type { ColumnDef } from "@/components/data-table/types";
-import { DeleteRowButton, DistanceValueCell, READ_ONLY_TITLE } from "@/components/data-table/entityCells";
-import { useDistanceDraft } from "@/hooks/useDistanceDraft";
+import { overrideSource } from "@/components/data-table/entityCells";
 import { useEntityFileMenus } from "@/components/data-table/useEntityFileMenus";
 import { EntityIdCell } from "@/components/tables/EntityIdCell";
+import { formatDistance } from "@/components/data-table/formatCell";
 import { HEADER } from "@/components/data-table/vocabulary";
 import { useDisplayUnit } from "@/contexts/UnitContext";
 
@@ -27,12 +23,8 @@ export interface LegDistanceColumnCtx {
   unit: string | null;
   pref: string;
   canonicalUnit: CanonicalUnit | null;
-  readOnly: boolean;
-  scenarioId?: number;
   resolvedDisplayId: (id: string) => string;
   resolvedLocation: (id: string) => { city: string; state: string } | undefined;
-  commitDistance: (fromId: string, toId: string, canonicalValue: number) => void;
-  removeRow: (fromId: string, toId: string) => void;
   toDisplay: (v: number, unit: CanonicalUnit) => number;
 }
 
@@ -59,32 +51,18 @@ export function legDistanceColumns(c: LegDistanceColumnCtx): ColumnDef<LegDistan
       id: "distance",
       header: HEADER.distance,
       unit: c.unit,
-      kind: "editNumber",
+      kind: "distance",
       filterResetKey: c.pref,
       value: o => (c.canonicalUnit == null ? null : c.toDisplay(o.distance, c.canonicalUnit)),
-      cell: o => (
-        <div className="flex items-center justify-end gap-1.5">
-          <DistanceValueCell
-            canonicalUnit={c.canonicalUnit}
-            currentValue={o.distance}
-            resetKey={c.scenarioId}
-            onCommitValid={v => c.commitDistance(o.fromId, o.toId, v)}
-            inputTestId={`input-legdistance-${o.fromId}-${o.toId}`}
-            readOnly={c.readOnly}
-          />
-        </div>
-      ),
+      cell: o => (c.canonicalUnit == null ? "" : formatDistance(c.toDisplay(o.distance, c.canonicalUnit))),
     },
     {
-      id: "remove",
-      header: "",
-      sortable: false,
-      kind: "actions",
-      filter: false,
-      value: () => null,
-      cell: o => (
-        <DeleteRowButton label={`Remove leg distance override ${o.fromId} → ${o.toId}`} onClick={() => c.removeRow(o.fromId, o.toId)} disabled={c.readOnly} testId={`button-remove-legdistance-${o.fromId}-${o.toId}`} />
-      ),
+      id: "source",
+      header: HEADER.source,
+      term: "Override",
+      kind: "text",
+      value: () => overrideSource({}),
+      cell: () => overrideSource({}),
     },
   ];
 }
@@ -128,9 +106,6 @@ interface LegDistancesTabProps {
    * number, no unit suffix, disabled input) until this is authoritative
    * (Part D, "No fallback unit"). Wired by Workspace.tsx (Task 14). */
   canonicalUnit?: CanonicalUnit | null;
-  /** SCU-2.P4.4 (D2) — browsing result history: value cells, remove buttons
-   * and the add-row trigger are disabled. */
-  readOnly?: boolean;
 }
 
 function pairKey(fromId: string, toId: string): string {
@@ -159,7 +134,6 @@ export function LegDistancesTab({
   displayCodeById,
   identityById,
   canonicalUnit = null,
-  readOnly = false,
 }: LegDistancesTabProps) {
   const files = useEntityFileMenus({
     entity: "legDistances",
@@ -167,27 +141,10 @@ export function LegDistancesTab({
     modelId: "two-echelon-gold-au",
     scenarioId,
     onImportApplied,
+    clearOverrides: { count: distanceOverrides.length, onClear: () => onChange([]) },
   });
-  const [addingRow, setAddingRow] = useState(false);
-  const [newFrom, setNewFrom] = useState("");
-  const [newTo, setNewTo] = useState("");
-  const [addError, setAddError] = useState<string | null>(null);
-
   const { effectiveUnit, toDisplay, pref } = useDisplayUnit();
   const unit = canonicalUnit == null ? null : effectiveUnit(canonicalUnit);
-  const unitSuffix = (label: string) => (unit ? `${label} (${unit})` : label);
-
-  // The add-row Distance field — see DistancesTab's identical pattern/comment.
-  const newDistanceCanonicalRef = useRef<number | null>(null);
-  const newDistanceDraft = useDistanceDraft({
-    canonicalUnit,
-    value: 0,
-    resetKey: scenarioId,
-    onCommit: v => {
-      newDistanceCanonicalRef.current = v;
-    },
-  });
-  const newDistanceText = newDistanceDraft.isDirty ? newDistanceDraft.text : "";
 
   const mineIdSet = new Set(mineIds);
   const refineryIdSet = new Set(refineryIds);
@@ -221,133 +178,10 @@ export function LegDistancesTab({
   };
 
 
-  function commitDistance(fromId: string, toId: string, canonicalValue: number) {
-    onChange(distanceOverrides.map(o => (o.fromId === fromId && o.toId === toId ? { ...o, distance: canonicalValue } : o)));
-  }
-
-  function removeRow(fromId: string, toId: string) {
-    onChange(distanceOverrides.filter(o => !(o.fromId === fromId && o.toId === toId)));
-  }
-
-  function handleAddRow() {
-    const fromId = newFrom.trim();
-    const toId = newTo.trim();
-    newDistanceDraft.commit();
-    const distance = newDistanceCanonicalRef.current;
-
-    if (!fromId || !toId) {
-      setAddError("From ID and To ID are both required.");
-      return;
-    }
-    if (distance == null || !Number.isFinite(distance) || distance <= 0) {
-      setAddError("Distance must be a positive number.");
-      return;
-    }
-    if (distanceOverrides.some(o => o.fromId === fromId && o.toId === toId)) {
-      setAddError("A distance override for this pair already exists — edit it in the table instead.");
-      return;
-    }
-    if (legFor(fromId, toId) === "unknown") {
-      setAddError("This pair doesn't resolve as a mine→refinery leg or a refinery→customer leg — check the IDs.");
-      return;
-    }
-
-    setAddError(null);
-    onChange([...distanceOverrides, { fromId, toId, distance }]);
-    setNewFrom("");
-    setNewTo("");
-    newDistanceDraft.discard();
-    newDistanceCanonicalRef.current = null;
-    setAddingRow(false);
-  }
-
-  function cancelAddRow() {
-    setAddingRow(false);
-    setNewFrom("");
-    setNewTo("");
-    newDistanceDraft.discard();
-    newDistanceCanonicalRef.current = null;
-    setAddError(null);
-  }
-
   // Rebuilt every render: cells close over live props (see DistancesTab).
   const columns = legDistanceColumns({
-    unit, pref, canonicalUnit, toDisplay, readOnly, scenarioId, resolvedDisplayId, resolvedLocation, commitDistance, removeRow,
+    unit, pref, canonicalUnit, toDisplay, resolvedDisplayId, resolvedLocation,
   });
-
-  const addRowUi = addingRow ? (
-    <div className="mb-2 flex items-start gap-1.5" data-testid="add-legdistance-row-form">
-      <EntityPicker
-        value={newFrom}
-        onChange={setNewFrom}
-        options={pickerOptions([...mineIds, ...refineryIds], resolvedLocation, resolvedDisplayId)}
-        placeholder="Choose mine or refinery"
-        ariaLabel="From (mine or refinery)"
-        disabled={readOnly}
-        title={readOnly ? READ_ONLY_TITLE : undefined}
-        testId="input-new-legdistance-from"
-      />
-      <EntityPicker
-        value={newTo}
-        onChange={setNewTo}
-        options={pickerOptions([...refineryIds, ...customerIds], resolvedLocation, resolvedDisplayId)}
-        placeholder="Choose refinery or customer"
-        ariaLabel="To (refinery or customer)"
-        disabled={readOnly}
-        title={readOnly ? READ_ONLY_TITLE : undefined}
-        testId="input-new-legdistance-to"
-      />
-      <Input
-        type="text"
-        inputMode="decimal"
-        placeholder={unitSuffix("Distance")}
-        value={newDistanceText}
-        disabled={readOnly || newDistanceDraft.disabled}
-        title={readOnly ? READ_ONLY_TITLE : undefined}
-        onChange={e => newDistanceDraft.onChange(e.target.value)}
-        onBlur={newDistanceDraft.commit}
-        onKeyDown={e => {
-          if (e.key === "Enter") newDistanceDraft.commit();
-          else if (e.key === "Escape") newDistanceDraft.discard();
-        }}
-        className="h-7 text-xs w-24 font-mono"
-        data-testid="input-new-legdistance-value"
-      />
-      <Button
-        size="sm"
-        className="h-7 px-2 text-xs"
-        onClick={handleAddRow}
-        disabled={readOnly}
-        title={readOnly ? READ_ONLY_TITLE : undefined}
-        data-testid="button-add-legdistance-confirm"
-      >
-        Add
-      </Button>
-      <Button
-        size="sm"
-        variant="ghost"
-        className="h-7 px-2 text-xs"
-        onClick={cancelAddRow}
-        data-testid="button-add-legdistance-cancel"
-      >
-        Cancel
-      </Button>
-    </div>
-  ) : null;
-
-  const addButton = !addingRow && (
-    <Button
-      size="sm"
-      variant="outline"
-      className="h-7 px-2 text-xs"
-      onClick={() => setAddingRow(true)}
-      disabled={readOnly}
-      title={readOnly ? READ_ONLY_TITLE : undefined}
-      data-testid="button-add-legdistance-row"
-    >
-      + Add distance override
-    </Button>
-  );
 
   return (
     <div className="flex min-h-0 flex-1 flex-col" data-testid="legdistances-tab">
@@ -367,16 +201,8 @@ export function LegDistancesTab({
           pageIndicator: "legdistances-page-indicator",
           empty: "legdistances-tab-empty",
         }}
-        toolbar={{ upload: files.upload, download: files.download, add: addButton }}
+        toolbar={{ upload: files.upload, download: files.download }}
         tableId="leg-distances"
-        belowToolbar={<>
-          {addRowUi}
-          {addError && (
-            <p className="text-[11px] text-destructive mb-2" data-testid="text-add-legdistance-error">
-              {addError}
-            </p>
-          )}
-        </>}
         countNoun="distances"
         rowLabel={o => `${nameOf(o.fromId)} to ${nameOf(o.toId)}`}
         search={o => `${resolvedDisplayId(o.fromId)} ${resolvedDisplayId(o.toId)} ${resolvedLocation(o.fromId)?.city ?? ""} ${resolvedLocation(o.toId)?.city ?? ""}`}
@@ -397,7 +223,7 @@ export function LegDistancesTab({
         }))}
         emptyState={
           <p className="text-sm text-muted-foreground">
-            No leg distance overrides yet — use "+ Add distance override" above, or import a CSV/JSON file.
+            No imported distance overrides. Use Import to add some.
           </p>
         }
         // The precheck toast's "jump to it" (was a DOM scroll only): now also

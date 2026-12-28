@@ -25,7 +25,7 @@ function setup(over: Partial<SuperDistancesTabProps> = {}, initial: { method?: M
         if (typeof patch.distanceMethod === "string") setMethod(patch.distanceMethod as Method);
       }}
       onFetchRoad={onFetchRoad}
-      readOnly={false} plantIds={[]} warehouseIds={[]} customerIds={[]} network={NET} {...over} />;
+      readOnly={false} network={NET} {...over} />;
   }
   render(<Host />);
   return Object.assign(onChange, { onFetchRoad });
@@ -196,7 +196,7 @@ describe("SuperDistancesTab circuity factor + Apply (QFX-9)", () => {
   it("re-syncs to the stored value when the draft changes from elsewhere (import, history restore)", async () => {
     const props: SuperDistancesTabProps = {
       distanceMethod: "circuity", circuityFactor: 1.17, overrides: [], onChange: vi.fn(), onFetchRoad: vi.fn(),
-      readOnly: false, plantIds: [], warehouseIds: [], customerIds: [], network: NET,
+      readOnly: false, network: NET,
     };
     const { rerender } = render(<SuperDistancesTab {...props} />);
     const el = screen.getByTestId("super-circuity-factor");

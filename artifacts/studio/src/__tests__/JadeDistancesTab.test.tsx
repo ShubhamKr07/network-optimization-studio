@@ -174,10 +174,13 @@ describe("JadeDistancesTab — rendering (no reference matrix)", () => {
     expect(screen.getByTestId("row-jadedistance-plant_to_warehouse-plant-1-wh-1")).toBeInTheDocument();
     expect(screen.getByTestId("row-jadedistance-warehouse_to_customer-wh-1-customer-1")).toBeInTheDocument();
     expect(screen.getByTestId("row-jadedistance-warehouse_to_customer-wh-2-customer-1")).toBeInTheDocument();
-    expect(screen.getByTestId("input-jadedistance-plant_to_warehouse-plant-1-wh-1")).toHaveValue("120.5");
+    // MUX-8: read-only plain text plus its Source, never an input.
+    expect(screen.getByTestId("row-jadedistance-plant_to_warehouse-plant-1-wh-1")).toHaveTextContent("121");
+    expect(screen.getByTestId("row-jadedistance-plant_to_warehouse-plant-1-wh-1")).toHaveTextContent("Imported override");
+    expect(screen.queryByTestId("input-jadedistance-plant_to_warehouse-plant-1-wh-1")).not.toBeInTheDocument();
   });
 
-  it("shows an empty message plus the add-row affordance when there are no overrides and no reference matrix", () => {
+  it("shows an empty message and no add-row affordance when there are no overrides and no reference matrix", () => {
     renderWithQueryClient(
       <JadeDistancesTab
         distanceOverrides={[]}
@@ -188,7 +191,7 @@ describe("JadeDistancesTab — rendering (no reference matrix)", () => {
       />,
     );
     expect(screen.getByTestId("jade-distances-tab-empty")).toBeInTheDocument();
-    expect(screen.getByTestId("button-add-jadedistance-row")).toBeInTheDocument();
+    expect(screen.queryByTestId("button-add-jadedistance-row")).not.toBeInTheDocument();
   });
 });
 
@@ -292,7 +295,7 @@ describe("JadeDistancesTab — merged table with the reference matrix (2600 pair
     expect(screen.getByTestId("row-jadedistance-plant_to_warehouse-plant-1-wh-1")).toBeInTheDocument();
   });
 
-  it("a base pair with no override shows its read-only base distance and a blank Override field", async () => {
+  it("a base pair with no override shows its read-only base distance with Source Textbook", async () => {
     mockReferenceDistancesFetch();
     renderWithQueryClient(
       <JadeDistancesTab
@@ -310,7 +313,8 @@ describe("JadeDistancesTab — merged table with the reference matrix (2600 pair
     );
     const row = screen.getByTestId("row-jadedistance-plant_to_warehouse-plant-1-wh-1");
     expect(row).toHaveTextContent("100");
-    expect(screen.getByTestId("input-jadedistance-plant_to_warehouse-plant-1-wh-1")).toHaveValue("");
+    expect(row).toHaveTextContent("Textbook");
+    expect(screen.queryByTestId("input-jadedistance-plant_to_warehouse-plant-1-wh-1")).not.toBeInTheDocument();
   });
 
   it("an unsupported/unresolved model fires NO reference-distances request", () => {
@@ -413,110 +417,6 @@ describe("JadeDistancesTab — From/To filters (migrated to the shared FilterMen
   });
 });
 
-describe("JadeDistancesTab — the 4 override transitions, leg-discriminated", () => {
-  it("ADD: editing a base row's blank Override field creates a leg-discriminated override", async () => {
-    mockReferenceDistancesFetch();
-    const onChange = vi.fn();
-    renderWithQueryClient(
-      <JadeDistancesTab
-        distanceOverrides={[]}
-        plantIds={plantIds}
-        warehouseIds={warehouseIds}
-        customerIds={customerIds}
-        onChange={onChange}
-        modelId="two-echelon-jade-us"
-        referenceCapable
-      />,
-    );
-    await waitFor(() =>
-      expect(screen.getByTestId("row-jadedistance-plant_to_warehouse-plant-1-wh-1")).toBeInTheDocument(),
-    );
-
-    // chen-bands-units, Task 12 — commit now happens on blur/Enter, not on
-    // every keystroke.
-    fireEvent.change(screen.getByTestId("input-jadedistance-plant_to_warehouse-plant-1-wh-1"), {
-      target: { value: "500" },
-    });
-    fireEvent.blur(screen.getByTestId("input-jadedistance-plant_to_warehouse-plant-1-wh-1"));
-
-    expect(onChange).toHaveBeenCalledWith([
-      { leg: "plant_to_warehouse", fromId: "plant-1", toId: "wh-1", distance: 500, estimated: undefined },
-    ]);
-  });
-
-  it("EDIT: changing an existing override's value updates it in place, leaving other (leg,fromId,toId) rows untouched", () => {
-    const onChange = vi.fn();
-    renderWithQueryClient(
-      <JadeDistancesTab
-        distanceOverrides={overrides}
-        plantIds={plantIds}
-        warehouseIds={warehouseIds}
-        customerIds={customerIds}
-        onChange={onChange}
-      />,
-    );
-    fireEvent.change(screen.getByTestId("input-jadedistance-plant_to_warehouse-plant-1-wh-1"), {
-      target: { value: "500" },
-    });
-    fireEvent.blur(screen.getByTestId("input-jadedistance-plant_to_warehouse-plant-1-wh-1"));
-    expect(onChange).toHaveBeenCalledWith([
-      { leg: "plant_to_warehouse", fromId: "plant-1", toId: "wh-1", distance: 500, estimated: undefined },
-      { leg: "warehouse_to_customer", fromId: "wh-1", toId: "customer-1", distance: 340 },
-      { leg: "warehouse_to_customer", fromId: "wh-2", toId: "customer-1", distance: 88 },
-    ]);
-  });
-
-  it("CLEAR: removing a current (unsaved) override reverts the base row to base — no override", () => {
-    const onChange = vi.fn();
-    renderWithQueryClient(
-      <JadeDistancesTab
-        distanceOverrides={[{ leg: "plant_to_warehouse", fromId: "plant-1", toId: "wh-1", distance: 999 }]}
-        plantIds={plantIds}
-        warehouseIds={warehouseIds}
-        customerIds={customerIds}
-        onChange={onChange}
-      />,
-    );
-    fireEvent.click(screen.getByTestId("button-remove-jadedistance-plant_to_warehouse-plant-1-wh-1"));
-    expect(onChange).toHaveBeenCalledWith([]);
-  });
-
-  it("CLEAR an override on an active base pair: the row stays visible, reverted to base", async () => {
-    mockReferenceDistancesFetch();
-    const saved: { leg: "plant_to_warehouse" | "warehouse_to_customer"; fromId: string; toId: string; distance: number }[] = [
-      { leg: "plant_to_warehouse", fromId: "plant-1", toId: "wh-1", distance: 999 },
-    ];
-    const onChange = vi.fn();
-    const Wrapper = () => {
-      const [rows, setRows] = useState(saved);
-      return (
-        <JadeDistancesTab
-          distanceOverrides={rows}
-          plantIds={plantIds}
-          warehouseIds={warehouseIds}
-          customerIds={customerIds}
-          onChange={next => {
-            onChange(next);
-            setRows(next);
-          }}
-          modelId="two-echelon-jade-us"
-          referenceCapable
-          canonicalUnit="mi"
-        />
-      );
-    };
-    renderWithQueryClient(<Wrapper />);
-    await waitFor(() => expect(screen.queryByTestId("data-table-loading")).not.toBeInTheDocument());
-
-    fireEvent.click(screen.getByTestId("button-remove-jadedistance-plant_to_warehouse-plant-1-wh-1"));
-
-    expect(onChange).toHaveBeenCalledWith([]);
-    const row = screen.getByTestId("row-jadedistance-plant_to_warehouse-plant-1-wh-1");
-    expect(row).toBeInTheDocument();
-    expect(row).toHaveTextContent("100");
-  });
-});
-
 describe("JadeDistancesTab — status filter (inactive warehouse / excluded customer)", () => {
   it("hides an inactive warehouse's pairs on BOTH legs (it's the middle role, adjacent to both) with no override", async () => {
     mockReferenceDistancesFetch();
@@ -592,7 +492,7 @@ describe("JadeDistancesTab — status filter (inactive warehouse / excluded cust
 });
 
 describe("JadeDistancesTab — added-entity override rows", () => {
-  it("an added-entity override (key not in the base matrix) appends with Base '—'", async () => {
+  it("an added-entity override (key not in the base matrix) appends with its override as the distance", async () => {
     mockReferenceDistancesFetch();
     renderWithQueryClient(
       <JadeDistancesTab
@@ -609,10 +509,11 @@ describe("JadeDistancesTab — added-entity override rows", () => {
     const user = await openDistanceFilterMenu();
     await user.type(screen.getByTestId("input-filter-from"), "aw-1234");
     const row = screen.getByTestId("row-jadedistance-warehouse_to_customer-aw-1234-customer-1");
-    expect(row).toHaveTextContent("—");
+    expect(row).toHaveTextContent("42");
+    expect(row).toHaveTextContent("Imported override");
   });
 
-  it("renders an added entity's displayCode instead of its raw uid, and edits still write the uid-keyed row", () => {
+  it("renders an added entity's displayCode instead of its raw uid", () => {
     const onChange = vi.fn();
     const uidOverrides = [{ leg: "warehouse_to_customer" as const, fromId: "aw-1234", toId: "customer-1", distance: 55 }];
     renderWithQueryClient(
@@ -629,13 +530,7 @@ describe("JadeDistancesTab — added-entity override rows", () => {
     expect(row).toHaveTextContent("WH-CO-DENVER-01");
     expect(row).not.toHaveTextContent("aw-1234");
 
-    fireEvent.change(screen.getByTestId("input-jadedistance-warehouse_to_customer-aw-1234-customer-1"), {
-      target: { value: "99" },
-    });
-    fireEvent.blur(screen.getByTestId("input-jadedistance-warehouse_to_customer-aw-1234-customer-1"));
-    expect(onChange).toHaveBeenCalledWith([
-      { leg: "warehouse_to_customer", fromId: "aw-1234", toId: "customer-1", distance: 99, estimated: undefined },
-    ]);
+    expect(onChange).not.toHaveBeenCalled();
   });
 
   it("falls back to the raw id for a base dataset id with no displayCode entry", () => {
@@ -654,7 +549,7 @@ describe("JadeDistancesTab — added-entity override rows", () => {
 });
 
 describe("JadeDistancesTab — estimated rows", () => {
-  it("shows an Estimated chip on a row flagged estimated:true and drops it on edit (confirm-on-edit)", () => {
+  it("shows Source Estimated on a row flagged estimated:true", () => {
     const onChange = vi.fn();
     const estimatedOverrides = [
       { leg: "plant_to_warehouse" as const, fromId: "plant-1", toId: "wh-1", distance: 120.5, estimated: true },
@@ -670,61 +565,13 @@ describe("JadeDistancesTab — estimated rows", () => {
         onChange={onChange}
       />,
     );
-    expect(screen.getByTestId("badge-jadedistance-estimated-plant_to_warehouse-plant-1-wh-1")).toBeInTheDocument();
-
-    fireEvent.change(screen.getByTestId("input-jadedistance-plant_to_warehouse-plant-1-wh-1"), {
-      target: { value: "500" },
-    });
-    fireEvent.blur(screen.getByTestId("input-jadedistance-plant_to_warehouse-plant-1-wh-1"));
-    const [updated] = onChange.mock.calls[0];
-    const editedRow = updated.find((o: { fromId: string; toId: string }) => o.fromId === "plant-1" && o.toId === "wh-1");
-    expect(editedRow.distance).toBe(500);
-    expect(editedRow.estimated).toBeFalsy();
-  });
-});
-
-describe("JadeDistancesTab — invalid input handling", () => {
-  it("typing 0 sets aria-invalid + shows the inline error and does NOT call onChange", () => {
-    const onChange = vi.fn();
-    renderWithQueryClient(
-      <JadeDistancesTab
-        distanceOverrides={overrides}
-        plantIds={plantIds}
-        warehouseIds={warehouseIds}
-        customerIds={customerIds}
-        onChange={onChange}
-      />,
-    );
-    fireEvent.change(screen.getByTestId("input-jadedistance-plant_to_warehouse-plant-1-wh-1"), {
-      target: { value: "0" },
-    });
-    expect(screen.getByTestId("input-jadedistance-plant_to_warehouse-plant-1-wh-1")).toHaveAttribute(
-      "aria-invalid",
-      "true",
-    );
-    expect(onChange).not.toHaveBeenCalled();
-  });
-
-  it("typing a malformed value ('12abc') does NOT call onChange (whole-value Number(), not parseFloat's numeric-prefix)", () => {
-    const onChange = vi.fn();
-    renderWithQueryClient(
-      <JadeDistancesTab
-        distanceOverrides={overrides}
-        plantIds={plantIds}
-        warehouseIds={warehouseIds}
-        customerIds={customerIds}
-        onChange={onChange}
-      />,
-    );
-    fireEvent.change(screen.getByTestId("input-jadedistance-plant_to_warehouse-plant-1-wh-1"), {
-      target: { value: "12abc" },
-    });
+    expect(screen.getByTestId("row-jadedistance-plant_to_warehouse-plant-1-wh-1")).toHaveTextContent("Estimated");
     expect(onChange).not.toHaveBeenCalled();
   });
 });
 
 describe("JadeDistancesTab — load/error states", () => {
-  it("error: base cells show 'unavailable', override rows stay editable (loading is the DataTable skeleton, DU-2.6)", async () => {
+  it("error: the distance cells show 'unavailable' (loading is the DataTable skeleton, DU-2.6)", async () => {
     fetchMock.mockResolvedValue(new Response(JSON.stringify({ error: "boom" }), { status: 500 }));
     renderWithQueryClient(
       <JadeDistancesTab
@@ -740,80 +587,6 @@ describe("JadeDistancesTab — load/error states", () => {
     await waitFor(() => expect(screen.getByTestId("jadedistances-reference-error")).toBeInTheDocument());
     const row = screen.getByTestId("row-jadedistance-warehouse_to_customer-aw-1234-customer-1");
     expect(row).toHaveTextContent("unavailable");
-    expect(screen.getByTestId("input-jadedistance-warehouse_to_customer-aw-1234-customer-1")).not.toBeDisabled();
-  });
-});
-
-describe("JadeDistancesTab — add row (explicit Leg select, since leg is not inferred for JADE)", () => {
-  it("adding a new row via the form (choosing a Leg) produces a new leg-tagged distanceOverrides entry", async () => {
-    const onChange = vi.fn();
-    renderWithQueryClient(
-      <JadeDistancesTab
-        distanceOverrides={overrides}
-        plantIds={plantIds}
-        warehouseIds={warehouseIds}
-        customerIds={customerIds}
-        onChange={onChange}
-      />,
-    );
-    await userEvent.click(screen.getByTestId("button-add-jadedistance-row"));
-    fireEvent.change(screen.getByTestId("select-new-jadedistance-leg"), {
-      target: { value: "warehouse_to_customer" },
-    });
-    await pickEntity("input-new-jadedistance-from", "wh-3");
-    await pickEntity("input-new-jadedistance-to", "customer-3");
-    await userEvent.type(screen.getByTestId("input-new-jadedistance-value"), "77");
-    await userEvent.click(screen.getByTestId("button-add-jadedistance-confirm"));
-
-    expect(onChange).toHaveBeenCalledWith([
-      ...overrides,
-      { leg: "warehouse_to_customer", fromId: "wh-3", toId: "customer-3", distance: 77 },
-    ]);
-  });
-
-  it("rejects an add with a missing id or non-positive distance, without calling onChange", async () => {
-    const onChange = vi.fn();
-    renderWithQueryClient(
-      <JadeDistancesTab
-        distanceOverrides={overrides}
-        plantIds={plantIds}
-        warehouseIds={warehouseIds}
-        customerIds={customerIds}
-        onChange={onChange}
-      />,
-    );
-    await userEvent.click(screen.getByTestId("button-add-jadedistance-row"));
-    await userEvent.selectOptions(screen.getByTestId("select-new-jadedistance-leg"), "warehouse_to_customer");
-    await pickEntity("input-new-jadedistance-to", "customer-3");
-    await userEvent.type(screen.getByTestId("input-new-jadedistance-value"), "77");
-    await userEvent.click(screen.getByTestId("button-add-jadedistance-confirm"));
-
-    expect(onChange).not.toHaveBeenCalled();
-    expect(screen.getByTestId("text-add-jadedistance-error")).toBeInTheDocument();
-  });
-
-  it("rejects an add that duplicates an existing (leg,fromId,toId) triple", async () => {
-    const onChange = vi.fn();
-    renderWithQueryClient(
-      <JadeDistancesTab
-        distanceOverrides={overrides}
-        plantIds={plantIds}
-        warehouseIds={warehouseIds}
-        customerIds={customerIds}
-        onChange={onChange}
-      />,
-    );
-    await userEvent.click(screen.getByTestId("button-add-jadedistance-row"));
-    fireEvent.change(screen.getByTestId("select-new-jadedistance-leg"), {
-      target: { value: "plant_to_warehouse" },
-    });
-    await pickEntity("input-new-jadedistance-from", "plant-1");
-    await pickEntity("input-new-jadedistance-to", "wh-1");
-    await userEvent.type(screen.getByTestId("input-new-jadedistance-value"), "77");
-    await userEvent.click(screen.getByTestId("button-add-jadedistance-confirm"));
-
-    expect(onChange).not.toHaveBeenCalled();
-    expect(screen.getByTestId("text-add-jadedistance-error")).toBeInTheDocument();
   });
 });
 
@@ -1164,7 +937,7 @@ describe("JadeDistancesTab — chen-bands-units Task 12: display-unit draft cont
 
   const singleOverride = [{ leg: "plant_to_warehouse" as const, fromId: "plant-1", toId: "wh-1", distance: 10 }];
 
-  it("a display-unit entry commits the correct CANONICAL value (typing 500 under a forced mi display in a km-canonical model stores 804.672)", () => {
+  it("MUX-8: the read-only distance converts under the display unit and nothing is written", () => {
     const onChange = vi.fn();
     renderWithToggle(
       <JadeDistancesTab
@@ -1177,124 +950,7 @@ describe("JadeDistancesTab — chen-bands-units Task 12: display-unit draft cont
       />,
     );
     fireEvent.click(screen.getByTestId("toggle-unit-mi"));
-    fireEvent.change(screen.getByTestId("input-jadedistance-plant_to_warehouse-plant-1-wh-1"), {
-      target: { value: "500" },
-    });
-    fireEvent.blur(screen.getByTestId("input-jadedistance-plant_to_warehouse-plant-1-wh-1"));
-    expect(onChange).toHaveBeenCalledWith([
-      { leg: "plant_to_warehouse", fromId: "plant-1", toId: "wh-1", distance: 804.672, estimated: undefined },
-    ]);
-  });
-
-  it("an incomplete draft ('5.') never commits, even on blur", () => {
-    const onChange = vi.fn();
-    renderWithToggle(
-      <JadeDistancesTab
-        distanceOverrides={singleOverride}
-        plantIds={plantIds}
-        warehouseIds={warehouseIds}
-        customerIds={customerIds}
-        onChange={onChange}
-        canonicalUnit="mi"
-      />,
-    );
-    fireEvent.change(screen.getByTestId("input-jadedistance-plant_to_warehouse-plant-1-wh-1"), {
-      target: { value: "5." },
-    });
-    fireEvent.blur(screen.getByTestId("input-jadedistance-plant_to_warehouse-plant-1-wh-1"));
-    expect(onChange).not.toHaveBeenCalled();
-    expect(screen.getByTestId("input-jadedistance-plant_to_warehouse-plant-1-wh-1")).toHaveValue("10");
-  });
-
-  it("a unit toggle mid-edit converts a complete draft in place and visibly discards an incomplete one", () => {
-    renderWithToggle(
-      <JadeDistancesTab
-        distanceOverrides={singleOverride}
-        plantIds={plantIds}
-        warehouseIds={warehouseIds}
-        customerIds={customerIds}
-        onChange={vi.fn()}
-        canonicalUnit="km"
-      />,
-    );
-    fireEvent.change(screen.getByTestId("input-jadedistance-plant_to_warehouse-plant-1-wh-1"), {
-      target: { value: "20" },
-    });
-    fireEvent.click(screen.getByTestId("toggle-unit-mi"));
-    expect(screen.getByTestId("input-jadedistance-plant_to_warehouse-plant-1-wh-1")).toHaveValue("12.4274");
-
-    fireEvent.change(screen.getByTestId("input-jadedistance-plant_to_warehouse-plant-1-wh-1"), {
-      target: { value: "5." },
-    });
-    fireEvent.click(screen.getByTestId("toggle-unit-km"));
-    expect(screen.getByTestId("input-jadedistance-plant_to_warehouse-plant-1-wh-1")).toHaveValue("10");
-  });
-
-  it("repeated toggling introduces no drift in the eventually-committed value", () => {
-    const onChange = vi.fn();
-    renderWithToggle(
-      <JadeDistancesTab
-        distanceOverrides={singleOverride}
-        plantIds={plantIds}
-        warehouseIds={warehouseIds}
-        customerIds={customerIds}
-        onChange={onChange}
-        canonicalUnit="km"
-      />,
-    );
-    fireEvent.change(screen.getByTestId("input-jadedistance-plant_to_warehouse-plant-1-wh-1"), {
-      target: { value: "20" },
-    });
-    fireEvent.click(screen.getByTestId("toggle-unit-mi"));
-    fireEvent.click(screen.getByTestId("toggle-unit-km"));
-    fireEvent.click(screen.getByTestId("toggle-unit-mi"));
-    fireEvent.click(screen.getByTestId("toggle-unit-auto"));
-    fireEvent.blur(screen.getByTestId("input-jadedistance-plant_to_warehouse-plant-1-wh-1"));
-    expect(onChange).toHaveBeenCalledWith([
-      { leg: "plant_to_warehouse", fromId: "plant-1", toId: "wh-1", distance: 20, estimated: undefined },
-    ]);
-  });
-
-  it("the add-row form converts too — asserts the stored CANONICAL value, not the typed text", async () => {
-    const onChange = vi.fn();
-    renderWithToggle(
-      <JadeDistancesTab
-        distanceOverrides={[]}
-        plantIds={plantIds}
-        warehouseIds={warehouseIds}
-        customerIds={customerIds}
-        onChange={onChange}
-        canonicalUnit="km"
-      />,
-    );
-    fireEvent.click(screen.getByTestId("toggle-unit-mi"));
-    fireEvent.click(screen.getByTestId("button-add-jadedistance-row"));
-    fireEvent.change(screen.getByTestId("select-new-jadedistance-leg"), {
-      target: { value: "plant_to_warehouse" },
-    });
-    await pickEntity("input-new-jadedistance-from", "plant-1");
-    await pickEntity("input-new-jadedistance-to", "wh-1");
-    fireEvent.change(screen.getByTestId("input-new-jadedistance-value"), { target: { value: "500" } });
-    fireEvent.click(screen.getByTestId("button-add-jadedistance-confirm"));
-    expect(onChange).toHaveBeenCalledWith([{ leg: "plant_to_warehouse", fromId: "plant-1", toId: "wh-1", distance: 804.672 }]);
-  });
-
-  it("the editor is disabled and commits nothing while the canonical unit is unresolved (no fallback)", () => {
-    const onChange = vi.fn();
-    renderWithToggle(
-      <JadeDistancesTab
-        distanceOverrides={singleOverride}
-        plantIds={plantIds}
-        warehouseIds={warehouseIds}
-        customerIds={customerIds}
-        onChange={onChange}
-        canonicalUnit={null}
-      />,
-    );
-    const input = screen.getByTestId("input-jadedistance-plant_to_warehouse-plant-1-wh-1");
-    expect(input).toBeDisabled();
-    fireEvent.change(input, { target: { value: "500" } });
-    fireEvent.blur(input);
+    expect(screen.getByTestId("row-jadedistance-plant_to_warehouse-plant-1-wh-1")).toHaveTextContent("6.2");
     expect(onChange).not.toHaveBeenCalled();
   });
 });

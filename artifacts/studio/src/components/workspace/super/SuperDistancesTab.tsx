@@ -15,7 +15,6 @@ export interface SuperDistancesTabProps {
   /** A partial patch of `distanceMethod` / `circuityFactor` / `distanceOverrides`. */
   onChange(patch: Record<string, unknown>): void;
   readOnly: boolean;
-  plantIds: string[]; warehouseIds: string[]; customerIds: string[];
   /** id -> display name for the From/To selects. */
   labels?: Record<string, string>;
   /** QFX-6 — the whole draft, forwarded to SuperTableTab for its Add form. Keep it. */
@@ -162,7 +161,7 @@ export function SuperDistancesTab(p: SuperDistancesTabProps) {
       <p className="text-xs text-muted-foreground">Pairs without an override use the method above. Overrides always win. Road pairs are checked by the readiness panel.</p>
       <SuperTableTab table="distanceOverrides" rows={p.overrides} readOnly={p.readOnly} network={p.network}
         onChange={rows => p.onChange({ distanceOverrides: rows })}
-        options={{ fromIds: [...p.plantIds, ...p.warehouseIds], toIds: [...p.warehouseIds, ...p.customerIds], labels: p.labels }} />
+        options={{ labels: p.labels }} />
     </div>
   );
 }

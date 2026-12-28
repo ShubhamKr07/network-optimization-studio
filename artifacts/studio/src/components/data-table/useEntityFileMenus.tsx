@@ -16,6 +16,7 @@ import { ImportDialog } from "@/components/ImportDialog";
 import { useExport } from "@/contexts/ExportContext";
 import type { ExportEntity } from "@/lib/exportEntity";
 import { DownloadMenu, type DownloadFormat } from "./DownloadMenu";
+import { ClearOverridesConfirm, NO_OVERRIDES_REASON } from "./ClearOverridesConfirm";
 import { ExpectedFieldsPanel } from "./ExpectedFieldsPanel";
 
 export type FileEntity = Extract<ImportEntity, ExportEntity>;
@@ -31,6 +32,8 @@ export interface EntityFileMenusOptions {
   onImportApplied?: (scenario: Scenario) => void;
   /** Threaded to ImportDialog's preview grids (JADE), as today. */
   enableFilters?: boolean;
+  /** MUX-8 (D-19) — "Clear Overrides" in the Import menu: `count` saved rows, `onClear` writes the empty list. */
+  clearOverrides?: { count: number; onClear: () => void; noun?: string };
 }
 
 export interface EntityFileMenus {
@@ -46,9 +49,11 @@ export function useEntityFileMenus({
   scenarioId,
   onImportApplied,
   enableFilters,
+  clearOverrides,
 }: EntityFileMenusOptions): EntityFileMenus {
   const { download, disabledReasonFor, inputDisabledReason, beforeDownload } = useExport();
   const [importFormat, setImportFormat] = useState<DownloadFormat | null>(null);
+  const [confirmingClear, setConfirmingClear] = useState(false);
   const panel = <ExpectedFieldsPanel entity={entity} modelId={modelId} />;
 
   const upload = (
@@ -62,6 +67,12 @@ export function useEntityFileMenus({
       // History (user decision 2026-10-17): Upload is disabled with the same
       // reason Download shows (`inputDisabledReason`), not just the cells (D2).
       disabledReason={scenarioId == null ? "Loading…" : inputDisabledReason}
+      action={clearOverrides && {
+        label: "Clear Overrides",
+        testId: `button-clear-overrides-${t}`,
+        onSelect: () => setConfirmingClear(true),
+        disabledReason: clearOverrides.count === 0 ? NO_OVERRIDES_REASON : undefined,
+      }}
     >
       {panel}
     </DownloadMenu>
@@ -79,17 +90,29 @@ export function useEntityFileMenus({
   );
 
   // Mounted only while open — ImportDialog runs its mutation hooks on render (as today).
-  const dialog = importFormat != null && scenarioId != null && (
-    <ImportDialog
-      open
-      onOpenChange={open => !open && setImportFormat(null)}
-      scenarioId={scenarioId}
-      entity={entity}
-      format={importFormat}
-      onApplied={onImportApplied}
-      beforeRequest={beforeDownload}
-      enableFilters={enableFilters}
-    />
+  const dialog = (
+    <>
+      {confirmingClear && clearOverrides && (
+        <ClearOverridesConfirm
+          count={clearOverrides.count}
+          noun={clearOverrides.noun}
+          onCancel={() => setConfirmingClear(false)}
+          onConfirm={() => { setConfirmingClear(false); clearOverrides.onClear(); }}
+        />
+      )}
+      {importFormat != null && scenarioId != null && (
+        <ImportDialog
+          open
+          onOpenChange={open => !open && setImportFormat(null)}
+          scenarioId={scenarioId}
+          entity={entity}
+          format={importFormat}
+          onApplied={onImportApplied}
+          beforeRequest={beforeDownload}
+          enableFilters={enableFilters}
+        />
+      )}
+    </>
   );
 
   return { upload, download: downloadMenu, dialog };

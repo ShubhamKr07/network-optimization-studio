@@ -41,11 +41,6 @@ describe("SuperTableTab", () => {
     expect(screen.getByTestId("super-capability-p1-k1")).toHaveAttribute("aria-label", expect.stringMatching(/^K1 for .*p1/));
     expect(screen.getByTestId("super-capability-p1-cost")).toHaveAttribute("aria-label", expect.stringMatching(/^Cost per unit for .*p1/));
     unmount();
-    // the long-row table (distance overrides): select + number cells
-    render(<SuperTableTab network={NET} table="distanceOverrides" rows={[{ fromId: "p1", toId: "k3", miles: 5 }]} onChange={vi.fn()} readOnly={false} options={{ ...options, fromIds: ["p1"], toIds: ["k3"] }} />);
-    const inputs = [...screen.queryAllByRole("combobox"), ...screen.queryAllByRole("textbox"), ...screen.queryAllByRole("spinbutton")];
-    expect(inputs.length).toBeGreaterThan(0);
-    for (const el of inputs) expect(el, el.outerHTML).toHaveAttribute("aria-label");
   });
   it("editing a capacity cell writes the matching long row, in place", () => {
     const onChange = vi.fn();
@@ -73,15 +68,13 @@ describe("SuperTableTab", () => {
     expect(screen.getByTestId("super-demand-c1-k2")).toBeDisabled();
   });
   it("composite keys are collision-free when an id contains '|'", () => {
-    const onChange = vi.fn();
     const clash = [
       { fromId: "a|b", toId: "c", miles: 1 },
       { fromId: "a", toId: "b|c", miles: 2 },
     ];
-    render(<SuperTableTab network={NET} table="distanceOverrides" rows={clash} onChange={onChange} readOnly={false} options={{ fromIds: ["a|b", "a"], toIds: ["c", "b|c"] }} />);
-    fireEvent.click(screen.getByTestId('super-distanceOverrides-["a|b","c"]-delete'));
-    expect(onChange).toHaveBeenCalledWith([clash[1]]);
-    expect(screen.getByTestId('super-distanceOverrides-["a","b|c"]-delete')).toBeInTheDocument();
+    render(<SuperTableTab network={NET} table="distanceOverrides" rows={clash} onChange={vi.fn()} readOnly={false} />);
+    expect(screen.getByTestId('super-row-distanceOverrides-["a|b","c"]')).toBeInTheDocument();
+    expect(screen.getByTestId('super-row-distanceOverrides-["a","b|c"]')).toBeInTheDocument();
   });
   it("the Add button is tab-specific and the blank '+ Add row' is gone", () => {
     render(<SuperTableTab network={NET} table="plantProducts" rows={rows} onChange={vi.fn()} readOnly={false} options={options} />);
@@ -113,25 +106,17 @@ describe("SuperTableTab", () => {
     await pickEntity("super-add-productId", "k1");
     expect(screen.getByTestId("super-add-form-error")).toHaveTextContent("Plant p1 already has a row for product k1.");
   });
-  it("Distances tab: the override table's Add opens 'Add distance override'", () => {
+  it("MUX-8 (D-23): the Distances tab has no Add form; the other tables keep theirs", () => {
     const n = net({ plants: [{ id: "p1", lat: 0, lng: 0 }], warehouses: [{ id: "w1", lat: 0, lng: 0 }] });
-    render(<SuperDistancesTab network={n} onFetchRoad={() => {}} overrides={[]} plantIds={["p1"]} warehouseIds={["w1"]} customerIds={[]}
+    render(<SuperDistancesTab network={n} onFetchRoad={() => {}} overrides={[]}
       readOnly={false} distanceMethod="haversine" circuityFactor={1.17} onChange={vi.fn()} />);
-    expect(screen.getByTestId("super-distanceOverrides-add")).toHaveTextContent("Add distance override");
-    fireEvent.click(screen.getByTestId("super-distanceOverrides-add"));
-    expect(screen.getByRole("dialog", { name: "Add distance override" })).toBeInTheDocument();
+    expect(screen.queryByTestId("super-distanceOverrides-add")).toBeNull();
+    expect(screen.queryByRole("dialog", { name: "Add distance override" })).toBeNull();
   });
   it("QFX-6/C4: the plant-capability cost column reads 'Cost per unit'", () => {
     render(<SuperTableTab network={NET} table="plantProducts" rows={rows} onChange={vi.fn()} readOnly={false} options={options} />);
     expect(screen.getByRole("columnheader", { name: /Cost per unit/ })).toBeInTheDocument();
     expect(screen.queryByText("Cost / unit")).toBeNull();
-  });
-  it("delete on a composite table drops exactly that row", () => {
-    const onChange = vi.fn();
-    const ov = [{ fromId: "p1", toId: "w1", miles: 3 }, { fromId: "w1", toId: "c1", miles: 4 }];
-    render(<SuperTableTab network={NET} table="distanceOverrides" rows={ov} onChange={onChange} readOnly={false} options={{ fromIds: ["p1", "w1"], toIds: ["w1", "c1"] }} />);
-    fireEvent.click(screen.getByTestId('super-distanceOverrides-["p1","w1"]-delete'));
-    expect(onChange).toHaveBeenCalledWith([ov[1]]);
   });
   it("entity delete is delegated to onDelete, and readOnly disables everything", () => {
     const onDelete = vi.fn();
@@ -142,7 +127,7 @@ describe("SuperTableTab", () => {
     expect(screen.getByTestId("super-products-add")).toBeDisabled();
     expect(screen.getByTestId("super-products-k1-delete")).toBeDisabled();
   });
-    it("QFX-4 regression: sorted descending, an edit and a delete each hit the intended underlying row", () => {
+    it("QFX-4 regression: sorted descending, read-only rows keep their order and write nothing", () => {
       const three = [
         { fromId: "p1", toId: "k1", miles: 5 },
         { fromId: "p1", toId: "k2", miles: 7 },
@@ -152,7 +137,7 @@ describe("SuperTableTab", () => {
       function Harness() {
         const [rs, setRs] = useState<Record<string, unknown>[]>(three);
         return <SuperTableTab network={NET} table="distanceOverrides" rows={rs} onChange={next => { spy(next); setRs(next); }} readOnly={false}
-          options={{ fromIds: ["p1"], toIds: ["k1", "k2", "k3"] }} />;
+          />;
       }
       render(<Harness />);
       const order = () => screen.getAllByTestId(/^super-row-distanceOverrides-/).map(tr => tr.getAttribute("data-testid"));
@@ -164,27 +149,10 @@ describe("SuperTableTab", () => {
         'super-row-distanceOverrides-["p1","k2"]', 'super-row-distanceOverrides-["p1","k3"]', 'super-row-distanceOverrides-["p1","k1"]',
       ]);
 
-      // Edit the row DISPLAYED second (k3 = original index 2), not original index 1.
-      fireEvent.change(screen.getByTestId('super-distanceOverrides-["p1","k3"]-miles'), { target: { value: "1" } });
-      expect(spy).toHaveBeenLastCalledWith([three[0], three[1], { ...three[2], miles: 1 }]);
-      // QFX-R1 — the order is frozen while editing: the edited row does not jump.
-      expect(order()).toEqual([
-        'super-row-distanceOverrides-["p1","k2"]', 'super-row-distanceOverrides-["p1","k3"]', 'super-row-distanceOverrides-["p1","k1"]',
-      ]);
-
-      // Delete the row DISPLAYED first (k2 = original index 1), not original index 0.
-      fireEvent.click(screen.getByTestId('super-distanceOverrides-["p1","k2"]-delete'));
-      expect(spy).toHaveBeenLastCalledWith([three[0], { ...three[2], miles: 1 }]);
-      // A delete changes the row set, so the sort is recomputed (k1 distance 5 > k3 distance 1).
-      expect(order()).toEqual(['super-row-distanceOverrides-["p1","k1"]', 'super-row-distanceOverrides-["p1","k3"]']);
+      // MUX-8: the rows are read-only, so sorting is the only interaction and never writes.
+      expect(spy).not.toHaveBeenCalled();
     });
 
-    it("the delete column header is not sortable", () => {
-      render(<SuperTableTab network={NET} table="distanceOverrides" rows={[{ fromId: "p1", toId: "w1", miles: 3 }]} onChange={vi.fn()} readOnly={false} options={{ fromIds: ["p1"], toIds: ["w1"] }} />);
-      const heads = screen.getAllByRole("columnheader");
-      expect(within(heads[heads.length - 1]).queryByRole("button")).toBeNull();
-      expect(heads[heads.length - 1]).not.toHaveAttribute("aria-sort");
-    });
 });
 
 describe("SuperTableTab status words (MPR-2)", () => {
@@ -293,7 +261,7 @@ describe("SuperTableTab per-table Upload ▾ / Download ▾ (QFX-2b)", () => {
     XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([["fromId", "toId", "miles"], ["p1", "w1", 5]]), "Anything");
     const file = new File([XLSX.write(wb, { type: "array", bookType: "xlsx" }) as ArrayBuffer], "o.xlsx");
     const onChange = vi.fn();
-    render(<SuperTableTab network={NET} table="distanceOverrides" rows={ov} onChange={onChange} readOnly={false} options={{ fromIds: ["p1", "w1"], toIds: ["w1", "c1"] }} />);
+    render(<SuperTableTab network={NET} table="distanceOverrides" rows={ov} onChange={onChange} readOnly={false} />);
     await upload("distanceOverrides", "xlsx", file);
     expect(await screen.findByTestId("super-upload-replace-count")).toHaveTextContent("Replace: 1 rows (1 removed)");
     expect(screen.getByTestId("super-upload-merge-count")).toHaveTextContent("Merge: 0 added, 1 updated, 1 kept");

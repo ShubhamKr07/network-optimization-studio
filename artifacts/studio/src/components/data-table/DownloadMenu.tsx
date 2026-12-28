@@ -25,6 +25,8 @@ export interface DownloadMenuProps {
   label?: string;
   /** SCU-2.P4.1 — rendered under the items (the input tables' expected-fields panel). */
   children?: ReactNode;
+  /** MUX-8 — one extra item under the formats (the Import menu's "Clear Overrides"). A reason disables it. */
+  action?: { label: string; testId: string; onSelect: () => void; disabledReason?: string };
 }
 
 const ITEMS: Array<{ format: DownloadFormat; label: string }> = [
@@ -33,7 +35,7 @@ const ITEMS: Array<{ format: DownloadFormat; label: string }> = [
   { format: "xlsx", label: "XLSX" },
 ];
 
-export function DownloadMenu({ testId, itemTestIds, onDownload, disabledReason, label = "Export", children }: DownloadMenuProps) {
+export function DownloadMenu({ testId, itemTestIds, onDownload, disabledReason, label = "Export", children, action }: DownloadMenuProps) {
   const [open, setOpen] = useState(false);
   return (
     <Popover open={open} onOpenChange={setOpen}>
@@ -66,6 +68,21 @@ export function DownloadMenu({ testId, itemTestIds, onDownload, disabledReason, 
             {itemLabel}
           </button>
         ))}
+        {action && (
+          <button
+            type="button"
+            className="mt-1 block w-full rounded border-t px-2 py-1 text-left text-xs hover:bg-muted disabled:cursor-not-allowed disabled:opacity-50"
+            data-testid={action.testId}
+            disabled={action.disabledReason != null}
+            title={action.disabledReason}
+            onClick={() => {
+              setOpen(false);
+              action.onSelect();
+            }}
+          >
+            {action.label}
+          </button>
+        )}
         {children && <div className="mt-1 border-t pt-1">{children}</div>}
       </PopoverContent>
     </Popover>

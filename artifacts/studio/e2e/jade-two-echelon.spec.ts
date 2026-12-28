@@ -322,7 +322,7 @@ test.describe("Chapter 9 — JADE Multi-Product Two-Echelon", () => {
       await expect(page.getByTestId("input-filter-to")).toHaveValue("");
       await closePopover(page);
       await expect(page.getByTestId("jadedistances-page-indicator")).not.toHaveText(/^Page 1 of/, { timeout: HEADER_TIMEOUT });
-      await expect(page.locator('tr:has([data-testid^="badge-jadedistance-estimated-"])').first()).toBeInViewport({
+      await expect(page.locator('tr[data-testid^="row-jadedistance-"]', { hasText: "Estimated" }).first()).toBeInViewport({
         timeout: HEADER_TIMEOUT,
       });
 
@@ -339,9 +339,9 @@ test.describe("Chapter 9 — JADE Multi-Product Two-Echelon", () => {
       await page.getByTestId("button-filter-menu-trigger").click({ timeout: HEADER_TIMEOUT });
       await expect(page.getByTestId("input-filter-to")).toBeVisible({ timeout: HEADER_TIMEOUT });
       await page.getByTestId("input-filter-to").fill(newWhDisplayCode);
-      const estimatedBadges = page.locator('[data-testid^="badge-jadedistance-estimated-"]');
-      await expect(estimatedBadges.first()).toBeVisible({ timeout: HEADER_TIMEOUT });
-      expect(await estimatedBadges.count()).toBeGreaterThan(0);
+      const estimatedRows = page.locator('tr[data-testid^="row-jadedistance-"]', { hasText: "Estimated" });
+      await expect(estimatedRows.first()).toBeVisible({ timeout: HEADER_TIMEOUT });
+      expect(await estimatedRows.count()).toBeGreaterThan(0);
       await page.getByTestId("input-filter-to").fill("");
 
       // ── 7. Import/export a customers CSV round trip ─────────────────────

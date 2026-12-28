@@ -34,8 +34,8 @@ describe("empty-header DataTable columns are not sortable (QFX-4)", () => {
         }
       }
     }
-    // Non-vacuity: 11 delete/remove columns + 2 CostSummary metric columns at QFX-4 time.
-    expect(total).toBeGreaterThanOrEqual(13);
+    // Non-vacuity: 9 empty-header columns remain after MUX-8 removed the four distance-table remove columns (was 13).
+    expect(total).toBeGreaterThanOrEqual(9);
     expect(offenders).toEqual([]);
   });
 });

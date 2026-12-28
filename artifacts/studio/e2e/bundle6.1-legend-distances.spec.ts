@@ -265,24 +265,15 @@ test.describe("Bundle 6.1 — Distances tab (merged base + override table)", () 
       const row = page.getByTestId(`row-distance-${warehouseId}-${customerId}`);
       await expect(row).toBeVisible({ timeout: HEADER_TIMEOUT });
 
-      // Base cell (3rd column) shows the read-only reference distance.
-      const baseCell = row.locator("td").nth(2);
-      const baseValueBefore = (await baseCell.textContent())?.trim();
-      expect(baseValueBefore).toBeTruthy();
-      expect(baseValueBefore).not.toBe("—");
-      expect(baseValueBefore).not.toBe("unavailable");
-
-      // Adding an override leaves the base column's value alone and autosaves. Assert what a student sees:
-      // the typed override is kept, the autosave lands, and the pair now has a remove control.
-      const overrideInput = page.getByTestId(`input-distance-${warehouseId}-${customerId}`);
-      await overrideInput.fill("555");
-      // Draft-until-commit (e2e/CLAUDE.md): the override only commits on blur.
-      await overrideInput.press("Tab");
-      await waitForAutosave(page);
-      await expect(overrideInput).toHaveValue("555");
-      await expect(page.getByTestId(`button-remove-distance-${warehouseId}-${customerId}`)).toBeVisible({ timeout: HEADER_TIMEOUT });
-      const baseValueAfter = (await baseCell.textContent())?.trim();
-      expect(baseValueAfter).toBe(baseValueBefore);
+      // MUX-8 (D-5): the Distance cell (3rd column) is the read-only reference distance, its Source
+      // says "Textbook", and the row has no override input or remove control (overrides arrive only via Import).
+      const distanceValue = (await row.locator("td").nth(2).textContent())?.trim();
+      expect(distanceValue).toBeTruthy();
+      expect(distanceValue).not.toBe("—");
+      expect(distanceValue).not.toBe("unavailable");
+      await expect(row.locator("td").nth(3)).toHaveText("Textbook");
+      await expect(page.getByTestId(`input-distance-${warehouseId}-${customerId}`)).toHaveCount(0);
+      await expect(page.getByTestId(`button-remove-distance-${warehouseId}-${customerId}`)).toHaveCount(0);
     } finally {
       await page.request.delete(`/api/scenarios/${scenarioId}`);
     }

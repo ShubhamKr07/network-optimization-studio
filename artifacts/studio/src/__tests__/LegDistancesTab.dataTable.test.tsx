@@ -63,9 +63,6 @@ describe("LegDistancesTab on DataTable (SCU-2.P4.4)", () => {
       "button-filter-menu-trigger",
       "row-legdistance-kalgoorlie-daggar-hills",
       "section-leg-mine_to_refinery",
-      "input-legdistance-kalgoorlie-daggar-hills",
-      "button-remove-legdistance-kalgoorlie-daggar-hills",
-      "button-add-legdistance-row",
     ]) {
       expect(screen.getByTestId(id)).toBeInTheDocument();
     }
@@ -75,10 +72,10 @@ describe("LegDistancesTab on DataTable (SCU-2.P4.4)", () => {
     expect(screen.getByTestId("button-export-legdistances-json")).toBeInTheDocument();
   });
 
-  it("empty state keeps its testid and the add trigger", () => {
+  it("empty state keeps its testid and has no add trigger", () => {
     renderTab({ distanceOverrides: []});
-    expect(screen.getByTestId("legdistances-tab-empty")).toHaveTextContent("No leg distance overrides yet");
-    expect(screen.getByTestId("button-add-legdistance-row")).toBeInTheDocument();
+    expect(screen.getByTestId("legdistances-tab-empty")).toHaveTextContent("No imported distance overrides. Use Import to add some.");
+    expect(screen.queryByTestId("button-add-legdistance-row")).toBeNull();
     expect(screen.queryByTestId("button-filter-menu-trigger")).toBeNull();
   });
 
@@ -93,15 +90,13 @@ describe("LegDistancesTab on DataTable (SCU-2.P4.4)", () => {
   it("numbers right-aligned", () => {
     renderTab();
     const headers = within(screen.getByTestId("section-leg-mine_to_refinery")).getAllByRole("columnheader");
-    expect(headers.map(h => h.textContent)).toEqual(["From", "To", "Distance (km)", ""]);
+    expect(headers.map(h => h.textContent)).toEqual(["From", "To", "Distance (km)", "Source"]);
     expect(headers[2]).toHaveClass("text-right");
   });
 
-  it("history read-only (D2): value inputs, remove buttons and the add trigger are disabled", () => {
-    renderTab({ readOnly: true });
-    expect(screen.getByTestId("input-legdistance-cunnamulla-sydney")).toBeDisabled();
-    expect(screen.getByTestId("button-remove-legdistance-cunnamulla-sydney")).toBeDisabled();
-    expect(screen.getByTestId("button-add-legdistance-row")).toBeDisabled();
+  it("MUX-8: read-only — no input, remove or add control", () => {
+    renderTab();
+    expect(screen.queryAllByTestId(/^(input-legdistance-|button-remove-remove-legdistance-|button-add-add-legdistance)/)).toHaveLength(0);
   });
 
   it("focus jump clears an active filter and scrolls the row into view", () => {
@@ -126,60 +121,6 @@ describe("LegDistancesTab on DataTable (SCU-2.P4.4)", () => {
     expect(Element.prototype.scrollIntoView).toHaveBeenCalled();
   });
 
-  it("edit round-trip through a stateful parent", () => {
-    function Parent() {
-      const [r, setR] = useState(rows.slice(0, 3));
-      return (
-        <LegDistancesTab
-          distanceOverrides={r}
-          mineIds={mineIds}
-          refineryIds={refineryIds}
-          customerIds={customerIds}
-          onChange={setR}
-          canonicalUnit="km"
-        />
-      );
-    }
-    render(<Parent />, { wrapper: Providers });
-    const input = screen.getByTestId("input-legdistance-cunnamulla-sydney");
-    fireEvent.change(input, { target: { value: "700" } });
-    fireEvent.blur(input);
-    expect(screen.getByTestId("input-legdistance-cunnamulla-sydney")).toHaveValue("700");
-  });
-  it("an OPEN add-row form goes read-only when history browsing starts (D2, transient controls)", () => {
-    const { rerender } = renderTab();
-    fireEvent.click(screen.getByTestId("button-add-legdistance-row"));
-    for (const id of [
-      "input-new-legdistance-from",
-      "input-new-legdistance-to",
-      "input-new-legdistance-value",
-      "button-add-legdistance-confirm",
-    ])
-      expect(screen.getByTestId(id)).toBeEnabled();
-    rerender(
-      <LegDistancesTab
-        distanceOverrides={rows}
-        mineIds={mineIds}
-        refineryIds={refineryIds}
-        customerIds={customerIds}
-        onChange={vi.fn()}
-        canonicalUnit="km"
-        scenarioId={1}
-        readOnly
-      />,
-    );
-    for (const id of [
-      "input-new-legdistance-from",
-      "input-new-legdistance-to",
-      "input-new-legdistance-value",
-      "button-add-legdistance-confirm",
-    ]) {
-      expect(screen.getByTestId(id)).toBeDisabled();
-      expect(screen.getByTestId(id)).toHaveAttribute("title", "Read-only while browsing result history.");
-    }
-    expect(screen.getByTestId("button-add-legdistance-cancel")).toBeEnabled();
-  });
-
   // SCU-2.P4.4 (user decision 2026-10-17) — a distance range resets on a km/mi toggle.
   it("the Distance range filter resets when the display unit toggles", () => {
     function PrefToggle() {
@@ -198,28 +139,5 @@ describe("LegDistancesTab on DataTable (SCU-2.P4.4)", () => {
     } finally {
       window.localStorage.removeItem("nos:display-unit-pref");
     }
-  });
-});
-
-// MPF-6 (N1) — pair tables: many rows share one From, so each override input's accessible name must name the whole pair.
-describe("MPF-6: override inputs have distinct accessible names", () => {
-  it("every override input is named and no two share a name", () => {
-    renderTab();
-    const inputs = Array.from(document.querySelectorAll<HTMLInputElement>('[data-testid^="input-legdistance-"]'));
-    expect(inputs.length).toBeGreaterThan(1);
-    const names = inputs.map(i => i.getAttribute("aria-label") ?? "");
-    expect(names.every(n => n.length > 0)).toBe(true);
-    expect(new Set(names).size).toBe(names.length);
-  });
-});
-
-describe("MPF-7 add form placement and pickers", () => {
-  it("opens directly under the toolbar with named pickers, not typed-id inputs", () => {
-    renderTab();
-    fireEvent.click(screen.getByTestId("button-add-legdistance-row"));
-    const form = screen.getByTestId("add-legdistance-row-form");
-    expect(screen.getByTestId("legdistances-tab-toolbar").nextElementSibling).toBe(form);
-    expect(within(form).getAllByRole("combobox")).toHaveLength(2);
-    expect(within(form).queryByPlaceholderText(/(From|To) ID/)).toBeNull();
   });
 });
