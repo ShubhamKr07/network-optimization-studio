@@ -267,6 +267,8 @@ async function legibilityScan(page: Page, skipSelector = ".leaflet-container", m
     }
     for (const el of Array.from(document.querySelectorAll("body *"))) {
       if (el.closest(skip) || el.closest("svg")) continue;
+      // MMO-4 (M-5): the WatBot launcher's icon is a `bg-current` mask painted white on the dark-blue circle by design.
+      if (el.getAttribute("data-testid") === "watbot-glyph" && el.closest('[data-testid="button-watbot"]')) continue;
       const cs = getComputedStyle(el); const r = el.getBoundingClientRect();
       if (r.width * r.height < 400 || cs.visibility === "hidden") continue;
       if (cs.backgroundColor === "rgb(255, 255, 255)") whiteSurfaces.push(`${el.tagName.toLowerCase()}[${el.getAttribute("data-testid") ?? el.className.toString().slice(0, 60)}] ${Math.round(r.width)}x${Math.round(r.height)}`);
@@ -710,7 +712,7 @@ test.describe("DU-5.4 — Phase 5 real-browser QA (dark mode)", () => {
     });
   }
 
-  test("Q10 on a dark map: the Move (#2563eb) and Copy (#059669) ghost circles and the Gold fixed-mine pin are visible against the sampled tile", async ({ page }, testInfo) => {
+  test("Q10 on a dark map: the Move (#2563eb) and Copy (#059669) ghost circles and the Gold fixed-mine star are visible against the sampled tile", async ({ page }, testInfo) => {
     test.setTimeout(180_000);
     await scheme(page, "dark");
     await registerAndGoHome(page);
@@ -757,20 +759,24 @@ test.describe("DU-5.4 — Phase 5 real-browser QA (dark mode)", () => {
       goldId = await createScenario(page, "two-echelon-gold-au", "E2E DU-5.4 gold");
       await openWorkspace(page, "two-echelon-gold-au", goldId);
       await settle(page);
-      const pin = page.locator(`${IN} img.leaflet-marker-icon`).first();
-      await expect(pin, "the Gold fixed mine is Leaflet's default PNG pin").toBeVisible({ timeout: T });
+      // MUX-18b (QA-1, InputMapTab.tsx MINE_ICON): the fixed mine is the outlined star glyph (--map-default-stroke), no longer Leaflet's default PNG pin.
+      const pin = page.locator(`${IN} .leaflet-marker-icon[title="Mine (fixed)"]`).first();
+      await expect(pin, "the Gold fixed mine is the star glyph marker").toBeVisible({ timeout: T });
       await pin.scrollIntoViewIfNeeded();
+      expect(await pin.evaluate(el => el.tagName), "not Leaflet's default <img> pin").not.toBe("IMG");
+      const star = pin.locator("svg path");
+      await expect(star, "one star outline path").toHaveCount(1);
+      expect(await star.getAttribute("d"), "the 5-point star outline").toMatch(/^M12 2L14\.2 8\.9/);
       const box = (await pin.boundingBox())!;
       expect(box.width).toBeGreaterThan(10);
-      expect(await pin.evaluate(el => (el as HTMLImageElement).complete && (el as HTMLImageElement).naturalWidth > 0), "the pin image actually decoded").toBe(true);
+      const starStroke = await star.evaluate(el => getComputedStyle(el).stroke);
+      expect(starStroke, "dark --map-default-stroke #ADB1A4").toBe("rgb(173, 177, 164)");
       const png = await page.screenshot({ clip: { x: box.x, y: box.y, width: box.width, height: box.height } });
       const pal = await paletteOf(page, png);
-      const blue = shareNear(pal, [46, 133, 203], 12);
-      const white = pal.top.filter(p => p.rgb.every(c => c > 240)).reduce((a, p) => a + p.share, 0);
-      testInfo.annotations.push({ type: "gold-pin", description: `pin clip: Leaflet blue rgb(46,133,203)+-12 ${(blue * 100).toFixed(1)}%, near-white ${(white * 100).toFixed(1)}%; top ${pal.top.slice(0, 4).map(p => `${rgbStr(p.rgb)}@${(p.share * 100).toFixed(0)}%`).join(" ")}` });
-      expect(blue, "the pin body (Leaflet marker blue) is rendered").toBeGreaterThan(0);
-      expect(white, "the pin's white outline/dot is rendered (> 2%)").toBeGreaterThan(0.02);
-      expect(contrast([46, 133, 203], (await sampleLand(page, IN)).land), "pin blue vs sampled dark land").toBeGreaterThanOrEqual(3);
+      const stroked = shareNear(pal, [173, 177, 164], 12);
+      testInfo.annotations.push({ type: "gold-pin", description: `star clip: stroke rgb(173,177,164)+-12 ${(stroked * 100).toFixed(1)}%; top ${pal.top.slice(0, 4).map(p => `${rgbStr(p.rgb)}@${(p.share * 100).toFixed(0)}%`).join(" ")}` });
+      expect(stroked, "the star's outline is rendered (> 2% of the clip)").toBeGreaterThan(0.02);
+      expect(contrast(parseRgb(starStroke), (await sampleLand(page, IN)).land), "star stroke vs sampled dark land").toBeGreaterThanOrEqual(3);
       if (SHOTS) { fs.mkdirSync(SHOTS, { recursive: true }); await page.screenshot({ path: path.join(SHOTS, "q10-gold-mine-pin-dark.png"), clip: { x: Math.max(0, box.x - 100), y: Math.max(0, box.y - 100), width: 220, height: 220 } }); }
     } finally {
       await page.request.delete(`/api/scenarios/${id}`).catch(() => {});

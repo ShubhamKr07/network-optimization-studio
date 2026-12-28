@@ -182,13 +182,11 @@ function inputCustomerMarkers(page: Page): Locator {
 function inputPlantMarkers(page: Page): Locator {
   return page.locator('[data-testid="input-map-tab"] .leaflet-marker-icon.pl-marker');
 }
-/** The gold-au fixed mine — a BARE `<Marker>` with no custom `icon` prop
- * (InputMapTab.tsx ~line 1859), so it renders Leaflet's DEFAULT pin icon
- * (an `<img class="leaflet-marker-icon">`), unlike every other role's
- * `L.divIcon` (`<div class="leaflet-marker-icon ...">`). It's the ONLY
- * `<img>` marker on this model's Input Map — a clean, tag-based selector. */
+/** The gold-au fixed mine — an `L.divIcon` star glyph (InputMapTab.tsx MINE_ICON, since MUX-18b QA-1); the only
+ * Input Map marker titled "Mine (fixed)". */
 function inputFixedMineMarker(page: Page): Locator {
-  return page.locator('[data-testid="input-map-tab"] .leaflet-marker-pane img.leaflet-marker-icon');
+  // MUX-18b (QA-1): the fixed mine is the star glyph divIcon (InputMapTab MINE_ICON), no longer Leaflet's default <img> pin.
+  return page.locator('[data-testid="input-map-tab"] .leaflet-marker-pane .leaflet-marker-icon[title="Mine (fixed)"]');
 }
 
 // Output map (NetworkMap.tsx) — divIcon markers all share an EMPTY class,
