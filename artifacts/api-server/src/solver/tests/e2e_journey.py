@@ -397,7 +397,9 @@ def journey_pmedian() -> None:
     status, clone = POST(f"/scenarios/{base_id}/clone")
     c = _d(clone)
     _check("Clone → 201",                  status == 201, f"HTTP {status}")
-    _check("Clone name has '(copy)'",      "(copy)" in (c.get("name") or ""))
+    # MUX-14 (D-10): the server names a clone by the unique-name rule ("Base" -> "Base (2)"), no longer "(copy)".
+    base_name = _d(fetched).get("name") or ""
+    _check("Clone name is the base name with a ' (2)' suffix", (c.get("name") or "") == f"{base_name} (2)", f"base={base_name!r} clone={c.get('name')!r}")
     _check("Clone has new ID",             c.get("id") != base_id)
     _check("Clone inherits p=5",           _d(c.get("inputs")).get("p") == 5)
     clone_id = c["id"]

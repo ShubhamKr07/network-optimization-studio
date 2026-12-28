@@ -96,11 +96,12 @@ test("QFB-2: /admin header swaps Admin for Back to Labs, keeps its base height, 
   await expect(page.getByTestId("button-logout")).toHaveCSS("background-color", "rgb(255, 255, 255)");
   const title = page.locator("header .scnd-display").first();
   await expect(title).toHaveCSS("font-size", "16.8px");
-  // base (aee1dc02) measured 62.5px at 1440 and 390; must not grow
+  // base (aee1dc02) measured 62.5px at 1440 and 390. MUX-15 (N11, owner decision: 12 px text floor) raised .scnd-kicker
+  // from 11 px to 12 px, which adds 1.5 px to this header; the intended ceiling is now 64 px. Anything above that is a real growth.
   const h = (await page.locator("header").first().boundingBox())!.height;
-  expect(h).toBeLessThanOrEqual(62.5);
+  expect(h).toBeLessThanOrEqual(64);
   await page.setViewportSize({ width: 390, height: 844 });
-  await expect.poll(async () => (await page.locator("header").first().boundingBox())!.height).toBeLessThanOrEqual(62.5);
+  await expect.poll(async () => (await page.locator("header").first().boundingBox())!.height).toBeLessThanOrEqual(64);
 });
 
 test("choosing the seeded chapter re-scopes the tiles and the voice column together", async ({ page }) => {
