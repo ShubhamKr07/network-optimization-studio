@@ -68,6 +68,14 @@ const STATUS_LABEL: Record<string, string> = {
   active: "Active", excluded: "Excluded", forced_open: "Force open", inactive: "Excluded",
 };
 
+/** MUX-17 (D-25): the TERMS shown in the note under each Super table; a table with no entry shows no note. */
+export const SUPER_TABLE_TERMS: Partial<Record<SuperTable, readonly string[]>> = {
+  warehouses: ["Warehouse status"],
+  plantProducts: ["Plant capability", "Cost per unit"],
+  demand: ["Demand by product"],
+  distanceOverrides: ["Distance", "Override"],
+};
+
 export const ENTITY_TABLES = ["products", "plants", "warehouses", "customers"] as const;
 export const isEntityTable = (t: SuperTable): t is (typeof ENTITY_TABLES)[number] => (ENTITY_TABLES as readonly string[]).includes(t);
 

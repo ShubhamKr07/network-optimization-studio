@@ -32,6 +32,9 @@ export const TERMS: Record<string, string> = {
   Demand: "How much this customer needs. The solver counts each customer's distance by its demand.",
   Base: "The distance in the dataset's own matrix.",
   Override: "A distance you set to replace the base distance for this pair.",
+  "Demand by product": "How much of each product this customer needs. The Total column adds the products together.",
+  "Plant capability": "The most of each product this plant can make. A zero means the plant does not make that product.",
+  "Cost per unit": "What it costs this plant to make one unit of a product.",
   "Distance band": "A range of distances from a site, such as 0 to 200 miles. Each bar is the share of demand served inside it.",
 };
 

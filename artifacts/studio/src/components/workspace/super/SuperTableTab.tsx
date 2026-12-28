@@ -6,7 +6,7 @@ import { READ_ONLY_TITLE } from "@/components/data-table/entityCells";
 import type { SuperInputsLike, SuperTable } from "@/lib/superNetwork";
 import { superRowKey } from "@/lib/superFiles";
 import {
-  capabilityGrid, capabilityGridRows, demandGrid, demandGridRows, gridColumns, isEntityTable, setCapabilityCell, setCapabilityCost,
+  capabilityGrid, capabilityGridRows, demandGrid, demandGridRows, gridColumns, isEntityTable, SUPER_TABLE_TERMS, setCapabilityCell, setCapabilityCost,
   setDemandCell, superColumns, type CapabilityRow, type DemandRow, type GridRow, type Item, type Row, type SuperOptions,
 } from "./superTables";
 import type { DownloadFormat } from "@/components/data-table/DownloadMenu";
@@ -18,6 +18,7 @@ import { superTableToFile } from "@/lib/superFiles";
 import { SuperTableUploadDialog } from "./SuperTableUploadDialog";
 import { SUPER_ADD_FORMS, superAddDisabledReason } from "./superAddForms";
 import { ClearOverridesConfirm } from "@/components/data-table/ClearOverridesConfirm";
+import { TableTermsNote } from "@/components/workspace/TableTermsNote";
 import { SuperAddRowDialog } from "./SuperAddRowDialog";
 
 const COUNT_NOUN: Record<SuperTable, string> = {
@@ -90,6 +91,7 @@ export function SuperTableTab({ table, rows, onChange, onDelete, readOnly, optio
         countNoun={COUNT_NOUN[table]}
         testIds={{ row: it => (isGrid ? `super-row-${table}-${(it as GridRow).id}` : `super-row-${table}-${superRowKey(table, (it as Item).r)}`), empty: `super-${table}-empty` }}
         emptyState={<p className="text-sm text-muted-foreground p-4">No rows yet.</p>}
+        footer={SUPER_TABLE_TERMS[table] && <TableTermsNote id={`super-${table}-terms`} terms={SUPER_TABLE_TERMS[table]} />}
         toolbar={{
           // MPR-10b (F10): one Data menu (this table's Upload/Download + the whole network), then the primary Add.
           upload: (

@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { AlertTriangle } from "lucide-react";
 import { completenessCountForCustomer, idCollisionMessageForCustomer, type PrecheckErrorLike } from "@/lib/precheckDisplay";
 import { CreateEntityDialog } from "@/components/workspace/map/dialogs/CreateEntityDialog";
+import { TableTermsNote } from "@/components/workspace/TableTermsNote";
 import { DataTable } from "@/components/data-table/DataTable";
 import type { ColumnDef } from "@/components/data-table/types";
 import { useEntityFileMenus } from "@/components/data-table/useEntityFileMenus";
@@ -429,6 +430,7 @@ export function CustomersTab({
           pageIndicator: "customers-page-indicator",
         }}
         toolbar={{ upload: files.upload, download: files.download, add: addTrigger }}
+        footer={productMode && <TableTermsNote id="customers-terms" terms={["Demand by product"]} />}
         sections={[
           {
             id: "base",
