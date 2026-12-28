@@ -186,6 +186,14 @@ test.describe("Sidebar rail — expanded on load, collapses via the toggle only"
       await expect(flyout).toHaveAttribute("data-pinned", "true");
       await expect.poll(async () => opacityOf(page, "sidebar-scenarios-flyout"), { timeout: HEADER_TIMEOUT }).toBe("1");
 
+      // MMO-5b: the map's z-50 layer bar must not sit over the flyout (hit-test, not just visibility).
+      const confirmHit = await page.getByTestId(`button-confirm-delete-${id}`).evaluate(el => {
+        const r = el.getBoundingClientRect();
+        const top = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+        return top === el || el.contains(top);
+      });
+      expect(confirmHit).toBe(true);
+
       if (release === "escape") await page.keyboard.press("Escape");
       else if (release === "outside-pointer-down") await page.mouse.click(900, 400);
       else if (release === "cancel") await page.getByTestId(`button-cancel-delete-${id}`).click({ timeout: HEADER_TIMEOUT });

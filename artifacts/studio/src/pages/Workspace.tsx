@@ -4853,7 +4853,7 @@ export function Workspace({ modelId, userEmail, writeLimitBytes = MAX_IMPORT_BYT
             <ExportProvider value={exportValue}>
               <SuperNetworkActionsContext.Provider value={superNetworkActions}>
               <ToolbarActionSlot.Provider value={superActionsBesideFilter ? superActions : null}>
-              <main id="tab-content-region" tabIndex={-1} className="flex min-w-0 flex-1 flex-col overflow-y-auto p-4 text-sm focus:outline-none" data-testid="tab-content-region">
+              <main id="tab-content-region" tabIndex={-1} className="isolate flex min-w-0 flex-1 flex-col overflow-y-auto p-4 text-sm focus:outline-none" data-testid="tab-content-region">
                 {!currentScenario ? (
                   // First-run empty state: with no scenario, the input tabs'
                   // own `!localInputs` branches would otherwise sit on a

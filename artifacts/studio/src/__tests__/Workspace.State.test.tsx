@@ -226,6 +226,12 @@ describe("Workspace — MPR-5 state and navigation", () => {
     expect(document.getElementById("tab-content-region")).toBe(screen.getByTestId("tab-content-region"));
   });
 
+  it("contains the tab content's z-index stack so map overlays (z-50) cannot paint over the sidebar flyout (MMO-5b)", () => {
+    mockScenarios([{ ...baseScenario, result: null, stale: false }]);
+    renderWorkspace();
+    expect(screen.getByTestId("tab-content-region")).toHaveClass("isolate");
+  });
+
   it("shows the chapter's first-run layout, with numbered steps, when there is no scenario (F31)", () => {
     mockUseGetScenario.mockReturnValue({ data: undefined } as unknown as ReturnType<typeof useGetScenario>);
     mockUseListScenarios.mockReturnValue({ data: [] } as unknown as ReturnType<typeof useListScenarios>);
