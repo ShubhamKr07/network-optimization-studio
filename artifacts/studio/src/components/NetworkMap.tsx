@@ -967,6 +967,7 @@ export function NetworkMap({
                   const k = e.originalEvent.key;
                   if (k !== "Enter" && k !== " ") return;
                   e.originalEvent.preventDefault(); // Space would scroll the page
+                  e.target.closeTooltip(); // focus opened the label; tooltipopen will not refire
                   selectCustomer(c.id, e.originalEvent.shiftKey || e.originalEvent.ctrlKey || e.originalEvent.metaKey);
                 },
               }}

@@ -21,7 +21,7 @@ export function WatBotLauncher({ open, unavailable, onToggle, buttonRef }: WatBo
   return (
     <button type="button" ref={buttonRef} onClick={onToggle} aria-pressed={open} aria-label="WatBot" title="WatBot"
       disabled={unavailable && !open} data-testid="button-watbot"
-      className={cn("relative grid size-11 place-items-center rounded-full bg-watbot text-watbot-foreground shadow-lg hover:bg-watbot/85 active:bg-watbot/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:opacity-60", open && "ring-2 ring-watbot-foreground ring-offset-2 ring-offset-watbot")}>
+      className={cn("relative grid size-11 place-items-center rounded-full bg-watbot text-watbot-foreground shadow-lg hover:bg-watbot-hover active:bg-watbot-active focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:opacity-60", open && "ring-2 ring-watbot ring-offset-2 ring-offset-watbot-foreground")}>
       <WatBotGlyph className="size-5" />
       {unavailable && <span aria-label="unavailable" className="absolute right-0.5 top-0.5 size-2 rounded-full bg-warning" />}
     </button>

@@ -142,6 +142,14 @@ describe("OutputMapTab — layer toggles", () => {
     expect(captured.contains(getByTestId("button-download-map-png"))).toBe(false);
   });
 
+  it("MMO-R1: the floating layer stack precedes the map in DOM (tab) order", () => {
+    const { getByTestId, container } = render(
+      <OutputMapTab dataset={dataset} warehouseStatuses={[]} result={result} bands={[250, 500, 750]} />,
+    );
+    const map = container.querySelector(".leaflet-container")!;
+    expect(getByTestId("output-map-toggles").compareDocumentPosition(map) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
   it("MPR-9b F5: transport-coal's facility/customer toggles use mines/stations, others keep Warehouses/Customers", () => {
     const { unmount } = render(
       <OutputMapTab dataset={dataset} warehouseStatuses={[]} result={result} bands={[250, 500, 750]} modelId="transport-coal" />,

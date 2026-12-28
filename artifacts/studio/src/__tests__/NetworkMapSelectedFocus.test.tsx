@@ -48,4 +48,31 @@ describe("NetworkMap selected-customer marker focus (MMO-1)", () => {
     expect(errors).toEqual([]);
     expect(document.querySelector(".leaflet-tooltip")).toBeNull(); // focus must not re-open the label either
   });
+
+  it("Enter on a focused customer closes its hover label and shows the popup (MMO-R1)", () => {
+    render(
+      <UnitProvider><NetworkMap
+        dataset={dataset}
+        warehouseStatuses={[{ warehouseId: "W1", status: "forced_open" }]}
+        result={{
+          status: "optimal", objective: 1, runTimeSec: 0.1, quality: "Optimal",
+          edges: [{ fromId: "W1", toId: "C1", flow: 100, distance: 50 }],
+          metrics: { weightedAvgDistance: 50, bandCoverage: [], utilizationByNode: [] },
+          details: { openWarehouseIds: ["W1"], assignments: [] }, solverUsed: "CBC (PuLP)", infeasibilityReason: null,
+        }}
+        showRoutes={false}
+        bands={[500, 1000]}
+        multiSelectedWarehouseIds={[]}
+        multiSelectedCustomerIds={[]}
+        onToggleWarehouseMultiSelect={vi.fn()}
+        onToggleCustomerMultiSelect={vi.fn()}
+      /></UnitProvider>,
+    );
+    const customer = () => document.querySelector(".leaflet-marker-icon.cs-marker") as HTMLElement;
+    fireEvent.focus(customer());
+    expect(document.querySelector(".leaflet-tooltip")).not.toBeNull(); // focus opens the label
+    fireEvent.keyPress(customer(), { key: "Enter", code: "Enter", keyCode: 13, charCode: 13 });
+    expect(document.querySelector(".leaflet-popup")).not.toBeNull();
+    expect(document.querySelector(".leaflet-tooltip")).toBeNull();
+  });
 });

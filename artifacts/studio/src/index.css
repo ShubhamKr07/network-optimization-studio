@@ -99,6 +99,8 @@
   --color-success-border: var(--success-border);
   --color-watbot: hsl(var(--watbot));
   --color-watbot-foreground: hsl(var(--watbot-foreground));
+  --color-watbot-hover: hsl(var(--watbot-hover));
+  --color-watbot-active: hsl(var(--watbot-active));
   --color-warning: var(--warning);
   --color-warning-bg: var(--warning-bg);
   --color-warning-fg: var(--warning-fg);
@@ -226,6 +228,7 @@
   --input: 72 13% 77%; /* DU-1.4: = --line-strong #C9CCBD as an HSL triple (consumed via hsl(var(--input)) at @theme --color-input) */
   --ring: 81 50% 43%;
   --watbot: 217 80% 30%; --watbot-foreground: 0 0% 100%; /* MMO-4 launcher fill */
+  --watbot-hover: 217 80% 26%; --watbot-active: 217 80% 22%; /* MMO-R1: opaque, darker than the fill */
 
   /* status (full sets) — DU-1.3: text shades chosen for >= 4.5:1 on their own -bg */
   --success: #15803D; --success-bg: #F0FDF4; --success-border: #86EFAC;
@@ -375,6 +378,7 @@
   --input: 82 6% 35%;
   --ring: 79 44% 50%;
   --watbot: 217 85% 51%; --watbot-foreground: 0 0% 100%;
+  --watbot-hover: 217 85% 46%; --watbot-active: 217 85% 41%;
 
   --success: #4ADE80; --success-bg: #052E16; --success-border: #166534;
   --warning: #FBBF24; --warning-fg: #FBBF24; --warning-bg: #2A1E05; --warning-border: #92400E;

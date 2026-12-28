@@ -40,4 +40,24 @@ describe("WatBot launcher contrast (M-5)", () => {
       expect(r2).toBeGreaterThanOrEqual(3);
     });
   }
+
+  // MMO-R1: hover/active fills are opaque tokens (alpha let map tiles show through and dip the icon below 4.5:1);
+  // the open indicator is a dark-blue ring around a white gap, visible on any tile.
+  const launcher = readFileSync(resolve(__dirname, "../components/workspace/watbot/WatBotLauncher.tsx"), "utf8");
+  for (const theme of ["light", "dark"]) {
+    for (const state of ["hover", "active"]) {
+      it(`${state} fill is an opaque token and the icon stays >= 4.5:1 on it (${theme})`, () => {
+        expect(ratio(hsl(theme, `watbot-${state}`), hsl(theme, "watbot-foreground"))).toBeGreaterThanOrEqual(4.5);
+      });
+    }
+    it(`open ring (watbot) against its white gap is >= 3:1 (${theme})`, () => {
+      expect(ratio(hsl(theme, "watbot"), hsl(theme, "watbot-foreground"))).toBeGreaterThanOrEqual(3);
+    });
+  }
+  it("the launcher uses the opaque tokens and the dark ring / white gap, no alpha fills", () => {
+    expect(launcher).toContain("hover:bg-watbot-hover");
+    expect(launcher).toContain("active:bg-watbot-active");
+    expect(launcher).not.toMatch(/bg-watbot\/\d/);
+    expect(launcher).toContain("ring-watbot ring-offset-2 ring-offset-watbot-foreground");
+  });
 });

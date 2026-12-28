@@ -478,37 +478,8 @@ export function OutputMapTab({
 
       {/* MPR-10c (F2): no plan, nothing to draw: the card above carries the cause and the way back. */}
       {!(result && !showIncumbent) && <div className="flex-1 min-h-0 relative">
-        <div className="absolute inset-0" ref={mapRef}>
-        <NetworkMap
-          dataset={effectiveDataset}
-          warehouseStatuses={warehouseStatuses}
-          result={result}
-          showRoutes={showLanes}
-          bands={mapBands}
-          inboundBands={mapInbound}
-          labelBands={effectiveBands}
-          countryBounds={countryBounds}
-          showWarehouseMarkers={showWarehouses}
-          showCustomerMarkers={showCustomers}
-          multiSelectedWarehouseIds={[]}
-          multiSelectedCustomerIds={[]}
-          onToggleWarehouseMultiSelect={() => {}}
-          onToggleCustomerMultiSelect={() => {}}
-          hideClosedWarehouses={hideClosedWarehouses}
-          distanceUnit={distanceUnit}
-          visibleLegs={visibleLegs}
-          plants={plants}
-          showPlantMarkers={showPlants}
-          modelId={modelId}
-          displayIdById={displayIdById}
-          onWarehouseSelectionChange={setSelectedWarehouseId}
-          hiddenBands={hiddenBands}
-          onToggleBand={toggleBand}
-          bottomSlot={narrative && <SummaryBox narrative={narrative} />}
-        />
-        </div>
         {/* MMO-3: one floating stack, top-left: the layer bar, then the objective box under it (outside mapRef, so
-            the PNG export carries neither). maxWidth leaves the copy/export cluster and corner slot clear. */}
+            the PNG export carries neither; first in DOM so Tab order matches the top-to-bottom visuals). maxWidth leaves the copy/export cluster and corner slot clear. */}
         <div className="pointer-events-none absolute left-2 top-2 z-50 flex flex-col items-start gap-2" style={{ maxWidth: "calc(100% - 15rem)" }}>
         <div
           // MPR-10b (F21): the layer toggles sit ON the map instead of a row above it.
@@ -614,6 +585,35 @@ export function OutputMapTab({
             askQuestion="Why did the solver choose these sites?"
           />
         )}
+        </div>
+        <div className="absolute inset-0" ref={mapRef}>
+        <NetworkMap
+          dataset={effectiveDataset}
+          warehouseStatuses={warehouseStatuses}
+          result={result}
+          showRoutes={showLanes}
+          bands={mapBands}
+          inboundBands={mapInbound}
+          labelBands={effectiveBands}
+          countryBounds={countryBounds}
+          showWarehouseMarkers={showWarehouses}
+          showCustomerMarkers={showCustomers}
+          multiSelectedWarehouseIds={[]}
+          multiSelectedCustomerIds={[]}
+          onToggleWarehouseMultiSelect={() => {}}
+          onToggleCustomerMultiSelect={() => {}}
+          hideClosedWarehouses={hideClosedWarehouses}
+          distanceUnit={distanceUnit}
+          visibleLegs={visibleLegs}
+          plants={plants}
+          showPlantMarkers={showPlants}
+          modelId={modelId}
+          displayIdById={displayIdById}
+          onWarehouseSelectionChange={setSelectedWarehouseId}
+          hiddenBands={hiddenBands}
+          onToggleBand={toggleBand}
+          bottomSlot={narrative && <SummaryBox narrative={narrative} />}
+        />
         </div>
         {mapCornerSlot && <div className="absolute right-2 top-2 z-20">{mapCornerSlot}</div>}
         <div className="absolute right-12 top-2 z-20 rounded-md border border-border bg-card/95 p-1 shadow">{copyDownloadButtons}</div>
