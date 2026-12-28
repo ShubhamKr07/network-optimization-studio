@@ -3,7 +3,7 @@ export type DistanceMethodKey = "textbook" | "haversine";
 
 export const DISTANCE_METHOD_LABELS: Record<DistanceMethodKey, string> = {
   textbook: "Textbook",
-  haversine: "Haversine",
+  haversine: "Haversine (straight-line)",
 };
 
 const asKey = (v: unknown): DistanceMethodKey => (v === "haversine" ? "haversine" : "textbook");

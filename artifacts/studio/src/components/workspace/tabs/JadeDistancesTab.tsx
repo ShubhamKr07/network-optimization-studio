@@ -6,13 +6,14 @@ import type { CanonicalUnit } from "@workspace/units";
 import { Spinner } from "@/components/ui/spinner";
 import { DataTable } from "@/components/data-table/DataTable";
 import type { ColumnDef } from "@/components/data-table/types";
-import { overrideSource } from "@/components/data-table/entityCells";
+import { overrideSource, type DistanceSource } from "@/components/data-table/entityCells";
 import { formatDistance, formatRate } from "@/components/data-table/formatCell";
 import { HEADER } from "@/components/data-table/vocabulary";
 import { useEntityFileMenus } from "@/components/data-table/useEntityFileMenus";
 import { entityFilterText } from "@/lib/formatLocation";
 import { EntityIdCell } from "@/components/tables/EntityIdCell";
 import { useDisplayUnit } from "@/contexts/UnitContext";
+import { SOURCE_LABELS, useDistanceMethodUi, type DistanceMethodProps } from "./DistanceMethodToggle";
 import { laneCostPerTon, minChargeBinds, TEXTBOOK_TRANSPORT_COSTS, type TransportCosts } from "@/lib/transportCosts";
 
 // jade-T15 — Chapter 9 JADE's Distances tab: single `distances.json` covering
@@ -57,7 +58,7 @@ export interface JadeDistanceOverride {
   estimated?: boolean;
 }
 
-interface JadeDistancesTabProps {
+interface JadeDistancesTabProps extends DistanceMethodProps {
   /** The scenario's CURRENT distanceOverrides array (localInputs draft). */
   distanceOverrides: JadeDistanceOverride[];
   /** Known plant ids (base dataset + any scenario-local addedPlants) — used
@@ -162,6 +163,8 @@ export interface MergedRow {
   toId: string;
   base: number | null;
   override?: JadeDistanceOverride;
+  /** MUX-10 — the server-stated Source under a non-Textbook method. */
+  source?: DistanceSource;
 }
 
 export interface JadeDistanceColumnCtx {
@@ -228,8 +231,8 @@ export function jadeDistanceColumns(c: JadeDistanceColumnCtx): ColumnDef<MergedR
       header: HEADER.source,
       term: "Override",
       kind: "text",
-      value: r => overrideSource(r.override),
-      cell: r => overrideSource(r.override),
+      value: r => r.source ?? overrideSource(r.override),
+      cell: r => r.source ?? overrideSource(r.override),
     },
     {
       id: "cost",
@@ -283,7 +286,9 @@ export function JadeDistancesTab({
   identityById,
   canonicalUnit = null,
   transportCosts = TEXTBOOK_TRANSPORT_COSTS,
+  ...methodProps
 }: JadeDistancesTabProps) {
+  const method = useDistanceMethodUi(methodProps, scenarioId);
   const files = useEntityFileMenus({
     entity: "legDistances",
     testIdEntity: "legdistances",
@@ -344,29 +349,27 @@ export function JadeDistancesTab({
   // Effective rows: base triples (status-filtered unless they carry a current
   //), then added triples.
   const mergedRowsAll: MergedRow[] = useMemo(() => {
-    const base: MergedRow[] = referencePairs
+    // MUX-10 — under a non-Textbook method the server's table already holds base, added and imported-override triples.
+    const pairs: Array<{ fromId: string; toId: string; leg?: string; distance: number; source?: keyof typeof SOURCE_LABELS }> =
+      method.active ? method.rows : referencePairs;
+    const base: MergedRow[] = pairs
       .filter(p => {
         const leg = (p.leg ?? "warehouse_to_customer") as JadeLeg; // JADE has only these two legs
-        const k = tripleKey(leg, p.fromId, p.toId);
-        const hasOverrideOrSaved = overrideByKey.has(k);
+        const hasOverrideOrSaved = method.active ? p.source === "override" : overrideByKey.has(tripleKey(leg, p.fromId, p.toId));
         return passesStatus(leg, p.fromId, p.toId) || hasOverrideOrSaved;
       })
       .map(p => {
-        const leg = (p.leg ?? "warehouse_to_customer") as JadeLeg; // JADE has only these two legs
-        return {
-          leg,
-          fromId: p.fromId,
-          toId: p.toId,
-          base: p.distance,
-          override: overrideByKey.get(tripleKey(leg, p.fromId, p.toId)),
-        };
+        const leg = (p.leg ?? "warehouse_to_customer") as JadeLeg;
+        return p.source
+          ? { leg, fromId: p.fromId, toId: p.toId, base: p.distance, source: SOURCE_LABELS[p.source] }
+          : { leg, fromId: p.fromId, toId: p.toId, base: p.distance, override: overrideByKey.get(tripleKey(leg, p.fromId, p.toId)) };
       });
-    const added: MergedRow[] = distanceOverrides
+    const added: MergedRow[] = method.active ? [] : distanceOverrides
       .filter(o => !baseByKey.has(tripleKey(o.leg, o.fromId, o.toId)))
       .map(o => ({ leg: o.leg, fromId: o.fromId, toId: o.toId, base: null, override: o }));
     return [...base, ...added];
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [referencePairs, distanceOverrides, baseByKey, overrideByKey, inactiveWarehouseIdSet, excludedCustomerIdSet]);
+  }, [referencePairs, method.active, method.rows, distanceOverrides, baseByKey, overrideByKey, inactiveWarehouseIdSet, excludedCustomerIdSet]);
 
 
   function distanceCell(r: MergedRow) {
@@ -417,12 +420,12 @@ export function JadeDistancesTab({
         pageIndicator: "jadedistances-page-indicator",
         empty: "jade-distances-tab-empty",
       }}
-      toolbar={{ upload: files.upload, download: files.download }}
+      toolbar={{ extra: method.toggle, upload: files.upload, download: files.download }}
       tableId="jade-distances"
       countNoun="distances"
       rowLabel={r => `${nameOf(r.fromId)} to ${nameOf(r.toId)}`}
       search={r => `${searchText(r.fromId)} ${searchText(r.toId)}`}
-      loading={referenceCapable && referenceQuery.isLoading}
+      loading={method.loading || (referenceCapable && referenceQuery.isLoading)}
       // Q6 — the leg is a group header, not a column (one filter/sort/pager across both legs).
       sections={(Object.keys(LEG_LABEL) as JadeLeg[]).map(leg => ({
         id: leg,
@@ -449,6 +452,7 @@ export function JadeDistancesTab({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col" data-testid="jade-distances-tab">
+      {method.note}
       {referenceCapable && referenceQuery.isError && (
         <p className="text-xs text-destructive mb-2" data-testid="jadedistances-reference-error">
           Failed to load reference distances.

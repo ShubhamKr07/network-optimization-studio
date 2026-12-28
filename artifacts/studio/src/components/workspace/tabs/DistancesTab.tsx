@@ -6,12 +6,13 @@ import type { CanonicalUnit } from "@workspace/units";
 import { Spinner } from "@/components/ui/spinner";
 import { DataTable } from "@/components/data-table/DataTable";
 import type { ColumnDef } from "@/components/data-table/types";
-import { overrideSource } from "@/components/data-table/entityCells";
+import { overrideSource, type DistanceSource } from "@/components/data-table/entityCells";
 import { formatDistance } from "@/components/data-table/formatCell";
 import { HEADER } from "@/components/data-table/vocabulary";
 import { useEntityFileMenus } from "@/components/data-table/useEntityFileMenus";
 import { EntityIdCell } from "@/components/tables/EntityIdCell";
 import { useDisplayUnit } from "@/contexts/UnitContext";
+import { SOURCE_LABELS, useDistanceMethodUi, type DistanceMethodProps } from "./DistanceMethodToggle";
 
 export interface DistanceOverride {
   fromId: string;
@@ -25,7 +26,7 @@ export interface DistanceOverride {
   estimated?: boolean;
 }
 
-interface DistancesTabProps {
+interface DistancesTabProps extends DistanceMethodProps {
   /** The scenario's CURRENT distanceOverrides array (localInputs draft) —
    * unlike Warehouses/Customers, there's no fixed baseline to enumerate
    * (B4.3's same reasoning for the distances export): this grid shows
@@ -114,6 +115,8 @@ export interface MergedRow {
   toId: string;
   base: number | null;
   override?: DistanceOverride;
+  /** MUX-10 — the server-stated Source under a non-Textbook method; absent means derive it from `override`. */
+  source?: DistanceSource;
 }
 
 export interface DistanceColumnCtx {
@@ -185,8 +188,8 @@ export function distanceColumns(c: DistanceColumnCtx): ColumnDef<MergedRow>[] {
       header: HEADER.source,
       term: "Override",
       kind: "text",
-      value: r => overrideSource(r.override),
-      cell: r => overrideSource(r.override),
+      value: r => r.source ?? overrideSource(r.override),
+      cell: r => r.source ?? overrideSource(r.override),
     },
   ];
 }
@@ -217,7 +220,9 @@ export function DistancesTab({
   locationById,
   identityById,
   canonicalUnit = null,
+  ...methodProps
 }: DistancesTabProps) {
+  const method = useDistanceMethodUi(methodProps, scenarioId);
   const files = useEntityFileMenus({
     entity: "distances", testIdEntity: "distances", modelId, scenarioId, onImportApplied,
     clearOverrides: { count: distanceOverrides.length, onClear: () => onChange([]) },
@@ -253,19 +258,23 @@ export function DistancesTab({
   // shows when active/included OR it carries a current;
   // added-entity pairs append after the base rows.
   const mergedRowsAll: MergedRow[] = useMemo(() => {
-    const base: MergedRow[] = referencePairs
+    // MUX-10 — under a non-Textbook method the server's table already holds base, added and imported-override pairs.
+    const pairs: Array<{ fromId: string; toId: string; distance: number; source?: keyof typeof SOURCE_LABELS }> = method.active ? method.rows : referencePairs;
+    const base: MergedRow[] = pairs
       .filter(p => {
-        const k = pairKey(p.fromId, p.toId);
-        const hasOverrideOrSaved = overrideByKey.has(k);
+        const hasOverrideOrSaved = method.active ? p.source === "override" : overrideByKey.has(pairKey(p.fromId, p.toId));
         const passesStatus = !inactiveWarehouseIdSet.has(p.fromId) && !excludedCustomerIdSet.has(p.toId);
         return passesStatus || hasOverrideOrSaved;
       })
-      .map(p => ({ fromId: p.fromId, toId: p.toId, base: p.distance, override: overrideByKey.get(pairKey(p.fromId, p.toId)) }));
-    const added: MergedRow[] = distanceOverrides
+      .map(p => p.source
+        ? { fromId: p.fromId, toId: p.toId, base: p.distance, source: SOURCE_LABELS[p.source] }
+        : { fromId: p.fromId, toId: p.toId, base: p.distance, override: overrideByKey.get(pairKey(p.fromId, p.toId)) });
+    const added: MergedRow[] = method.active ? [] : distanceOverrides
       .filter(o => !baseByKey.has(pairKey(o.fromId, o.toId)))
       .map(o => ({ fromId: o.fromId, toId: o.toId, base: null, override: o }));
     return [...base, ...added];
-  }, [referencePairs, distanceOverrides, baseByKey, overrideByKey, inactiveWarehouseIdSet, excludedCustomerIdSet]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [referencePairs, method.active, method.rows, distanceOverrides, baseByKey, overrideByKey, inactiveWarehouseIdSet, excludedCustomerIdSet]);
 
   // T11 / DU-2.R1 — compatibility resolver; name + ID at every row count.
   function resolvedLocation(id: string): { city: string; state: string } | undefined {
@@ -325,12 +334,12 @@ export function DistancesTab({
         pageIndicator: "distances-page-indicator",
         empty: "distances-tab-empty",
       }}
-      toolbar={{ upload: files.upload, download: files.download }}
+      toolbar={{ extra: method.toggle, upload: files.upload, download: files.download }}
       tableId="distances"
       countNoun="distances"
       rowLabel={r => `${nameOf(r.fromId)} to ${nameOf(r.toId)}`}
       search={r => `${resolvedDisplayId(r.fromId)} ${resolvedDisplayId(r.toId)} ${resolvedLocation(r.fromId)?.city ?? ""} ${resolvedLocation(r.toId)?.city ?? ""}`}
-      loading={referenceCapable && referenceQuery.isLoading}
+      loading={method.loading || (referenceCapable && referenceQuery.isLoading)}
       emptyState={
         <p className="text-sm text-muted-foreground">No imported distance overrides. Use Import to add some.</p>
       }
@@ -352,8 +361,9 @@ export function DistancesTab({
   return (
     <div className="flex min-h-0 flex-1 flex-col" data-testid="distances-tab">
       <p className="text-xs text-muted-foreground mb-2" data-testid="distances-read-only-note">
-        This table is read only. Import a file to override pairs.
+        This table is read only. Change the distance method above, or Import a file to override pairs.
       </p>
+      {method.note}
       {referenceCapable && referenceQuery.isError && (
         <p className="text-xs text-destructive mb-2" data-testid="distances-reference-error">
           Failed to load reference distances.

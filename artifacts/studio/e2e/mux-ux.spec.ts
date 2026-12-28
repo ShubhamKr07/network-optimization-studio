@@ -192,3 +192,39 @@ test.describe("MUX-8 read-only distance tables", () => {
     }
   });
 });
+
+test.describe("MUX-10 distance method", () => {
+  test("Haversine on p-median-us switches the read-only table's Source, autosaves the input, survives a reload, and Textbook restores it", async ({ page }) => {
+    test.setTimeout(90_000);
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await register(page, "mux10");
+    const id = await createScenario(page, "E2E mux10");
+    try {
+      await page.goto(`/chapter-3?scenario=${id}`);
+      await expect(page.getByTestId("workspace-page")).toBeVisible({ timeout: T });
+      await page.getByTestId("sidebar-input-distances").click();
+      const group = page.getByRole("radiogroup", { name: "Distance method" });
+      await expect(group.getByRole("radio")).toHaveCount(2); // Textbook and Haversine only: Road is not offered yet
+      await expect(group.getByRole("radio", { name: "Textbook" })).toHaveAttribute("aria-checked", "true");
+      const firstRow = page.locator('[data-testid^="row-distance-"]').first();
+      await expect(firstRow).toContainText("Textbook", { timeout: T });
+
+      await group.getByRole("radio", { name: /Haversine/ }).click();
+      await expect(firstRow).toContainText("Haversine", { timeout: T });
+      await expect
+        .poll(async () => (await (await page.request.get(`/api/scenarios/${id}`)).json()).inputs.distanceMethod, { timeout: T })
+        .toBe("haversine");
+
+      await page.reload();
+      await page.getByTestId("sidebar-input-distances").click();
+      await expect(page.getByRole("radiogroup", { name: "Distance method" }).getByRole("radio", { name: /Haversine/ })).toHaveAttribute("aria-checked", "true", { timeout: T });
+
+      // Keyboard: ArrowLeft selects Textbook.
+      await page.getByRole("radiogroup", { name: "Distance method" }).getByRole("radio", { name: /Haversine/ }).focus();
+      await page.keyboard.press("ArrowLeft");
+      await expect(page.locator('[data-testid^="row-distance-"]').first()).toContainText("Textbook", { timeout: T });
+    } finally {
+      await page.request.delete(`/api/scenarios/${id}`);
+    }
+  });
+});

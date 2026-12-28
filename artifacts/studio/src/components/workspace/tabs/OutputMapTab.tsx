@@ -4,6 +4,7 @@ import { formatChenObjective, formatObjective, objectiveModeOfDetails } from "@/
 import { formatDistanceDisplay } from "@/lib/formatDistanceDisplay";
 import type { Dataset, Plant, SolveResult } from "@workspace/api-client-react";
 import { useListModels } from "@workspace/api-client-react";
+import { DISTANCE_METHOD_LABELS, distanceMethodOf } from "@/lib/distanceMethod";
 import type { CanonicalUnit } from "@workspace/units";
 import { NetworkMap } from "@/components/NetworkMap";
 import { useDisplayUnit } from "@/contexts/UnitContext";
@@ -223,7 +224,7 @@ export function OutputMapTab({
   // CORRECT number under a WRONG unit — which a student reads as fact.
   // Unresolved renders a placeholder instead.
   const { data: models } = useListModels();
-  const activeModel = models?.find(m => m.id === modelId) as { distanceUnit?: string } | undefined;
+  const activeModel = models?.find(m => m.id === modelId) as { distanceUnit?: string; capabilities?: { distanceMethods?: string[] } } | undefined;
   const distanceUnit: CanonicalUnit | null =
     activeModel?.distanceUnit === "km" || activeModel?.distanceUnit === "mi"
       ? activeModel.distanceUnit
@@ -419,6 +420,13 @@ export function OutputMapTab({
         <span className="font-medium text-warning">{resultQualityText(result)}</span>
       </div>
     )}
+    {result && activeModel?.capabilities?.distanceMethods?.length ? (
+      // MUX-10: the result's own stamp, never the scenario's current inputs.
+      <div data-testid="output-map-distance-method">
+        <span className="text-muted-foreground">Distances: </span>
+        <span className="font-medium">{DISTANCE_METHOD_LABELS[distanceMethodOf(null, (result.details ?? {}) as Record<string, unknown>)]}</span>
+      </div>
+    ) : null}
     {result && (
       <>
         {/* MUX-4: the overall average sits in Solver details. */}

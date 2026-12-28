@@ -34,7 +34,7 @@ function render(
 ) {
   if (exportOverrides) {
     const Providers = ({ children }: { children: React.ReactNode }) => (
-      <UnitProvider><ExportProvider value={makeExportProviderValue(exportOverrides)}>{children}</ExportProvider></UnitProvider>
+      <QueryClientProvider client={new QueryClient()}><UnitProvider><ExportProvider value={makeExportProviderValue(exportOverrides)}>{children}</ExportProvider></UnitProvider></QueryClientProvider>
     );
     return rtlRender(withDefaultUnit(ui), { wrapper: Providers, ...options });
   }
@@ -403,12 +403,12 @@ function ToggleUnitButton({ to }: { to: "auto" | "km" | "mi" }) {
 }
 function renderWithToggle(ui: React.ReactElement) {
   return rtlRender(
-    <UnitProvider><ExportProvider value={makeExportProviderValue()}>
+    <QueryClientProvider client={new QueryClient()}><UnitProvider><ExportProvider value={makeExportProviderValue()}>
       <ToggleUnitButton to="km" />
       <ToggleUnitButton to="mi" />
       <ToggleUnitButton to="auto" />
       {ui}
-    </ExportProvider></UnitProvider>,
+    </ExportProvider></UnitProvider></QueryClientProvider>,
   );
 }
 

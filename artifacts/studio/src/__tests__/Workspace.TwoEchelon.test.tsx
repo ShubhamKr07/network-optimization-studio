@@ -108,6 +108,9 @@ const mockUseGetDataset = vi.fn(() => ({ data: dataset }));
 // DU-6.2 (D15) — debounce 0 so RTL waits with `waitFor` on real timers; the 1 s value is pinned in autosave.test.ts.
 vi.mock("@/lib/autosave", async importOriginal => ({ ...(await importOriginal<typeof import("@/lib/autosave")>()), AUTOSAVE_DEBOUNCE_MS: 0 }));
 vi.mock("@workspace/api-client-react", () => ({
+  // MUX-10 — the distance tabs read the method-driven table through this hook.
+  useGetScenarioDistanceTable: vi.fn(() => ({ data: { pairs: [], missing: 0 } })),
+  getGetScenarioDistanceTableQueryKey: vi.fn((id: number, params?: unknown) => ["distance-table", id, params]),
   useListScenarios: () => mockUseListScenarios(),
   useGetScenario: () => mockUseGetScenario(),
   useGetDataset: () => mockUseGetDataset(),

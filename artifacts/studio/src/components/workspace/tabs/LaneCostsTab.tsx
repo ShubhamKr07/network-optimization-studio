@@ -3,17 +3,20 @@ import type { Scenario } from "@workspace/api-client-react";
 import type { CanonicalUnit } from "@workspace/units";
 import { DataTable } from "@/components/data-table/DataTable";
 import type { ColumnDef } from "@/components/data-table/types";
-import { overrideSource } from "@/components/data-table/entityCells";
+import { overrideSource, type DistanceSource } from "@/components/data-table/entityCells";
 import { useEntityFileMenus } from "@/components/data-table/useEntityFileMenus";
 import { EntityIdCell } from "@/components/tables/EntityIdCell";
 import { formatDistance } from "@/components/data-table/formatCell";
 import { HEADER } from "@/components/data-table/vocabulary";
 import { useDisplayUnit } from "@/contexts/UnitContext";
+import { SOURCE_LABELS, useDistanceMethodUi, type DistanceMethodProps } from "./DistanceMethodToggle";
 
 export interface LaneCostOverride {
   fromId: string;
   toId: string;
   cost: number;
+  /** MUX-10 — the server-stated Source under a non-Textbook method. */
+  source?: DistanceSource;
 }
 
 export interface LaneCostColumnCtx {
@@ -86,13 +89,13 @@ export function laneCostColumns(c: LaneCostColumnCtx): ColumnDef<LaneCostOverrid
       header: HEADER.source,
       term: "Override",
       kind: "text",
-      value: () => overrideSource({}),
-      cell: () => overrideSource({}),
+      value: o => o.source ?? overrideSource({}),
+      cell: o => o.source ?? overrideSource({}),
     },
   ];
 }
 
-interface LaneCostsTabProps {
+interface LaneCostsTabProps extends DistanceMethodProps {
   /** The scenario's CURRENT laneCostOverrides array (localInputs draft) —
    * unlike Mines/Stations, there's no fixed baseline to enumerate (mirrors
    * DistancesTab's own reasoning, B4.3): this grid shows exactly what the
@@ -157,7 +160,9 @@ export function LaneCostsTab({
   displayCodeById,
   identityById,
   canonicalUnit = null,
+  ...methodProps
 }: LaneCostsTabProps) {
+  const method = useDistanceMethodUi(methodProps, scenarioId);
   const files = useEntityFileMenus({
     entity: "laneCosts",
     testIdEntity: "lanecosts",
@@ -191,10 +196,16 @@ export function LaneCostsTab({
     unit, pref, canonicalUnit, toDisplay, resolvedDisplayId, resolvedLocation, mineIdSet, stationIdSet,
   });
 
+  const rows: LaneCostOverride[] = method.active
+    ? method.rows.map(p => ({ fromId: p.fromId, toId: p.toId, cost: p.distance, source: SOURCE_LABELS[p.source] }))
+    : laneCostOverrides;
+
   return (
     <div className="flex min-h-0 flex-1 flex-col" data-testid="lanecosts-tab">
+      {method.note}
       <DataTable<LaneCostOverride>
-        rows={laneCostOverrides}
+        rows={rows}
+        loading={method.loading}
         rowKey={o => pairKey(o.fromId, o.toId)}
         columns={columns}
         testIds={{
@@ -205,7 +216,7 @@ export function LaneCostsTab({
           pageIndicator: "lanecosts-page-indicator",
           empty: "lanecosts-tab-empty",
         }}
-        toolbar={{ upload: files.upload, download: files.download }}
+        toolbar={{ extra: method.toggle, upload: files.upload, download: files.download }}
         tableId="lane-costs"
         countNoun="lane costs"
         rowLabel={o => `${nameOf(o.fromId)} to ${nameOf(o.toId)}`}

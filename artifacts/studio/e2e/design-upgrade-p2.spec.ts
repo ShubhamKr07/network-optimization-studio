@@ -86,8 +86,8 @@ const EXPECT: Record<string, Expect> = {
     presets: null, distCells: true, moneyCells: false, chips: false, laneSegment: "none",
   },
   "p-median-brazil": {
-    sticky: true, pagers: [], sectionedSticky: ["sidebar-input-warehouses"], narrative: true, narrativeFullMoney: false, /* 25 regions (and 25 warehouses): one page */
-    skeleton: null /* Brazil is not referenceCapable (manifest) */, noSkeletonEntry: "sidebar-input-distances",
+    sticky: true, pagers: ["sidebar-input-distances"] /* 25 regions (and 25 warehouses): one page; MUX-9 made Brazil referenceCapable, so its distance matrix pages */, sectionedSticky: ["sidebar-input-warehouses"], narrative: true, narrativeFullMoney: false,
+    skeleton: { entry: "sidebar-input-distances", testid: "data-table-loading", empty: "distances-tab-empty", routes: REF_ROUTES } /* referenceCapable since MUX-9 */, noSkeletonEntry: "",
     wh: true, addedWh: true, customerBtn: true, superStatus: false, capCheckbox: false,
     presets: [5, 6, 7, 8, 9], distCells: true, moneyCells: false, chips: false, laneSegment: "none",
   },

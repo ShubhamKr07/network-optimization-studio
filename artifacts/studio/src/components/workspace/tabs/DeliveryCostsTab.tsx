@@ -453,6 +453,9 @@ export function DeliveryCostsTab({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col" data-testid="delivery-costs-tab">
+      <p className="text-xs text-muted-foreground mb-2" data-testid="delivery-fixed-matrix-note">
+        Delivery distances come from the company's fixed lane matrix, so no distance method applies.
+      </p>
       <DataTable<MergedRow>
         rows={referenceQuery.isLoading || referenceQuery.isError ? [] : rows}
         rowKey={r => pairKey(r.fromId, r.toId)}

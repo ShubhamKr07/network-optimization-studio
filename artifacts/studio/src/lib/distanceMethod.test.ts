@@ -17,6 +17,6 @@ describe("distanceMethodOf", () => {
   });
 
   it("labels both methods", () => {
-    expect(DISTANCE_METHOD_LABELS).toEqual({ textbook: "Textbook", haversine: "Haversine" });
+    expect(DISTANCE_METHOD_LABELS).toEqual({ textbook: "Textbook", haversine: "Haversine (straight-line)" });
   });
 });

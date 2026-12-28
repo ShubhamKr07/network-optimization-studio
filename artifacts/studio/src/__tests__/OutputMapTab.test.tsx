@@ -1167,3 +1167,29 @@ describe("OutputMapTab — result card (MPR-6)", () => {
     expect(screen.queryByTestId("result-card")).not.toBeInTheDocument();
   });
 });
+
+// MUX-10 (f) — the Solver details line names the method the RESULT was solved with (its stamp), never the current inputs.
+describe("OutputMapTab — distance method line (MUX-10)", () => {
+  const withCap = () => mockUseListModels.mockImplementation(() => ({
+    data: [{ id: "p-median-us", distanceUnit: "mi", capabilities: { distanceMethods: ["textbook", "haversine"] } }],
+  }) as never);
+  const ui = (details: object, modelId = "p-median-us") => (
+    <OutputMapTab modelId={modelId} dataset={dataset} warehouseStatuses={[]} bands={[250, 500, 750]}
+      result={{ ...result, details: { ...result.details, ...details } } as typeof result} />
+  );
+
+  it("reads the stamp: Haversine stamp shows Haversine", () => {
+    withCap();
+    render(ui({ distanceMethod: "haversine" }));
+    expect(screen.getByTestId("output-map-distance-method")).toHaveTextContent("Distances: Haversine");
+  });
+
+  it("an unstamped result reads Textbook; a model without the capability shows no line", () => {
+    withCap();
+    const { unmount } = render(ui({}));
+    expect(screen.getByTestId("output-map-distance-method")).toHaveTextContent("Distances: Textbook");
+    unmount();
+    render(ui({ distanceMethod: "haversine" }, "delivery-teaching-us"));
+    expect(screen.queryByTestId("output-map-distance-method")).toBeNull();
+  });
+});

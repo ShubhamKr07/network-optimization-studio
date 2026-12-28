@@ -111,6 +111,8 @@ vi.mock("@workspace/api-client-react", () => ({
   // p-median-us, which now calls useGetReferenceDistances unconditionally.
   useGetReferenceDistances: vi.fn(() => ({ data: undefined })),
   getGetReferenceDistancesQueryKey: vi.fn((id: string) => ["reference-distances", id]),
+  useGetScenarioDistanceTable: vi.fn(() => ({ data: { pairs: [], missing: 0 } })),
+  getGetScenarioDistanceTableQueryKey: vi.fn((id: number, params?: unknown) => ["distance-table", id, params]),
   // Task 11 — DeliveryCostsTab now calls useGetReferenceCosts unconditionally
   // (Rules of Hooks), mirroring useGetReferenceDistances's own mock above.
   useGetReferenceCosts: vi.fn(() => ({ data: undefined })),

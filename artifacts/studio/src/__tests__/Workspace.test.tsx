@@ -124,6 +124,9 @@ vi.mock("@workspace/api-client-react", () => ({
   // scenarios here have referenceCapable disabled and never actually fire it.
   useGetReferenceDistances: vi.fn(() => ({ data: undefined })),
   getGetReferenceDistancesQueryKey: vi.fn((id: string) => ["reference-distances", id]),
+  // MUX-10 — the distance tabs read the method-driven table through this hook.
+  useGetScenarioDistanceTable: vi.fn(() => ({ data: { pairs: [], missing: 0 } })),
+  getGetScenarioDistanceTableQueryKey: vi.fn((id: number, params?: unknown) => ["distance-table", id, params]),
   // Task 11 — DeliveryCostsTab now calls useGetReferenceCosts unconditionally
   // (Rules of Hooks), mirroring useGetReferenceDistances's own mock above.
   useGetReferenceCosts: vi.fn(() => ({ data: undefined })),
@@ -155,6 +158,7 @@ vi.mock("@workspace/api-client-react", () => ({
           // T9 (B2.2-T7 wiring) — matches solvers/p-median-us/manifest.json's
           // real capability exactly (the only model with this true).
           supportsReferenceDistances: true,
+          distanceMethods: ["textbook", "haversine"],
         },
       },
       {
@@ -757,6 +761,15 @@ describe("Workspace — Distances tab (B5.1)", () => {
       scenarioId: 1,
       data: { inputs: expect.objectContaining({ distanceOverrides: [] }) },
     });
+  });
+
+  it("MUX-10: choosing Haversine autosaves inputs.distanceMethod through the normal scenario update (so the result goes stale)", async () => {
+    renderWorkspace();
+    fireEvent.click(screen.getByTestId("sidebar-input-distances"));
+    expect(screen.getByRole("radio", { name: /Textbook/ })).toHaveAttribute("aria-checked", "true");
+    fireEvent.click(screen.getByRole("radio", { name: /Haversine/ }));
+    const args = await autosavedArgs();
+    expect(args).toEqual({ scenarioId: 1, data: { inputs: expect.objectContaining({ distanceMethod: "haversine" }) } });
   });
 
   it("the grid's known-ids existence check is sourced from the loaded dataset (CHI/C1 resolve, no warning)", () => {

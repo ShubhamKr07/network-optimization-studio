@@ -1280,3 +1280,58 @@ describe("CompareTab — Chapter 5 band rows (QFX-5)", () => {
     expect(screen.getByTestId("cost-summary-compare-bands-note")).toBeInTheDocument();
   });
 });
+
+// MUX-10 (spec 7.6) — Compare names each column's distance method, read from the result's stamp.
+describe("MUX-10 Compare across distance methods", () => {
+  const original = mockUseListModels.getMockImplementation()!;
+  afterEach(() => mockUseListModels.mockImplementation(original));
+  const withMethods = () => mockUseListModels.mockImplementation(() => ({
+    data: [{ id: "p-median-us", distanceUnit: "mi", capabilities: { supportsP: true, supportsFacilityStatus: true, distanceMethods: ["textbook", "haversine"] } }],
+  }) as never);
+  const stamped = (id: number, name: string, distanceMethod?: string) =>
+    scenario({ id, name, inputs: { distanceMethod: "textbook" }, result: { ...result, details: distanceMethod ? { distanceMethod } : {} } as SolveResult });
+  const open = (a: Scenario, b: Scenario) => {
+    renderTab({ scenarios: [a, b], modelId: "p-median-us" });
+    fireEvent.click(screen.getByTestId("compare-toggle-2").querySelector("input")!);
+  };
+
+  it("(e) different methods: the row shows both labels from the stamp and the note renders", () => {
+    withMethods();
+    open(stamped(1, "A", "textbook"), stamped(2, "B", "haversine"));
+    expect(screen.getByTestId("cost-summary-compare-distance-method-1")).toHaveTextContent("Textbook");
+    expect(screen.getByTestId("cost-summary-compare-distance-method-2")).toHaveTextContent("Haversine");
+    expect(screen.getByTestId("cost-summary-compare-methods-note")).toHaveTextContent(
+      "Selected scenarios use different distance methods, so their objectives are not directly comparable.");
+  });
+
+  it("(e) same method: the row shows, the note does not; an unstamped (pre-MUX-9) result reads Textbook", () => {
+    withMethods();
+    open(stamped(1, "A", "textbook"), stamped(2, "B"));
+    expect(screen.getByTestId("cost-summary-compare-distance-method-2")).toHaveTextContent("Textbook");
+    expect(screen.queryByTestId("cost-summary-compare-methods-note")).not.toBeInTheDocument();
+  });
+
+  it("(e) the row follows the stamp, never the scenario's current inputs", () => {
+    withMethods();
+    const a = { ...stamped(1, "A", "textbook"), inputs: { distanceMethod: "haversine" } } as Scenario;
+    open(a, stamped(2, "B", "textbook"));
+    expect(screen.getByTestId("cost-summary-compare-distance-method-1")).toHaveTextContent("Textbook");
+  });
+
+  it("(e) the CSV and JSON carry the row", () => {
+    withMethods();
+    const spy = vi.spyOn(clientCsv, "downloadAs").mockResolvedValue(undefined);
+    open(stamped(1, "A", "textbook"), stamped(2, "B", "haversine"));
+    chooseDownload("button-download-cost-summary", "button-download-cost-summary-csv");
+    expect(spy.mock.calls[0][2]).toContain("Distance method,Textbook,Haversine (straight-line)");
+    chooseDownload("button-download-cost-summary", "button-download-cost-summary-json");
+    const doc = spy.mock.calls[1][2] as { rows: Array<{ metric: string; values: Array<{ value: unknown }> }> };
+    expect(doc.rows.find(r => r.metric === "Distance method")!.values.map(v => v.value)).toEqual(["Textbook", "Haversine (straight-line)"]);
+    spy.mockRestore();
+  });
+
+  it("a model without the capability gets no row", () => {
+    open(stamped(1, "A", "textbook"), stamped(2, "B", "haversine"));
+    expect(screen.queryByTestId("cost-summary-compare-distance-method-1")).not.toBeInTheDocument();
+  });
+});

@@ -4,17 +4,20 @@ import type { CanonicalUnit } from "@workspace/units";
 import { Badge } from "@/components/ui/badge";
 import { DataTable } from "@/components/data-table/DataTable";
 import type { ColumnDef } from "@/components/data-table/types";
-import { overrideSource } from "@/components/data-table/entityCells";
+import { overrideSource, type DistanceSource } from "@/components/data-table/entityCells";
 import { useEntityFileMenus } from "@/components/data-table/useEntityFileMenus";
 import { EntityIdCell } from "@/components/tables/EntityIdCell";
 import { formatDistance } from "@/components/data-table/formatCell";
 import { HEADER } from "@/components/data-table/vocabulary";
 import { useDisplayUnit } from "@/contexts/UnitContext";
+import { SOURCE_LABELS, useDistanceMethodUi, type DistanceMethodProps } from "./DistanceMethodToggle";
 
 export interface LegDistanceOverride {
   fromId: string;
   toId: string;
   distance: number;
+  /** MUX-10 — the server-stated Source under a non-Textbook method. */
+  source?: DistanceSource;
 }
 
 type Leg = "mine_to_refinery" | "refinery_to_customer" | "unknown";
@@ -61,13 +64,13 @@ export function legDistanceColumns(c: LegDistanceColumnCtx): ColumnDef<LegDistan
       header: HEADER.source,
       term: "Override",
       kind: "text",
-      value: () => overrideSource({}),
-      cell: () => overrideSource({}),
+      value: o => o.source ?? overrideSource({}),
+      cell: o => o.source ?? overrideSource({}),
     },
   ];
 }
 
-interface LegDistancesTabProps {
+interface LegDistancesTabProps extends DistanceMethodProps {
   /** The scenario's CURRENT distanceOverrides array (localInputs draft) —
    * same field name/shape as p-median-us's DistancesTab (a deliberate B6.2
    * stage 1 naming choice — this model's own vocabulary is unambiguously
@@ -134,7 +137,9 @@ export function LegDistancesTab({
   displayCodeById,
   identityById,
   canonicalUnit = null,
+  ...methodProps
 }: LegDistancesTabProps) {
+  const method = useDistanceMethodUi(methodProps, scenarioId);
   const files = useEntityFileMenus({
     entity: "legDistances",
     testIdEntity: "legdistances",
@@ -183,14 +188,20 @@ export function LegDistancesTab({
     unit, pref, canonicalUnit, toDisplay, resolvedDisplayId, resolvedLocation,
   });
 
+  const rows: LegDistanceOverride[] = method.active
+    ? method.rows.map(p => ({ fromId: p.fromId, toId: p.toId, distance: p.distance, source: SOURCE_LABELS[p.source] }))
+    : distanceOverrides;
+
   return (
     <div className="flex min-h-0 flex-1 flex-col" data-testid="legdistances-tab">
       <p className="text-xs text-muted-foreground mb-2">
         One flat list covers both legs — each row is auto-labeled Mine → Refinery or Refinery → Customer based on which IDs it
         references.
       </p>
+      {method.note}
       <DataTable<LegDistanceOverride>
-        rows={distanceOverrides}
+        rows={rows}
+        loading={method.loading}
         rowKey={o => pairKey(o.fromId, o.toId)}
         columns={columns}
         testIds={{
@@ -201,7 +212,7 @@ export function LegDistancesTab({
           pageIndicator: "legdistances-page-indicator",
           empty: "legdistances-tab-empty",
         }}
-        toolbar={{ upload: files.upload, download: files.download }}
+        toolbar={{ extra: method.toggle, upload: files.upload, download: files.download }}
         tableId="leg-distances"
         countNoun="distances"
         rowLabel={o => `${nameOf(o.fromId)} to ${nameOf(o.toId)}`}

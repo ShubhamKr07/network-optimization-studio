@@ -8,6 +8,7 @@ import { buildEntityIdentityById } from "@/lib/entityIdentity";
 import { UnverifiedInfo } from "@/components/UnverifiedInfo";
 import { classifyResultOutcome, hasIncumbent, resultQualityText } from "@/lib/resultOutcome";
 import { useDisplayUnit } from "@/contexts/UnitContext";
+import { DISTANCE_METHOD_LABELS, distanceMethodOf } from "@/lib/distanceMethod";
 import { bandRangeLabel, objectiveDimension, type CanonicalUnit } from "@workspace/units";
 import { rateConversion, rateUnitLabel } from "@/lib/transportCosts";
 import { OVERFLOW_BAND, bandDecimals, frozenBandCoverageToExclusive, frozenBandShape } from "@/lib/bands";
@@ -121,7 +122,7 @@ export function CompareTab({ scenarioId, modelId, scenarios = [], isBrowsingHist
   const unit = useDisplayUnit();
   const { data: models } = useListModels();
   const activeModel = models?.find(m => m.id === modelId) as
-    | { distanceUnit?: CanonicalUnit; capabilities?: { supportsFacilityStatus?: boolean; supportsP?: boolean } }
+    | { distanceUnit?: CanonicalUnit; capabilities?: { supportsFacilityStatus?: boolean; supportsP?: boolean; distanceMethods?: string[] } }
     | undefined;
   const canonicalDistanceUnit = activeModel?.distanceUnit;
   const unitLabel = distanceUnitLabel(canonicalDistanceUnit, unit);
@@ -423,6 +424,15 @@ export function CompareTab({ scenarioId, modelId, scenarios = [], isBrowsingHist
       : { raw: toDisplayOrNull(s.result!.metrics.weightedAvgDistance), display: formatDistanceValueOnly(s.result!.metrics.weightedAvgDistance, canonicalDistanceUnit, unit) },
   );
 
+  // MUX-10 (7.6) — each column's method comes from its result's stamp (an unstamped result was always Textbook).
+  const methodOf = (s: Scenario) => distanceMethodOf(null, (s.result!.details ?? {}) as Record<string, unknown>);
+  const showMethod = !!activeModel?.capabilities?.distanceMethods?.length;
+  const methodsDiffer = showMethod && new Set(compareScenarios.map(methodOf)).size > 1;
+  if (showMethod) pushRow(
+    { key: "distance-method", label: "Distance method", csvLabel: "Distance method", testId: id => `cost-summary-compare-distance-method-${id}` },
+    s => ({ raw: DISTANCE_METHOD_LABELS[methodOf(s)], display: DISTANCE_METHOD_LABELS[methodOf(s)] }),
+  );
+
   // O13 — a cache-served result reads "7.1 s (reused)" (its time is the ORIGINAL
   // solve's); the CSV keeps runtime numeric and carries the flag in its own row.
   pushRow(
@@ -499,13 +509,20 @@ export function CompareTab({ scenarioId, modelId, scenarios = [], isBrowsingHist
           countNoun="metrics"
           hideSearch
           footer={
-            // F12: only when two or more columns carry bands that disagree; a lone column or a bandless model has no mismatch.
-            !sharedBands && compareScenarios.length >= 2 && results.some(r => bandBoundaries(r).length > 0) && (
-              <p className="text-xs text-muted-foreground p-2" data-testid="cost-summary-compare-bands-note">
-                Selected scenarios use different distance bands — band coverage isn't shown side by side.{" "}
-                {compareScenarios.map(s => `${s.name}: ${formatBandList(bandBoundaries(s.result!), canonicalDistanceUnit, unit)}`).join("; ")}
-              </p>
-            )
+            <>
+              {/* F12: only when two or more columns carry bands that disagree; a lone column or a bandless model has no mismatch. */}
+              {!sharedBands && compareScenarios.length >= 2 && results.some(r => bandBoundaries(r).length > 0) && (
+                <p className="text-xs text-muted-foreground p-2" data-testid="cost-summary-compare-bands-note">
+                  Selected scenarios use different distance bands — band coverage isn't shown side by side.{" "}
+                  {compareScenarios.map(s => `${s.name}: ${formatBandList(bandBoundaries(s.result!), canonicalDistanceUnit, unit)}`).join("; ")}
+                </p>
+              )}
+              {methodsDiffer && (
+                <p className="text-xs text-muted-foreground p-2" data-testid="cost-summary-compare-methods-note">
+                  Selected scenarios use different distance methods, so their objectives are not directly comparable.
+                </p>
+              )}
+            </>
           }
         />
         {compareScenarios.length >= 2 && (

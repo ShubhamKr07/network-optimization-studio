@@ -85,6 +85,7 @@ import { CapabilityMatrixTab, type CapabilityOverride } from "@/components/works
 import { JadeDistancesTab, type JadeDistanceOverride } from "@/components/workspace/tabs/JadeDistancesTab";
 import { TransportCostsTab } from "@/components/workspace/tabs/TransportCostsTab";
 import { SuperTableTab } from "@/components/workspace/super/SuperTableTab";
+import { distanceMethodOf } from "@/lib/distanceMethod";
 import { SuperDistancesTab } from "@/components/workspace/super/SuperDistancesTab";
 import { SuperDataMenu, SuperNetworkActionsContext, type SuperNetworkActions } from "@/components/workspace/super/SuperDataMenu";
 import { isEntityTable } from "@/components/workspace/super/superTables";
@@ -2205,6 +2206,13 @@ export function Workspace({ modelId, userEmail, writeLimitBytes = MAX_IMPORT_BYT
     setLocalInputs({ ...localInputs, [key]: value });
   }
 
+  // MUX-10 — the toggle's props for the four distance tabs: offered methods come from the capability, the choice is an ordinary input.
+  const distanceMethodProps = {
+    distanceMethods: activeModelManifest?.capabilities?.distanceMethods,
+    distanceMethod: distanceMethodOf(localInputs, null),
+    onDistanceMethodChange: (m: "textbook" | "haversine") => updateInputsField("distanceMethod", m),
+  };
+
   // ch9-tc — Reset DELETES the key instead of writing 0.07/0.12/10/10, so a
   // reset scenario is byte-identical to one that was never edited (and
   // hashes the same for the solve cache).
@@ -4063,6 +4071,7 @@ export function Workspace({ modelId, userEmail, writeLimitBytes = MAX_IMPORT_BYT
       if (!dataset || !localInputs) return <span className="text-muted-foreground" data-testid="tab-content-loading">Loading…</span>;
       return (
         <DistancesTab
+          {...distanceMethodProps}
           canonicalUnit={canonicalUnit}
           distanceOverrides={distanceOverridesFromInputs(localInputs)}
           warehouseIds={knownWarehouseIds(dataset, localInputs)}
@@ -4101,6 +4110,7 @@ export function Workspace({ modelId, userEmail, writeLimitBytes = MAX_IMPORT_BYT
       if (!dataset || !localInputs) return <span className="text-muted-foreground" data-testid="tab-content-loading">Loading…</span>;
       return (
         <LegDistancesTab
+          {...distanceMethodProps}
           canonicalUnit={canonicalUnit}
           distanceOverrides={distanceOverridesFromInputs(localInputs)}
           mineIds={knownGoldMineIds(dataset)}
@@ -4132,6 +4142,7 @@ export function Workspace({ modelId, userEmail, writeLimitBytes = MAX_IMPORT_BYT
       if (!dataset || !localInputs) return <span className="text-muted-foreground" data-testid="tab-content-loading">Loading…</span>;
       return (
         <JadeDistancesTab
+          {...distanceMethodProps}
           canonicalUnit={canonicalUnit}
           distanceOverrides={jadeDistanceOverridesFromInputs(localInputs)}
           plantIds={knownJadePlantIds(dataset, localInputs)}
@@ -4181,6 +4192,7 @@ export function Workspace({ modelId, userEmail, writeLimitBytes = MAX_IMPORT_BYT
       if (!dataset || !localInputs) return <span className="text-muted-foreground" data-testid="tab-content-loading">Loading…</span>;
       return (
         <LaneCostsTab
+          {...distanceMethodProps}
           canonicalUnit={canonicalUnit}
           laneCostOverrides={laneCostOverridesFromInputs(localInputs)}
           mineIds={knownMineIds(dataset, localInputs)}

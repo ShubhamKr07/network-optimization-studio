@@ -1,4 +1,5 @@
-import type { ReactElement, ReactNode } from "react";
+import { useState, type ReactElement, type ReactNode } from "react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, type RenderOptions, type RenderResult } from "@testing-library/react";
 import { ExportProvider, type ExportProviderValue } from "@/contexts/ExportContext";
 import { UnitProvider } from "@/contexts/UnitContext";
@@ -32,10 +33,14 @@ export function makeExportProviderValue(overrides: Partial<ExportProviderValue> 
  * instead of using this default.
  */
 export function AllProviders({ children }: { children: ReactNode }) {
+  // MUX-10 — the distance tabs read the method-driven table through a query, so every tab test needs a client.
+  const [client] = useState(() => new QueryClient({ defaultOptions: { queries: { retry: false } } }));
   return (
-    <UnitProvider>
-      <ExportProvider value={makeExportProviderValue()}>{children}</ExportProvider>
-    </UnitProvider>
+    <QueryClientProvider client={client}>
+      <UnitProvider>
+        <ExportProvider value={makeExportProviderValue()}>{children}</ExportProvider>
+      </UnitProvider>
+    </QueryClientProvider>
   );
 }
 
