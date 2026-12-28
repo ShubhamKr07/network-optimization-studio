@@ -1,4 +1,5 @@
 import "@testing-library/jest-dom";
+import "./leafletTeardown";
 
 // Radix UI components (Slider, Select, etc.) use ResizeObserver — jsdom doesn't implement it.
 global.ResizeObserver = class ResizeObserver {
