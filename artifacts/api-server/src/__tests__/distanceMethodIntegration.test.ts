@@ -262,6 +262,24 @@ describe("(g,h,j) through the real routes", () => {
     expect(GetReferenceDistancesResponse.parse(gold.body).pairs.map((p) => p.leg).sort()).toContain("mine_to_refinery");
   });
 
+  it("MUX-R1 H1: GET precheck judges the Haversine overlay (max-coverage maxDistMi 500 is not blocked)", async () => {
+    const id = await create("max-coverage-us", distanceModelInputs("max-coverage-us", { distanceMethod: "haversine", maxDistMi: 500, addedWarehouses: [], addedCustomers: [] }));
+    const r = await request(app).get(`/api/scenarios/${id}/precheck`).set("Cookie", cookie);
+    expect(r.status).toBe(200);
+    expect(r.body.errors.filter((e: { code: string }) => e.code === "no_feasible_route")).toEqual([]);
+  });
+
+  it("MUX-R1 L1: a model without distance methods is not stamped", async () => {
+    const inputs = { p: 3, distanceBands: [400, 800, 1200, 1600], gap: 0, timeLimitSec: TIME_LIMIT + 7, costAdjustEnabled: false, distanceThreshold: 800, costPerMile: 1, costPerMileOver: 10, laneCostOverrides: [], warehouseOverrides: [], customerOverrides: [] };
+    const id = await create("delivery-teaching-us", inputs);
+    const solve = await request(app).post(`/api/scenarios/${id}/solve`).set("Cookie", cookie);
+    expect(solve.status).toBe(202);
+    await untilTerminal(solve.body.jobId);
+    hashes.push((await jobRow(solve.body.jobId)).inputsHash);
+    const solved = (await request(app).get(`/api/scenarios/${id}`).set("Cookie", cookie)).body;
+    expect(solved.result.details).not.toHaveProperty("distanceMethod");
+  }, 120_000);
+
   it("(g, f) a real solve stamps the method, and changing the method alone makes the result stale; (j) WatBot names it", async () => {
     const id = await create(MODEL, inputsFor({ timeLimitSec: TIME_LIMIT + 3 }));
     const solve = await request(app).post(`/api/scenarios/${id}/solve`).set("Cookie", cookie);

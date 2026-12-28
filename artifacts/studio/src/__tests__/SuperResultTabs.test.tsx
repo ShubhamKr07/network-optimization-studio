@@ -94,6 +94,7 @@ vi.mock("@workspace/api-client-react", () => ({
   exportScenarioNetwork: vi.fn(),
   usePrecheckScenario: vi.fn(() => ({ data: { ok: true, errors: [] } })),
   getPrecheckScenarioQueryKey: vi.fn((id: number) => ["precheck", id]),
+  getGetScenarioDistanceTableQueryKey: vi.fn((id: number, params?: unknown) => ["distance-table", id, params]),
   useLogoutUser: vi.fn(() => ({ mutate: vi.fn(), mutateAsync: vi.fn(), isPending: false })),
   getGetCurrentAuthUserQueryKey: vi.fn(() => ["getCurrentAuthUser"]),
 }));

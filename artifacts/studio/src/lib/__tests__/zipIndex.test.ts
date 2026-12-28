@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { GAZETTEER } from "../gazetteer";
 import { loadZipIndex, searchLocations } from "../zipIndex";
 
@@ -41,5 +41,21 @@ describe("ZIP state comes from the prefix, never from a neighbouring state's cit
   it("a state with no gazetteer city yields the state with an empty city", async () => {
     const [hit] = searchLocations("75201", [], await loadZipIndex());
     expect(hit).toMatchObject({ city: "", state: "TX" });
+  });
+});
+
+describe("loadZipIndex failure", () => {
+  it("does not cache a rejected import: the next call retries", async () => {
+    vi.resetModules();
+    let calls = 0;
+    vi.doMock("../zip-us.json", () => {
+      calls += 1;
+      if (calls === 1) throw new Error("chunk load failed");
+      return { default: { "75201": [32.8, -96.8] } };
+    });
+    const { loadZipIndex: load } = await import("../zipIndex");
+    await expect(load()).rejects.toThrow();
+    await expect(load()).resolves.toMatchObject({ "75201": [32.8, -96.8] });
+    vi.doUnmock("../zip-us.json");
   });
 });

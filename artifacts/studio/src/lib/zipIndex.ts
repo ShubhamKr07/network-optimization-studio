@@ -35,7 +35,11 @@ export function stateForZip(zip: string): string | null {
 
 let zipPromise: Promise<ZipIndex> | null = null;
 export function loadZipIndex(): Promise<ZipIndex> {
-  zipPromise ??= import("./zip-us.json").then((m) => m.default as ZipIndex);
+  // A failed chunk load must not be cached forever: reset, rethrow, the next call retries.
+  zipPromise ??= import("./zip-us.json").then(
+    (m) => m.default as ZipIndex,
+    (e) => { zipPromise = null; throw e; },
+  );
   return zipPromise;
 }
 

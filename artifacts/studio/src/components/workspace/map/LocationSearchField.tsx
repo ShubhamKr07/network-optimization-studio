@@ -12,6 +12,7 @@ export function LocationSearchField({ enabled, onSelect }: { enabled: boolean; o
   const listId = useId();
   const [query, setQuery] = useState("");
   const [zips, setZips] = useState<ZipIndex | null>(null);
+  const [zipFailed, setZipFailed] = useState(false);
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(0);
   const hits = useMemo(() => searchLocations(query, GAZETTEER, zips), [query, zips]);
@@ -45,7 +46,7 @@ export function LocationSearchField({ enabled, onSelect }: { enabled: boolean; o
         value={query}
         placeholder="e.g. Kansas City or 66101"
         data-testid="location-search-input"
-        onFocus={() => void loadZipIndex().then(setZips)}
+        onFocus={() => loadZipIndex().then((z) => { setZips(z); setZipFailed(false); }, () => setZipFailed(true))}
         onChange={(e) => {
           setQuery(e.target.value);
           setActive(0);
@@ -65,6 +66,11 @@ export function LocationSearchField({ enabled, onSelect }: { enabled: boolean; o
           }
         }}
       />
+      {zipFailed && (
+        <p className="text-xs text-muted-foreground" role="status" data-testid="location-search-zip-failed">
+          ZIP search unavailable, use Pick on Map.
+        </p>
+      )}
       {open && hits.length > 0 && (
         <ul
           id={listId}

@@ -44,6 +44,19 @@ function labels(file: string): string[] {
         if (/[A-Za-z]/.test(label)) out.push(label);
       }
     }
+    // String-prop labels on DownloadMenu: `label="..."` and `action={{ label: "..." }}`.
+    if ((ts.isJsxOpeningElement(n) || ts.isJsxSelfClosingElement(n)) && n.tagName.getText() === "DownloadMenu") {
+      for (const a of n.attributes.properties) {
+        if (!ts.isJsxAttribute(a) || !a.initializer) continue;
+        const init = a.initializer;
+        if (a.name.getText() === "label" && ts.isStringLiteral(init)) out.push(init.text);
+        if (a.name.getText() === "action" && ts.isJsxExpression(init) && init.expression && ts.isObjectLiteralExpression(init.expression)) {
+          for (const pr of init.expression.properties) {
+            if (ts.isPropertyAssignment(pr) && pr.name.getText() === "label" && ts.isStringLiteral(pr.initializer)) out.push(pr.initializer.text);
+          }
+        }
+      }
+    }
     ts.forEachChild(n, visit);
   };
   visit(sf);
@@ -51,7 +64,9 @@ function labels(file: string): string[] {
 }
 
 const rel = (f: string) => path.relative(SRC, f).split(path.sep).join("/");
+const allLabels = walk(SRC).flatMap((f) => labels(f));
 const bad = walk(SRC).flatMap((f) => labels(f).filter((t) => !isTitleCase(t)).map((t) => ({ file: rel(f), text: t })));
+const LABEL_FLOOR = 100;
 
 describe("Super subtitle (MUX-13, F33)", () => {
   it("fits on one line at 1024 px (the header subtitle is single-line truncated)", () => {
@@ -70,6 +85,9 @@ describe("Button vocabulary (MUX-13)", () => {
   });
   it("every button and menu-item label is Title Case", () => {
     expect(bad).toEqual([]);
+  });
+  it("is not vacuous: the walk finds a realistic number of labels (119 found when measured, MUX-R1)", () => {
+    expect(allLabels.length).toBeGreaterThan(LABEL_FLOOR);
   });
 
 });

@@ -449,18 +449,18 @@ export async function enqueueScenarioSolve(scenarioId: number, userId: string): 
       return { kind: "invalid", error: validation.error } as const;
     }
 
-    const precheck = runNetworkEditsPrecheckForModel(scenario.modelId, validation.data);
-    if (!precheck.ok) {
-      return { kind: "precheck_failed", errors: precheck.errors } as const;
-    }
-
     // The validated inputs ARE the solve inputs, for every model. The
     // max-coverage Step 2 synthesis that used to sit here is gone with the
     // two-step workflow.
     const solveInputs: Record<string, unknown> = validation.data as Record<string, unknown>;
 
-    // CX-1 — the one resolution of this solve; everything below consumes `input`.
+    // CX-1 — the one resolution of this solve; the precheck and everything
+    // below consume `input` (MUX-R1 H1: precheck judges the resolved overlay).
     const input = await resolveSolveInput({ modelId: scenario.modelId, inputs: solveInputs });
+    const precheck = runNetworkEditsPrecheckForModel(scenario.modelId, solveInputs, input.resolved);
+    if (!precheck.ok) {
+      return { kind: "precheck_failed", errors: precheck.errors } as const;
+    }
     const values = buildSolveJobValues({
       scenarioId: scenario.id,
       userId,
@@ -1909,7 +1909,11 @@ async function runJob(
     // cached or published, so a cache hit republishes the stamp of the run it
     // reuses (the cache key already separates methods). Compare reads this,
     // never the scenario's current inputs.
-    const envelope = { ...outcome.envelope, details: { ...outcome.envelope.details, distanceMethod: input.resolved?.method ?? "textbook" } };
+    // MUX-R1 (L1): only models that offer a method are stamped.
+    const offersMethods = !!getManifest(input.modelId)?.capabilities.distanceMethods;
+    const envelope = offersMethods
+      ? { ...outcome.envelope, details: { ...outcome.envelope.details, distanceMethod: input.resolved?.method ?? "textbook" } }
+      : outcome.envelope;
     const legacy = toLegacyStoredResult(envelope);
     if (isOutcomeCacheable(legacy.status, v2Enabled)) {
       await writeThroughCache(inputsHash, input.modelId, legacy);

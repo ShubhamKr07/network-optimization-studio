@@ -98,6 +98,7 @@ vi.mock("@workspace/api-client-react", () => ({
   getGetCurrentAuthUserQueryKey: vi.fn(() => ["getCurrentAuthUser"]),
   getGetDatasetQueryKey: vi.fn(() => ["dataset"]),
   getPrecheckScenarioQueryKey: vi.fn((id: number) => ["precheck", id]),
+  getGetScenarioDistanceTableQueryKey: vi.fn((id: number, params?: unknown) => ["distance-table", id, params]),
 }));
 
 import { Workspace, inputEntriesForModel } from "@/pages/Workspace";

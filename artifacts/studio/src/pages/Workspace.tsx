@@ -24,6 +24,7 @@ import {
   getGetSolveJobQueryKey,
   getGetDatasetQueryKey,
   getPrecheckScenarioQueryKey,
+  getGetScenarioDistanceTableQueryKey,
   updateScenario as patchScenario,
   updateDistanceBands as patchDistanceBands,
   updateInboundDistanceBands as patchInboundDistanceBands,
@@ -2443,6 +2444,8 @@ export function Workspace({ modelId, userEmail, writeLimitBytes = MAX_IMPORT_BYT
     const sent = payload as Record<string, unknown>;
     // B5.2 — refetch precheck against the just-saved inputs.
     queryClient.invalidateQueries({ queryKey: getPrecheckScenarioQueryKey(scenarioId) });
+    // MUX-R1 (M1) — the server's distance table reads the saved row; refetch it too.
+    queryClient.invalidateQueries({ queryKey: getGetScenarioDistanceTableQueryKey(scenarioId) });
     // Phase 3.2 Task 4 — resolve any pending Input Map precheck watches for this scenario.
     reportPendingPrecheckWatches(scenarioId).catch(err =>
       toast({ title: "Couldn't re-check distances after saving", description: describeWriteError(err), variant: "destructive" }));
@@ -2501,6 +2504,7 @@ export function Workspace({ modelId, userEmail, writeLimitBytes = MAX_IMPORT_BYT
     queryClient.invalidateQueries({ queryKey: getGetScenarioQueryKey(updated.id) });
     // B5.2 — same reasoning as handleAutosaveAck's precheck invalidation.
     queryClient.invalidateQueries({ queryKey: getPrecheckScenarioQueryKey(updated.id) });
+    queryClient.invalidateQueries({ queryKey: getGetScenarioDistanceTableQueryKey(updated.id) });
   }
 
   // COSM-1 — one active view at a time. The tab strip is gone, so there is no

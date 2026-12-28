@@ -43,6 +43,7 @@ vi.mock("@workspace/api-client-react", () => ({
   getGetDatasetQueryKey: vi.fn(() => ["dataset"]),
   usePrecheckScenario: vi.fn(() => ({ data: { ok: true, errors: [] } })),
   getPrecheckScenarioQueryKey: vi.fn((id: number) => ["precheck", id]),
+  getGetScenarioDistanceTableQueryKey: vi.fn((id: number, params?: unknown) => ["distance-table", id, params]),
 }));
 
 import { Workspace } from "@/pages/Workspace";

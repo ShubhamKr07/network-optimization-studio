@@ -86,6 +86,7 @@ import type { AssignmentTemplateRow, OpenWarehouseTemplateRow, CostSummaryTempla
 import { MAX_IMPORT_BYTES } from "@workspace/import-schema";
 import { previewImport, readImportRequest } from "../services/import.js";
 import type { ImportEntity, ImportRowChange } from "../services/import.js";
+import { resolveSolveInput } from "../services/solveInputResolver.js";
 import { runNetworkEditsPrecheckForModel, buildJadeIdSpaces, BRAZIL_DATASET, MAX_COVERAGE_DATASET } from "../services/precheck.js";
 import type { PrecheckResult } from "../services/precheck.js";
 import { normalizeAddedEntityDistances } from "../services/autoDistance.js";
@@ -611,7 +612,10 @@ router.get("/scenarios/:scenarioId/precheck", async (req, res) => {
     return;
   }
 
-  res.json(runNetworkEditsPrecheck(scenario.modelId, validation.data));
+  // MUX-R1 (H1): judge the same overlay a solve would send (read-only; the
+  // solve path resolves once on its own in enqueueScenarioSolve).
+  const { resolved } = await resolveSolveInput({ modelId: scenario.modelId, inputs: validation.data });
+  res.json(runNetworkEditsPrecheck(scenario.modelId, validation.data as Record<string, unknown>, resolved));
 });
 
 // MUX-9 — the numbers a distance method gives each pair of THIS scenario

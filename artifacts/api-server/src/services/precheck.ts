@@ -1,3 +1,5 @@
+import { withOverlay } from "../solver/pmedian.js";
+import type { ResolvedOverlay } from "../solver/pmedian.js";
 import { WAREHOUSES, CUSTOMERS, BRAZIL_WAREHOUSES, BRAZIL_REGIONS } from "../data/dataset.js";
 import { TRANSPORT_COAL_WAREHOUSES, TRANSPORT_COAL_CUSTOMERS } from "../data/transportCoalDataset.js";
 import { GOLD_MINES, GOLD_REFINERIES, GOLD_CUSTOMERS } from "../data/twoEchelonDataset.js";
@@ -1532,6 +1534,19 @@ export function precheckDeliveryInputs(inputs: DeliveryInputs): PrecheckResult {
   return { ok: errors.length === 0, errors };
 }
 
+// MUX-R1 (H1) — precheck must judge the SAME override list buildPayload sends
+// to the solver: the resolved method overlay with saved non-estimated rows on
+// top (`withOverlay`), else Haversine solves are blocked on Textbook numbers.
+function withResolvedOverlay(modelId: string, inputs: Record<string, unknown>, resolved: ResolvedOverlay | null): Record<string, unknown> {
+  if (!resolved) return inputs;
+  if (modelId === "transport-coal") {
+    const saved = (inputs.laneCostOverrides ?? []) as { fromId: string; toId: string; estimated?: boolean }[];
+    return { ...inputs, laneCostOverrides: withOverlay(saved, resolved, (p) => ({ fromId: p.fromId, toId: p.toId, cost: p.distance })) };
+  }
+  const saved = (inputs.distanceOverrides ?? []) as { fromId: string; toId: string; estimated?: boolean }[];
+  return { ...inputs, distanceOverrides: withOverlay(saved, resolved, (p) => ({ fromId: p.fromId, toId: p.toId, distance: p.distance, ...(p.leg ? { leg: p.leg } : {}) })) };
+}
+
 // A1 (SCND Correctness) — extracted from routes/scenarios.ts's own
 // `runNetworkEditsPrecheck` (unchanged dispatch logic, moved verbatim) so
 // BOTH the route (its GET .../precheck endpoint and, historically, its
@@ -1540,7 +1555,12 @@ export function precheckDeliveryInputs(inputs: DeliveryInputs): PrecheckResult {
 // one precheck dispatcher without jobRunner.ts importing routes/scenarios.ts
 // (which would be circular: routes/scenarios.ts already imports jobRunner.ts
 // for enqueueScenarioSolve/getQueueDepth/etc).
-export function runNetworkEditsPrecheckForModel(modelId: string, inputs: Record<string, unknown>): PrecheckResult {
+export function runNetworkEditsPrecheckForModel(
+  modelId: string,
+  rawInputs: Record<string, unknown>,
+  resolved: ResolvedOverlay | null = null,
+): PrecheckResult {
+  const inputs = withResolvedOverlay(modelId, rawInputs, resolved);
   if (modelId === "p-median-us") {
     return precheckPMedianInputs(inputs as unknown as PMedianInputs);
   }

@@ -30,7 +30,7 @@ export type ResolvedSolveInput = SolveInput & { resolved: ResolvedOverlay | null
 // student authored (no `estimated`) win; auto-estimated stand-ins are dropped
 // because the overlay already holds the method's number for that pair. A null
 // overlay returns `saved` untouched, so Textbook payloads stay byte-identical.
-function withOverlay<T extends { fromId: string; toId: string; estimated?: boolean }>(
+export function withOverlay<T extends { fromId: string; toId: string; estimated?: boolean }>(
   saved: T[],
   resolved: ResolvedOverlay | null,
   toRow: (p: ResolvedPair) => T,

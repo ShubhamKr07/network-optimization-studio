@@ -772,6 +772,17 @@ describe("Workspace — Distances tab (B5.1)", () => {
     expect(args).toEqual({ scenarioId: 1, data: { inputs: expect.objectContaining({ distanceMethod: "haversine" }) } });
   });
 
+  it("MUX-R1 M1: a saved change refetches the server distance table (Clear Overrides under Haversine would otherwise show stale rows)", async () => {
+    renderWorkspace();
+    fireEvent.click(screen.getByTestId("sidebar-input-distances"));
+    fireEvent.click(screen.getByRole("radio", { name: /Haversine/ }));
+    await autosavedArgs();
+    await waitFor(() => {
+      const keys = mockQueryClient.invalidateQueries.mock.calls.map((c) => JSON.stringify((c[0] as { queryKey: unknown }).queryKey));
+      expect(keys).toContain(JSON.stringify(["distance-table", 1, null]));
+    });
+  });
+
   it("the grid's known-ids existence check is sourced from the loaded dataset (CHI/C1 resolve, no warning)", () => {
     mockUseGetScenario.mockReturnValue({
       data: { ...scenario, inputs: { ...pmedianInputs, distanceOverrides: [{ fromId: "CHI", toId: "C1", distance: 250 }] } },
