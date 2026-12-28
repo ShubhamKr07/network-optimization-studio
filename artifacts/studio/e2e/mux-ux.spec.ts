@@ -284,3 +284,29 @@ test.describe("MUX-16 rail names, scroll cue and next-step cue", () => {
     await expect(strip).toHaveCount(0);
   });
 });
+
+test.describe("MMO-1 selected-customer marker focus (Sentry SCND_STUDIO-6)", () => {
+  test("select a customer, click it again, arrow-key back onto it: no page error, no '_source' console error", async ({ page }) => {
+    test.setTimeout(90_000);
+    await page.setViewportSize({ width: 1440, height: 900 });
+    const errors: string[] = [];
+    page.on("pageerror", (e) => errors.push(`pageerror: ${e.message}`));
+    page.on("console", (m) => { if (m.type() === "error" && m.text().includes("_source")) errors.push(`console: ${m.text()}`); });
+    await register(page, "mmo1");
+    const id = await createScenario(page, "E2E mmo1");
+    await seedSolvedResult(page, id, fixture, { inList: true });
+    await page.goto(`/chapter-3?scenario=${id}`);
+    await expect(page.getByTestId("workspace-page")).toBeVisible({ timeout: T });
+    await page.getByTestId("sidebar-output-output-map").click();
+    const customers = page.getByTestId("output-map-tab").locator(".leaflet-marker-icon.cs-marker");
+    await expect(customers.first()).toBeVisible({ timeout: T });
+    const first = customers.first();
+    await first.click({ force: true }); // select (its label used to be unmounted here)
+    await first.click({ force: true }); // click again: focus on the selected marker
+    await first.focus();
+    await page.keyboard.press("ArrowRight"); // roving focus moves away...
+    await page.keyboard.press("ArrowLeft"); // ...and back onto it
+    await page.waitForTimeout(300);
+    expect(errors).toEqual([]);
+  });
+});

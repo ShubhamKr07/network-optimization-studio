@@ -950,8 +950,14 @@ export function NetworkMap({
                 dimmed,
               )}
               eventHandlers={{
+                // MMO-1 (Sentry SCND_STUDIO-6): the <Tooltip> below stays bound for the marker's whole life —
+                // Leaflet 1.9.4's focus listener dereferences marker._tooltip unguarded and unbindTooltip never
+                // removes it, so unmounting it made the next focus throw. A selected customer shows its popup,
+                // not the hover label, so close the label instead of unbinding it.
+                tooltipopen: (e) => { if (isCustomerSelected && popupInfo) e.target.closeTooltip(); },
                 click: (e) => {
                   L.DomEvent.stopPropagation(e);
+                  e.target.closeTooltip();
                   selectCustomer(c.id, e.originalEvent.shiftKey || e.originalEvent.ctrlKey || e.originalEvent.metaKey);
                 },
                 // Leaflet 1.9.4 gives a focused marker a `keypress`, never a `click`, on Enter/Space.
@@ -963,7 +969,7 @@ export function NetworkMap({
                 },
               }}
             >
-              {!(isCustomerSelected && popupInfo) && <Tooltip direction="top" offset={[0, -4]} opacity={1} className="nos-map-tooltip">
+              <Tooltip direction="top" offset={[0, -4]} opacity={1} className="nos-map-tooltip">
                 <span className="font-semibold text-xs">
                   <EntityName
                     type={customerTypeLabel(modelId)}
@@ -976,7 +982,7 @@ export function NetworkMap({
                   {" · "}
                   <span className="font-mono">{c.demand.toLocaleString()} {assignment ? `· ${rangeText(assignment.distance)}` : ""}</span>
                 </span>
-              </Tooltip>}
+              </Tooltip>
             </Marker>
           );
         })}

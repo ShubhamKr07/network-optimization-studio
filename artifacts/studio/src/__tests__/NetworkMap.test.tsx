@@ -2410,13 +2410,15 @@ describe("NetworkMap popup + legend (DU-3.4)", () => {
     expect(text).toContain("Wire via");
   });
 
-  it("tooltip suppression: the selected customer's tooltip is dropped, other customers keep theirs", () => {
+  // MMO-1: the tooltip is never unmounted (Leaflet's focus listener needs it bound); a selected
+  // customer's open label is closed instead — asserted against real Leaflet in NetworkMapSelectedFocus.test.tsx.
+  it("tooltip stays bound for the selected customer too (MMO-1)", () => {
     const { customerMarkers } = mountJade();
     expect(tooltipTexts().filter((t) => t.includes("Cville"))).not.toHaveLength(0); // not vacuous
     tooltipCalls.length = 0;
     fireEvent.click(customerMarkers()[0]); // C1 = Cville
     const after = tooltipTexts();
-    expect(after.some((t) => t.includes("Cville"))).toBe(false);
+    expect(after.some((t) => t.includes("Cville"))).toBe(true);
     expect(after.some((t) => t.includes("Splitburg"))).toBe(true);
   });
 
