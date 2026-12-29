@@ -10,7 +10,8 @@ import { toBlob } from "html-to-image";
 // Safari, so it will look correct in a Chrome-only local check.
 
 export async function captureMapAsBlob(node: HTMLElement): Promise<Blob> {
-  const blob = await toBlob(node);
+  // MQF-1: controls opt out of the image with data-export-exclude (never a class name).
+  const blob = await toBlob(node, { filter: n => !(n instanceof HTMLElement && "exportExclude" in n.dataset) });
   if (!blob) throw new Error("capture failed");
   return blob;
 }

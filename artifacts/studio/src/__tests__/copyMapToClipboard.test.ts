@@ -32,6 +32,18 @@ describe("captureMapAsBlob", () => {
     await expect(captureMapAsBlob(node)).resolves.toBe(blob);
   });
 
+  it("MQF-1: the capture filter drops data-export-exclude nodes and keeps everything else", async () => {
+    vi.mocked(htmlToImage.toBlob).mockResolvedValue(makeBlob());
+    const node = document.createElement("div");
+    await captureMapAsBlob(node);
+    const { filter } = vi.mocked(htmlToImage.toBlob).mock.calls.at(-1)![1]!;
+    const excluded = document.createElement("div");
+    excluded.setAttribute("data-export-exclude", "");
+    expect(filter!(excluded)).toBe(false);
+    expect(filter!(document.createElement("div"))).toBe(true);
+    expect(filter!(document.createTextNode("x"))).toBe(true);
+  });
+
   it("throws when html-to-image resolves null", async () => {
     vi.mocked(htmlToImage.toBlob).mockResolvedValue(null);
     const node = document.createElement("div");

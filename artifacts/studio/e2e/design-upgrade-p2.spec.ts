@@ -868,7 +868,7 @@ test.describe("DU-2.9 — Phase 2 real-browser QA", () => {
 
         // ── 9. Stale banner CTA is outline ──
         // Open the Result map fresh, flip the stubbed GET to stale:true, and make React Query refetch via a
-        // visibilitychange (window-focus refetch); the banner then appears above the still-visible map.
+        // visibilitychange (window-focus refetch); the Objective box then turns red over the still-visible map.
         let staleNow = false;
         const seededAt = new Date().toISOString(); // MPR-10c (F5): one run, one solvedAt
         await page.route(`**/api/scenarios/${id}`, async route => {
@@ -883,11 +883,9 @@ test.describe("DU-2.9 — Phase 2 real-browser QA", () => {
         await expect(page.getByTestId("output-map-tab")).toBeVisible({ timeout: T });
         staleNow = true;
         await page.evaluate(() => window.dispatchEvent(new Event("visibilitychange")));
-        const banner = page.getByTestId("button-stale-banner-run-optimizer");
-        await expect(banner).toBeVisible({ timeout: 15_000 });
-        const bp = await buttonPaint(page, banner);
-        expect(bp.isPrimary, `stale banner CTA bg ${bp.bg}`).toBe(false);
-        expect(bp.border).toBeGreaterThanOrEqual(1);
+        // MQF-1: the amber banner is gone; the Objective box turns red and carries the info button.
+        await expect(page.getByTestId("objective-box-stale-info")).toBeVisible({ timeout: 15_000 });
+        await expect(page.getByTestId("stale-output-banner")).toHaveCount(0);
         expect(await bandTextHits(page)).toEqual([]);
 
         // ── 10. Screenshots for the JADE flows header (mid-scroll) ──

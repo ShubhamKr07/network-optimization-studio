@@ -310,7 +310,7 @@ test.describe("DU-4.5 — Phase 4 real-browser QA", () => {
 
         await test.step("5. not stale in the UI; ONLY inbound lanes recolour; legend has two sections", async () => {
           await openOutputMap(page);
-          await expect(page.getByTestId("stale-output-banner")).toHaveCount(0);
+          await expect(page.getByTestId("objective-box-stale-info")).toHaveCount(0);
           await expect(page.getByTestId("sidebar-output-output-map")).not.toHaveAttribute("aria-describedby", /sidebar-reason-/);
           const lanes = await readLaneClasses(page);
           const exp = expectedLaneStrokes(edges, customerBands, c.inboundSet.final);
@@ -503,11 +503,11 @@ test.describe("DU-4.5 — Phase 4 real-browser QA", () => {
           expect(after.stale, "the stale probe can fire").toBe(true);
           await page.reload();
           await expect(page.getByTestId("workspace-page")).toBeVisible({ timeout: T });
-          // A stale scenario keeps Results clickable (O3); the banner and the Results tag say the inputs changed.
+          // A stale scenario keeps Results clickable (O3); the red Objective box and the Results tag say the inputs changed.
           await expect(page.getByTestId("sidebar-output-output-map")).not.toHaveAttribute("aria-describedby", /sidebar-reason-/, { timeout: T });
           await expect(page.getByTestId("sidebar-results-stale-tag")).toBeVisible({ timeout: T });
           await page.getByTestId("sidebar-output-output-map").click({ timeout: T });
-          await expect(page.getByTestId("stale-output-banner")).toBeVisible({ timeout: T });
+          await expect(page.getByTestId("objective-box-stale-info")).toBeVisible({ timeout: T });
           await expect(page.getByTestId("output-map-tab")).toBeVisible({ timeout: T });
         });
       } finally {

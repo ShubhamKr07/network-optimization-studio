@@ -172,18 +172,19 @@ for (const theme of ["light", "dark"] as const) {
       } finally { await cleanup(page, id); }
     });
 
-    test("Export PNG captures the map only: the bounds live in the objective box, outside the captured node, and a PNG still downloads", async ({ page }) => {
+    test("Export PNG captures the map and the Objective box (as on screen), not the layer bar or buttons, and a PNG still downloads", async ({ page }) => {
       let id: string | null = null;
       try {
         id = await openOutputMap(page, "p-median-us", loadFixture("p-median-us"));
         const box = page.getByTestId("output-map-bounds");
         await expect(box).toBeVisible({ timeout: T });
-        // Control: the map node (the map's parent) really holds the map, so "outside" below is a real claim.
-        const node = page.locator(`${OUT} .leaflet-container`).locator("xpath=..");
+        // MQF-1: the captured node is the map's container; it holds the map AND the Objective box, never the controls.
+        const node = page.locator(`${OUT} > .relative`);
         await expect(node.locator(".leaflet-container")).toHaveCount(1);
-        await expect(node.getByTestId("output-map-bounds")).toHaveCount(0);
-        await expect(node.getByTestId("output-map-metric-overlay")).toHaveCount(0);
-        await expect(page.getByTestId("objective-box").getByTestId("output-map-bounds")).toHaveCount(1);
+        await expect(node.getByTestId("objective-box")).toHaveCount(1);
+        for (const tid of ["output-map-toggles", "button-download-map-png", "button-copy-map-clipboard", "button-watbot"]) {
+          await expect(node.getByTestId(tid).locator("xpath=ancestor-or-self::*[@data-export-exclude]"), `${tid} opts out of the PNG`).toHaveCount(1);
+        }
         await expect(node.getByTestId("result-summary-box"), "MMO-3: the summary box is in the captured node").toHaveCount(1);
         const [dl] = await Promise.all([page.waitForEvent("download", { timeout: 30_000 }), page.getByTestId("button-download-map-png").click({ timeout: T })]);
         const buf = fs.readFileSync((await dl.path())!);

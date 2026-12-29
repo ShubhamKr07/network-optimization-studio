@@ -69,6 +69,8 @@ interface EffectiveAddedCustomer extends EffectiveAddedWarehouse {
 interface OutputMapTabProps {
   /** MUX-3 — the WatBot launcher, top-right inside the map; the copy/export cluster sits to its left. */
   mapCornerSlot?: ReactNode;
+  /** MQF-1: inputs changed after the displayed solve; the Objective box turns red with an explanation. */
+  stale?: boolean;
   // T5 (Bundle 2) — required for every model now: p-median-brazil got its
   // own GET /dataset endpoint (T3) and migrated off the BrazilMap branch
   // this prop's own optionality used to carve out (see this file's own
@@ -161,7 +163,7 @@ interface OutputMapTabProps {
 export function OutputMapTab({
   dataset, warehouseStatuses, result, bands, inboundBands, countryBounds,
   addedWarehouses = [], addedCustomers = [], hideClosedWarehouses = false, modelId,
-  plants = [], mapCornerSlot, timing, displayIdById = {}, identityById = {}, products = [], previousResult = null, noPlanCause, onChangeSettings,
+  plants = [], mapCornerSlot, stale, timing, displayIdById = {}, identityById = {}, products = [], previousResult = null, noPlanCause, onChangeSettings,
 }: OutputMapTabProps) {
   const unit = useDisplayUnit();
   // MPR-9b F5 — transport-coal's facilities are mines and its customers are stations.
@@ -480,14 +482,14 @@ export function OutputMapTab({
       <FloorExceedsMaxAlert result={result} formatDistance={showDistance} className="mx-2 mt-2" />
 
       {/* MPR-10c (F2): no plan, nothing to draw: the card above carries the cause and the way back. */}
-      {!(result && !showIncumbent) && <div className="flex-1 min-h-0 relative">
-        {/* MMO-3: one floating stack, top-left: the layer bar, then the objective box under it (outside mapRef, so
-            the PNG export carries neither; first in DOM so Tab order matches the top-to-bottom visuals). maxWidth leaves the copy/export cluster and corner slot clear. */}
+      {!(result && !showIncumbent) && <div className="flex-1 min-h-0 relative" ref={mapRef}>
+        {/* MMO-3: one floating stack, top-left: the layer bar, then the objective box under it (the layer bar opts out of the PNG export, the objective box stays in it; first in DOM so Tab order matches the top-to-bottom visuals). maxWidth leaves the copy/export cluster and corner slot clear. */}
         <div className="pointer-events-none absolute left-2 top-2 z-50 flex flex-col items-start gap-2" style={{ maxWidth: "calc(100% - 15rem)" }}>
         <div
           // MPR-10b (F21): the layer toggles sit ON the map instead of a row above it.
           className={`pointer-events-auto max-w-full ${LAYER_BAR_BOX}`}
           data-testid="output-map-toggles"
+          data-export-exclude=""
         >
         <div className="flex items-center gap-1.5">
           <label className="inline-flex h-6 w-6 items-center justify-center">
@@ -586,10 +588,11 @@ export function OutputMapTab({
             metrics={metrics}
             details={solverDetails}
             askQuestion="Why did the solver choose these sites?"
+            stale={stale}
           />
         )}
         </div>
-        <div className="absolute inset-0" ref={mapRef}>
+        <div className="absolute inset-0">
         <NetworkMap
           dataset={effectiveDataset}
           warehouseStatuses={warehouseStatuses}
@@ -618,8 +621,8 @@ export function OutputMapTab({
           bottomSlot={narrative && <SummaryBox narrative={narrative} />}
         />
         </div>
-        {mapCornerSlot && <div className="absolute right-2 top-2 z-20">{mapCornerSlot}</div>}
-        <div className="absolute right-12 top-2 z-20 rounded-md border border-border bg-card/95 p-1 shadow">{copyDownloadButtons}</div>
+        {mapCornerSlot && <div data-export-exclude="" className="absolute right-2 top-2 z-20">{mapCornerSlot}</div>}
+        <div data-export-exclude="" className="absolute right-16 top-2 z-20 rounded-md border border-border bg-card/95 p-1 shadow">{copyDownloadButtons}</div>
       </div>}
     </div>
   );

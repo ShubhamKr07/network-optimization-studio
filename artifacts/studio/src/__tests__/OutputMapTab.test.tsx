@@ -479,13 +479,13 @@ describe("OutputMapTab — bounds box (OMQ-1)", () => {
     expect(screen.queryByTestId("output-map-bounds")).toBeNull();
   });
 
-  it("MPR-6: the bounds live in the objective box's collapsed Solver Details, outside the map node handed to downloadMapAsPng", async () => {
+  it("MPR-6: the bounds live in the objective box's collapsed Solver Details (MQF-1: the box is in the exported node, collapsed as on screen)", async () => {
     vi.mocked(copyMapToClipboard.downloadMapAsPng).mockResolvedValue(undefined);
     render(ui({ solutionStatus: "optimal" }));
     fireEvent.click(screen.getByTestId("button-download-map-png"));
     await waitFor(() => expect(copyMapToClipboard.downloadMapAsPng).toHaveBeenCalled());
     const node = vi.mocked(copyMapToClipboard.downloadMapAsPng).mock.calls.at(-1)![0] as HTMLElement;
-    expect(node.contains(screen.getByTestId("output-map-bounds"))).toBe(false);
+    expect(node.contains(screen.getByTestId("objective-box"))).toBe(true);
     const details = screen.getByTestId("solver-details");
     expect(details).toHaveAttribute("hidden");
     expect(details).toContainElement(screen.getByTestId("output-map-bounds"));
@@ -1034,7 +1034,7 @@ describe("OutputMapTab — CH4OS floor-exceeds-max alert", () => {
 
 // SCU-1.9 (spec B1.1, D5) — the narrative renders below the map only when the
 // tab renders a result. (Stale never reaches this component: Workspace's
-// StaleOutputBanner gate, Workspace.tsx:3934-3936, is unchanged — D5.)
+// stale is the Objective box's red state, MQF-1.)
 describe("OutputMapTab — result narrative (SCU-1.9)", () => {
   // MPR-6 — the narrative is the result card's lead sentence, always shown (no popover).
   const openInfo = () => screen.getByTestId("output-map-narrative-summary");
@@ -1238,6 +1238,29 @@ describe("MMO-3 result map overlays", () => {
     expect(bar.compareDocumentPosition(box) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(stack.parentElement!.contains(container.querySelector(".leaflet-container"))).toBe(true);
     expect(screen.queryByTestId("result-card")).not.toBeInTheDocument();
+  });
+
+  it("MQF-1: the capture node holds the objective box; the layer bar and copy cluster opt out, the objective box does not", () => {
+    vi.mocked(copyMapToClipboard.isClipboardImageWriteSupported).mockReturnValue(true);
+    vi.mocked(copyMapToClipboard.downloadMapAsPng).mockResolvedValue(undefined);
+    ui();
+    fireEvent.click(screen.getByTestId("button-download-map-png"));
+    const node = vi.mocked(copyMapToClipboard.downloadMapAsPng).mock.calls.at(-1)![0];
+    expect(node).toContainElement(screen.getByTestId("objective-box"));
+    for (const id of ["output-map-toggles", "button-download-map-png"]) {
+      expect(screen.getByTestId(id).closest("[data-export-exclude]")).not.toBeNull();
+    }
+    expect(screen.getByTestId("objective-box").closest("[data-export-exclude]")).toBeNull();
+  });
+
+  it("MQF-1: stale turns the objective box red with an info tooltip button; fresh keeps the normal box", () => {
+    const { unmount } = ui();
+    expect(screen.getByTestId("objective-box")).not.toHaveClass("bg-destructive/10");
+    expect(screen.queryByRole("button", { name: "Results out of date" })).not.toBeInTheDocument();
+    unmount();
+    render(<OutputMapTab dataset={dataset} warehouseStatuses={[]} result={result} bands={[250, 500, 750]} modelId="p-median-us" stale />);
+    expect(screen.getByTestId("objective-box")).toHaveClass("border-destructive/50", "bg-destructive/10");
+    expect(screen.getByRole("button", { name: "Results out of date" })).toBeInTheDocument();
   });
 
   it("M-2 collapsed: objective plus both leg averages, a button toggle, nothing else open", () => {
