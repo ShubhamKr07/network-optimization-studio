@@ -170,12 +170,23 @@ describe("Workspace — MPR-5 state and navigation", () => {
     expect(screen.queryByTestId("stale-output-banner")).not.toBeInTheDocument();
   });
 
-  it("the Compare view no longer carries a stale banner (MQF-1)", () => {
+  it("a stale non-map output view (Compare) keeps the banner with the last solve's P and a working Run Optimizer (MQF-1b)", () => {
     mockScenarios([{ ...baseScenario, result: solvedResult, stale: true }]);
     renderWorkspace();
     fireEvent.click(screen.getByTestId("sidebar-output-compare"));
-    expect(screen.queryByTestId("stale-output-banner")).not.toBeInTheDocument();
+    // MUX-2: the locked Compare notice is also role="status" (one solved scenario), so address the banner by testid.
+    expect(screen.getByTestId("stale-output-banner")).toHaveTextContent("Your inputs changed after this result.");
+    expect(screen.getByTestId("stale-output-banner")).toHaveTextContent("(P 1)");
     expect(screen.getByTestId("compare-tab")).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId("button-stale-banner-run-optimizer"));
+    expect(mockSolveScenario.mutate).toHaveBeenCalledTimes(1);
+  });
+
+  it("a fresh result shows no banner on a non-map view (MQF-1b)", () => {
+    mockScenarios([{ ...baseScenario, result: solvedResult, stale: false }]);
+    renderWorkspace();
+    fireEvent.click(screen.getByTestId("sidebar-output-compare"));
+    expect(screen.queryByTestId("stale-output-banner")).not.toBeInTheDocument();
   });
 
   it("shows a normal Objective box and no stale tag on a fresh result", () => {

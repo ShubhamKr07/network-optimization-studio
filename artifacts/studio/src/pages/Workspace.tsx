@@ -109,7 +109,7 @@ import { hasCustomTransportCosts, transportCostsFromInputs, TEXTBOOK_TRANSPORT_C
 import { SuperSampleStart } from "@/components/workspace/super/SuperSampleStart";
 import { RunStatusStrip } from "@/components/workspace/RunStatusStrip";
 import { runDisabledReason } from "@/lib/runReason";
-import { NoResultsNotice, OlderRunBanner } from "@/components/workspace/StaleOutputBanner";
+import { StaleOutputBanner, NoResultsNotice, OlderRunBanner } from "@/components/workspace/StaleOutputBanner";
 import { nameMismatchP, suffixNote } from "@/lib/scenarioName";
 import { AutosaveIndicator } from "@/components/workspace/AutosaveIndicator";
 import { ExportProvider, type ExportProviderValue } from "@/contexts/ExportContext";
@@ -1668,11 +1668,11 @@ export function Workspace({ modelId, userEmail, writeLimitBytes = MAX_IMPORT_BYT
   // `stale` (X1.1's `Scenario.stale` — derived server-side, always false
   // when `result` is null). The correct "outputs are fresh and viewable"
   // condition combines both; this drives BOTH the sidebar's Outputs
-  // greying (SidebarTree's `hasAnyRun` prop since MPR-5) AND the Output Map's
-  // red "out of date" Objective box (MQF-1; the old banner is gone).
+  // greying (SidebarTree's `hasAnyRun` prop since MPR-5) AND the stale
+  // signal: the amber StaleOutputBanner on output views, the red Objective box on the Output Map (MQF-1).
   const hasFreshSolvedRun = currentScenario?.result != null && !currentScenario?.stale;
   // O3 / MPR-5 — a stale result stays viewable under a banner, so the sidebar gate and the result
-  // views' blank-out gate are "has ANY run"; `hasFreshSolvedRun` only decides whether the Objective box shows red.
+  // views' blank-out gate are "has ANY run"; `hasFreshSolvedRun` only decides whether the stale banner / red Objective box shows.
   const hasAnyRun = currentScenario?.result != null;
   // MUX-2 (D-8): Compare stays listed but muted until two scenarios of this model have a stored result.
   const compareReason = compareLockReason(solvedCount(scenarios ?? [], modelId));
@@ -3579,14 +3579,20 @@ export function Workspace({ modelId, userEmail, writeLimitBytes = MAX_IMPORT_BYT
       }),
     };
 
-  // O3 / MPR-5 — every result view gets "viewing run n of m" ABOVE the content while the stepper is parked on an
-  // earlier run; otherwise the content is returned bare, so the common case's layout is untouched.
+  // O3 / MPR-5 — every result view gets its banners ABOVE the content: "inputs changed" when the
+  // scenario is stale, "viewing run n of m" while the stepper is parked on an earlier run. With neither
+  // banner the content is returned bare, so the common case's layout is untouched.
+  // MQF-1b: the Output Map shows staleness as its red Objective box instead, so it never gets the stale banner.
   function renderView(): ReactNode {
     const content = renderTabContent();
     if (activeView?.kind !== "output" || !hasAnyRun) return content;
-    if (!isBrowsingHistoryNow) return content;
+    const showStale = !hasFreshSolvedRun && activeView.entity !== "output-map";
+    if (!showStale && !isBrowsingHistoryNow) return content;
+    const lastResult = currentScenario?.result;
+    const lastSolveP = activeModelManifest?.capabilities?.supportsP && lastResult && hasIncumbent(classifyResultOutcome(lastResult)) ? (openSiteIds(lastResult, modelId)?.length ?? null) : null;
     return (
       <div className="flex min-h-0 flex-1 flex-col gap-3">
+        {showStale && <StaleOutputBanner p={lastSolveP} onRunOptimizer={runOptimizer} />}
         {isBrowsingHistoryNow && (
           <OlderRunBanner run={resultHistoryState.index + 1} total={resultHistoryState.items.length} onGoLatest={goToLatestRun}
             onSaveAsScenario={handleSaveAsScenario} saveDisabled={createScenario.isPending || solvePhase !== "idle"} />

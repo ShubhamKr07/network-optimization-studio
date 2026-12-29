@@ -1,4 +1,31 @@
+import { AlertTriangle } from "lucide-react";
 import { Button } from "@/components/ui/button";
+
+interface StaleOutputBannerProps {
+  onRunOptimizer: () => void;
+  /** P of the result on screen, when the model has one. */
+  p?: number | null;
+}
+
+// O3 / MPR-5 — the banner shown ABOVE a result view whose scenario inputs changed after the
+// solve. The result stays viewable underneath; `Scenario.stale` is surfaced here, not by hiding it.
+export function StaleOutputBanner({ onRunOptimizer, p = null }: StaleOutputBannerProps) {
+  return (
+    <div
+      role="status"
+      className="flex flex-shrink-0 items-center gap-3 rounded border border-warning/40 bg-warning/10 px-3 py-2 text-xs"
+      data-testid="stale-output-banner"
+    >
+      <AlertTriangle className="w-4 h-4 flex-shrink-0 text-warning" aria-hidden="true" />
+      <p className="flex-1 text-[color:var(--text-body)]">
+        Your inputs changed after this result. You&apos;re looking at the last solve{p != null ? ` (P ${p})` : ""}.
+      </p>
+      <Button size="sm" variant="outline" onClick={onRunOptimizer} data-testid="button-stale-banner-run-optimizer">
+        Run Optimizer
+      </Button>
+    </div>
+  );
+}
 
 // The scenario has no result at all: there is nothing to keep viewable, so this blocks the view.
 export function NoResultsNotice({ onRunOptimizer, disabledReason }: { onRunOptimizer: () => void; disabledReason?: string | null }) {
