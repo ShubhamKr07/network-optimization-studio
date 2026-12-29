@@ -134,6 +134,8 @@ interface OutputMapTabProps {
   // NAR-1 — the SOLVED snapshot's canonical id -> {city, state} identity
   // (Workspace's outputIdentityById); the narrative names sites "City, ST".
   identityById?: Record<string, EntityIdentity>;
+  /** Super model — the scenario's products, so the narrative names them (never shows ids). */
+  products?: { id: string; name: string }[];
   // NAR-1 — the newest EARLIER result-history entry of the same objective
   // (Workspace picks it from its in-memory history; no fetch), for the
   // narrative's "vs your previous run" parenthetical. Absent = no comparison.
@@ -159,7 +161,7 @@ interface OutputMapTabProps {
 export function OutputMapTab({
   dataset, warehouseStatuses, result, bands, inboundBands, countryBounds,
   addedWarehouses = [], addedCustomers = [], hideClosedWarehouses = false, modelId,
-  plants = [], mapCornerSlot, timing, displayIdById = {}, identityById = {}, previousResult = null, noPlanCause, onChangeSettings,
+  plants = [], mapCornerSlot, timing, displayIdById = {}, identityById = {}, products = [], previousResult = null, noPlanCause, onChangeSettings,
 }: OutputMapTabProps) {
   const unit = useDisplayUnit();
   // MPR-9b F5 — transport-coal's facilities are mines and its customers are stations.
@@ -284,6 +286,7 @@ export function OutputMapTab({
           previous: previousResult,
           selectedWarehouseId,
           demandUnit: chapterForModelId(modelId)?.demandUnit,
+          productNameById: Object.fromEntries(products.map(p => [p.id, p.name])),
           sourceRole: modelId === "two-echelon-gold-au" ? MINE_ROLE.label : PLANT_ROLE.label,
         })
       : null;

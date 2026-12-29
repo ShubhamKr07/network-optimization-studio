@@ -102,6 +102,8 @@ vi.mock("@workspace/api-client-react", () => ({
 
 import { Workspace } from "@/pages/Workspace";
 import { getBandColor } from "@/lib/bandPalette";
+import { OVERFLOW_BAND } from "@/lib/bands";
+import { superServiceLevels } from "@/components/workspace/super/SuperResultTabs";
 
 const solved = { ...scenario, result: JSON.parse(fs.readFileSync(path.resolve(__dirname, "fixtures/superResultP3.json"), "utf8")) };
 const A = solved.result.details.assignments as { flow: number; distanceMi: number }[];
@@ -161,26 +163,37 @@ describe("MPR-8a: Super Model result tabs (committed real P=3 solve)", () => {
     grids.current = ["openWarehouses", "costSummary", "flows", "assignments", "serviceStats"];
     renderSolved();
     fireEvent.click(screen.getByTestId("sidebar-output-service-stats"));
-    const rows = screen.getAllByTestId(/^service-levels-within\d+$/);
+    const rows = screen.getAllByTestId(/^service-levels-band-(\d+|over)$/);
     expect(rows.length).toBeGreaterThan(1);
     rows.forEach((row, i) => {
       const fill = row.querySelector("[data-band-fill]") as HTMLElement;
-      expect(fill.style.backgroundColor).toBe(getBandColor(i));
+      expect(fill.style.backgroundColor).toBe(getBandColor(i === rows.length - 1 ? OVERFLOW_BAND : i));
     });
   });
 
-  it("Service levels: within 400 mi equals the demand share computed from the assignments", () => {
+  it("Service levels: exclusive bands carry the flow share from the assignments and sum to 100", () => {
     grids.current = ["openWarehouses", "costSummary", "flows", "assignments", "serviceStats"];
     renderSolved();
     fireEvent.click(screen.getByTestId("sidebar-output-service-stats"));
-    // Hand-computed from the committed fixture: flow within 400 mi / total flow = 51.5264...% -> 52%.
+    // Hand-computed from the committed fixture (flow in (200,400] / total flow = 26.9426%).
     const total = A.reduce((s, a) => s + a.flow, 0);
-    const within400 = A.filter(a => a.distanceMi <= 400).reduce((s, a) => s + a.flow, 0) / total * 100;
-    expect(within400).toBeCloseTo(51.5264, 3);
-    expect(screen.getByTestId("service-levels-within400-value")).toHaveTextContent("52%");
-    expect(screen.getByTestId("service-levels-within1600-value")).toHaveTextContent("100%");
+    const in200to400 = A.filter(a => a.distanceMi > 200 && a.distanceMi <= 400).reduce((s, a) => s + a.flow, 0) / total * 100;
+    expect(in200to400).toBeCloseTo(26.9426, 3);
+    const pcts = ["200", "400", "800", "1600", "over"].map(k => screen.getByTestId(`service-levels-band-${k}-value`).textContent);
+    expect(pcts).toEqual(["25%", "27%", "31%", "17%", "0%"]);
+    expect(pcts.reduce((s, p) => s + parseInt(p!, 10), 0)).toBe(100);
+    expect(screen.getByTestId("service-levels-band-400")).toHaveTextContent("200–400 mi");
+    expect(screen.getByTestId("service-levels-band-over")).toHaveTextContent("> 1,600 mi");
     expect(screen.getByTestId("service-levels-summary")).toHaveTextContent("Average plant → warehouse: 957 mi");
     expect(screen.getByTestId("service-levels-farthest")).toHaveTextContent("1,315 mi");
+  });
+
+  it("superServiceLevels: a distance of exactly 200 lands in the first band, 200.5 in the second, >1600 overflows", () => {
+    const a = (distanceMi: number, flow: number) => ({ customerId: "c", warehouseId: "w", productId: "p", flow, distanceMi });
+    const { shares } = superServiceLevels([a(200, 25), a(200.5, 25), a(1600, 25), a(1601, 25)]);
+    expect(shares.map(r => r.percent)).toEqual([25, 25, 0, 25, 25]);
+    expect(shares[4].band).toBe(OVERFLOW_BAND);
+    expect(shares.reduce((s, r) => s + r.percent, 0)).toBe(100);
   });
 
   it("Service levels: 'distance bands' carries the same term tooltip as the other models", () => {

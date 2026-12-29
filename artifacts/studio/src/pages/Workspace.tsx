@@ -4390,6 +4390,7 @@ export function Workspace({ modelId, userEmail, writeLimitBytes = MAX_IMPORT_BYT
           // jade-INT (#8, spec §9) — the displayed history entry's own
           // frozen timing; suppressed by OutputMapTab itself when absent.
           timing={displayedTiming}
+          products={modelId === "super-model" ? superRowsFromInputs(activeOutputInputs, "products") as { id: string; name: string }[] : undefined}
           // jade-INT (workspace-fixups-2, item 4) — canonical-id -> displayId
           // map, forwarded verbatim to NetworkMap so an added output marker
           // (warehouse/customer/plant) shows its display code instead of its
