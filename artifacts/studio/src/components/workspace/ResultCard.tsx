@@ -100,7 +100,7 @@ export function ObjectiveBox({ facts, metrics, details, askQuestion, noPlan, sta
                   <Info className="size-4" aria-hidden="true" />
                 </button>
               </TooltipTrigger>
-              <TooltipContent className="max-w-64">Inputs changed after this solve, so these results are out of date. Run the optimizer again to update them.</TooltipContent>
+              <TooltipContent side="bottom" className="max-w-64">Inputs changed after this solve, so these results are out of date. Run the optimizer again to update them.</TooltipContent>
             </Tooltip>
           </TooltipProvider>
         )}
