@@ -13,7 +13,7 @@ function Delta({ value, pts, better = 1 }: { value: number | null; pts?: boolean
   );
 }
 
-function Tile({ label, value, sub }: { label: string; value: string; sub: ReactNode }) {
+export function Tile({ label, value, sub }: { label: string; value: string; sub: ReactNode }) {
   return (
     <div className="min-w-0 rounded-lg border border-border bg-card px-4 py-3">
       <div className="text-[13px] text-muted-foreground">{label}</div>

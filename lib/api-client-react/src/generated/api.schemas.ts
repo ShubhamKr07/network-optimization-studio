@@ -287,6 +287,47 @@ export const LogoutSuccessValue = {
 } as const;
 export type LogoutSuccess = typeof LogoutSuccessValue;
 
+export type AdminRoadUsageDaysItem = {
+  /** @pattern ^\d{4}-\d{2}-\d{2}$ */
+  date: string;
+  requests: number;
+  fetches: number;
+  pairs: number;
+  unroutable: number;
+  quota: number;
+  failed: number;
+  cooldown: number;
+  busy: number;
+};
+
+export type AdminRoadUsageTotals = {
+  requests: number;
+  fetches: number;
+  pairs: number;
+  unroutable: number;
+  quota: number;
+  failed: number;
+  cooldown: number;
+  busy: number;
+  peakDayRequests: number;
+};
+
+export type AdminRoadUsageTopStudentsItem = {
+  label: string;
+  fetches: number;
+  requests: number;
+  pairs: number;
+  unroutable: number;
+};
+
+export interface AdminRoadUsage {
+  dailyLimit: number;
+  reviewThreshold: number;
+  days: AdminRoadUsageDaysItem[];
+  totals: AdminRoadUsageTotals;
+  topStudents: AdminRoadUsageTopStudentsItem[];
+}
+
 export type AdminWatBotMetricsDaysItem = {
   /** @pattern ^\d{4}-\d{2}-\d{2}$ */
   date: string;
@@ -508,6 +549,38 @@ export interface RoadDistancesError {
   message: string;
 }
 
+export interface RoadPairRef {
+  fromId: string;
+  toId: string;
+  /** Two-echelon models only (the leg the pair belongs to). */
+  leg?: string;
+}
+
+export interface RoadFetchResult {
+  /**
+     * Pairs newly stored with a distance by this call (blocking and non-blocking).
+     * @minimum 0
+     */
+  fetched: number;
+  /**
+     * Required pairs that were already cached (with a distance or as unroutable) when the call started.
+     * @minimum 0
+     */
+  alreadyCached: number;
+  /**
+     * Pairs this call stored as "no route".
+     * @minimum 0
+     */
+  unroutable: number;
+  /**
+     * Required (blocking) pairs still not cached after the call (work cap or deadline); call again to continue.
+     * @minimum 0
+     */
+  remaining: number;
+  /** EVERY required pair cached as "no route" and not covered by a saved override (not only this call's). */
+  unroutablePairs: RoadPairRef[];
+}
+
 export type LegacyResultExportRejectionCode = typeof LegacyResultExportRejectionCode[keyof typeof LegacyResultExportRejectionCode];
 
 
@@ -667,6 +740,8 @@ export type ModelInfoCapabilities = {
   supportsPlantProductCapability?: boolean;
   /** MUX-9 — the distance methods a scenario of this model may select via inputs.distanceMethod (absent means Textbook, always). Absent on delivery-teaching-us (its distances are a fixed company matrix) and on super-model (which keeps its own method input). Gate the distance-method toggle on this, never on modelId. */
   distanceMethods?: ModelInfoCapabilitiesDistanceMethodsItem[];
+  /** ROAD — true when scenarios of this model can fetch truck road distances (POST /scenarios/{id}/road-distances). Optional; absent on an older API. The Studio offers Road only when this is true (options are distanceMethods plus road). Gate on this, never on modelId or on distanceMethods alone. */
+  supportsRoadDistances?: boolean;
   /** Chapter 5 (delivery-teaching-us) only — true when this model exposes its immutable base×base reference lane-cost matrix. The registry always emits this field (defaulting false for pre-existing manifests). Gate the reference-costs UI on this, never on modelId. */
   supportsReferenceCosts: boolean;
 };
@@ -774,7 +849,9 @@ export type DistanceTableRowSource = typeof DistanceTableRowSource[keyof typeof 
 export const DistanceTableRowSource = {
   textbook: 'textbook',
   haversine: 'haversine',
+  road: 'road',
   override: 'override',
+  entered: 'entered',
   estimated: 'estimated',
 } as const;
 
@@ -790,10 +867,28 @@ export interface DistanceTableRow {
   source: DistanceTableRowSource;
 }
 
+export type DistanceTableUnroutableItemLeg = typeof DistanceTableUnroutableItemLeg[keyof typeof DistanceTableUnroutableItemLeg];
+
+
+export const DistanceTableUnroutableItemLeg = {
+  plant_to_warehouse: 'plant_to_warehouse',
+  warehouse_to_customer: 'warehouse_to_customer',
+  mine_to_refinery: 'mine_to_refinery',
+  refinery_to_customer: 'refinery_to_customer',
+} as const;
+
+export type DistanceTableUnroutableItem = {
+  fromId: string;
+  toId: string;
+  leg?: DistanceTableUnroutableItemLeg;
+};
+
 export interface DistanceTable {
   pairs: DistanceTableRow[];
   /** @minimum 0 */
   missing: number;
+  /** Road only (present, possibly empty). REQUIRED pairs the cache records as no route and no saved override covers. */
+  unroutable?: DistanceTableUnroutableItem[];
 }
 
 export type ReferenceDistancesDistanceUnit = typeof ReferenceDistancesDistanceUnit[keyof typeof ReferenceDistancesDistanceUnit];
@@ -976,7 +1071,7 @@ export const SolveResultStatus = {
 } as const;
 
 /**
- * Model-specific extras opaque to this contract — e.g. p-median's openWarehouseIds/assignments, transport's per-shipment flowFraction. MUX-9 — every solve stamps `distanceMethod` ("textbook" or "haversine") here, the method that solve ACTUALLY used; Compare and Solver details read this stamp, never the scenario's current inputs. A result cached before MUX-9 has no stamp (read as textbook).
+ * Model-specific extras opaque to this contract — e.g. p-median's openWarehouseIds/assignments, transport's per-shipment flowFraction. MUX-9 — every solve stamps `distanceMethod` ("textbook", "haversine" or "road") here, the method that solve ACTUALLY used (road also stamps `roadFetchedAt`, an ISO time); Compare and Solver details read this stamp, never the scenario's current inputs. A result cached before MUX-9 has no stamp (read as textbook).
  */
 export type SolveResultDetails = { [key: string]: unknown };
 
@@ -1010,7 +1105,7 @@ export interface SolveResult {
   quality: string;
   edges: Edge[];
   metrics: SolveMetrics;
-  /** Model-specific extras opaque to this contract — e.g. p-median's openWarehouseIds/assignments, transport's per-shipment flowFraction. MUX-9 — every solve stamps `distanceMethod` ("textbook" or "haversine") here, the method that solve ACTUALLY used; Compare and Solver details read this stamp, never the scenario's current inputs. A result cached before MUX-9 has no stamp (read as textbook). */
+  /** Model-specific extras opaque to this contract — e.g. p-median's openWarehouseIds/assignments, transport's per-shipment flowFraction. MUX-9 — every solve stamps `distanceMethod` ("textbook", "haversine" or "road") here, the method that solve ACTUALLY used (road also stamps `roadFetchedAt`, an ISO time); Compare and Solver details read this stamp, never the scenario's current inputs. A result cached before MUX-9 has no stamp (read as textbook). */
   details: SolveResultDetails;
   solverUsed: string;
   /** @nullable */
@@ -1370,6 +1465,8 @@ export const PrecheckErrorCode = {
 export interface PrecheckError {
   code: PrecheckErrorCode;
   message: string;
+  /** True for road-distance readiness errors the studio resolves by fetching. */
+  road?: boolean;
 }
 
 /**
@@ -2057,6 +2154,7 @@ export type GetScenarioDistanceTableMethod = typeof GetScenarioDistanceTableMeth
 export const GetScenarioDistanceTableMethod = {
   textbook: 'textbook',
   haversine: 'haversine',
+  road: 'road',
 } as const;
 
 export type ImportScenarioNetworkParams = {
@@ -2089,10 +2187,6 @@ export const ExportScenarioNetworkFormat = {
 } as const;
 
 export type ExportScenarioNetwork200 = { [key: string]: unknown };
-
-export type FetchScenarioRoadDistances200 = {
-  scenario: Scenario;
-};
 
 export type ExportScenarioParams = {
 entity: ExportScenarioEntity;
@@ -2181,6 +2275,23 @@ to: string;
 modelId?: string;
 /**
  * Count admin accounts too. Only the string "true" turns it on.
+ */
+includeAdmins?: boolean;
+};
+
+export type GetAdminRoadUsageParams = {
+/**
+ * First day, YYYY-MM-DD (Chicago).
+ * @pattern ^\d{4}-\d{2}-\d{2}$
+ */
+from: string;
+/**
+ * Last day, YYYY-MM-DD (Chicago).
+ * @pattern ^\d{4}-\d{2}-\d{2}$
+ */
+to: string;
+/**
+ * Count admin accounts in topStudents. Only the string "true" turns it on.
  */
 includeAdmins?: boolean;
 };

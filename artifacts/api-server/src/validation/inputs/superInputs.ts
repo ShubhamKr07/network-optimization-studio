@@ -29,7 +29,8 @@ export const superTableSchemas = {
   distanceOverrides: z.array(z.object({ fromId: id, toId: id, miles: num.min(0) })),   // num is .finite(): ±Infinity rejected; 0 allowed (co-located pairs, as Ch9)
 };
 
-// spec §3.2 / §8 — server-written by POST /network/road-distances only. Never part of the network document.
+// spec §3.2 / §8 — LEGACY per-scenario blob (no longer written; fetches go to the shared cache via POST /scenarios/:id/road-distances,
+// and a solve adopts this blob lazily, D-16). Never part of the network document.
 export const roadDistancesSchema = z.object({
   fetchedAt: z.string().datetime(),
   profile: z.literal("driving-hgv"),

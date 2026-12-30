@@ -424,6 +424,7 @@ export function summarizeScenario(row: typeof scenariosTable.$inferSelect): { su
     `Scenario: ${s.name}`,
     ...(typeof inputs?.p === "number" ? [`p = ${inputs.p}`] : []),
     ...(method === "haversine" && offered.includes(method) ? ["distances: Haversine"] : []),
+    ...(method === "road" && offered.length > 0 ? ["distances: Road"] : []),
   ];
   const parts: string[] = [];
   const result = s.result as { objective?: unknown; avgDistance?: unknown } | null;

@@ -420,7 +420,7 @@ paths:
       operationId: getScenarioDistanceTable
       tags: [scenarios]
       summary: The distances a method gives every pair of this scenario (MUX-9) — base plus added entities; saved non-estimated overrides win
-      description: Read-only and owner-scoped (a non-owned scenario is 404, never 403). `method` defaults to the scenario's own inputs.distanceMethod, else textbook. 422 when the model's capabilities.distanceMethods omits the method (delivery-teaching-us, super-model).
+      description: Read-only and owner-scoped (a non-owned scenario is 404, never 403). `method` defaults to the scenario's own inputs.distanceMethod, else textbook. 422 when the model's capabilities.distanceMethods omits the method (delivery-teaching-us, super-model); `road` is accepted only when the model's capabilities.supportsRoadDistances is true.
       parameters:
         - name: scenarioId
           in: path
@@ -432,7 +432,7 @@ paths:
           required: false
           schema:
             type: string
-            enum: [textbook, haversine]
+            enum: [textbook, haversine, road]
       responses:
         "200":
           description: Per-pair distances
@@ -548,15 +548,19 @@ paths:
         "404":
           description: Not found (also another user's scenario or a non-super scenario, never 403)
 
-  /scenarios/{scenarioId}/network/road-distances:
+  /scenarios/{scenarioId}/road-distances:
     post:
-      operationId: fetchScenarioRoadDistances
+      operationId: fetchRoadDistances
       tags: [scenarios]
-      summary: Fetch OpenRouteService road distances for every plant→warehouse and warehouse→customer pair (super-model)
+      summary: Fetch missing truck road distances for this scenario into the shared server cache (ROAD-1)
       description: >-
-        Synchronous (up to 120 s). Sends every location's coordinates to OpenRouteService
-        (driving-hgv), then writes only `inputs.roadDistances` onto the scenario's current
-        inputs. Any failure writes nothing. Non-owned or non-super scenario is 404.
+        No request body. Owner-scoped (a non-owned scenario is 404, never 403). Reads the
+        scenario's REQUIRED pairs (the active network, saved overrides excluded); when every one
+        is already cached it answers zero counts without needing a key, the lock or the cooldown.
+        Otherwise it sends only uncached pairs' coordinates to OpenRouteService (driving-hgv),
+        blocking pairs first and then the rest of the model's matrix, up to 6,000 pairs per call.
+        A pair OpenRouteService cannot route is stored as "no route" and listed in
+        `unroutablePairs`. 422 when the model does not support road distances.
       parameters:
         - name: scenarioId
           in: path
@@ -565,15 +569,11 @@ paths:
             type: integer
       responses:
         "200":
-          description: The updated scenario
+          description: Counts for this call plus every required unroutable pair
           content:
             application/json:
               schema:
-                type: object
-                required: [scenario]
-                properties:
-                  scenario:
-                    $ref: "#/components/schemas/Scenario"
+                $ref: "#/components/schemas/RoadFetchResult"
         "401":
           description: Not authenticated
         "403":
@@ -583,35 +583,29 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorEnvelope"
         "404":
-          description: Not found (also another user's scenario or a non-super scenario, never 403)
+          description: Not found (also another user's scenario, never 403)
         "409":
-          description: road_distances_busy (another road-distance fetch is in progress on this server; nothing waits)
+          description: road_distances_busy (another road-distance fetch holds the server-wide lock)
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/RoadDistancesError"
         "422":
-          description: road_distances_unroutable, or the resulting inputs failed validation
-          content:
-            application/json:
-              schema:
-                oneOf:
-                  - $ref: "#/components/schemas/RoadDistancesError"
-                  - $ref: "#/components/schemas/NetworkImportRejection"
+          description: The model does not support road distances
         "429":
-          description: road_distances_quota (ORS daily quota 403 or per-minute 429)
+          description: road_distances_quota (ORS daily quota 403 or per-minute 429, or this user's 30 s cooldown; Retry-After carries the wait)
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/RoadDistancesError"
         "502":
-          description: road_distances_failed (timeout, deadline or an OpenRouteService error)
+          description: road_distances_failed (timeout, deadline before anything stored, or an OpenRouteService error)
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/RoadDistancesError"
         "503":
-          description: road_distances_unavailable (no ORS_API_KEY on the server)
+          description: road_distances_unavailable (no ORS_API_KEY or an invalid ORS_BASE_URL, and pairs need fetching)
           content:
             application/json:
               schema:
@@ -1252,6 +1246,52 @@ paths:
                 $ref: '#/components/schemas/ErrorEnvelope'
         '422':
           description: Invalid date range or unknown modelId.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+  /admin/road/usage:
+    get:
+      tags: [Admin]
+      operationId: getAdminRoadUsage
+      summary: Road distances hosted-quota usage
+      description: >-
+        Admin only. Every non-admin caller, signed out or not, gets 404.
+        Dates are America/Chicago calendar days, inclusive; at most 90 days,
+        not in the future. Day totals count every role (admin warm-up
+        requests spend the same quota); topStudents follows includeAdmins.
+        No user ids: students are rank labels assigned per response.
+      parameters:
+        - name: from
+          in: query
+          required: true
+          schema: { type: string, pattern: '^\d{4}-\d{2}-\d{2}$' }
+          description: First day, YYYY-MM-DD (Chicago).
+        - name: to
+          in: query
+          required: true
+          schema: { type: string, pattern: '^\d{4}-\d{2}-\d{2}$' }
+          description: Last day, YYYY-MM-DD (Chicago).
+        - name: includeAdmins
+          in: query
+          required: false
+          schema: { type: boolean, default: false }
+          description: Count admin accounts in topStudents. Only the string "true" turns it on.
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminRoadUsage'
+        '404':
+          description: Not found (also returned to every non-admin caller).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '422':
+          description: Invalid date range.
           content:
             application/json:
               schema:
@@ -1958,6 +1998,51 @@ components:
         success:
           type: boolean
           const: true
+    AdminRoadUsage:
+      type: object
+      required: [dailyLimit, reviewThreshold, days, totals, topStudents]
+      properties:
+        dailyLimit: { type: integer }
+        reviewThreshold: { type: integer }
+        days:
+          type: array
+          items:
+            type: object
+            required: [date, requests, fetches, pairs, unroutable, quota, failed, cooldown, busy]
+            properties:
+              date: { type: string, pattern: '^\d{4}-\d{2}-\d{2}$' }
+              requests: { type: integer }
+              fetches: { type: integer }
+              pairs: { type: integer }
+              unroutable: { type: integer }
+              quota: { type: integer }
+              failed: { type: integer }
+              cooldown: { type: integer }
+              busy: { type: integer }
+        totals:
+          type: object
+          required: [requests, fetches, pairs, unroutable, quota, failed, cooldown, busy, peakDayRequests]
+          properties:
+            requests: { type: integer }
+            fetches: { type: integer }
+            pairs: { type: integer }
+            unroutable: { type: integer }
+            quota: { type: integer }
+            failed: { type: integer }
+            cooldown: { type: integer }
+            busy: { type: integer }
+            peakDayRequests: { type: integer }
+        topStudents:
+          type: array
+          items:
+            type: object
+            required: [label, fetches, requests, pairs, unroutable]
+            properties:
+              label: { type: string }
+              fetches: { type: integer }
+              requests: { type: integer }
+              pairs: { type: integer }
+              unroutable: { type: integer }
     AdminWatBotMetrics:
       type: object
       required: [days, matrix, period, prior, monthToDate, sessionsByWeek]
@@ -2130,6 +2215,42 @@ components:
           $ref: "#/components/schemas/RoadDistancesErrorCode"
         message:
           type: string
+    RoadPairRef:
+      type: object
+      required: [fromId, toId]
+      properties:
+        fromId:
+          type: string
+        toId:
+          type: string
+        leg:
+          type: string
+          description: Two-echelon models only (the leg the pair belongs to).
+    RoadFetchResult:
+      type: object
+      required: [fetched, alreadyCached, unroutable, remaining, unroutablePairs]
+      properties:
+        fetched:
+          type: integer
+          minimum: 0
+          description: Pairs newly stored with a distance by this call (blocking and non-blocking).
+        alreadyCached:
+          type: integer
+          minimum: 0
+          description: Required pairs that were already cached (with a distance or as unroutable) when the call started.
+        unroutable:
+          type: integer
+          minimum: 0
+          description: Pairs this call stored as "no route".
+        remaining:
+          type: integer
+          minimum: 0
+          description: Required (blocking) pairs still not cached after the call (work cap or deadline); call again to continue.
+        unroutablePairs:
+          type: array
+          description: EVERY required pair cached as "no route" and not covered by a saved override (not only this call's).
+          items:
+            $ref: "#/components/schemas/RoadPairRef"
     LegacyResultExportRejection:
       type: object
       description: >-
@@ -2350,6 +2471,9 @@ components:
               items:
                 type: string
                 enum: [textbook, haversine]
+            supportsRoadDistances:
+              type: boolean
+              description: ROAD — true when scenarios of this model can fetch truck road distances (POST /scenarios/{id}/road-distances). Optional; absent on an older API. The Studio offers Road only when this is true (options are distanceMethods plus road). Gate on this, never on modelId or on distanceMethods alone.
             supportsReferenceCosts:
               type: boolean
               description: Chapter 5 (delivery-teaching-us) only — true when this model exposes its immutable base×base reference lane-cost matrix. The registry always emits this field (defaulting false for pre-existing manifests). Gate the reference-costs UI on this, never on modelId.
@@ -2424,7 +2548,7 @@ components:
           type: ["number", "null"]
         source:
           type: string
-          enum: [textbook, haversine, override, estimated]
+          enum: [textbook, haversine, road, override, entered, estimated]
       required: [fromId, toId, distance, source]
 
     DistanceTable:
@@ -2437,6 +2561,20 @@ components:
         missing:
           type: integer
           minimum: 0
+        unroutable:
+          type: array
+          description: "Road only (present, possibly empty). REQUIRED pairs the cache records as no route and no saved override covers."
+          items:
+            type: object
+            properties:
+              fromId:
+                type: string
+              toId:
+                type: string
+              leg:
+                type: string
+                enum: [plant_to_warehouse, warehouse_to_customer, mine_to_refinery, refinery_to_customer]
+            required: [fromId, toId]
       required: [pairs, missing]
 
     ReferenceDistances:
@@ -2708,7 +2846,7 @@ components:
           $ref: "#/components/schemas/SolveMetrics"
         details:
           type: object
-          description: Model-specific extras opaque to this contract — e.g. p-median's openWarehouseIds/assignments, transport's per-shipment flowFraction. MUX-9 — every solve stamps `distanceMethod` ("textbook" or "haversine") here, the method that solve ACTUALLY used; Compare and Solver details read this stamp, never the scenario's current inputs. A result cached before MUX-9 has no stamp (read as textbook).
+          description: Model-specific extras opaque to this contract — e.g. p-median's openWarehouseIds/assignments, transport's per-shipment flowFraction. MUX-9 — every solve stamps `distanceMethod` ("textbook", "haversine" or "road") here, the method that solve ACTUALLY used (road also stamps `roadFetchedAt`, an ISO time); Compare and Solver details read this stamp, never the scenario's current inputs. A result cached before MUX-9 has no stamp (read as textbook).
         solverUsed:
           type: string
         infeasibilityReason:
@@ -3204,6 +3342,9 @@ components:
           enum: [completeness, id_collision, reference_integrity, p_range, capacity, zero_demand, no_feasible_route, objective_required, coefficient_range, avg_distance_cap_infeasible]
         message:
           type: string
+        road:
+          type: boolean
+          description: True for road-distance readiness errors the studio resolves by fetching.
 
     PrecheckResult:
       type: object

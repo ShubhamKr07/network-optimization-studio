@@ -22,6 +22,7 @@ import type {
 import type {
   AdminCellQuestions,
   AdminFlaggedAnswers,
+  AdminRoadUsage,
   AdminSiteFeedback,
   AdminWatBotMetrics,
   AskWatBotRequest,
@@ -36,10 +37,10 @@ import type {
   ExportScenarioNetworkParams,
   ExportScenarioParams,
   FeedbackRequest,
-  FetchScenarioRoadDistances200,
   ForgotPasswordAccepted,
   ForgotPasswordRequest,
   GetAdminFeedbackParams,
+  GetAdminRoadUsageParams,
   GetAdminWatBotFlaggedParams,
   GetAdminWatBotMetricsParams,
   GetAdminWatBotQuestionsParams,
@@ -72,6 +73,7 @@ import type {
   RegisterRequest,
   ResetPasswordRequest,
   RoadDistancesError,
+  RoadFetchResult,
   Scenario,
   ScenarioInput,
   ScenarioUpdate,
@@ -1293,7 +1295,7 @@ export const getGetScenarioDistanceTableUrl = (scenarioId: number,
 }
 
 /**
- * Read-only and owner-scoped (a non-owned scenario is 404, never 403). `method` defaults to the scenario's own inputs.distanceMethod, else textbook. 422 when the model's capabilities.distanceMethods omits the method (delivery-teaching-us, super-model).
+ * Read-only and owner-scoped (a non-owned scenario is 404, never 403). `method` defaults to the scenario's own inputs.distanceMethod, else textbook. 422 when the model's capabilities.distanceMethods omits the method (delivery-teaching-us, super-model); `road` is accepted only when the model's capabilities.supportsRoadDistances is true.
  * @summary The distances a method gives every pair of this scenario (MUX-9) — base plus added entities; saved non-estimated overrides win
  */
 export const getScenarioDistanceTable = async (scenarioId: number,
@@ -1537,21 +1539,21 @@ export function useExportScenarioNetwork<TData = Awaited<ReturnType<typeof expor
 
 
 
-export const getFetchScenarioRoadDistancesUrl = (scenarioId: number,) => {
+export const getFetchRoadDistancesUrl = (scenarioId: number,) => {
 
 
 
 
-  return `/api/scenarios/${scenarioId}/network/road-distances`
+  return `/api/scenarios/${scenarioId}/road-distances`
 }
 
 /**
- * Synchronous (up to 120 s). Sends every location's coordinates to OpenRouteService (driving-hgv), then writes only `inputs.roadDistances` onto the scenario's current inputs. Any failure writes nothing. Non-owned or non-super scenario is 404.
- * @summary Fetch OpenRouteService road distances for every plant→warehouse and warehouse→customer pair (super-model)
+ * No request body. Owner-scoped (a non-owned scenario is 404, never 403). Reads the scenario's REQUIRED pairs (the active network, saved overrides excluded); when every one is already cached it answers zero counts without needing a key, the lock or the cooldown. Otherwise it sends only uncached pairs' coordinates to OpenRouteService (driving-hgv), blocking pairs first and then the rest of the model's matrix, up to 6,000 pairs per call. A pair OpenRouteService cannot route is stored as "no route" and listed in `unroutablePairs`. 422 when the model does not support road distances.
+ * @summary Fetch missing truck road distances for this scenario into the shared server cache (ROAD-1)
  */
-export const fetchScenarioRoadDistances = async (scenarioId: number, options?: RequestInit): Promise<FetchScenarioRoadDistances200> => {
+export const fetchRoadDistances = async (scenarioId: number, options?: RequestInit): Promise<RoadFetchResult> => {
 
-  return customFetch<FetchScenarioRoadDistances200>(getFetchScenarioRoadDistancesUrl(scenarioId),
+  return customFetch<RoadFetchResult>(getFetchRoadDistancesUrl(scenarioId),
   {
     ...options,
     method: 'POST'
@@ -1563,11 +1565,11 @@ export const fetchScenarioRoadDistances = async (scenarioId: number, options?: R
 
 
 
-export const getFetchScenarioRoadDistancesMutationOptions = <TError = ErrorType<void | ErrorEnvelope | RoadDistancesError | NetworkImportRejection>,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof fetchScenarioRoadDistances>>, TError,{scenarioId: number}, TContext>, request?: SecondParameter<typeof customFetch>}
-): UseMutationOptions<Awaited<ReturnType<typeof fetchScenarioRoadDistances>>, TError,{scenarioId: number}, TContext> => {
+export const getFetchRoadDistancesMutationOptions = <TError = ErrorType<void | ErrorEnvelope | RoadDistancesError>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof fetchRoadDistances>>, TError,{scenarioId: number}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof fetchRoadDistances>>, TError,{scenarioId: number}, TContext> => {
 
-const mutationKey = ['fetchScenarioRoadDistances'];
+const mutationKey = ['fetchRoadDistances'];
 const {mutation: mutationOptions, request: requestOptions} = options ?
       options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
       options
@@ -1577,10 +1579,10 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
 
 
 
-      const mutationFn: MutationFunction<Awaited<ReturnType<typeof fetchScenarioRoadDistances>>, {scenarioId: number}> = (props) => {
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof fetchRoadDistances>>, {scenarioId: number}> = (props) => {
           const {scenarioId} = props ?? {};
 
-          return  fetchScenarioRoadDistances(scenarioId,requestOptions)
+          return  fetchRoadDistances(scenarioId,requestOptions)
         }
 
 
@@ -1590,22 +1592,22 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
 
   return  { mutationFn, ...mutationOptions }}
 
-    export type FetchScenarioRoadDistancesMutationResult = NonNullable<Awaited<ReturnType<typeof fetchScenarioRoadDistances>>>
+    export type FetchRoadDistancesMutationResult = NonNullable<Awaited<ReturnType<typeof fetchRoadDistances>>>
 
-    export type FetchScenarioRoadDistancesMutationError = ErrorType<void | ErrorEnvelope | RoadDistancesError | NetworkImportRejection>
+    export type FetchRoadDistancesMutationError = ErrorType<void | ErrorEnvelope | RoadDistancesError>
 
     /**
- * @summary Fetch OpenRouteService road distances for every plant→warehouse and warehouse→customer pair (super-model)
+ * @summary Fetch missing truck road distances for this scenario into the shared server cache (ROAD-1)
  */
-export const useFetchScenarioRoadDistances = <TError = ErrorType<void | ErrorEnvelope | RoadDistancesError | NetworkImportRejection>,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof fetchScenarioRoadDistances>>, TError,{scenarioId: number}, TContext>, request?: SecondParameter<typeof customFetch>}
+export const useFetchRoadDistances = <TError = ErrorType<void | ErrorEnvelope | RoadDistancesError>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof fetchRoadDistances>>, TError,{scenarioId: number}, TContext>, request?: SecondParameter<typeof customFetch>}
  ): UseMutationResult<
-        Awaited<ReturnType<typeof fetchScenarioRoadDistances>>,
+        Awaited<ReturnType<typeof fetchRoadDistances>>,
         TError,
         {scenarioId: number},
         TContext
       > => {
-      return useMutation(getFetchScenarioRoadDistancesMutationOptions(options));
+      return useMutation(getFetchRoadDistancesMutationOptions(options));
     }
 
 export const getPreviewScenarioImportUrl = (scenarioId: number,) => {
@@ -2708,6 +2710,91 @@ export function useGetAdminWatBotMetrics<TData = Awaited<ReturnType<typeof getAd
  ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
 
   const queryOptions = getGetAdminWatBotMetricsQueryOptions(params,options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+
+
+
+
+
+
+export const getGetAdminRoadUsageUrl = (params: GetAdminRoadUsageParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : value.toString())
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/admin/road/usage?${stringifiedParams}` : `/api/admin/road/usage`
+}
+
+/**
+ * Admin only. Every non-admin caller, signed out or not, gets 404. Dates are America/Chicago calendar days, inclusive; at most 90 days, not in the future. Day totals count every role (admin warm-up requests spend the same quota); topStudents follows includeAdmins. No user ids: students are rank labels assigned per response.
+ * @summary Road distances hosted-quota usage
+ */
+export const getAdminRoadUsage = async (params: GetAdminRoadUsageParams, options?: RequestInit): Promise<AdminRoadUsage> => {
+
+  return customFetch<AdminRoadUsage>(getGetAdminRoadUsageUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetAdminRoadUsageQueryKey = (params?: GetAdminRoadUsageParams,) => {
+    return [
+    `/api/admin/road/usage`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getGetAdminRoadUsageQueryOptions = <TData = Awaited<ReturnType<typeof getAdminRoadUsage>>, TError = ErrorType<ErrorEnvelope>>(params: GetAdminRoadUsageParams, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getAdminRoadUsage>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetAdminRoadUsageQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getAdminRoadUsage>>> = ({ signal }) => getAdminRoadUsage(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getAdminRoadUsage>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type GetAdminRoadUsageQueryResult = NonNullable<Awaited<ReturnType<typeof getAdminRoadUsage>>>
+export type GetAdminRoadUsageQueryError = ErrorType<ErrorEnvelope>
+
+
+/**
+ * @summary Road distances hosted-quota usage
+ */
+
+export function useGetAdminRoadUsage<TData = Awaited<ReturnType<typeof getAdminRoadUsage>>, TError = ErrorType<ErrorEnvelope>>(
+ params: GetAdminRoadUsageParams, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getAdminRoadUsage>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getGetAdminRoadUsageQueryOptions(params,options)
 
   const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
 

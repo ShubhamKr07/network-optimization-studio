@@ -4,12 +4,16 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 import { SuperTableTab } from "./SuperTableTab";
+import { UnroutablePairsForm } from "@/components/workspace/tabs/UnroutablePairsForm";
+import type { RoadPairRef } from "@workspace/api-client-react";
 import type { Row } from "./superTables";
 import type { SuperInputsLike } from "@/lib/superNetwork";
 
 export interface SuperDistancesTabProps {
   distanceMethod: "haversine" | "circuity" | "road";
   onFetchRoad(): void;
+  /** ROAD (R-11) — pairs the road network cannot route, from the last fetch (the dialog or Run). */
+  unroutable?: ReadonlyArray<RoadPairRef>;
   circuityFactor: number;
   overrides: Row[];
   /** A partial patch of `distanceMethod` / `circuityFactor` / `distanceOverrides`. */
@@ -158,7 +162,20 @@ export function SuperDistancesTab(p: SuperDistancesTabProps) {
           </Button>
         )}
       </div>
-      <p className="text-xs text-muted-foreground">Pairs without an override use the method above. Overrides always win. Road pairs are checked by the readiness panel.</p>
+      {p.distanceMethod === "road" && !!p.unroutable?.length && (
+        <div className="space-y-2 text-xs" data-testid="road-unroutable">
+          <p>No road route exists for {p.unroutable.length} {p.unroutable.length === 1 ? "pair" : "pairs"}. Enter a distance for each below, or choose another method.</p>
+          <UnroutablePairsForm pairs={p.unroutable} readOnly={p.readOnly}
+            labelOf={id => ({ name: p.labels?.[id] ?? id, id })}
+            onSaveOverrides={rows => p.onChange({
+              distanceOverrides: [
+                ...p.overrides.filter(o => !rows.some(r => r.fromId === o.fromId && r.toId === o.toId)),
+                ...rows.map(r => ({ fromId: r.fromId, toId: r.toId, miles: r.value })),
+              ],
+            })} />
+        </div>
+      )}
+      <p className="text-xs text-muted-foreground">Pairs without an override use the method above. Overrides always win. Road pairs are checked on the Optimization Parameters tab.</p>
       <SuperTableTab table="distanceOverrides" rows={p.overrides} readOnly={p.readOnly} network={p.network}
         onChange={rows => p.onChange({ distanceOverrides: rows })}
         options={{ labels: p.labels }} />

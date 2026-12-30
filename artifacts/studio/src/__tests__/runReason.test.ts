@@ -8,6 +8,11 @@ describe("runDisabledReason (MPF-1, F8/F10)", () => {
   it("no scenario", () => expect(runDisabledReason({ ...base, hasScenario: false })).toEqual({ kind: "no-scenario", text: "Create a scenario first" }));
   it("a solve here names its age (O16)", () =>
     expect(runDisabledReason({ ...base, solveActive: true, solveIsHere: true, solveSeconds: 12 })).toEqual({ kind: "solving", text: "Solving… (started 12 s ago) · can't be stopped; ends by itself within Max time" }));
+  it("ROAD-6b: while the road fetch runs (no job yet) only the fetching state shows", () => {
+    const r = runDisabledReason({ ...base, solveActive: true, solveIsHere: true, solveSeconds: 1, fetchingRoad: true });
+    expect(r?.text).toBe("Fetching road distances…");
+    expect(r?.text).not.toMatch(/Solving|stopped/);
+  });
   it("a solve elsewhere says so (the solve lock is global)", () =>
     expect(runDisabledReason({ ...base, solveActive: true, solveIsHere: false, solveSeconds: 3 })?.text).toBe("Another scenario is solving (started 3 s ago)"));
   it("history", () =>

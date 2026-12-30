@@ -5,7 +5,6 @@ import { eq } from "drizzle-orm";
 import { db, usersTable, scenariosTable } from "@workspace/db";
 import app from "../app.js";
 import { SUPER_DEFAULT_INPUTS, superInputsSchema, type RoadDistances } from "../validation/inputs/superInputs.js";
-import { applyScenarioInputWrite } from "../services/scenarioInputWrite.js";
 
 const sample = JSON.parse(readFileSync(new URL("../../../studio/public/samples/super-model-sample.json", import.meta.url), "utf8"));
 const registeredUserIds: string[] = [];
@@ -38,32 +37,14 @@ const road = (miles = 5): RoadDistances => ({ fetchedAt: "2026-10-23T00:00:00.00
   coords: { [sample.plants[0].id]: [sample.plants[0].lat, sample.plants[0].lng] as [number, number], [sample.warehouses[0].id]: [sample.warehouses[0].lat, sample.warehouses[0].lng] as [number, number] },
   pairs: [{ fromId: sample.plants[0].id, toId: sample.warehouses[0].id, miles }] });
 const stored = async (id: number) => (await db.select().from(scenariosTable).where(eq(scenariosTable.id, id)))[0]!.inputs as Record<string, unknown>;
-/** R7: seeds through the REAL shared writer (the same call Task 9's route makes), never a direct row update. */
+/** Seeds a LEGACY per-scenario blob straight onto the row: ROAD-3 removed the only server writer of it (D-16), so a row that has one is by definition pre-change data. */
 const seedRoad = async (id: number, value: RoadDistances) => {
   const current = await stored(id);
-  const out = await db.transaction(tx => applyScenarioInputWrite(tx, { scenarioId: id, userId: registeredUserIds[0]!, nextInputs: current, roadDistances: { set: value } }));
-  expect(out.kind).toBe("ok");
+  await db.update(scenariosTable).set({ inputs: { ...current, roadDistances: value } }).where(eq(scenariosTable.id, id));
 };
 
 describe("SM2-7 roadDistances is server-written only", () => {
   it("setup", async () => { cookie = await registerAndGetCookie(); });
-  it("R7: the shared writer's { set } stores a schema-valid cache and bumps inputsUpdatedAt", async () => {
-    const id = await createEmptySuper();
-    await imp(id, "replace", sample).expect(200);
-    const before = (await db.select().from(scenariosTable).where(eq(scenariosTable.id, id)))[0]!;
-    await seedRoad(id, road(5));
-    const after = (await db.select().from(scenariosTable).where(eq(scenariosTable.id, id)))[0]!;
-    expect(superInputsSchema.parse(after.inputs).roadDistances).toEqual(road(5));
-    expect(after.inputsUpdatedAt.getTime()).toBeGreaterThan(before.inputsUpdatedAt.getTime());
-    expect((await get(id)).stale).toBe(false);                          // never solved: nothing to be stale against
-  });
-  it("R7: an invalid { set } value is refused by validation and writes nothing", async () => {
-    const id = await createEmptySuper();
-    const out = await db.transaction(tx => applyScenarioInputWrite(tx, { scenarioId: id, userId: registeredUserIds[0]!,
-      nextInputs: SUPER_DEFAULT_INPUTS, roadDistances: { set: { ...road(5), profile: "driving-car" } as unknown as RoadDistances } }));
-    expect(out.kind).toBe("invalid");
-    expect((await stored(id)).roadDistances).toBeUndefined();
-  });
   it("POST create drops a client roadDistances", async () => {
     const id = await create("super-model", { ...SUPER_DEFAULT_INPUTS, distanceMethod: "road", roadDistances: road() });
     expect((await stored(id)).roadDistances).toBeUndefined();
@@ -80,14 +61,14 @@ describe("SM2-7 roadDistances is server-written only", () => {
     await request(app).patch(`/api/scenarios/${id}`).set("Cookie", cookie).send({ inputs: { ...without, p: 3 } }).expect(200);
     expect((await stored(id)).roadDistances).toEqual(road(5));
   });
-  it("merge-import keeps it; replace-import clears it", async () => {
+  it("merge-import and replace-import both keep it (D-16: never rewritten or deleted)", async () => {
     const id = await createEmptySuper();
     await imp(id, "replace", sample).expect(200);
     await seedRoad(id, road(5));
     await imp(id, "merge", { p: 3 }).expect(200);
     expect((await stored(id)).roadDistances).toEqual(road(5));
     await imp(id, "replace", sample).expect(200);
-    expect((await stored(id)).roadDistances).toBeUndefined();
+    expect((await stored(id)).roadDistances).toEqual(road(5));
   });
   it("clone copies the server-written cache", async () => {
     const id = await createEmptySuper();

@@ -16,6 +16,7 @@ import type { MaxCoverageInputs } from "../validation/inputs/maxCoverage.js";
 import type { DeliveryInputs } from "../validation/inputs/delivery.js";
 import type { SuperInputs } from "../validation/inputs/superInputs.js";
 import { precheckSuperInputs } from "./precheckSuper.js";
+import { roadReadinessErrors } from "./roadReadiness.js";
 import { getManifest } from "../registry/modelRegistry.js";
 import { resolveMaxCoverageRun } from "@workspace/units";
 
@@ -94,6 +95,8 @@ export type PrecheckErrorCode =
 export interface PrecheckError {
   code: PrecheckErrorCode;
   message: string;
+  /** ROAD: true on the two road-distance readiness errors the studio resolves by fetching. */
+  road?: boolean;
 }
 
 export interface PrecheckResult {
@@ -128,7 +131,7 @@ export interface PrecheckDataset {
 // default, but B6.x's fast-follow to the other three models can reuse this
 // same function against a different model's base dataset without a
 // rewrite. No multi-model dispatch is built here - that's still B6.x's job.
-const DEFAULT_DATASET: PrecheckDataset = {
+export const DEFAULT_DATASET: PrecheckDataset = {
   warehouses: WAREHOUSES,
   customers: CUSTOMERS,
   supportsAddedCustomerExclusion: getManifest("p-median-us")?.capabilities.supportsAddedCustomerExclusion ?? false,
@@ -896,6 +899,21 @@ export function buildTransportIdSpaces(
   return { mineIdSpace, stationIdSpace };
 }
 
+/**
+ * ROAD (R-9) — the transport-coal entities the solver actually uses. transport-coal has NO status concept (the schema
+ * has no warehouseOverrides/customerOverrides, the payload sends no warehouseStatuses/excludedCustomerIds, and
+ * `supportsFacilityStatus` is false), so every base and added mine/station is active — the same rule
+ * precheckTransportInputs' completeness check applies. Reuses buildTransportIdSpaces; the road requirement and its pin
+ * test call this one function.
+ */
+export function buildActiveTransportIds(
+  inputs: { addedMines?: readonly PrecheckDatasetEntity[]; addedStations?: readonly PrecheckDatasetEntity[] },
+  dataset: PrecheckDataset = TRANSPORT_DATASET,
+): { activeMineIds: string[]; activeStationIds: string[] } {
+  const { mineIdSpace, stationIdSpace } = buildTransportIdSpaces(inputs, dataset);
+  return { activeMineIds: [...mineIdSpace], activeStationIds: [...stationIdSpace] };
+}
+
 export function precheckTransportInputs(
   inputs: TransportLpInputs,
   dataset: PrecheckDataset = TRANSPORT_DATASET,
@@ -1538,7 +1556,7 @@ export function precheckDeliveryInputs(inputs: DeliveryInputs): PrecheckResult {
 // to the solver: the resolved method overlay with saved non-estimated rows on
 // top (`withOverlay`), else Haversine solves are blocked on Textbook numbers.
 function withResolvedOverlay(modelId: string, inputs: Record<string, unknown>, resolved: ResolvedOverlay | null): Record<string, unknown> {
-  if (!resolved) return inputs;
+  if (!resolved || modelId === "super-model") return inputs;   // Super carries its own `distanceOverrides` shape and reads `resolved` directly
   if (modelId === "transport-coal") {
     const saved = (inputs.laneCostOverrides ?? []) as { fromId: string; toId: string; estimated?: boolean }[];
     return { ...inputs, laneCostOverrides: withOverlay(saved, resolved, (p) => ({ fromId: p.fromId, toId: p.toId, cost: p.distance })) };
@@ -1560,7 +1578,16 @@ export function runNetworkEditsPrecheckForModel(
   rawInputs: Record<string, unknown>,
   resolved: ResolvedOverlay | null = null,
 ): PrecheckResult {
-  const inputs = withResolvedOverlay(modelId, rawInputs, resolved);
+  const base = precheckModel(modelId, withResolvedOverlay(modelId, rawInputs, resolved), resolved);
+  // ROAD (RS-2): the model's own completeness treats every base pair as covered by the textbook matrix, so a pair missing
+  // from the cache would pass it and solve on the textbook number. Under Road the resolver's own lists decide (already
+  // net of saved overrides and restricted to the active network).
+  if (resolved?.method !== "road" || modelId === "super-model") return base;   // Super adds the same errors itself, at its own position
+  const errors = [...base.errors, ...roadReadinessErrors(resolved)];
+  return { ok: errors.length === 0, errors };
+}
+
+function precheckModel(modelId: string, inputs: Record<string, unknown>, resolved: ResolvedOverlay | null): PrecheckResult {
   if (modelId === "p-median-us") {
     return precheckPMedianInputs(inputs as unknown as PMedianInputs);
   }
@@ -1583,7 +1610,7 @@ export function runNetworkEditsPrecheckForModel(
     return precheckDeliveryInputs(inputs as unknown as DeliveryInputs);
   }
   if (modelId === "super-model") {
-    return precheckSuperInputs(inputs as unknown as SuperInputs);
+    return precheckSuperInputs(inputs as unknown as SuperInputs, resolved);
   }
   return { ok: true, errors: [] };
 }

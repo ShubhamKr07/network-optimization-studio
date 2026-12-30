@@ -32,7 +32,7 @@ describe("A1 distance method is labelled and its note points at the control", ()
     expect(screen.getByTestId("distance-method-label")).toHaveTextContent("Distance method");
     const note = screen.getByTestId("distances-read-only-note").textContent!;
     expect(note).not.toMatch(/above/);
-    expect(note).toMatch(/Haversine \(straight-line\) distances change the solve and differ from the textbook answer/);
+    expect(note).toMatch(/Haversine \(straight-line\) and Road \(truck routes\) distances change the solve and differ from the textbook answer/);
   });
 });
 
@@ -45,7 +45,7 @@ describe("A2 JADE Distances carries the same read-only note", () => {
 
 describe("A3 the Source column term explains every value", () => {
   it("TERMS['Distance source'] names Textbook, Haversine and Imported override; both tabs use it", () => {
-    for (const w of ["Textbook", "Haversine (straight-line)", "Imported override"]) expect(TERMS["Distance source"]).toContain(w);
+    for (const w of ["Textbook", "Haversine (straight-line)", "Road", "Imported override", "Entered override"]) expect(TERMS["Distance source"]).toContain(w);
     for (const f of ["DistancesTab", "JadeDistancesTab"]) {
       const s = readFileSync(resolve(__dirname, `../components/workspace/tabs/${f}.tsx`), "utf8");
       expect(s).toMatch(/header: HEADER\.source,\s*term: "Distance source"/);

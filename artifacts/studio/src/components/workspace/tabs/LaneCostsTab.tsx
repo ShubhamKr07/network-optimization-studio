@@ -162,7 +162,13 @@ export function LaneCostsTab({
   canonicalUnit = null,
   ...methodProps
 }: LaneCostsTabProps) {
-  const method = useDistanceMethodUi(methodProps, scenarioId);
+  const method = useDistanceMethodUi(methodProps, scenarioId, {
+    labelOf: id => ({ name: nameOf(id), id: resolvedDisplayId(id) }),
+    onSaveOverrides: rows => onChange([
+      ...laneCostOverrides.filter(o => !rows.some(r => r.fromId === o.fromId && r.toId === o.toId)),
+      ...rows.map(r => ({ fromId: r.fromId, toId: r.toId, cost: r.value })),
+    ]),
+  });
   const files = useEntityFileMenus({
     entity: "laneCosts",
     testIdEntity: "lanecosts",

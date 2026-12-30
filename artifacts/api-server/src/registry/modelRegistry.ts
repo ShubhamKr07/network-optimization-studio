@@ -89,6 +89,7 @@ export interface PublicModelInfo {
     supportsReferenceDistances: boolean;
     supportsAddedCustomerExclusion: boolean;
     supportsReferenceCosts: boolean;
+    supportsRoadDistances: boolean;
   };
   inputsSchema: Manifest["inputsSchema"];
   // R5 (Workspace UX bundle) — the unit this model's distances/bands are
@@ -114,6 +115,7 @@ function toPublic(manifest: Manifest): PublicModelInfo {
       supportsReferenceDistances: manifest.capabilities?.supportsReferenceDistances ?? false,
       supportsAddedCustomerExclusion: manifest.capabilities?.supportsAddedCustomerExclusion ?? false,
       supportsReferenceCosts: manifest.capabilities?.supportsReferenceCosts ?? false,
+      supportsRoadDistances: manifest.capabilities?.supportsRoadDistances ?? false,
     },
     inputsSchema: manifest.inputsSchema,
     distanceUnit: manifest.distanceUnit ?? "mi",

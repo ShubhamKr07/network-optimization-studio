@@ -4,4 +4,4 @@ import { z } from "zod";
 // means "textbook" (the dataset's own matrix); it is deliberately never added
 // to a manifest `required[]` (root CLAUDE.md gotcha: all existing rows lack it).
 // Super has its own, richer `distanceMethod` (superInputs.ts) and does not use this.
-export const distanceMethodField = z.enum(["textbook", "haversine"]).optional();
+export const distanceMethodField = z.enum(["textbook", "haversine", "road"]).optional();

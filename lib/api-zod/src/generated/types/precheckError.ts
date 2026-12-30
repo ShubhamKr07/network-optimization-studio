@@ -13,4 +13,6 @@ import type { PrecheckErrorCode } from './precheckErrorCode';
 export interface PrecheckError {
   code: PrecheckErrorCode;
   message: string;
+  /** True for road-distance readiness errors the studio resolves by fetching. */
+  road?: boolean;
 }

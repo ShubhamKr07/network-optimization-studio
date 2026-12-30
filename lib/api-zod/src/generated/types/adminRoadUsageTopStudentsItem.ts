@@ -5,8 +5,11 @@
  * Network Optimization Studio API
  * OpenAPI spec version: 0.1.0
  */
-import type { Scenario } from './scenario';
 
-export type FetchScenarioRoadDistances200 = {
-  scenario: Scenario;
+export type AdminRoadUsageTopStudentsItem = {
+  label: string;
+  fetches: number;
+  requests: number;
+  pairs: number;
+  unroutable: number;
 };

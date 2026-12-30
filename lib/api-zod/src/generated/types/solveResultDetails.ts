@@ -7,6 +7,6 @@
  */
 
 /**
- * Model-specific extras opaque to this contract — e.g. p-median's openWarehouseIds/assignments, transport's per-shipment flowFraction. MUX-9 — every solve stamps `distanceMethod` ("textbook" or "haversine") here, the method that solve ACTUALLY used; Compare and Solver details read this stamp, never the scenario's current inputs. A result cached before MUX-9 has no stamp (read as textbook).
+ * Model-specific extras opaque to this contract — e.g. p-median's openWarehouseIds/assignments, transport's per-shipment flowFraction. MUX-9 — every solve stamps `distanceMethod` ("textbook", "haversine" or "road") here, the method that solve ACTUALLY used (road also stamps `roadFetchedAt`, an ISO time); Compare and Solver details read this stamp, never the scenario's current inputs. A result cached before MUX-9 has no stamp (read as textbook).
  */
 export type SolveResultDetails = { [key: string]: unknown };

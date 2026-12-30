@@ -9,6 +9,7 @@ import { fileURLToPath } from "node:url";
 import { test, expect, type Page } from "./fixtures";
 import { seedSolvedResult } from "./helpers/seedSolvedResult";
 import { SOLVED_MODEL_INPUTS } from "./helpers/solvedModelInputs";
+import { countSolveJobs, deleteRoadKeys, roadKey, seedRoad, seedStoredResult, type Coord } from "./helpers/roadCache";
 
 const T = 15_000;
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -204,7 +205,7 @@ test.describe("MUX-10 distance method", () => {
       await expect(page.getByTestId("workspace-page")).toBeVisible({ timeout: T });
       await page.getByTestId("sidebar-input-distances").click();
       const group = page.getByRole("radiogroup", { name: "Distance method" });
-      await expect(group.getByRole("radio")).toHaveCount(2); // Textbook and Haversine only: Road is not offered yet
+      await expect(group.getByRole("radio")).toHaveCount(3); // Textbook, Haversine and Road (ROAD-4: the API advertises supportsRoadDistances)
       await expect(group.getByRole("radio", { name: "Textbook" })).toHaveAttribute("aria-checked", "true");
       const firstRow = page.locator('[data-testid^="row-distance-"]').first();
       await expect(firstRow).toContainText("Textbook", { timeout: T });
@@ -380,6 +381,164 @@ test.describe("MMO-3 result map overlays (M-2, M-3, M-4)", () => {
         expect(sum.y, `@${width}: summary box below the band bar`).toBeGreaterThanOrEqual(bar.y + bar.height);
         if (!expanded && width === 1440) expect(bar.height, `@${width}: band bar is one tight row`).toBeLessThanOrEqual(34);
       }
+    }
+  });
+});
+
+// ROAD-4 — Road option, panel, unroutable form and fetch on Run. Results and the cache are SEEDED (helpers/roadCache.ts);
+// hosted ORS is never called (the local api-server runs WITHOUT ORS_API_KEY, so any real fetch is a typed 503).
+test.describe("ROAD", () => {
+  type Pt = Coord & { id: string };
+  const brazil = async (page: Page) => {
+    const ds = await (await page.request.get("/api/dataset?modelId=p-median-brazil")).json();
+    return { warehouses: ds.warehouses as Pt[], customers: ds.customers as Pt[] };
+  };
+  // A customer no other run uses, so its pairs are uncached until a test seeds them.
+  const freshCustomer = () => {
+    const n = Math.random();
+    return { id: `e2e-road-${Date.now()}`, city: "Roadville", state: "RV", lat: -10 - n, lng: -50 - n, demand: 1000, displayCode: "RC1" };
+  };
+  const roadInputs = (extra: Record<string, unknown> = {}) => ({ ...SOLVED_MODEL_INPUTS["p-median-brazil"], distanceMethod: "road", ...extra });
+  const create = async (page: Page, name: string, inputs: Record<string, unknown>) => {
+    const res = await page.request.post("/api/scenarios", { data: { name, modelId: "p-median-brazil", inputs } });
+    expect(res.status(), await res.text()).toBe(201);
+    return String((await res.json()).id);
+  };
+  const seedBase = async (page: Page, miles = 321.5) => {
+    const { warehouses, customers } = await brazil(page);
+    return seedRoad(warehouses.flatMap(w => customers.map(c => ({ key: roadKey(w, c), miles }))));
+  };
+  const openDistances = async (page: Page, id: string) => {
+    await page.goto(`/chapter-5/brazil?scenario=${id}`);
+    await expect(page.getByTestId("workspace-page")).toBeVisible({ timeout: T });
+    await page.getByTestId("sidebar-input-distances").click();
+    await expect(page.getByTestId("distances-tab")).toBeVisible({ timeout: T });
+  };
+
+  test("Road is offered on p-median-brazil and not on delivery; with no server key the panel says so and Textbook and Haversine still work", async ({ page }) => {
+    test.setTimeout(120_000);
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await register(page, "road-a");
+    const c = freshCustomer();
+    const id = await create(page, "E2E road a", { ...SOLVED_MODEL_INPUTS["p-median-brazil"], addedCustomers: [c] });
+    await openDistances(page, id);
+    const group = page.getByRole("radiogroup", { name: "Distance method" });
+    await expect(group.getByRole("radio")).toHaveCount(3);
+    await group.getByRole("radio", { name: /Road/ }).click();
+    await expect.poll(async () => (await (await page.request.get(`/api/scenarios/${id}`)).json()).inputs.distanceMethod, { timeout: T }).toBe("road");
+    await expect(page.getByTestId("road-missing")).toContainText("need road distances", { timeout: T });
+    await page.getByTestId("road-fetch").click();
+    await expect(page.getByTestId("road-privacy")).toContainText("OpenRouteService");
+    await page.getByTestId("road-send").click();
+    await expect(page.getByTestId("road-error")).toHaveText("Road distances are not set up on this server yet.", { timeout: T });
+    await group.getByRole("radio", { name: /Haversine/ }).click();
+    await expect(page.locator('[data-testid^="row-distance-"]').first()).toContainText("Haversine", { timeout: T });
+    await group.getByRole("radio", { name: "Textbook" }).click();
+    await expect(page.locator('[data-testid^="row-distance-"]').first()).toContainText("Textbook", { timeout: T });
+
+    const dl = await page.request.post("/api/scenarios", { data: { name: "E2E road a delivery", modelId: "delivery-teaching-us", inputs: SOLVED_MODEL_INPUTS["delivery-teaching-us"] } });
+    await page.goto(`/chapter-5/delivery?scenario=${(await dl.json()).id}`);
+    await expect(page.getByTestId("workspace-page")).toBeVisible({ timeout: T });
+    await expect(page.getByRole("radiogroup", { name: "Distance method" })).toHaveCount(0);
+  });
+
+  test("with the base cache seeded: choosing Road reads Source Road, stales a stored result, Compare labels differ, and Run solves with no fetch work", async ({ page }) => {
+    test.setTimeout(150_000);
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await register(page, "road-b");
+    const inserted = await seedBase(page);
+    try {
+      const id = await create(page, "E2E road b", { ...SOLVED_MODEL_INPUTS["p-median-brazil"] });
+      const brazilFixture = JSON.parse(fs.readFileSync(path.join(here, "fixtures/solved", "p-median-brazil.json"), "utf8"));
+      seedStoredResult(id, brazilFixture);
+      await openDistances(page, id);
+      await expect(page.getByTestId("sidebar-results-stale-tag")).toHaveCount(0);
+      await page.getByRole("radiogroup", { name: "Distance method" }).getByRole("radio", { name: /Road/ }).click();
+      await expect(page.locator('[data-testid^="row-distance-"]').first()).toContainText("Road", { timeout: T });
+      await expect(page.getByTestId("road-missing")).toHaveCount(0);
+      await expect(page.getByTestId("sidebar-results-stale-tag")).toBeVisible({ timeout: T });
+      await expect(page.getByTestId("distances-tab").getByRole("textbox")).toHaveCount(0);   // the grid stays read only
+
+      // Everything cached: Run makes one fetch call that does no work, then enqueues the solve.
+      const fetched = page.waitForResponse(r => r.request().method() === "POST" && r.url().endsWith(`/api/scenarios/${id}/road-distances`), { timeout: T });
+      await page.getByTestId("button-run-optimizer").click();
+      expect(await (await fetched).json()).toMatchObject({ fetched: 0, remaining: 0, unroutablePairs: [] });
+      await expect.poll(() => countSolveJobs(id), { timeout: T }).toBe(1);
+
+      // Compare: a second scenario stamped Textbook against a Road-stamped one reads two labels and the note.
+      const other = await create(page, "E2E road b textbook", { ...SOLVED_MODEL_INPUTS["p-median-brazil"] });
+      await seedSolvedResult(page, id, { ...brazilFixture, details: { ...(brazilFixture.details ?? {}), distanceMethod: "road", roadFetchedAt: new Date().toISOString() } }, { inList: true });
+      await seedSolvedResult(page, other, brazilFixture, { inList: true });
+      await page.goto(`/chapter-5/brazil?scenario=${id}`);
+      await page.getByTestId("sidebar-output-compare").click();
+      await page.getByTestId(`compare-toggle-${other}`).locator("input").check({ timeout: T });
+      await expect(page.getByTestId(`cost-summary-compare-distance-method-${id}`)).toContainText("Road (truck routes)", { timeout: T });
+      await expect(page.getByTestId(`cost-summary-compare-distance-method-${other}`)).toContainText("Textbook");
+      await expect(page.getByTestId("cost-summary-compare-methods-note")).toBeVisible();
+    } finally {
+      deleteRoadKeys(inserted);
+    }
+  });
+
+  test("R-11: an unroutable required pair blocks Run, the inline form lists only that pair, a zero is refused, a positive value unblocks the solve", async ({ page }) => {
+    test.setTimeout(150_000);
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await register(page, "road-c");
+    const { warehouses } = await brazil(page);
+    const c = freshCustomer();
+    const nullWh = warehouses[0];
+    // Every required pair is cached (base network, plus the added customer against each warehouse); one of them is "no route".
+    const inserted = [
+      ...await seedBase(page),
+      ...seedRoad(warehouses.map(w => ({ key: roadKey(w, c), miles: w.id === nullWh.id ? null : 250 }))),
+    ];
+    try {
+      const id = await create(page, "E2E road c", roadInputs({ addedCustomers: [c] }));
+      await page.goto(`/chapter-5/brazil?scenario=${id}`);
+      await expect(page.getByTestId("workspace-page")).toBeVisible({ timeout: T });
+      await page.getByTestId("button-run-optimizer").click();
+      await expect(page.getByTestId("distances-tab")).toBeVisible({ timeout: T });
+      const rows = page.locator('[data-testid^="unroutable-row-"]');
+      await expect(rows).toHaveCount(1, { timeout: T });
+      await expect(page.getByTestId("road-unroutable")).toContainText("No road route exists for 1 pair.");
+      expect(countSolveJobs(id)).toBe(0);                                           // nothing was enqueued
+
+      const input = page.getByTestId(`unroutable-input-${nullWh.id}-${c.id}`);
+      await input.fill("0");
+      await expect(page.getByTestId(`unroutable-error-${nullWh.id}-${c.id}`)).toBeVisible();
+      await expect(page.getByTestId("unroutable-save")).toBeDisabled();
+      await input.fill("123");
+      await page.getByTestId("unroutable-save").click();
+      await expect(page.getByTestId("unroutable-pairs-form")).toHaveCount(0, { timeout: T });
+      await expect.poll(async () => {
+        const o = ((await (await page.request.get(`/api/scenarios/${id}`)).json()).inputs.distanceOverrides ?? []) as Array<{ fromId: string; toId: string; distance: number; estimated?: boolean }>;
+        const mine = o.filter(r => r.fromId === nullWh.id && r.toId === c.id);
+        return mine.length === 1 && !mine[0].estimated && mine[0].distance === 123;   // exactly one row for the pair (a duplicate is a 422)
+      }, { timeout: T }).toBe(true);
+      await expect(page.getByTestId("distances-tab").getByRole("textbox")).toHaveCount(0);   // read only again
+
+      await page.getByTestId("button-run-optimizer").click();
+      await expect.poll(() => countSolveJobs(id), { timeout: T }).toBe(1);          // now it solves
+    } finally {
+      deleteRoadKeys(inserted);
+    }
+  });
+
+  test("R-11: an uncached required pair with no server key blocks Run with the not-set-up sentence and enqueues nothing", async ({ page }) => {
+    test.setTimeout(120_000);
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await register(page, "road-d");
+    const inserted = await seedBase(page);
+    try {
+      const id = await create(page, "E2E road d", roadInputs({ addedCustomers: [freshCustomer()] }));
+      await page.goto(`/chapter-5/brazil?scenario=${id}`);
+      await expect(page.getByTestId("workspace-page")).toBeVisible({ timeout: T });
+      await page.getByTestId("button-run-optimizer").click();
+      await expect(page.getByText("Road distances are not set up on this server yet.").first()).toBeVisible({ timeout: T });
+      expect(countSolveJobs(id)).toBe(0);
+      await expect(page.getByTestId("button-run-optimizer")).toBeEnabled();         // the in-flight lock was released
+    } finally {
+      deleteRoadKeys(inserted);
     }
   });
 });

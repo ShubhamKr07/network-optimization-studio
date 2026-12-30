@@ -95,6 +95,7 @@ vi.mock("@workspace/api-client-react", () => ({
   useUpdateDistanceBands: vi.fn(() => ({ mutate: vi.fn(), isPending: false })),
   useUpdateInboundDistanceBands: vi.fn(() => ({ mutate: vi.fn(), isPending: false })),
   useSolveScenario: vi.fn(() => mockSolveScenario),
+  useFetchRoadDistances: vi.fn(() => ({ mutate: vi.fn(), reset: vi.fn(), isPending: false })),
   useCreateScenario: vi.fn(() => mockCreateScenario),
   useCloneScenario: vi.fn(() => mockCloneScenario),
   useDeleteScenario: vi.fn(() => mockDeleteScenario),

@@ -1,12 +1,13 @@
 import { Router, type IRouter } from "express";
 import { and, desc, gte, lt } from "drizzle-orm";
 import { db, feedbackTable } from "@workspace/db";
-import { GetAdminFeedbackResponse, GetAdminWatBotMetricsResponse, GetAdminWatBotFlaggedResponse, GetAdminWatBotQuestionsResponse } from "@workspace/api-zod";
+import { GetAdminFeedbackResponse, GetAdminWatBotMetricsResponse, GetAdminWatBotFlaggedResponse, GetAdminWatBotQuestionsResponse, GetAdminRoadUsageResponse } from "@workspace/api-zod";
 import { logger } from "../lib/logger.js";
 import { requireAdmin } from "../middlewares/auth.js";
 import { parseAdminRange, chicagoStart, chicagoEnd } from "../services/adminRange.js";
 import { getAdminMetrics } from "../services/adminMetrics.js";
 import { getAdminFlagged } from "../services/adminFlagged.js";
+import { getAdminRoadUsage } from "../services/adminRoadUsage.js";
 import { getAdminCellQuestions, CELL_TYPES } from "../services/adminCellQuestions.js";
 
 // Every admin endpoint lives on `admin`, and the ONLY way it is reachable is the
@@ -61,6 +62,16 @@ admin.get("/watbot/questions", async (req, res) => {
   catch {
     logger.error({ step: "admin-watbot-questions" }, "admin cell questions query failed");
     res.status(500).json({ error: "Could not load the questions." }); }
+});
+
+admin.get("/road/usage", async (req, res) => {
+  // Never parse admin queries with the generated *QueryParams schemas: zod coerce.boolean turns 'false' into true.
+  const p = parseAdminRange(req.query as Record<string, unknown>, undefined, { allowModel: false });
+  if (!p.ok) { res.status(422).json({ error: p.error }); return; }
+  try { res.json(GetAdminRoadUsageResponse.parse(await getAdminRoadUsage(p.range))); }
+  catch {
+    logger.error({ step: "admin-road-usage" }, "admin road usage query failed");
+    res.status(500).json({ error: "Could not load road usage." }); }
 });
 
 export default router;

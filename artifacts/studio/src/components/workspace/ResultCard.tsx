@@ -26,7 +26,7 @@ export const TERMS: Record<string, string> = {
   "Demand served": "The total demand this site ships to the customers assigned to it.",
   Utilization: "Demand served as a share of the site's capacity.",
   Distance: "The distance between the two places in a row: a plant and a warehouse, or a warehouse and a customer.",
-  "Distance source": "Where the number comes from. Textbook: the book's own distance. Haversine (straight-line): computed from coordinates. Imported override: a distance you imported for this pair.",
+  "Distance source": "Where the number comes from. Textbook: the book's own distance. Haversine (straight-line): computed from coordinates. Road: the truck route fetched for this pair. Imported override: a distance you imported for this pair. Entered override: a distance you typed in for a pair with no road route.",
   Flow: "How much demand moves from the warehouse to the customer.",
   Capacity: "The most demand a warehouse can serve. Blank uses the uniform capacity.",
   "Warehouse status": "Candidate: the solver may open it. Force open: it must be open. Excluded: it cannot be open.",

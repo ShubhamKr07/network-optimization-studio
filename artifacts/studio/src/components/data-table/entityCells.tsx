@@ -200,6 +200,6 @@ export function DemandCell({
 
 /** MUX-8 (D-5) — where a distance-table row's number comes from. The tables are read-only: a saved override is
  * "Imported override" (or "Estimated" when the backend filled it in), anything else is the model's own matrix. */
-export type DistanceSource = "Textbook" | "Road" | "Haversine" | "Imported override" | "Estimated";
+export type DistanceSource = "Textbook" | "Road" | "Haversine" | "Imported override" | "Entered override" | "Estimated";
 export const overrideSource = (o?: { estimated?: boolean }): DistanceSource =>
   !o ? "Textbook" : o.estimated ? "Estimated" : "Imported override";

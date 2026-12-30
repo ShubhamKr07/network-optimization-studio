@@ -13,6 +13,9 @@ if (!process.env.DATABASE_URL) {
 export const pool = new Pool({
   connectionString: process.env.DATABASE_URL,
   ssl: process.env.NODE_ENV === "production" ? { rejectUnauthorized: false } : undefined,
+  // Defence in depth: a checkout that waits longer than this rejects ("timeout exceeded when trying to connect") instead of
+  // hanging forever when every connection is held (ROAD-R1 H1).
+  connectionTimeoutMillis: 10_000,
 });
 // pg emits idle-client failures (e.g. a Postgres restart: "terminating connection
 // due to administrator command") on the pool; with no listener Node raises them as

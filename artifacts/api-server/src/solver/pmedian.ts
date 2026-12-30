@@ -6,8 +6,9 @@ import type { MaxCoverageInputs } from "../validation/inputs/maxCoverage.js";
 import type { DeliveryInputs } from "../validation/inputs/delivery.js";
 import type { SuperInputs } from "../validation/inputs/superInputs.js";
 import { validRoadPairs } from "../services/superRoad.js";
+import { nonEstimatedKeys } from "../services/roadPairKey.js";
 import { getManifest } from "../registry/modelRegistry.js";
-import type { DistanceMethod, ResolvedPair } from "../services/distanceMethod.js";
+import type { DistanceMethod, PairRef, ResolvedPair } from "../services/distanceMethod.js";
 
 export type SolveInput =
   | { modelId: "p-median-us" | "p-median-brazil"; inputs: PMedianInputs }
@@ -23,7 +24,14 @@ export type SolveInput =
 // stored input_snapshot, buildPayload, the cache-hit path and recovery all take
 // this exact value and none recomputes the overlay. `resolved` is null for
 // Textbook (no overlay) and for every model without a distance method.
-export interface ResolvedOverlay { method: DistanceMethod; pairs: ResolvedPair[]; digest: string }
+export interface ResolvedOverlay {
+  method: DistanceMethod; pairs: ResolvedPair[]; digest: string;
+  /** road only: max(fetched_at) over `pairs`, ISO. */
+  roadFetchedAt?: string;
+  /** road only: REQUIRED pairs not cached and not overridden / cached as "no route" and not overridden. */
+  missing?: PairRef[];
+  unroutable?: PairRef[];
+}
 export type ResolvedSolveInput = SolveInput & { resolved: ResolvedOverlay | null };
 
 // Lays the resolved overlay over a model's override channel. Saved rows a
@@ -37,7 +45,7 @@ export function withOverlay<T extends { fromId: string; toId: string; estimated?
 ): T[] {
   if (!resolved) return saved;
   const kept = saved.filter((r) => !r.estimated);
-  const own = new Set(kept.map((r) => r.fromId + "|" + r.toId));
+  const own = nonEstimatedKeys(saved);
   return [...resolved.pairs.filter((p) => !own.has(p.fromId + "|" + p.toId)).map(toRow), ...kept];
 }
 
@@ -242,9 +250,12 @@ export function buildPayload(input: ResolvedSolveInput): Record<string, unknown>
   }
 
   if (input.modelId === "super-model") {
-    // spec §8: Python receives only valid road pairs and never the cache itself (D8 validity stays server-side).
+    // Python receives only the resolved road pairs (the shared cache's numbers) and never the legacy blob. A snapshot queued
+    // by the pre-ROAD build has no `resolved`: fall back to the blob's valid pairs, which is what that build sent.
     const { roadDistances: _cache, ...inputs } = input.inputs;
-    return { modelType: "super_model", ...inputs, roadPairs: inputs.distanceMethod === "road" ? validRoadPairs(input.inputs) : [] };
+    const roadPairs = input.resolved ? input.resolved.pairs.map((p) => ({ fromId: p.fromId, toId: p.toId, miles: p.distance }))
+      : inputs.distanceMethod === "road" ? validRoadPairs(input.inputs) : [];
+    return { modelType: "super_model", ...inputs, roadPairs };
   }
 
   const i = input.inputs;

@@ -28,7 +28,7 @@ vi.mock("@workspace/api-client-react", () => ({
   useGetDataset: vi.fn(() => ({ data: { warehouses: [{ id: "CHI", city: "Chicago", state: "IL", lat: 41.88, lng: -87.62 }], customers: [{ id: "C1", city: "New York", state: "NY", lat: 40.71, lng: -74.0, demand: 100 }] } })),
   useUpdateScenario: vi.fn(() => idle),
   useUpdateDistanceBands: vi.fn(() => idle), useUpdateInboundDistanceBands: vi.fn(() => idle),
-  useSolveScenario: vi.fn(() => idle), useCreateScenario: vi.fn(() => idle), useCloneScenario: vi.fn(() => idle),
+  useFetchRoadDistances: vi.fn(() => idle), useSolveScenario: vi.fn(() => idle), useCreateScenario: vi.fn(() => idle), useCloneScenario: vi.fn(() => idle),
   useDeleteScenario: vi.fn(() => idle), useResetScenarioToBaseline: vi.fn(() => idle),
   useGetSolveJob: vi.fn(() => ({ data: undefined })),
   useGetWatBotStatus: vi.fn(() => ({ data: { available: true, studentRemaining: 50, studentResetAt: null, projectCapReached: false } })),

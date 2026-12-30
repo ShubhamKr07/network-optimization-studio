@@ -8,6 +8,7 @@ import {
   useGetDataset,
   useUpdateScenario,
   useSolveScenario,
+  useFetchRoadDistances,
   useCreateScenario,
   useCloneScenario,
   useDeleteScenario,
@@ -33,6 +34,7 @@ import {
   type Plant,
   type Dataset,
   type SolveJob,
+  type RoadPairRef,
   getWatBotConversation,
 } from "@workspace/api-client-react";
 import { ArrowLeft, ChevronLeft, ChevronRight, Undo2 } from "lucide-react";
@@ -87,7 +89,8 @@ import { CapabilityMatrixTab, type CapabilityOverride } from "@/components/works
 import { JadeDistancesTab, type JadeDistanceOverride } from "@/components/workspace/tabs/JadeDistancesTab";
 import { TransportCostsTab } from "@/components/workspace/tabs/TransportCostsTab";
 import { SuperTableTab } from "@/components/workspace/super/SuperTableTab";
-import { distanceMethodOf } from "@/lib/distanceMethod";
+import { distanceMethodOf, type DistanceMethodKey } from "@/lib/distanceMethod";
+import { decideRoadRun, type RoadRunDecision } from "@/lib/roadRun";
 import { SuperDistancesTab } from "@/components/workspace/super/SuperDistancesTab";
 import { SuperDataMenu, SuperNetworkActionsContext, type SuperNetworkActions } from "@/components/workspace/super/SuperDataMenu";
 import { isEntityTable } from "@/components/workspace/super/superTables";
@@ -2210,8 +2213,10 @@ export function Workspace({ modelId, userEmail, writeLimitBytes = MAX_IMPORT_BYT
   // MUX-10 — the toggle's props for the four distance tabs: offered methods come from the capability, the choice is an ordinary input.
   const distanceMethodProps = {
     distanceMethods: activeModelManifest?.capabilities?.distanceMethods,
+    // ROAD (RS-8) — the live API's own flag; the tabs add the Road segment only when it is true.
+    supportsRoadDistances: activeModelManifest?.capabilities?.supportsRoadDistances,
     distanceMethod: distanceMethodOf(localInputs, null),
-    onDistanceMethodChange: (m: "textbook" | "haversine") => updateInputsField("distanceMethod", m),
+    onDistanceMethodChange: (m: DistanceMethodKey) => updateInputsField("distanceMethod", m),
   };
 
   // ch9-tc — Reset DELETES the key instead of writing 0.07/0.12/10/10, so a
@@ -2413,8 +2418,9 @@ export function Workspace({ modelId, userEmail, writeLimitBytes = MAX_IMPORT_BYT
   // only once nothing is pending (precheck describes the SAVED row). Loading/failed
   // precheck (no data) never blocks; the server stays the enqueue authority.
   const superReadinessBlockedReason =
-    modelId === "super-model" && !autosaveBusy && precheck && precheck.errors.length > 0
-      ? `Fix the readiness issues before solving: ${precheck.errors[0].message}`
+    // ROAD (R-11) — `road: true` errors are resolved by Run itself (fetch, then the unroutable form), so they never disable it.
+    modelId === "super-model" && !autosaveBusy && precheck && precheck.errors.some(e => !e.road)
+      ? `Fix the readiness issues before solving: ${precheck.errors.find(e => !e.road)!.message}`
       : null;
   // The ONE blocked reason both Solve buttons read; an unsaved failure has priority (spec §5.6).
   const solveBlockedReason = autosaveBlockedReason ?? (superIsEmpty ? "Import a network to run the optimizer." : objectiveRequired ? OBJECTIVE_REQUIRED_HINT : (paramDraftBlock ?? pLimit?.short ?? superReadinessBlockedReason));
@@ -2484,6 +2490,14 @@ export function Workspace({ modelId, userEmail, writeLimitBytes = MAX_IMPORT_BYT
     handleImportApplied(updated);
     openTab("input", { id: "input-map", label: "Input Map" });
     setSuperFitKey(k => k + 1);
+  }
+  // A road fetch writes the shared server cache, never the scenario row: only the derived readings are stale.
+  function handleRoadFetched() {
+    const id = currentScenario?.id;
+    if (id == null) return;
+    queryClient.invalidateQueries({ queryKey: getGetScenarioQueryKey(id) });
+    queryClient.invalidateQueries({ queryKey: getPrecheckScenarioQueryKey(id) });
+    queryClient.invalidateQueries({ queryKey: getGetScenarioDistanceTableQueryKey(id) });
   }
   function handleSampleStarted(created: Scenario, imported: Scenario) {
     queryClient.setQueryData<Scenario[]>(getListScenariosQueryKey({ modelId }), prev => (prev ? [...prev, imported] : [imported]));
@@ -3023,6 +3037,7 @@ export function Workspace({ modelId, userEmail, writeLimitBytes = MAX_IMPORT_BYT
   // Studio.tsx's solve/pollingJobId, replicated here rather than
   // reinvented.
   const solveScenario = useSolveScenario();
+  const fetchRoad = useFetchRoadDistances();
   // SCU-1.6 (spec B1.5) — the sidebar opens EXPANDED on every model-page
   // mount (App.tsx keys each chapter <Route> by path, so a model switch
   // remounts Workspace and resets this). Run Optimizer no longer collapses it
@@ -3089,6 +3104,7 @@ export function Workspace({ modelId, userEmail, writeLimitBytes = MAX_IMPORT_BYT
   // MPR-4b — whole-seconds clock for the scenario chip's "Solving… n s".
   const solveActive = solvePhase === "saving" || solvePhase === "solving";
   const [solveSeconds, setSolveSeconds] = useState(0);
+  const [fetchingRoad, setFetchingRoad] = useState(false);   // ROAD: pre-solve road fetch; no job exists yet
   useEffect(() => {
     if (!solveActive) return;
     const t0 = Date.now();
@@ -3099,7 +3115,7 @@ export function Workspace({ modelId, userEmail, writeLimitBytes = MAX_IMPORT_BYT
   // MPF-1 (F8/F10) — why Run is off, in one place (the visible strip, the tooltip, aria-describedby, NoResultsNotice).
   const runReason = runDisabledReason({
     hasScenario: !!currentScenario, browsingHistory: isBrowsingHistoryNow, solveActive,
-    solveIsHere: solveScenarioId === currentScenario?.id, solveSeconds, blocked: solveBlockedReason,
+    solveIsHere: solveScenarioId === currentScenario?.id, solveSeconds, fetchingRoad, blocked: solveBlockedReason,
   });
   const runOptimizerReason = runReason?.text ?? null;
   // MPF-1 (F9) — a connectivity failure is one surface (the overlay card, no toast) whose action is Try again.
@@ -3205,6 +3221,29 @@ export function Workspace({ modelId, userEmail, writeLimitBytes = MAX_IMPORT_BYT
     );
   }
 
+  // ROAD (R-11) — the one place Run talks to the road endpoint. A blocked run releases the in-flight lock and returns to idle.
+  const [superUnroutable, setSuperUnroutable] = useState<{ scenarioId: number; pairs: RoadPairRef[] } | null>(null);
+  function applyRoadDecision(scenarioId: number, d: RoadRunDecision) {
+    if (d.kind === "proceed") { enqueueSolve(scenarioId); return; }
+    resetSolveState();
+    if (d.kind === "blockUnroutable") {
+      if (modelId === "super-model") setSuperUnroutable({ scenarioId, pairs: d.pairs });
+      const entry = inputEntriesForModel(modelId).find(e => e.id === "distances" || e.id === "laneCosts");
+      if (entry) openTab("input", entry);
+      toast({ title: "Enter the missing distances", description: `No road route exists for ${d.pairs.length} ${d.pairs.length === 1 ? "pair" : "pairs"}. Enter a distance for each, then run again.` });
+      return;
+    }
+    toast({ title: d.kind === "blockRemaining" ? "Road distances are incomplete" : "Road distances could not be fetched", description: d.message, variant: "destructive" });
+  }
+  function fetchRoadThenSolve(scenarioId: number) {
+    setFetchingRoad(true);
+    setSolvePhase("saving");
+    fetchRoad.mutate({ scenarioId }, {
+      onSuccess: result => { setFetchingRoad(false); handleRoadFetched(); applyRoadDecision(scenarioId, decideRoadRun({ result })); },
+      onError: error => { setFetchingRoad(false); applyRoadDecision(scenarioId, decideRoadRun({ error })); },
+    });
+  }
+
   // CRITICAL — save-before-solve (CLAUDE.md's documented Round-2 bug):
   // POST /scenarios/:id/solve carries no body — it solves whatever is
   // ALREADY PERSISTED on the scenario row ("DB row is the source of truth").
@@ -3254,7 +3293,10 @@ export function Workspace({ modelId, userEmail, writeLimitBytes = MAX_IMPORT_BYT
       track("scenario stale resolved", { scenario_id: currentScenario.id, model_id: modelId });
     }
 
-    const runSolve = () => enqueueSolve(scenarioId);
+    // ROAD (spec §8.4) — after the save-flush, a Road scenario fetches its missing pairs first; the solve is only
+    // enqueued when every required pair is routable. No solve and no job ever calls ORS.
+    const roadRun = !!activeModelManifest?.capabilities?.supportsRoadDistances && localInputs?.distanceMethod === "road";
+    const runSolve = () => (roadRun ? fetchRoadThenSolve(scenarioId) : enqueueSolve(scenarioId));
 
     // DU-6.2 (D10) — POST /solve solves the persisted row, so every pending
     // autosave write (debounce window or in flight) lands first.
@@ -4043,6 +4085,7 @@ export function Workspace({ modelId, userEmail, writeLimitBytes = MAX_IMPORT_BYT
           <SuperDistancesTab
             distanceMethod={localInputs.distanceMethod === "circuity" || localInputs.distanceMethod === "road" ? localInputs.distanceMethod : "haversine"}
             onFetchRoad={() => void afterFlush(() => setSuperRoadOpen(true))}
+            unroutable={superUnroutable?.scenarioId === currentScenario?.id ? superUnroutable?.pairs ?? [] : []}
             circuityFactor={typeof localInputs.circuityFactor === "number" ? localInputs.circuityFactor : 1.17}
             overrides={rowsOf("distanceOverrides")}
             onChange={patch => {
@@ -4756,7 +4799,7 @@ export function Workspace({ modelId, userEmail, writeLimitBytes = MAX_IMPORT_BYT
                 name={currentScenario.name}
                 // MUX-15 (N7): while stepping through older runs the chip shows that run's P, not the current inputs'.
                 p={activeModelManifest?.capabilities?.supportsP ? (pFromInputs((isBrowsingHistoryNow ? displayedInputs : currentScenario.inputs) as Record<string, unknown> | null) ?? null) : null}
-                solving={solveActive && solveScenarioId === currentScenario.id ? { seconds: solveSeconds } : null}
+                solving={solveActive && solveScenarioId === currentScenario.id ? { seconds: solveSeconds, fetching: fetchingRoad } : null}
                 onShowProgress={() => setOverlayHidden(false)}
                 autosaveSlot={<AutosaveIndicator state={autosave} onRetry={() => {
                   flushAutosave().catch(err => toast({ title: "Still couldn't save", description: describeWriteError(err), variant: "destructive" }));
@@ -4964,6 +5007,7 @@ export function Workspace({ modelId, userEmail, writeLimitBytes = MAX_IMPORT_BYT
           failed job's frozen total stays visible on the error card. */}
       <SolveProgressOverlay
         phase={overlayHidden && solvePhase !== "failed" ? "idle" : solvePhase}
+        fetchingRoad={fetchingRoad}
         queuedAt={lastJobSnapshot?.queuedAt ?? null}
         startedAt={lastJobSnapshot?.startedAt ?? null}
         finishedAt={lastJobSnapshot?.finishedAt ?? null}
@@ -4999,7 +5043,7 @@ export function Workspace({ modelId, userEmail, writeLimitBytes = MAX_IMPORT_BYT
         />
       )}
       {modelId === "super-model" && currentScenario && (
-        <SuperRoadDistancesDialog open={superRoadOpen} onOpenChange={setSuperRoadOpen} scenarioId={currentScenario.id} onApplied={handleImportApplied} />
+        <SuperRoadDistancesDialog open={superRoadOpen} onOpenChange={setSuperRoadOpen} scenarioId={currentScenario.id} onApplied={pairs => { handleRoadFetched(); if (pairs.length) setSuperUnroutable({ scenarioId: currentScenario.id, pairs }); }} />
       )}
       <AlertDialog open={superDeleteTarget != null} onOpenChange={o => { if (!o) setSuperDeleteTarget(null); }}>
         <AlertDialogContent data-testid="super-delete-confirm">

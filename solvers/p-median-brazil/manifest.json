@@ -4,7 +4,7 @@
   "chapter": "Chapter 5",
   "datasetDir": "solvers/p-median-brazil/dataset",
   "countryBounds": { "sw": [-30.04, -67.82], "ne": [0.04, -34.86] },
-  "capabilities": { "distanceMethods": ["textbook", "haversine"], "supportsReferenceDistances": true, "supportsP": true, "capacityModes": ["uniform"], "demandEditable": false, "outputGrids": ["openWarehouses", "assignments", "costSummary", "serviceStats"], "supportsFacilityStatus": true, "supportsAddedCustomerExclusion": false },
+  "capabilities": { "distanceMethods": ["textbook", "haversine"], "supportsReferenceDistances": true, "supportsRoadDistances": true, "supportsP": true, "capacityModes": ["uniform"], "demandEditable": false, "outputGrids": ["openWarehouses", "assignments", "costSummary", "serviceStats"], "supportsFacilityStatus": true, "supportsAddedCustomerExclusion": false },
   "distanceUnit": "mi",
   "tutor": {
     "readingList": [{ "kind": "book", "chapter": 5 }, { "kind": "book", "chapter": 3 }],
@@ -49,7 +49,7 @@
         "items": { "type": "number", "exclusiveMinimum": 0 },
         "minItems": 1
       },
-      "distanceMethod": { "type": "string", "enum": ["textbook", "haversine"] },
+      "distanceMethod": { "type": "string", "enum": ["textbook", "haversine", "road"] },
       "gap": { "type": "number", "minimum": 0 },
       "timeLimitSec": { "type": "integer", "minimum": 1 },
       "singleSource": { "type": "boolean" },

@@ -12,4 +12,5 @@ export type GetScenarioDistanceTableMethod = typeof GetScenarioDistanceTableMeth
 export const GetScenarioDistanceTableMethod = {
   textbook: 'textbook',
   haversine: 'haversine',
+  road: 'road',
 } as const;

@@ -307,6 +307,11 @@ export const ManifestSchema = z.object({
     // scenarios. Absent = the model offers no choice (Textbook only); delivery
     // is excluded on purpose (S-7) and super-model keeps its own method input.
     distanceMethods: z.array(z.enum(["textbook", "haversine"])).optional(),
+    // ROAD — true when scenarios of this model can fetch truck road distances into the
+    // shared server cache (POST /scenarios/:id/road-distances). Deliberately NOT a value of
+    // `distanceMethods` (an old Studio would render an unknown option); the Studio offers Road
+    // only when this is true. Gate on this, never on modelId.
+    supportsRoadDistances: z.boolean().optional().default(false),
   }),
   inputsSchema: z.record(z.string(), z.unknown()),
   // R5 (Workspace UX bundle) — the unit distances/bands are reported in for

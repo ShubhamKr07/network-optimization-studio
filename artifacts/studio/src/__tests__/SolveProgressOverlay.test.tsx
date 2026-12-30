@@ -29,6 +29,17 @@ describe("SolveProgressOverlay — mount gating", () => {
   });
 });
 
+describe("SolveProgressOverlay — ROAD-6b fetching state", () => {
+  it("shows only the fetching line (no quip) before a job exists, and the quip once solving", () => {
+    const { unmount } = renderOverlay({ phase: "saving", fetchingRoad: true });
+    expect(screen.getByTestId("solve-progress-phase")).toHaveTextContent("Fetching road distances…");
+    expect(screen.queryByTestId("solve-progress-quip")).toBeNull();
+    unmount();
+    renderOverlay({ phase: "solving", fetchingRoad: false });
+    expect(screen.getByTestId("solve-progress-quip")).toBeInTheDocument();
+  });
+});
+
 describe("SolveProgressOverlay — no escape while running", () => {
   it("renders no close or adjust action while solving", () => {
     renderOverlay({ phase: "solving" });

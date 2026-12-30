@@ -288,7 +288,13 @@ export function JadeDistancesTab({
   transportCosts = TEXTBOOK_TRANSPORT_COSTS,
   ...methodProps
 }: JadeDistancesTabProps) {
-  const method = useDistanceMethodUi(methodProps, scenarioId);
+  const method = useDistanceMethodUi(methodProps, scenarioId, {
+    labelOf: id => ({ name: nameOf(id), id: resolvedDisplayId(id) }),
+    onSaveOverrides: rows => onChange([
+      ...distanceOverrides.filter(o => !rows.some(r => r.fromId === o.fromId && r.toId === o.toId && r.leg === o.leg)),
+      ...rows.map(r => ({ leg: r.leg as JadeDistanceOverride["leg"], fromId: r.fromId, toId: r.toId, distance: r.value })),
+    ]),
+  });
   const files = useEntityFileMenus({
     entity: "legDistances",
     testIdEntity: "legdistances",

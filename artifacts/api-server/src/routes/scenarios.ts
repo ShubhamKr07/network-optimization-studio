@@ -9,8 +9,11 @@ import { ResultEnvelopeSchema, StoredScenarioResultSchema, normalizeStoredResult
 import type { ResultEnvelope } from "../solver/resultEnvelope.js";
 import { validateInputsForModel } from "../validation/inputs/index.js";
 import { getManifest } from "../registry/modelRegistry.js";
-import { buildDistanceTable, type DistanceMethod } from "../services/distanceMethod.js";
+import { buildDistanceTable, enumerateRoadPairs, type DistanceMethod } from "../services/distanceMethod.js";
+import { lookupRoadPairs } from "../services/roadCache.js";
 import { reserveName } from "../services/uniqueScenarioName.js";
+import { RoadCooldownError, fetchRoadForScenario } from "../services/roadFetch.js";
+import { ROAD_ERROR_STATUS, RoadDistancesError } from "../services/orsClient.js";
 import type { CanonicalUnit } from "@workspace/units";
 import {
   TEMPLATE_VERSION,
@@ -628,14 +631,41 @@ router.get("/scenarios/:scenarioId/distance-table", async (req, res) => {
   if (!scenario) { res.status(404).json({ error: "Not found" }); return; }
   if (isModelLocked(scenario.modelId)) { respondLocked(res); return; }
 
-  const offered = (getManifest(scenario.modelId)?.capabilities.distanceMethods ?? []) as string[];
+  const caps = getManifest(scenario.modelId)?.capabilities;
   const method = (req.query.method as string | undefined)
     ?? (scenario.inputs as { distanceMethod?: string }).distanceMethod ?? "textbook";
-  if (!offered.includes(method)) {
+  // Road is gated on supportsRoadDistances, never on distanceMethods (RS-8).
+  const isRoad = method === "road" && !!caps?.supportsRoadDistances && scenario.modelId !== "super-model";
+  if (!isRoad && !((caps?.distanceMethods ?? []) as string[]).includes(method)) {
     res.status(422).json({ error: `Model ${scenario.modelId} does not support distance method ${method}` });
     return;
   }
-  res.json(buildDistanceTable(scenario.modelId, scenario.inputs as object, method as DistanceMethod));
+  const road = isRoad ? await lookupRoadPairs(enumerateRoadPairs(scenario.modelId, scenario.inputs as object)) : undefined;
+  res.json(buildDistanceTable(scenario.modelId, scenario.inputs as object, method as DistanceMethod, road));
+});
+
+// ROAD-1 — fetch the scenario's missing REQUIRED road pairs into the shared server cache. No ORS call happens anywhere
+// else (a solve only reads the cache). Ownership is the first gate: another user's scenario is 404, never 403.
+router.post("/scenarios/:scenarioId/road-distances", async (req, res) => {
+  const id = Number(req.params.scenarioId);
+  if (!Number.isInteger(id)) { res.status(404).json({ error: "Not found" }); return; }
+  const [scenario] = await db.select().from(scenariosTable)
+    .where(and(eq(scenariosTable.id, id), eq(scenariosTable.userId, req.userId!)));
+  if (!scenario) { res.status(404).json({ error: "Not found" }); return; }
+  if (isModelLocked(scenario.modelId)) { respondLocked(res); return; }
+  if (!getManifest(scenario.modelId)?.capabilities.supportsRoadDistances) {
+    res.status(422).json({ error: `Model ${scenario.modelId} does not support road distances` });
+    return;
+  }
+  const validation = validateInputsForModel(scenario.modelId, scenario.inputs);
+  if (!validation.success) { res.status(422).json({ error: validation.error, issues: validation.issues }); return; }
+  try {
+    res.json(await fetchRoadForScenario({ userId: req.userId!, modelId: scenario.modelId, inputs: validation.data }));
+  } catch (e) {
+    if (!(e instanceof RoadDistancesError)) throw e;
+    if (e instanceof RoadCooldownError) res.setHeader("Retry-After", String(e.waitSec));
+    res.status(ROAD_ERROR_STATUS[e.code]).json({ error: e.code, message: e.message });
+  }
 });
 
 router.get("/scenarios/:scenarioId/export", async (req, res) => {
