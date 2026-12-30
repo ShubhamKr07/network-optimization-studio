@@ -1,4 +1,4 @@
-import { nonEstimatedKeys } from "./roadPairKey.js";
+import { nonEstimatedKeys, routingPt } from "./roadPairKey.js";
 import { enumerateRoadPairs, legsFor, type PairLeg, type Pt } from "./distanceMethod.js";
 import {
   BRAZIL_DATASET, DEFAULT_DATASET, MAX_COVERAGE_DATASET,
@@ -40,7 +40,7 @@ export function requiredRoadPairs(modelId: string, inputs: Inputs): RoadPair[] {
   return legsFor(modelId, inputs).flatMap(({ leg, from, to }, k) => {
     const a = active[k]!;
     const ts = to.filter((t) => a.to.has(t.id));
-    return from.filter((f) => a.from.has(f.id)).flatMap((f) => ts.map((t) => ({ from: f, to: t, ...(leg ? { leg } : {}) })));
+    return from.filter((f) => a.from.has(f.id)).flatMap((f) => ts.map((t) => ({ from: routingPt(f), to: routingPt(t), ...(leg ? { leg } : {}) })));
   });
 }
 

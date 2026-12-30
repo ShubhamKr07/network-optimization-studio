@@ -12,7 +12,7 @@ afterEach(() => { process.env = { ...env }; vi.useRealTimers(); });
 describe("orsMatrixUrl", () => {
   it("defaults to the hosted API and strips a trailing slash from ORS_BASE_URL", () => {
     delete process.env.ORS_BASE_URL;
-    expect(orsMatrixUrl()).toBe("https://api.openrouteservice.org/v2/matrix/driving-hgv");
+    expect(orsMatrixUrl()).toBe("https://api.heigit.org/openrouteservice/v2/matrix/driving-hgv");
     process.env.ORS_BASE_URL = "https://example.test/";
     expect(orsMatrixUrl()).toBe("https://example.test/v2/matrix/driving-hgv");
   });
@@ -83,7 +83,7 @@ describe("fetchRoadMatrix", () => {
     expect(body).toMatchObject({ units: "mi", metrics: ["distance"], sources: ["0"], destinations: ["1", "2"] });
     expect(body.locations[0]).toEqual([-100 + 0.02, 30 + 0.01]);
     expect((init!.headers as Record<string, string>).Authorization).toBe("THEKEY");
-    expect(url).toBe("https://api.openrouteservice.org/v2/matrix/driving-hgv");
+    expect(url).toBe("https://api.heigit.org/openrouteservice/v2/matrix/driving-hgv");
   });
   const codeOf = (f: typeof fetch) => fetchRoadMatrix({ apiKey: "SECRETKEY", batches: [batch()], fetchImpl: f, onBatch: async () => {} })
     .then(() => "none", (e: Error & { code?: string }) => { expect(e.message).not.toContain("SECRETKEY"); return e.code; });

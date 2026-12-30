@@ -7,7 +7,7 @@ import { MAX_COVERAGE_WAREHOUSES, MAX_COVERAGE_CUSTOMERS } from "../data/maxCove
 import { getReferenceDistances } from "../data/referenceDistances.js";
 import { haversineMiles } from "./autoDistance.js";
 import { requiredRoadPairs, savedOverrideKeys } from "./activeNetwork.js";
-import { pairKey } from "./roadPairKey.js";
+import { pairKey, routingPt } from "./roadPairKey.js";
 import type { RoadCacheEntry } from "./roadCache.js";
 import type { ResolvedOverlay } from "../solver/pmedian.js";
 
@@ -66,6 +66,9 @@ export function legsFor(modelId: string, inputs: Inputs): Leg[] {
  *  so the two cannot disagree on the pair set. super-model has no `legsFor` case (its network is entirely scenario data):
  *  plants to non-inactive warehouses, then non-inactive warehouses to non-excluded customers (its own required set, RS-1). */
 export function enumerateRoadPairs(modelId: string, inputs: Inputs): { from: Pt; to: Pt; leg?: PairLeg }[] {
+  return roadMatrix(modelId, inputs).map((p) => ({ ...p, from: routingPt(p.from), to: routingPt(p.to) }));   // R-14: road lookups use routing points
+}
+function roadMatrix(modelId: string, inputs: Inputs): { from: Pt; to: Pt; leg?: PairLeg }[] {
   if (modelId === "super-model") {
     const v = inputs as { plants?: Pt[]; warehouses?: (Pt & { status?: string })[]; customers?: (Pt & { status?: string })[] };
     const wh = (v.warehouses ?? []).filter((w) => w.status !== "inactive");
