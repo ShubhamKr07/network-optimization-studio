@@ -10,6 +10,8 @@ A student chooses **Road** as the distance method on any of the six distance mod
 
 In scope (R-2): the shared cache and fetch endpoint (old MUX-11), the Road option, panel and unroutable form in the studio plus Super's move and the removal of its own endpoint (old MUX-12), and the QA and process work (old MUX-19, P7–P12), plus the post-deploy production verification that R-4 makes necessary.
 
+Also in scope (owner, Lavish review): Run Optimizer on Road fetches the missing required pairs first (R-11) and an admin road-quota metric (R-12).
+
 Out of scope: the 11 open P3s (they stay in `docs/superpowers/plans/2026-12-28-phase-later-p3-road.md`), any `solve.py` edit, a self-hosted engine, offline precompute, other ORS profiles, and `delivery-teaching-us` (S-7, excluded from every distance method).
 
 ## 2. Owner decisions
@@ -28,6 +30,8 @@ Out of scope: the 11 open P3s (they stay in `docs/superpowers/plans/2026-12-28-p
 | R-8 | **Quota.** Read by the owner from the hosted ORS dashboard on 2026-12-30 (VERIFIED, source "owner dashboard, 2026-12-30"): **Matrix V2 = 500 requests/day and 40 requests/minute** (the repo's earlier figures are confirmed). Directions V2 (2000/40) and Snap V2 (2000/100) are shown for context and are not used. **Max pairs per request is NOT shown on the dashboard, so the 3,500-pair limit stays UNVERIFIED until the R-7 warm-up.** The 40/minute limit cannot be reached by one fetch (serial batches, at most 9 requests for a full Super network, 30 s cooldown between fetches). Whether to add a per-user daily cap was Q-2, answered no (R-10). Size estimate: a Super network at its caps (20 plants, 50 warehouses, 500 customers) is 1 batch (20 x 50) plus ceil(500 / floor(3500 / 50)) = 8 batches = 9 requests per full fetch, so about 55 full Super fetches per day at 500/day. |
 | R-9 | **Q-1 answered (2026-12-30): B, the active network only.** Road requires pairs only for the active network each model's solver actually uses, honouring the per-model statuses and exclusions of RS-1. The full-matrix default and the "A first" recommendation are removed. Each model's EXISTING active-set helper is reused (one shared function per model, no copies); transport-coal gets one new helper that both the road requirement and its test call (RS-1). The R-7 warm-up still fetches the FULL base networks, so later status changes rarely need another fetch (§6.2). |
 | R-10 | **Q-2 answered (2026-12-30): (b), no per-user daily cap for now.** The abuse bound is the 6,000-pair work cap, the 30 s cooldown, the server-wide lock and the kill switch. Revisit trigger (§14): a quota 429 (`road_distances_quota` from ORS) seen in production, or more than 50% of the daily Matrix quota (250 of 500 requests) used in one day. |
+| R-11 | **Owner (Lavish review, 2026-12-30), verbatim:** "If a route cannot be found for a pair, signal it to the student right when he is trying to fetch the distance in the distances tab. In case the student has added new entities or directly hits solve, auto-compute the distances if the distances tab has the type set to 'Road' and then block the solve to then ask the student to fill out the missing distances between any entities." Designed in §8.4: the fetch result lists unroutable required pairs at once, and Run Optimizer on Road fetches the missing required pairs first (client-orchestrated; no solve or job ever calls ORS). |
+| R-12 | **Owner:** "Add a metric to track this [quota exhaustion risk] in the admin console." An append-only `road_fetch_log` written by the fetch route (in ROAD-1's single schema push) and a road-quota panel on the existing owner-only admin dashboard (§17, ROAD-5). |
 
 ### 2.2 Earlier decisions that still bind (from the 2026-12-28 spec; IDs unchanged)
 
@@ -74,7 +78,7 @@ The recommended approach has no alternative that is simpler, easier to execute a
 | RS-4 | **A fetch that needs nothing succeeds without a key.** If every required pair is cached or overridden the endpoint answers 200 with zero counts before checking `ORS_API_KEY`, the lock or the cooldown. A scenario that is fully covered still solves when the key is later removed. |
 | RS-5 | **Work cap per request** replaces CX-2(c)'s "3,500 added-entity pairs": a request fetches at most `ROAD_MAX_PAIRS_PER_FETCH = 6000` missing pairs and reports `remaining`. Reason: Super's own network can need 26,000 pairs (`SUPER_CAPS`: 20 × 50 + 50 × 500), all of them "added", so a 3,500 cap would make large Super networks unfetchable, while the base `p-median-us` network (5,200) must fit one request ("fetched once"). The abuse bound is the cap, the 120 s deadline, the lock and the cooldown. |
 | RS-6 | **Source label "Entered override" is derived, not stored.** Under Road, a saved non-estimated override on a pair the cache records as unroutable is shown with source `entered`. No new key on any override row (that would touch five Zod schemas, five manifests, import/export and the unit migration). Under any other method the same row reads "Imported override". |
-| RS-7 | **`road_fetch_attempt.user_id` references `users(id)` ON DELETE CASCADE** (the `watbot` precedent), so `deleteAccountData` needs no change. |
+| RS-7 | **`road_fetch_attempt.user_id` references `users(id)` ON DELETE CASCADE** (the `watbot` precedent), so `deleteAccountData` needs no change. **`road_fetch_log.user_id` is nullable with ON DELETE SET NULL** (a deliberate difference from the cascade the owner's note suggested): the log is the evidence of hosted-quota use, so deleting a student's account must not erase the requests they spent; SET NULL keeps the day totals and drops the link to the person. |
 | RS-8 | **Capability, not model id; and it is the API/Studio handshake (Codex CX-R5).** A new optional manifest capability `supportsRoadDistances` (default false; true on the six and on `super-model`) gates the fetch endpoint, the resolver's Road branch, `?method=road` on the distance table, and the studio Road option and panel. **`capabilities.distanceMethods` is NOT changed** (it stays `["textbook","haversine"]` on the six, and the OpenAPI/dataset-schema enum for it is not widened). The Studio computes its toggle options as `distanceMethods` plus `"road"` only when `supportsRoadDistances` is true, and it reads both from `GET /api/models` (`useListModels`, `Workspace.tsx:1593`), the live API. Consequences, both skews safe: a NEW Studio against an OLD API sees no `supportsRoadDistances` and shows no Road; an OLD Studio against a NEW API never sees Road in `distanceMethods` and shows none (an old Studio would otherwise render an unknown option with no label and no panel). So the two services can deploy in either order, or one without the other, with no user-visible mismatch and no gate to remember. Super keeps its own segment list. |
 | RS-9 | **`reference-distances?method=road` is not added.** The 2026-12-28 spec generalised that endpoint, but MUX-10 shipped the method-driven tables through `GET /scenarios/{id}/distance-table`, which already carries base and added pairs. A Road matrix on a ModelInfo-scoped endpoint would need a cache-derived ETag for no consumer. It stays a 422 (today's `distanceMethodIntegration.test.ts:259`). |
 | RS-10 | **D-18 write shapes follow each model's LIVE override contract (Codex CX-R1, verified).** `two-echelon-gold-au` has ONE flat array `{ fromId, toId, distance }` and no `leg` field: `twoEchelon.ts:57-69` says the leg is inferred from the disjoint mine/refinery/customer id spaces, and `merge_inputs.py` rejects anything else. `two-echelon-jade-us` rows carry an explicit `leg` (`jadeInputs.ts:35-38,142`). The matrix models take `{ fromId, toId, distance }`; transport-coal takes `laneCostOverrides` `{ fromId, toId, cost }`; Super takes `{ fromId, toId, miles }`. Only JADE writes `leg`. (The resolver's `ResolvedPair` still carries `leg` internally for both two-echelon models; that is the overlay, not the stored override.) An end-to-end test per shape proves a real write clears the block (ROAD-2 test h, ROAD-3 test d). |
@@ -82,7 +86,7 @@ The recommended approach has no alternative that is simpler, easier to execute a
 
 ## 5. Cache design
 
-### 5.1 Tables (`lib/db/src/schema/`, both new, additive; nothing existing changes)
+### 5.1 Tables (`lib/db/src/schema/`, three new, additive; nothing existing changes)
 
 ```ts
 // road_distance_cache.ts
@@ -96,6 +100,20 @@ roadFetchAttemptTable = pgTable("road_fetch_attempt", {
   userId: varchar("user_id").primaryKey().references(() => usersTable.id, { onDelete: "cascade" }),
   startedAt: timestamp("started_at", { withTimezone: true }).notNull(),
 });
+```
+
+```ts
+// road_fetch_log.ts  (R-12; append-only, written by the fetch route, read by the admin panel only)
+roadFetchLogTable = pgTable("road_fetch_log", {
+  id: serial("id").primaryKey(),
+  userId: varchar("user_id").references(() => usersTable.id, { onDelete: "set null" }),   // nullable
+  startedAt: timestamp("started_at", { withTimezone: true }).notNull().defaultNow(),
+  requests: integer("requests").notNull(),        // ORS HTTP requests actually sent by this call (0 for our own refusals)
+  pairs: integer("pairs").notNull(),              // pairs newly stored with a distance
+  unroutable: integer("unroutable").notNull(),    // pairs newly stored as "no route"
+  outcome: varchar("outcome").notNull(),          // ok | partial | quota | failed | cooldown | busy (a Zod enum in code)
+});
+// index: (started_at)
 ```
 
 Both columns of time are `timestamptz` (`lib/db/CLAUDE.md`). The cache holds coordinates only and no user id, so `p-median-us` and `max-coverage-us` share rows for shared coordinates. Rows are inserted with `ON CONFLICT DO NOTHING`; the app never updates or deletes a row (immutability is what makes the overlay digest a true identity of the numbers used).
@@ -117,12 +135,14 @@ Both columns of time are `timestamptz` (`lib/db/CLAUDE.md`). The cache holds coo
 ```yaml
 RoadFetchResult:           # 200
   type: object
-  required: [fetched, alreadyCached, unroutable, remaining]
+  required: [fetched, alreadyCached, unroutable, remaining, unroutablePairs]
   properties:
     fetched:       { type: integer, minimum: 0, description: Pairs newly stored with a distance by this call (blocking and non-blocking) }
     alreadyCached: { type: integer, minimum: 0, description: Required pairs that were already cached (with a distance or as unroutable) when the call started }
     unroutable:    { type: integer, minimum: 0, description: Pairs this call stored as "no route" }
     remaining:     { type: integer, minimum: 0, description: Required (blocking) pairs still not cached after the call (cap or deadline); call again to continue }
+    unroutablePairs: { type: array, items: { $ref: RoadPairRef }, description: EVERY required pair that is cached as "no route" and not covered by a saved override (not only this call's), so the studio can open the entry form at once (R-11) }
+RoadPairRef: { type: object, required: [fromId, toId], properties: { fromId: string, toId: string, leg: string (optional, JADE only; the two-echelon legs) } }
 ```
 
 Errors reuse `RoadDistancesError` and the closed `RoadDistancesErrorCode` set (`openapi.yaml:2121`); no code is added.
@@ -143,12 +163,12 @@ Errors reuse `RoadDistancesError` and the closed `RoadDistancesErrorCode` set (`
 
 1. Load the owned scenario, else 404; `respondLocked`; capability check, else 422.
 2. Validate the stored inputs; compute `required` = the active-network pairs (§7.1) minus pairs covered by saved non-estimated overrides; look up the cache; `missing = required − cached` (the BLOCKING set).
-3. If `missing` is empty answer `{ fetched: 0, alreadyCached: required.length, unroutable: 0, remaining: 0 }` (RS-4). A fetch is triggered only by a blocking need.
+3. If `missing` is empty answer `{ fetched: 0, alreadyCached: required.length, unroutable: 0, remaining: 0, unroutablePairs }` (RS-4); `unroutablePairs` may be non-empty here, which is exactly what Run needs to decide (§8.4). A fetch is triggered only by a blocking need.
 4. No `ORS_API_KEY` => 503 `road_distances_unavailable`.
 5. `withRoadFetchLock` (§6.4): `pg_try_advisory_lock` on a dedicated pooled connection; not acquired => 409 `road_distances_busy`.
 6. Inside the lock, claim the cooldown (§6.5); refused => release the lock and answer 429 with the remaining seconds.
 7. **Fetch scope:** because a blocking need exists, the call fetches `missing` FIRST and then the rest of the model's enumerated matrix that is not yet cached (non-blocking pairs of closed or excluded facilities), in that order, up to `ROAD_MAX_PAIRS_PER_FETCH` pairs total (stable order). Pulling the rest while a request is being made is deliberate: after the first fetch of a base network the whole matrix is cached, so a later status change (reopening a warehouse) rarely needs another fetch, and the R-7 warm-up of a default scenario fetches the full base network. (Super is the exception: its enumeration is already its required set, §10.) Take those pairs, plan batches (§6.6), call ORS serially with the 120 s deadline (`ORS_DEADLINE_MS`). After each batch, insert its pairs (`ON CONFLICT DO NOTHING`) in one statement. A deadline or a failure after at least one stored batch ends the call with `200` and the counts so far (`remaining > 0`); a failure with nothing stored answers the typed error.
-8. Release the lock in `finally`; answer the counts.
+8. Release the lock in `finally`; append ONE `road_fetch_log` row for every call that reached step 5 or later (outcome `ok`, `partial` for cap/deadline, `quota` for an ORS 429/403, `failed`, `cooldown`, `busy`; `requests` counts the ORS HTTP requests actually sent). A log-insert failure is logged and swallowed; it never changes the response. Answer the counts and `unroutablePairs`.
 
 No ORS call happens inside any solve request or inside the enqueue transaction (a solve only reads the cache).
 
@@ -183,6 +203,8 @@ returning started_at;
 ```
 
 No row returned means the cooldown holds; the remaining seconds come from a second `select 30 - extract(epoch from now() - started_at)`. Atomic across processes, DB clock only. The constant is `ROAD_FETCH_COOLDOWN_SEC = 30`.
+
+**Cooldown rule with fetch-on-Run (R-11, simplest correct rule).** The cooldown is per user and is claimed only by a call that is about to reach ORS (step 6); a call that needs nothing never claims it. It applies equally to a user-initiated Fetch and to the fetch Run performs; Run does not wait or retry on a refusal, it reports "Road distances were fetched a moment ago. Wait N seconds and run again." The common flows are unaffected: Fetch then Run inside 30 s finds everything cached, so the second call needs nothing and does not claim the cooldown. The server-wide lock still yields 409 `road_distances_busy` ("another fetch is running, try again in a minute").
 
 ### 6.6 Batching and the ORS client (`services/orsClient.ts`)
 
@@ -245,6 +267,7 @@ export interface ResolvedOverlay {
 - `runNetworkEditsPrecheckForModel(modelId, inputs, resolved)` (`precheck.ts:1558`) gains a Road block run after the model's own precheck: if `resolved?.method === "road"`, append
   - `completeness`: "Road distances are missing for N pairs. Fetch road distances first." when `missing.length > 0`;
   - `completeness`: "No road route exists for N pairs (A to B, ...). Enter a distance for each below, or choose another method." when `unroutable.length > 0` (first five pairs named, then "and M more").
+  Each of these two errors carries `road: true` (a new optional boolean on `PrecheckError`, added to the TS type and to `openapi.yaml` with Orval regenerated in ROAD-2), so the studio can tell "the fetch on Run will resolve this" from every other precheck error without matching message text (Super's QFX-3 rule blocks Run on any precheck error and must skip these).
   Both counts come from the one resolution `enqueueScenarioSolve` already did (`jobRunner.ts:459-460`), so the precheck and the payload cannot disagree (MUX-R1 H1 stays true).
 - The read-only `GET /scenarios/:id/precheck` resolves on its own (`routes/scenarios.ts:617`) and reports the same messages.
 
@@ -286,6 +309,7 @@ The overlay stays far below the 1 MB STOP measured in MUX-9 (the largest, `p-med
 | partial | "Fetched N, M remaining. Fetch again to continue." (the button re-enabled; a cooldown refusal shows its own wait sentence) |
 | unavailable | "Road distances are not set up on this server yet." (Textbook and Haversine stay usable) |
 | quota / busy / failed | the server's `message` |
+| unroutable (after any fetch, and on every load) | "No road route exists for N pairs. Enter a distance for each below, or choose another method." and the `UnroutablePairsForm` open immediately (§8.3), populated from the fetch result's `unroutablePairs` and, on reload, from `distance-table` |
 | complete | nothing (the table shows Source "Road") |
 | history view | the fetch button disabled with `READ_ONLY_TITLE` |
 
@@ -294,6 +318,14 @@ Privacy sentence (one, in the dialog, `data-testid="road-privacy"`): "This sends
 ### 8.3 Unroutable form (D-18)
 
 `UnroutablePairsForm`, inside the panel, shown only when `unroutable.length > 0`. It lists ONLY those pairs: From and To (city name, id as the quiet second line), and one input each labelled "Distance from <from> to <to> (<unit>)" in the student's display unit, converted with `UnitApi.fromDisplay` (never hand-rolled; model canonical unit is miles). Each value must be a positive number; empty, zero and negative values show a message under the field and keep **Save** disabled. Save writes ONE ordinary scenario update (`updateInputsField` autosave path) that appends one override row per pair in the model's LIVE shape (RS-10): `{ fromId, toId, distance }` for the matrix models and for gold (flat, no `leg`); `{ fromId, toId, leg, distance }` for JADE only; `laneCostOverrides` `{ fromId, toId, cost }` for transport-coal; Super's `distanceOverrides` `{ fromId, toId, miles }`. Ownership is the existing one and no endpoint is added. The Distances table has no input (`getAllByRole("textbox")` is empty inside the grid). "Clear Overrides" removes these rows and re-blocks the solve.
+
+### 8.4 Fetch on Run Optimizer (R-11)
+
+**Where it lives: the client, not the solve route (decision).** `POST /scenarios/{id}/solve` keeps its contract (202 with a job id, a quick enqueue under the scenario row lock) and stays ORS-free; it still blocks with the Road precheck as the backstop for any direct API caller. Orchestrating in the studio, with the same fetch endpoint, keeps one fetch path with one set of guards (lock, cooldown, log), lets the UI show progress and the unroutable form, avoids a solve request that can run up to 120 s, and cannot put a third-party call into job execution. The rejected alternative (the solve route fetching before enqueue) would make one endpoint both a fast enqueue and a two-minute fetch, mix two error vocabularies, and still need the client to render the unroutable list.
+
+Flow, in `runOptimizer` after the autosave flush and only when the saved `distanceMethod` is `road` (and not browsing history): (1) call `POST /scenarios/{id}/road-distances` (cheap when nothing is missing: the server answers zero counts without ORS, a key or the cooldown); (2) if it returns `unroutablePairs` non-empty, STOP: release the in-flight lock, return the phase to idle, open the Distances tab (Super: its Distances tab) with the `UnroutablePairsForm` and the message of §8.2; no job is enqueued; (3) if it returns `remaining > 0` (cap or deadline), STOP with "Fetched N, M remaining. Run again to continue."; (4) on a typed error show its sentence and STOP: unavailable ("Road distances are not set up on this server yet"), quota, cooldown wait, busy, failed (none enqueues a job); (5) otherwise enqueue the solve exactly as today. Saving overrides in the form and pressing Run again follows the same path and now proceeds. The Run button is not disabled by the missing-road precheck (the 6 models never disable on precheck; Super's QFX-3 rule skips errors marked `road: true`, §7.3).
+
+**Quota (R-8).** Run only ever fetches missing REQUIRED pairs (and, once a blocking need exists, the rest of the matrix up to the work cap, §6.2), so a student who changes nothing costs zero ORS requests; a student who adds one entity costs one batch.
 
 ## 9. Per-model Road surface
 
@@ -326,7 +358,7 @@ Privacy sentence (one, in the dialog, `data-testid="road-privacy"`): "This sends
 
 ## 11. Deploy prerequisites
 
-1. **Schema push before the deploy** (`docs/ops/schema-push-before-deploy.md`; the range touches `lib/db/src/schema/`). Two NEW tables and one FK to `users`; no existing table changes, so the PWR outage class (a `select()` enumerating a missing column) cannot occur, but the push is still mandatory first. Use the runbook's additive alternative (dump DDL from a local `nos_dev` that `drizzle-kit push` built, strip psql meta-commands and `SET transaction_timeout`, dry-run on a scratch database, apply with `render psql`, compare object/column/index/FK counts). It happens BEFORE the PR merge, because the merge deploys `nos-api` (the webhook has fired on every push since 2026-12-24).
+1. **Schema push before the deploy** (`docs/ops/schema-push-before-deploy.md`; the range touches `lib/db/src/schema/`). Three NEW tables and two FKs to `users` (cascade on the cooldown row, set-null on the log); no existing table changes, so the PWR outage class (a `select()` enumerating a missing column) cannot occur, but the push is still mandatory first. Use the runbook's additive alternative (dump DDL from a local `nos_dev` that `drizzle-kit push` built, strip psql meta-commands and `SET transaction_timeout`, dry-run on a scratch database, apply with `render psql`, compare object/column/index/FK counts). It happens BEFORE the PR merge, because the merge deploys `nos-api` (the webhook has fired on every push since 2026-12-24).
 2. **Empty solve queue** at the moment of the merge (`SELECT status, count(*) FROM solve_jobs WHERE status IN ('queued','running') GROUP BY status;` returns no rows) so no pre-change job straddles the swap, PLUS the drain protocol of §7.4: Road is not exercised until the previous `nos-api` deploy is confirmed deactivated (V0), because an old worker cannot parse a `road` snapshot. The queue check alone is not the protocol. `SOLVER_CONTRACT_IDENTITY` and `RECOVERY_CONTRACT_IDENTITY` hash `solve.py`, `cbc_termination.py`, `resultEnvelope.ts` and `solverProcessMessage.ts` (`jobRunner.ts:84-110`); this bundle edits none of them, and the MUX-9 pin test stays green.
 3. **`ORS_API_KEY`** is set on `nos-api` (R-6) and applies when the deploy restarts the service. `ORS_BASE_URL` stays unset (default). `render.yaml` gets a comment only; `deploy:preflight` should report no new env var.
 3b. **API/Studio skew needs no gate** (RS-8): the Studio shows Road only when the live API advertises `supportsRoadDistances`, so either service may deploy first or alone. ROAD-4 includes the test.
@@ -347,7 +379,7 @@ For each fetch Fn below: (1) run `pnpm --filter api-server exec tsx ./src/script
 | V4 | owner | Warm-up F2 to F6, one default scenario per remaining base network, in this order: `p-median-brazil` (625, one batch), `transport-coal` (60), `two-echelon-jade-us` (2,600), `p-median-us` (5,200: its first batch is 26 x 134 = 3,484 routes, the largest this bundle sends, so this is the one step that tests the per-request pair limit), `max-coverage-us` (5,200; fewer new rows if it shares coordinates). Wait out the 30 s cooldown between fetches. After each, V3's checks on that fetch's keys. | each AFTER-set is complete or every missing key is a recorded unroutable |
 | V5 | owner and agent | **Warm-up gate.** List every key in F1..F6 with `miles IS NULL` (unroutable BASE pairs), by exact keys. If there are none: Road is ready; the owner may tell students. If there are any: STOP, report them to the owner BEFORE students are told Road exists; contingent task ROAD-C (§16) is the fix. | owner decision recorded |
 | V6 | owner | One Road solve on `p-median-brazil` against a Haversine duplicate: Road objective above Haversine by a factor between 1.1 and 1.7. | in range |
-| V7 | agent | Render logs for `nos-api` around the fetch times show no ORS key and no response body. Record: outcomes, pair counts, unroutable counts, elapsed seconds, the real request count against `plannedRequests` (and the daily total used, against the verified 500/day), and the measured max pairs per request. | clean |
+| V7 | agent | Render logs for `nos-api` around the fetch times show no ORS key and no response body. Record: outcomes, pair counts, unroutable counts, elapsed seconds, the real request count against `plannedRequests` (and the daily total used, against the verified 500/day), and the measured max pairs per request. The warm-up requests also show in the admin Road quota tab (§17); record that day's total next to the SQL-derived count. | clean |
 
 **Unit ratio (read-only, restricted to the fetch's keys):**
 ```sql
@@ -376,7 +408,7 @@ A median near 1.6 times what is expected (or near 0.62) means a km/mi mix-up.
 **Rollback path.**
 1. **Kill switch (seconds to minutes):** the owner removes `ORS_API_KEY` from `nos-api` (a live env change that restarts the service). Fetch answers 503; Textbook and Haversine are untouched; cached Road solves still work (RS-4).
 2. **Bad cached values:** the cache is immutable by design, so a poisoned set is removed by owner-approved SQL naming EXACT keys: `DELETE FROM road_distance_cache WHERE pair_key = ANY($1)` where `$1` is `(keys-Fn.json keys) MINUS (keys present BEFORE that fetch)`, computed and printed for the owner's approval before it runs. Never a time window, never a table-wide delete. Results already solved on those numbers stay as stored; affected students re-solve.
-3. **Code rollback:** revert the PR merge on GitHub (a revert PR, which deploys). The two tables are additive and stay. The revert build cannot parse `road` snapshots, so run V0's drain check and confirm an empty queue first. Super scenarios fetched after the deploy have no legacy blob, so after a revert their Road readiness shows missing pairs until refetched; scenarios fetched before keep the blob untouched.
+3. **Code rollback:** revert the PR merge on GitHub (a revert PR, which deploys). The three tables are additive and stay. The revert build cannot parse `road` snapshots, so run V0's drain check and confirm an empty queue first. Super scenarios fetched after the deploy have no legacy blob, so after a revert their Road readiness shows missing pairs until refetched; scenarios fetched before keep the blob untouched.
 
 ## 13. Registration points
 
@@ -385,7 +417,7 @@ No new model, so most of the 18 points do not apply. The ones that do: (1) manif
 ## 14. Risks
 
 1. **R-4 unknowns** (path, header, 3,500 limit, units) are verified only after deploy (§12). Mitigations: typed errors, one batch constant, a kill switch, the smallest request first, and no ORS call anywhere on the solve path.
-2. **Shared quota exhaustion (R-8).** One student can burn the hosted daily quota for everyone (one request per batch, 30 s cooldown; a full Super fetch is up to 9 requests, about 55 per day at the verified 500/day). Levers: the work cap, the cooldown, the kill switch. **No per-user daily cap (R-10). Revisit trigger:** ORS answers 429 `road_distances_quota` in production, or more than 50% of the daily Matrix quota (250 of the verified 500 requests) is used in one day; then add the per-user cap (a counter on `road_fetch_attempt`, a schema change) in a follow-up bundle.
+2. **Shared quota exhaustion (R-8).** One student can burn the hosted daily quota for everyone (one request per batch, 30 s cooldown; a full Super fetch is up to 9 requests, about 55 per day at the verified 500/day). Fetch-on-Run adds no new quota exposure (it fetches only missing required pairs, §8.4). The admin Road-quota panel (§17) is how the trigger is watched. Levers: the work cap, the cooldown, the kill switch. **No per-user daily cap (R-10). Revisit trigger:** ORS answers 429 `road_distances_quota` in production, or more than 50% of the daily Matrix quota (250 of the verified 500 requests) is used in one day; then add the per-user cap (a counter on `road_fetch_attempt`, a schema change) in a follow-up bundle.
 3. **Unroutable pairs** in Brazil's north or Australian islands force D-18 entries, but only for pairs of the active network (R-9); reopening a facility can make new pairs required (usually already cached by the full fetch of §6.2).
 4. **Cache poisoning.** The table is immutable and shared; a wrong value lives until an owner-approved delete (§12).
 5. **Snapshot method change** is new-writes-old-reads unsafe for the old instance's drain window (§7.4); fail-safe, drained by protocol, residual window stated.
@@ -410,6 +442,30 @@ Codex adversarial review of this spec and plan (2026-12-30). Each claim was chec
 | CX-R5 (medium) | API and Studio deploy independently; Road may show without an endpoint | **Partly correct.** The Studio reads capabilities from the live API (`GET /api/models`, `Workspace.tsx:1593`), so a new Studio cannot show Road against an old API. The reverse skew (new API, old Studio) WAS a real defect of the first draft, because it widened `distanceMethods`, which an old Studio would render as an unlabeled option. Fixed by not touching `distanceMethods` and advertising Road through the separate `supportsRoadDistances` that only the new Studio reads. | RS-8; §8.1; §11 item 3b; plan ROAD-4 (a) and the global constraint "capability handshake" |
 
 **ROAD-C (contingent, NOT built unless the V5 warm-up gate finds unroutable BASE pairs; R-7).** A shared base-pair override: a value for a named base pair that applies to every scenario of the model and to every student, entered once by the owner, instead of D-18's per-scenario entry. Candidate shapes to decide with the owner only if triggered: rows in `road_distance_cache` written by an owner-approved script with a distinguishable provenance, or a checked-in data file merged by the resolver. It would need its own spec section and plan task; nothing here pre-builds it.
+
+## 17. Admin road-usage metric (R-12)
+
+**Purpose:** watch the shared hosted quota (verified 500 Matrix requests/day and 40/minute) so the Q-2 revisit trigger (R-10: a quota 429 in production, or more than 250 of 500 requests in a day) is visible without reading logs.
+
+**Data.** `road_fetch_log` (§5.1), written by the fetch route (§6.2 step 8). Quota truth counts EVERY role (admin warm-up requests spend the same quota); per-student figures follow the admin dashboard's role switch.
+
+**Endpoint.** `GET /admin/road/usage?from=&to=&includeAdmins=` (`operationId: getAdminRoadUsage`, tag Admin), mounted on the existing gated `admin` router (`routes/admin.ts`, `requireAdmin`: every non-admin caller, signed out or not, gets 404; unknown admin paths keep the JSON 404), `parseAdminRange(query, undefined, { allowModel: false })` (Chicago days, at most 90, not in the future), never the generated `*QueryParams` (the file's standing warning). Response `AdminRoadUsage` (Zod-parsed before sending, like its neighbours):
+
+```yaml
+AdminRoadUsage:
+  required: [dailyLimit, reviewThreshold, days, totals, topStudents]
+  dailyLimit: integer          # 500 (ORS_DAILY_REQUEST_LIMIT constant, verified owner dashboard 2026-12-30)
+  reviewThreshold: integer     # 250 (R-10 revisit trigger)
+  days: [{ date, requests, fetches, pairs, unroutable, quota, failed, cooldown, busy }]   # one row per Chicago day, zeros included, ALL roles
+  totals: { requests, fetches, pairs, unroutable, quota, failed, cooldown, busy, peakDayRequests }
+  topStudents: [{ label, fetches, requests, pairs, unroutable }]    # at most 10, by requests; role-filtered by includeAdmins
+```
+
+**No PII.** The admin dashboard shows only aggregates and WatBot message text; it shows no user id, name or email anywhere (checked: `adminMetrics.ts`, `adminFlagged.ts`, `adminCellQuestions.ts` select counts and text, not identities). `topStudents` therefore carries only a rank label ("Student 1", "Student 2", ...) assigned in that response, never a user id or any account field; the labels are not stable across requests.
+
+**Panel.** A fifth tab, "Road quota" (`TABS`, `AdminDashboard.tsx`), built from the existing components: `Tiles` (requests today against 500 with the 250 marker; period peak day; quota 429s; unroutable pairs found), `LineCard` or `BarListCard` for requests per day with a 250 reference and a 500 reference, a `DataTable` of the days, a `BarListCard` for top students, and `AttentionStrip` entries when any day reaches 250 or any `quota` outcome exists in the range. Day boundaries are Chicago calendar days like every admin metric; the ORS quota reset time is UNVERIFIED (the panel's caption says "approximate: ORS may reset at a different hour").
+
+**Retention.** Append-only, no purge job. Volume is bounded by the quota itself (a fetch spends at least one request, so at most about 500 rows/day plus our own cooldown/busy refusals); the table stays small for years. Revisit at about one million rows, with a pruning migration written then. The row holds no coordinates and no scenario id; `user_id` is a random id nulled when the account is deleted.
 
 ## Appendix A. Corrected pointers (every pointer in the 2026-12-28 Push 2 text, checked on `18054c07`)
 
@@ -459,3 +515,4 @@ Codex adversarial review of this spec and plan (2026-12-30). Each claim was chec
 7. `road_distances_unroutable` is no longer thrown by the fetcher (a null pair is stored).
 8. (CX-R1..R5, R-7, R-8) Gold override shape corrected to flat; `distanceMethods` is not widened (Road rides `supportsRoadDistances`); rolling-deploy protocol instead of a queue check; verification and rollback by exact key sets; warm-up and quota decisions recorded.
 9. (R-9, R-10) Required pairs are the active network, not the full matrix (RS-1, §7.1); the fetch pulls blocking pairs first and then the rest of the matrix; no per-user daily cap, with a revisit trigger.
+10. (R-11, R-12) `RoadFetchResult.unroutablePairs`; fetch on Run is orchestrated by the studio (§8.4); `PrecheckError.road`; a third table `road_fetch_log` (nullable user id, SET NULL) and the admin road-usage endpoint and panel (§17, ROAD-5).
