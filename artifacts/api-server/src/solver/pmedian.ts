@@ -7,7 +7,7 @@ import type { DeliveryInputs } from "../validation/inputs/delivery.js";
 import type { SuperInputs } from "../validation/inputs/superInputs.js";
 import { validRoadPairs } from "../services/superRoad.js";
 import { getManifest } from "../registry/modelRegistry.js";
-import type { DistanceMethod, ResolvedPair } from "../services/distanceMethod.js";
+import type { DistanceMethod, PairRef, ResolvedPair } from "../services/distanceMethod.js";
 
 export type SolveInput =
   | { modelId: "p-median-us" | "p-median-brazil"; inputs: PMedianInputs }
@@ -23,7 +23,14 @@ export type SolveInput =
 // stored input_snapshot, buildPayload, the cache-hit path and recovery all take
 // this exact value and none recomputes the overlay. `resolved` is null for
 // Textbook (no overlay) and for every model without a distance method.
-export interface ResolvedOverlay { method: DistanceMethod; pairs: ResolvedPair[]; digest: string }
+export interface ResolvedOverlay {
+  method: DistanceMethod; pairs: ResolvedPair[]; digest: string;
+  /** road only: max(fetched_at) over `pairs`, ISO. */
+  roadFetchedAt?: string;
+  /** road only: REQUIRED pairs not cached and not overridden / cached as "no route" and not overridden. */
+  missing?: PairRef[];
+  unroutable?: PairRef[];
+}
 export type ResolvedSolveInput = SolveInput & { resolved: ResolvedOverlay | null };
 
 // Lays the resolved overlay over a model's override channel. Saved rows a

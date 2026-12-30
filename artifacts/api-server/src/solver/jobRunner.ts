@@ -283,15 +283,19 @@ function buildValidatedInputSnapshot(input: ResolvedSolveInput): Record<string, 
   return { modelId: input.modelId, inputs: validation.data, resolved: input.resolved };
 }
 
+const pairRefSchema = z.object({
+  fromId: z.string(),
+  toId: z.string(),
+  leg: z.enum(["plant_to_warehouse", "warehouse_to_customer", "mine_to_refinery", "refinery_to_customer"]).optional(),
+});
+
 const ResolvedOverlaySchema = z.object({
-  method: z.enum(["textbook", "haversine"]),
-  pairs: z.array(z.object({
-    fromId: z.string(),
-    toId: z.string(),
-    leg: z.enum(["plant_to_warehouse", "warehouse_to_customer", "mine_to_refinery", "refinery_to_customer"]).optional(),
-    distance: z.number(),
-  })),
+  method: z.enum(["textbook", "haversine", "road"]),
+  pairs: z.array(pairRefSchema.extend({ distance: z.number() })),
   digest: z.string(),
+  roadFetchedAt: z.string().optional(),
+  missing: z.array(pairRefSchema).optional(),
+  unroutable: z.array(pairRefSchema).optional(),
 });
 
 // A2 — the inverse of buildValidatedInputSnapshot: reconstructs a
@@ -1912,7 +1916,7 @@ async function runJob(
     // MUX-R1 (L1): only models that offer a method are stamped.
     const offersMethods = !!getManifest(input.modelId)?.capabilities.distanceMethods;
     const envelope = offersMethods
-      ? { ...outcome.envelope, details: { ...outcome.envelope.details, distanceMethod: input.resolved?.method ?? "textbook" } }
+      ? { ...outcome.envelope, details: { ...outcome.envelope.details, distanceMethod: input.resolved?.method ?? "textbook", ...(input.resolved?.roadFetchedAt ? { roadFetchedAt: input.resolved.roadFetchedAt } : {}) } }
       : outcome.envelope;
     const legacy = toLegacyStoredResult(envelope);
     if (isOutcomeCacheable(legacy.status, v2Enabled)) {

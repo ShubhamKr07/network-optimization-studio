@@ -1,7 +1,8 @@
 import { db, pool, roadDistanceCacheTable } from "@workspace/db";
 
 // ROAD — the shared road-distance cache (spec §5). One producer of `pair_key`, immutable rows.
-export { ROAD_PROFILE, pairKey, type Coord } from "./roadPairKey.js";
+import { ROAD_PROFILE, pairKey, type Coord } from "./roadPairKey.js";
+export { ROAD_PROFILE, pairKey, type Coord };
 
 export interface RoadCacheEntry { miles: number | null; fetchedAt: Date }
 
@@ -16,6 +17,9 @@ export async function lookupRoad(keys: string[]): Promise<Map<string, RoadCacheE
   }
   return out;
 }
+
+/** Cache rows for the given pairs, keyed by `pairKey` (the one lookup the resolver and the distance table share). */
+export const lookupRoadPairs = (pairs: { from: Coord; to: Coord }[]) => lookupRoad([...new Set(pairs.map((p) => pairKey(p.from, p.to)))]);
 
 /** Insert-only (ON CONFLICT DO NOTHING): the first stored value for a key is final. Returns rows actually inserted. */
 export async function storeRoad(rows: { key: string; miles: number | null }[], fetchedAt?: Date): Promise<number> {

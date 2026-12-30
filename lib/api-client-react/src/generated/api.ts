@@ -1294,7 +1294,7 @@ export const getGetScenarioDistanceTableUrl = (scenarioId: number,
 }
 
 /**
- * Read-only and owner-scoped (a non-owned scenario is 404, never 403). `method` defaults to the scenario's own inputs.distanceMethod, else textbook. 422 when the model's capabilities.distanceMethods omits the method (delivery-teaching-us, super-model).
+ * Read-only and owner-scoped (a non-owned scenario is 404, never 403). `method` defaults to the scenario's own inputs.distanceMethod, else textbook. 422 when the model's capabilities.distanceMethods omits the method (delivery-teaching-us, super-model); `road` is accepted only when the model's capabilities.supportsRoadDistances is true.
  * @summary The distances a method gives every pair of this scenario (MUX-9) — base plus added entities; saved non-estimated overrides win
  */
 export const getScenarioDistanceTable = async (scenarioId: number,

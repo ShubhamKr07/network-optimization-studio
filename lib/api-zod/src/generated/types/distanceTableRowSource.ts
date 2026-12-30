@@ -12,6 +12,8 @@ export type DistanceTableRowSource = typeof DistanceTableRowSource[keyof typeof 
 export const DistanceTableRowSource = {
   textbook: 'textbook',
   haversine: 'haversine',
+  road: 'road',
   override: 'override',
+  entered: 'entered',
   estimated: 'estimated',
 } as const;

@@ -58,6 +58,8 @@ export * from './distanceTable';
 export * from './distanceTableRow';
 export * from './distanceTableRowLeg';
 export * from './distanceTableRowSource';
+export * from './distanceTableUnroutableItem';
+export * from './distanceTableUnroutableItemLeg';
 export * from './edge';
 export * from './edgeLeg';
 export * from './errorEnvelope';

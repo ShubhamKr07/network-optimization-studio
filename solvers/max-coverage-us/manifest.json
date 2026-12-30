@@ -33,7 +33,7 @@
       "maxDistMi": { "type": "number", "exclusiveMinimum": 0 },
       "avgServiceDistCapMi": { "type": "number", "exclusiveMinimum": 0 },
       "coverageFloorDemand": { "type": "integer", "minimum": 0 },
-      "distanceMethod": { "type": "string", "enum": ["textbook", "haversine"] },
+      "distanceMethod": { "type": "string", "enum": ["textbook", "haversine", "road"] },
       "gap": { "type": "number", "minimum": 0 },
       "timeLimitSec": { "type": "integer", "minimum": 1 },
       "capacityMode": { "type": "string", "enum": ["none"] },

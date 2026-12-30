@@ -241,9 +241,10 @@ describe("(g,h,j) through the real routes", () => {
     expect(parsed.missing).toBe(0);
 
     expect((await request(app).get(`/api/scenarios/${id}/distance-table`).set("Cookie", other)).status).toBe(404); // never 403
-    expect((await request(app).get(`/api/scenarios/${id}/distance-table`).query({ method: "road" }).set("Cookie", cookie)).status).toBe(422);
+    expect((await request(app).get(`/api/scenarios/${id}/distance-table`).query({ method: "road" }).set("Cookie", cookie)).status).toBe(200); // ROAD-2: the six accept road
     const delivery = await create("delivery-teaching-us", { p: 3, distanceBands: [400, 800, 1200, 1600], gap: 0, timeLimitSec: 120, costAdjustEnabled: false, distanceThreshold: 800, costPerMile: 1, costPerMileOver: 10, laneCostOverrides: [], warehouseOverrides: [], customerOverrides: [] });
     expect((await request(app).get(`/api/scenarios/${delivery}/distance-table`).set("Cookie", cookie)).status).toBe(422);
+    expect((await request(app).get(`/api/scenarios/${delivery}/distance-table`).query({ method: "road" }).set("Cookie", cookie)).status).toBe(422); // no supportsRoadDistances
   });
 
   it("reference-distances?method= : default is today's body; haversine is the same pair set; an unsupported method is 422", async () => {

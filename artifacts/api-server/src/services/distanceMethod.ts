@@ -6,6 +6,10 @@ import { JADE_PLANTS, JADE_WAREHOUSES, JADE_CUSTOMERS } from "../data/jadeDatase
 import { MAX_COVERAGE_WAREHOUSES, MAX_COVERAGE_CUSTOMERS } from "../data/maxCoverageDataset.js";
 import { getReferenceDistances } from "../data/referenceDistances.js";
 import { haversineMiles } from "./autoDistance.js";
+import { requiredRoadPairs, savedOverrideKeys } from "./activeNetwork.js";
+import { pairKey } from "./roadPairKey.js";
+import type { RoadCacheEntry } from "./roadCache.js";
+import type { ResolvedOverlay } from "../solver/pmedian.js";
 
 // MUX-9 (S-2, S-3) — turns a scenario's `distanceMethod` into a FULL pair
 // overlay the server hands the solver through the override channel each payload
@@ -13,10 +17,9 @@ import { haversineMiles } from "./autoDistance.js";
 // services/solveInputResolver.ts calls `resolveOverlay`: the solve path must
 // resolve exactly once (Codex CX-1).
 //
-// ponytail: Road is MUX-11. `DistanceMethod` and `resolveOverlay` grow that case
-// then; nothing here pre-builds its cache lookup.
+// ROAD-2: Road reads the shared cache through the lookup map the resolver passes in; this module never touches the DB.
 
-export type DistanceMethod = "textbook" | "haversine";
+export type DistanceMethod = "textbook" | "haversine" | "road";
 export type PairLeg = "plant_to_warehouse" | "warehouse_to_customer" | "mine_to_refinery" | "refinery_to_customer";
 export interface PairRef { fromId: string; toId: string; leg?: PairLeg }
 export interface ResolvedPair extends PairRef { distance: number }
@@ -90,8 +93,29 @@ function digestOf(pairs: ResolvedPair[]): string {
   return crypto.createHash("sha256").update(JSON.stringify(rows)).digest("hex");
 }
 
-export function resolveOverlay(modelId: string, inputs: Inputs): { method: DistanceMethod; pairs: ResolvedPair[]; digest: string } {
+const refOf = (p: { from: Pt; to: Pt; leg?: PairLeg }): PairRef => ({ fromId: p.from.id, toId: p.to.id, ...(p.leg ? { leg: p.leg } : {}) });
+
+// Road: the REQUIRED (active-network) pairs only, never the cache's other rows, so the digest names exactly the numbers
+// the solve used (spec §7.4). Saved non-estimated overrides cover a pair (they win in `withOverlay`), so it is in no list.
+function roadOverlay(modelId: string, inputs: Inputs, road: Map<string, RoadCacheEntry>): ResolvedOverlay {
+  const covered = savedOverrideKeys(inputs);
+  const pairs: ResolvedPair[] = [];
+  const missing: PairRef[] = [];
+  const unroutable: PairRef[] = [];
+  let latest = 0;
+  for (const p of requiredRoadPairs(modelId, inputs)) {
+    if (covered.has(p.from.id + "|" + p.to.id)) continue;
+    const hit = road.get(pairKey(p.from, p.to));
+    if (!hit) missing.push(refOf(p));
+    else if (hit.miles === null) unroutable.push(refOf(p));
+    else { pairs.push({ ...refOf(p), distance: hit.miles }); latest = Math.max(latest, hit.fetchedAt.getTime()); }
+  }
+  return { method: "road", pairs, digest: digestOf(pairs), ...(pairs.length ? { roadFetchedAt: new Date(latest).toISOString() } : {}), missing, unroutable };
+}
+
+export function resolveOverlay(modelId: string, inputs: Inputs, road: Map<string, RoadCacheEntry> = new Map()): ResolvedOverlay {
   const method = (inputs as { distanceMethod?: DistanceMethod }).distanceMethod ?? "textbook";
+  if (method === "road") return roadOverlay(modelId, inputs, road);
   const pairs = method === "haversine" ? haversinePairs(modelId, inputs) : [];
   return { method, pairs, digest: digestOf(pairs) };
 }
@@ -101,14 +125,27 @@ export function baseHaversinePairs(modelId: string): ResolvedPair[] {
   return haversinePairs(modelId, {});
 }
 
-export interface DistanceTableRow extends PairRef { distance: number | null; source: "textbook" | "haversine" | "override" | "estimated" }
+export interface DistanceTableRow extends PairRef { distance: number | null; source: "textbook" | "haversine" | "road" | "override" | "entered" | "estimated" }
 
 type SavedRow = PairRef & { distance?: number; cost?: number; estimated?: boolean };
 
-/** GET /scenarios/:id/distance-table — the numbers the chosen method gives each pair (saved non-estimated overrides win). */
-export function buildDistanceTable(modelId: string, inputs: Inputs, method: DistanceMethod): { pairs: DistanceTableRow[]; missing: number } {
+/** GET /scenarios/:id/distance-table — the numbers the chosen method gives each pair (saved non-estimated overrides win).
+ *  Road: `road` is the cache lookup for the full matrix; `missing`/`unroutable` count only REQUIRED pairs (spec §7.6). */
+export function buildDistanceTable(modelId: string, inputs: Inputs, method: DistanceMethod, road: Map<string, RoadCacheEntry> = new Map()): { pairs: DistanceTableRow[]; missing: number; unroutable?: PairRef[] } {
   const i = inputs as { distanceOverrides?: SavedRow[]; laneCostOverrides?: SavedRow[] };
   const saved = new Map((i.distanceOverrides ?? i.laneCostOverrides ?? []).map((r) => [r.fromId + "|" + r.toId, r]));
+  if (method === "road") {
+    const hit = (p: { from: Pt; to: Pt }) => road.get(pairKey(p.from, p.to));
+    const rows = enumerateRoadPairs(modelId, inputs).map((p): DistanceTableRow => {
+      const row = saved.get(p.from.id + "|" + p.to.id);
+      const h = hit(p);
+      if (row && !row.estimated) return { ...refOf(p), distance: row.distance ?? row.cost ?? null, source: h && h.miles === null ? "entered" : "override" };
+      return { ...refOf(p), distance: h?.miles ?? null, source: "road" };
+    });
+    // The overlay is the one authority for "required, uncovered, missing or unroutable" (never a second copy of the rules).
+    const o = roadOverlay(modelId, inputs, road);
+    return { pairs: rows, missing: o.missing!.length, unroutable: o.unroutable! };
+  }
   const base = new Map((getReferenceDistances(modelId)?.pairs ?? []).map((p) => [p.fromId + "|" + p.toId, p.distance]));
   const hav = method === "haversine" ? new Map(haversinePairs(modelId, inputs).map((p) => [p.fromId + "|" + p.toId, p.distance])) : null;
   const pairs = enumeratePairs(modelId, inputs).map((p): DistanceTableRow => {

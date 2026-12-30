@@ -90,7 +90,9 @@ export interface DistanceMethodProps {
 export const SOURCE_LABELS: Record<DistanceTableRow["source"], DistanceSource> = {
   textbook: "Textbook",
   haversine: "Haversine",
+  road: "Road",
   override: "Imported override",
+  entered: "Entered override",
   estimated: "Estimated",
 };
 

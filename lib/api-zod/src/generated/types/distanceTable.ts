@@ -6,9 +6,12 @@
  * OpenAPI spec version: 0.1.0
  */
 import type { DistanceTableRow } from './distanceTableRow';
+import type { DistanceTableUnroutableItem } from './distanceTableUnroutableItem';
 
 export interface DistanceTable {
   pairs: DistanceTableRow[];
   /** @minimum 0 */
   missing: number;
+  /** Road only (present, possibly empty). REQUIRED pairs the cache records as no route and no saved override covers. */
+  unroutable?: DistanceTableUnroutableItem[];
 }

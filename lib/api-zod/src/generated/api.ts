@@ -295,7 +295,7 @@ export const ListScenariosResponseItem = zod.object({
 }),
   "details": zod.object({
 
-}).passthrough().describe('Model-specific extras opaque to this contract — e.g. p-median\'s openWarehouseIds\/assignments, transport\'s per-shipment flowFraction. MUX-9 — every solve stamps `distanceMethod` (\"textbook\" or \"haversine\") here, the method that solve ACTUALLY used; Compare and Solver details read this stamp, never the scenario\'s current inputs. A result cached before MUX-9 has no stamp (read as textbook).'),
+}).passthrough().describe('Model-specific extras opaque to this contract — e.g. p-median\'s openWarehouseIds\/assignments, transport\'s per-shipment flowFraction. MUX-9 — every solve stamps `distanceMethod` (\"textbook\", \"haversine\" or \"road\") here, the method that solve ACTUALLY used (road also stamps `roadFetchedAt`, an ISO time); Compare and Solver details read this stamp, never the scenario\'s current inputs. A result cached before MUX-9 has no stamp (read as textbook).'),
   "solverUsed": zod.string(),
   "infeasibilityReason": zod.string().nullable(),
   "reused": zod.boolean().optional().describe('True only when this result was served from the result cache (a prior identical solve was reused); `runTimeSec` is then the ORIGINAL solve\'s time. Absent means a fresh solve (and every row stored before this field existed).')
@@ -387,7 +387,7 @@ export const GetScenarioResponse = zod.object({
 }),
   "details": zod.object({
 
-}).passthrough().describe('Model-specific extras opaque to this contract — e.g. p-median\'s openWarehouseIds\/assignments, transport\'s per-shipment flowFraction. MUX-9 — every solve stamps `distanceMethod` (\"textbook\" or \"haversine\") here, the method that solve ACTUALLY used; Compare and Solver details read this stamp, never the scenario\'s current inputs. A result cached before MUX-9 has no stamp (read as textbook).'),
+}).passthrough().describe('Model-specific extras opaque to this contract — e.g. p-median\'s openWarehouseIds\/assignments, transport\'s per-shipment flowFraction. MUX-9 — every solve stamps `distanceMethod` (\"textbook\", \"haversine\" or \"road\") here, the method that solve ACTUALLY used (road also stamps `roadFetchedAt`, an ISO time); Compare and Solver details read this stamp, never the scenario\'s current inputs. A result cached before MUX-9 has no stamp (read as textbook).'),
   "solverUsed": zod.string(),
   "infeasibilityReason": zod.string().nullable(),
   "reused": zod.boolean().optional().describe('True only when this result was served from the result cache (a prior identical solve was reused); `runTimeSec` is then the ORIGINAL solve\'s time. Absent means a fresh solve (and every row stored before this field existed).')
@@ -473,7 +473,7 @@ export const UpdateScenarioResponse = zod.object({
 }),
   "details": zod.object({
 
-}).passthrough().describe('Model-specific extras opaque to this contract — e.g. p-median\'s openWarehouseIds\/assignments, transport\'s per-shipment flowFraction. MUX-9 — every solve stamps `distanceMethod` (\"textbook\" or \"haversine\") here, the method that solve ACTUALLY used; Compare and Solver details read this stamp, never the scenario\'s current inputs. A result cached before MUX-9 has no stamp (read as textbook).'),
+}).passthrough().describe('Model-specific extras opaque to this contract — e.g. p-median\'s openWarehouseIds\/assignments, transport\'s per-shipment flowFraction. MUX-9 — every solve stamps `distanceMethod` (\"textbook\", \"haversine\" or \"road\") here, the method that solve ACTUALLY used (road also stamps `roadFetchedAt`, an ISO time); Compare and Solver details read this stamp, never the scenario\'s current inputs. A result cached before MUX-9 has no stamp (read as textbook).'),
   "solverUsed": zod.string(),
   "infeasibilityReason": zod.string().nullable(),
   "reused": zod.boolean().optional().describe('True only when this result was served from the result cache (a prior identical solve was reused); `runTimeSec` is then the ORIGINAL solve\'s time. Absent means a fresh solve (and every row stored before this field existed).')
@@ -536,13 +536,14 @@ export const PrecheckScenarioResponse = zod.object({
   "ok": zod.boolean(),
   "errors": zod.array(zod.object({
   "code": zod.enum(['completeness', 'id_collision', 'reference_integrity', 'p_range', 'capacity', 'zero_demand', 'no_feasible_route', 'objective_required', 'coefficient_range', 'avg_distance_cap_infeasible']),
-  "message": zod.string()
+  "message": zod.string(),
+  "road": zod.boolean().optional().describe('True for road-distance readiness errors the studio resolves by fetching.')
 }).describe('One structured, specific precheck finding (SCN v0.3 Phase B, B2.1) — e.g. \"WH-09 missing distances to 4 customers, C-12, C-15, C-88, C-142\".'))
 }).describe('Result of the semantic precheck against a scenario\'s addedWarehouses\/addedCustomers\/distanceOverrides fields (B1.1). Also the shape of the extra `errors` field on the solve route\'s 422 when the same precheck fails before enqueue.')
 
 
 /**
- * Read-only and owner-scoped (a non-owned scenario is 404, never 403). `method` defaults to the scenario's own inputs.distanceMethod, else textbook. 422 when the model's capabilities.distanceMethods omits the method (delivery-teaching-us, super-model).
+ * Read-only and owner-scoped (a non-owned scenario is 404, never 403). `method` defaults to the scenario's own inputs.distanceMethod, else textbook. 422 when the model's capabilities.distanceMethods omits the method (delivery-teaching-us, super-model); `road` is accepted only when the model's capabilities.supportsRoadDistances is true.
  * @summary The distances a method gives every pair of this scenario (MUX-9) — base plus added entities; saved non-estimated overrides win
  */
 export const GetScenarioDistanceTableParams = zod.object({
@@ -550,7 +551,7 @@ export const GetScenarioDistanceTableParams = zod.object({
 })
 
 export const GetScenarioDistanceTableQueryParams = zod.object({
-  "method": zod.enum(['textbook', 'haversine']).optional()
+  "method": zod.enum(['textbook', 'haversine', 'road']).optional()
 })
 
 export const getScenarioDistanceTableResponseMissingMin = 0;
@@ -563,9 +564,14 @@ export const GetScenarioDistanceTableResponse = zod.object({
   "toId": zod.string(),
   "leg": zod.enum(['plant_to_warehouse', 'warehouse_to_customer', 'mine_to_refinery', 'refinery_to_customer']).optional(),
   "distance": zod.number().nullable(),
-  "source": zod.enum(['textbook', 'haversine', 'override', 'estimated'])
+  "source": zod.enum(['textbook', 'haversine', 'road', 'override', 'entered', 'estimated'])
 }).describe('One pair of a scenario\'s distance table. `distance` is null (and counted in `missing`) when the method has no number for the pair.')),
-  "missing": zod.number().min(getScenarioDistanceTableResponseMissingMin)
+  "missing": zod.number().min(getScenarioDistanceTableResponseMissingMin),
+  "unroutable": zod.array(zod.object({
+  "fromId": zod.string(),
+  "toId": zod.string(),
+  "leg": zod.enum(['plant_to_warehouse', 'warehouse_to_customer', 'mine_to_refinery', 'refinery_to_customer']).optional()
+})).optional().describe('Road only (present, possibly empty). REQUIRED pairs the cache records as no route and no saved override covers.')
 })
 
 
@@ -643,7 +649,7 @@ export const ImportScenarioNetworkResponse = zod.object({
 }),
   "details": zod.object({
 
-}).passthrough().describe('Model-specific extras opaque to this contract — e.g. p-median\'s openWarehouseIds\/assignments, transport\'s per-shipment flowFraction. MUX-9 — every solve stamps `distanceMethod` (\"textbook\" or \"haversine\") here, the method that solve ACTUALLY used; Compare and Solver details read this stamp, never the scenario\'s current inputs. A result cached before MUX-9 has no stamp (read as textbook).'),
+}).passthrough().describe('Model-specific extras opaque to this contract — e.g. p-median\'s openWarehouseIds\/assignments, transport\'s per-shipment flowFraction. MUX-9 — every solve stamps `distanceMethod` (\"textbook\", \"haversine\" or \"road\") here, the method that solve ACTUALLY used (road also stamps `roadFetchedAt`, an ISO time); Compare and Solver details read this stamp, never the scenario\'s current inputs. A result cached before MUX-9 has no stamp (read as textbook).'),
   "solverUsed": zod.string(),
   "infeasibilityReason": zod.string().nullable(),
   "reused": zod.boolean().optional().describe('True only when this result was served from the result cache (a prior identical solve was reused); `runTimeSec` is then the ORIGINAL solve\'s time. Absent means a fresh solve (and every row stored before this field existed).')
@@ -739,7 +745,7 @@ export const FetchScenarioRoadDistancesResponse = zod.object({
 }),
   "details": zod.object({
 
-}).passthrough().describe('Model-specific extras opaque to this contract — e.g. p-median\'s openWarehouseIds\/assignments, transport\'s per-shipment flowFraction. MUX-9 — every solve stamps `distanceMethod` (\"textbook\" or \"haversine\") here, the method that solve ACTUALLY used; Compare and Solver details read this stamp, never the scenario\'s current inputs. A result cached before MUX-9 has no stamp (read as textbook).'),
+}).passthrough().describe('Model-specific extras opaque to this contract — e.g. p-median\'s openWarehouseIds\/assignments, transport\'s per-shipment flowFraction. MUX-9 — every solve stamps `distanceMethod` (\"textbook\", \"haversine\" or \"road\") here, the method that solve ACTUALLY used (road also stamps `roadFetchedAt`, an ISO time); Compare and Solver details read this stamp, never the scenario\'s current inputs. A result cached before MUX-9 has no stamp (read as textbook).'),
   "solverUsed": zod.string(),
   "infeasibilityReason": zod.string().nullable(),
   "reused": zod.boolean().optional().describe('True only when this result was served from the result cache (a prior identical solve was reused); `runTimeSec` is then the ORIGINAL solve\'s time. Absent means a fresh solve (and every row stored before this field existed).')
@@ -927,7 +933,7 @@ export const ApplyScenarioImportResponse = zod.object({
 }),
   "details": zod.object({
 
-}).passthrough().describe('Model-specific extras opaque to this contract — e.g. p-median\'s openWarehouseIds\/assignments, transport\'s per-shipment flowFraction. MUX-9 — every solve stamps `distanceMethod` (\"textbook\" or \"haversine\") here, the method that solve ACTUALLY used; Compare and Solver details read this stamp, never the scenario\'s current inputs. A result cached before MUX-9 has no stamp (read as textbook).'),
+}).passthrough().describe('Model-specific extras opaque to this contract — e.g. p-median\'s openWarehouseIds\/assignments, transport\'s per-shipment flowFraction. MUX-9 — every solve stamps `distanceMethod` (\"textbook\", \"haversine\" or \"road\") here, the method that solve ACTUALLY used (road also stamps `roadFetchedAt`, an ISO time); Compare and Solver details read this stamp, never the scenario\'s current inputs. A result cached before MUX-9 has no stamp (read as textbook).'),
   "solverUsed": zod.string(),
   "infeasibilityReason": zod.string().nullable(),
   "reused": zod.boolean().optional().describe('True only when this result was served from the result cache (a prior identical solve was reused); `runTimeSec` is then the ORIGINAL solve\'s time. Absent means a fresh solve (and every row stored before this field existed).')
@@ -1148,7 +1154,7 @@ export const UpdateDistanceBandsResponse = zod.object({
 }),
   "details": zod.object({
 
-}).passthrough().describe('Model-specific extras opaque to this contract — e.g. p-median\'s openWarehouseIds\/assignments, transport\'s per-shipment flowFraction. MUX-9 — every solve stamps `distanceMethod` (\"textbook\" or \"haversine\") here, the method that solve ACTUALLY used; Compare and Solver details read this stamp, never the scenario\'s current inputs. A result cached before MUX-9 has no stamp (read as textbook).'),
+}).passthrough().describe('Model-specific extras opaque to this contract — e.g. p-median\'s openWarehouseIds\/assignments, transport\'s per-shipment flowFraction. MUX-9 — every solve stamps `distanceMethod` (\"textbook\", \"haversine\" or \"road\") here, the method that solve ACTUALLY used (road also stamps `roadFetchedAt`, an ISO time); Compare and Solver details read this stamp, never the scenario\'s current inputs. A result cached before MUX-9 has no stamp (read as textbook).'),
   "solverUsed": zod.string(),
   "infeasibilityReason": zod.string().nullable(),
   "reused": zod.boolean().optional().describe('True only when this result was served from the result cache (a prior identical solve was reused); `runTimeSec` is then the ORIGINAL solve\'s time. Absent means a fresh solve (and every row stored before this field existed).')
@@ -1237,7 +1243,7 @@ export const UpdateInboundDistanceBandsResponse = zod.object({
 }),
   "details": zod.object({
 
-}).passthrough().describe('Model-specific extras opaque to this contract — e.g. p-median\'s openWarehouseIds\/assignments, transport\'s per-shipment flowFraction. MUX-9 — every solve stamps `distanceMethod` (\"textbook\" or \"haversine\") here, the method that solve ACTUALLY used; Compare and Solver details read this stamp, never the scenario\'s current inputs. A result cached before MUX-9 has no stamp (read as textbook).'),
+}).passthrough().describe('Model-specific extras opaque to this contract — e.g. p-median\'s openWarehouseIds\/assignments, transport\'s per-shipment flowFraction. MUX-9 — every solve stamps `distanceMethod` (\"textbook\", \"haversine\" or \"road\") here, the method that solve ACTUALLY used (road also stamps `roadFetchedAt`, an ISO time); Compare and Solver details read this stamp, never the scenario\'s current inputs. A result cached before MUX-9 has no stamp (read as textbook).'),
   "solverUsed": zod.string(),
   "infeasibilityReason": zod.string().nullable(),
   "reused": zod.boolean().optional().describe('True only when this result was served from the result cache (a prior identical solve was reused); `runTimeSec` is then the ORIGINAL solve\'s time. Absent means a fresh solve (and every row stored before this field existed).')

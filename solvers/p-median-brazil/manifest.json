@@ -49,7 +49,7 @@
         "items": { "type": "number", "exclusiveMinimum": 0 },
         "minItems": 1
       },
-      "distanceMethod": { "type": "string", "enum": ["textbook", "haversine"] },
+      "distanceMethod": { "type": "string", "enum": ["textbook", "haversine", "road"] },
       "gap": { "type": "number", "minimum": 0 },
       "timeLimitSec": { "type": "integer", "minimum": 1 },
       "singleSource": { "type": "boolean" },

@@ -94,6 +94,8 @@ export type PrecheckErrorCode =
 export interface PrecheckError {
   code: PrecheckErrorCode;
   message: string;
+  /** ROAD: true on the two road-distance readiness errors the studio resolves by fetching. */
+  road?: boolean;
 }
 
 export interface PrecheckResult {
@@ -1575,7 +1577,23 @@ export function runNetworkEditsPrecheckForModel(
   rawInputs: Record<string, unknown>,
   resolved: ResolvedOverlay | null = null,
 ): PrecheckResult {
-  const inputs = withResolvedOverlay(modelId, rawInputs, resolved);
+  const base = precheckModel(modelId, withResolvedOverlay(modelId, rawInputs, resolved));
+  // ROAD (RS-2): the model's own completeness treats every base pair as covered by the textbook matrix, so a pair missing
+  // from the cache would pass it and solve on the textbook number. Under Road the resolver's own lists decide (already
+  // net of saved overrides and restricted to the active network).
+  if (resolved?.method !== "road") return base;
+  const errors = [...base.errors];
+  const { missing = [], unroutable = [] } = resolved;
+  if (missing.length > 0) errors.push({ code: "completeness", road: true, message: `Road distances are missing for ${missing.length} pairs. Fetch road distances first.` });
+  if (unroutable.length > 0) {
+    const named = unroutable.slice(0, 5).map((p) => `${p.fromId} to ${p.toId}`).join(", ");
+    const more = unroutable.length > 5 ? ` and ${unroutable.length - 5} more` : "";
+    errors.push({ code: "completeness", road: true, message: `No road route exists for ${unroutable.length} pairs (${named}${more}). Enter a distance for each below, or choose another method.` });
+  }
+  return { ok: errors.length === 0, errors };
+}
+
+function precheckModel(modelId: string, inputs: Record<string, unknown>): PrecheckResult {
   if (modelId === "p-median-us") {
     return precheckPMedianInputs(inputs as unknown as PMedianInputs);
   }

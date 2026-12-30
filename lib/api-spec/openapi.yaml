@@ -420,7 +420,7 @@ paths:
       operationId: getScenarioDistanceTable
       tags: [scenarios]
       summary: The distances a method gives every pair of this scenario (MUX-9) — base plus added entities; saved non-estimated overrides win
-      description: Read-only and owner-scoped (a non-owned scenario is 404, never 403). `method` defaults to the scenario's own inputs.distanceMethod, else textbook. 422 when the model's capabilities.distanceMethods omits the method (delivery-teaching-us, super-model).
+      description: Read-only and owner-scoped (a non-owned scenario is 404, never 403). `method` defaults to the scenario's own inputs.distanceMethod, else textbook. 422 when the model's capabilities.distanceMethods omits the method (delivery-teaching-us, super-model); `road` is accepted only when the model's capabilities.supportsRoadDistances is true.
       parameters:
         - name: scenarioId
           in: path
@@ -432,7 +432,7 @@ paths:
           required: false
           schema:
             type: string
-            enum: [textbook, haversine]
+            enum: [textbook, haversine, road]
       responses:
         "200":
           description: Per-pair distances
@@ -2526,7 +2526,7 @@ components:
           type: ["number", "null"]
         source:
           type: string
-          enum: [textbook, haversine, override, estimated]
+          enum: [textbook, haversine, road, override, entered, estimated]
       required: [fromId, toId, distance, source]
 
     DistanceTable:
@@ -2539,6 +2539,20 @@ components:
         missing:
           type: integer
           minimum: 0
+        unroutable:
+          type: array
+          description: "Road only (present, possibly empty). REQUIRED pairs the cache records as no route and no saved override covers."
+          items:
+            type: object
+            properties:
+              fromId:
+                type: string
+              toId:
+                type: string
+              leg:
+                type: string
+                enum: [plant_to_warehouse, warehouse_to_customer, mine_to_refinery, refinery_to_customer]
+            required: [fromId, toId]
       required: [pairs, missing]
 
     ReferenceDistances:
@@ -2810,7 +2824,7 @@ components:
           $ref: "#/components/schemas/SolveMetrics"
         details:
           type: object
-          description: Model-specific extras opaque to this contract — e.g. p-median's openWarehouseIds/assignments, transport's per-shipment flowFraction. MUX-9 — every solve stamps `distanceMethod` ("textbook" or "haversine") here, the method that solve ACTUALLY used; Compare and Solver details read this stamp, never the scenario's current inputs. A result cached before MUX-9 has no stamp (read as textbook).
+          description: Model-specific extras opaque to this contract — e.g. p-median's openWarehouseIds/assignments, transport's per-shipment flowFraction. MUX-9 — every solve stamps `distanceMethod` ("textbook", "haversine" or "road") here, the method that solve ACTUALLY used (road also stamps `roadFetchedAt`, an ISO time); Compare and Solver details read this stamp, never the scenario's current inputs. A result cached before MUX-9 has no stamp (read as textbook).
         solverUsed:
           type: string
         infeasibilityReason:
@@ -3306,6 +3320,9 @@ components:
           enum: [completeness, id_collision, reference_integrity, p_range, capacity, zero_demand, no_feasible_route, objective_required, coefficient_range, avg_distance_cap_infeasible]
         message:
           type: string
+        road:
+          type: boolean
+          description: True for road-distance readiness errors the studio resolves by fetching.
 
     PrecheckResult:
       type: object

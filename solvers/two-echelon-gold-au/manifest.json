@@ -53,7 +53,7 @@
         "minItems": 1,
         "description": "Optional inbound-leg reporting lens; absent = inbound lanes use distanceBands"
       },
-      "distanceMethod": { "type": "string", "enum": ["textbook", "haversine"] },
+      "distanceMethod": { "type": "string", "enum": ["textbook", "haversine", "road"] },
       "gap": { "type": "number", "minimum": 0 },
       "timeLimitSec": { "type": "integer", "minimum": 1 },
       "addedRefineries": {

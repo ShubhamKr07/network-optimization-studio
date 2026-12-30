@@ -808,7 +808,9 @@ export type DistanceTableRowSource = typeof DistanceTableRowSource[keyof typeof 
 export const DistanceTableRowSource = {
   textbook: 'textbook',
   haversine: 'haversine',
+  road: 'road',
   override: 'override',
+  entered: 'entered',
   estimated: 'estimated',
 } as const;
 
@@ -824,10 +826,28 @@ export interface DistanceTableRow {
   source: DistanceTableRowSource;
 }
 
+export type DistanceTableUnroutableItemLeg = typeof DistanceTableUnroutableItemLeg[keyof typeof DistanceTableUnroutableItemLeg];
+
+
+export const DistanceTableUnroutableItemLeg = {
+  plant_to_warehouse: 'plant_to_warehouse',
+  warehouse_to_customer: 'warehouse_to_customer',
+  mine_to_refinery: 'mine_to_refinery',
+  refinery_to_customer: 'refinery_to_customer',
+} as const;
+
+export type DistanceTableUnroutableItem = {
+  fromId: string;
+  toId: string;
+  leg?: DistanceTableUnroutableItemLeg;
+};
+
 export interface DistanceTable {
   pairs: DistanceTableRow[];
   /** @minimum 0 */
   missing: number;
+  /** Road only (present, possibly empty). REQUIRED pairs the cache records as no route and no saved override covers. */
+  unroutable?: DistanceTableUnroutableItem[];
 }
 
 export type ReferenceDistancesDistanceUnit = typeof ReferenceDistancesDistanceUnit[keyof typeof ReferenceDistancesDistanceUnit];
@@ -1010,7 +1030,7 @@ export const SolveResultStatus = {
 } as const;
 
 /**
- * Model-specific extras opaque to this contract — e.g. p-median's openWarehouseIds/assignments, transport's per-shipment flowFraction. MUX-9 — every solve stamps `distanceMethod` ("textbook" or "haversine") here, the method that solve ACTUALLY used; Compare and Solver details read this stamp, never the scenario's current inputs. A result cached before MUX-9 has no stamp (read as textbook).
+ * Model-specific extras opaque to this contract — e.g. p-median's openWarehouseIds/assignments, transport's per-shipment flowFraction. MUX-9 — every solve stamps `distanceMethod` ("textbook", "haversine" or "road") here, the method that solve ACTUALLY used (road also stamps `roadFetchedAt`, an ISO time); Compare and Solver details read this stamp, never the scenario's current inputs. A result cached before MUX-9 has no stamp (read as textbook).
  */
 export type SolveResultDetails = { [key: string]: unknown };
 
@@ -1044,7 +1064,7 @@ export interface SolveResult {
   quality: string;
   edges: Edge[];
   metrics: SolveMetrics;
-  /** Model-specific extras opaque to this contract — e.g. p-median's openWarehouseIds/assignments, transport's per-shipment flowFraction. MUX-9 — every solve stamps `distanceMethod` ("textbook" or "haversine") here, the method that solve ACTUALLY used; Compare and Solver details read this stamp, never the scenario's current inputs. A result cached before MUX-9 has no stamp (read as textbook). */
+  /** Model-specific extras opaque to this contract — e.g. p-median's openWarehouseIds/assignments, transport's per-shipment flowFraction. MUX-9 — every solve stamps `distanceMethod` ("textbook", "haversine" or "road") here, the method that solve ACTUALLY used (road also stamps `roadFetchedAt`, an ISO time); Compare and Solver details read this stamp, never the scenario's current inputs. A result cached before MUX-9 has no stamp (read as textbook). */
   details: SolveResultDetails;
   solverUsed: string;
   /** @nullable */
@@ -1404,6 +1424,8 @@ export const PrecheckErrorCode = {
 export interface PrecheckError {
   code: PrecheckErrorCode;
   message: string;
+  /** True for road-distance readiness errors the studio resolves by fetching. */
+  road?: boolean;
 }
 
 /**
@@ -2091,6 +2113,7 @@ export type GetScenarioDistanceTableMethod = typeof GetScenarioDistanceTableMeth
 export const GetScenarioDistanceTableMethod = {
   textbook: 'textbook',
   haversine: 'haversine',
+  road: 'road',
 } as const;
 
 export type ImportScenarioNetworkParams = {
