@@ -618,7 +618,9 @@ router.get("/scenarios/:scenarioId/precheck", async (req, res) => {
   // MUX-R1 (H1): judge the same overlay a solve would send (read-only; the
   // solve path resolves once on its own in enqueueScenarioSolve).
   const { resolved } = await resolveSolveInput({ modelId: scenario.modelId, inputs: validation.data });
-  res.json(runNetworkEditsPrecheck(scenario.modelId, validation.data as Record<string, unknown>, resolved));
+  const result = runNetworkEditsPrecheck(scenario.modelId, validation.data as Record<string, unknown>, resolved);
+  // RRT-4 (T-9): Super's unroutable pairs survive a reload (the six models read them from distance-table).
+  res.json(scenario.modelId === "super-model" && resolved?.method === "road" ? { ...result, roadUnroutable: resolved.unroutable ?? [] } : result);
 });
 
 // MUX-9 — the numbers a distance method gives each pair of THIS scenario

@@ -286,6 +286,24 @@ describe("Workspace — super-model input tabs (SM-7)", () => {
     expect(mockUpdateScenario.mutate).not.toHaveBeenCalled();   // no scenario write, no local resync
   });
 
+  it("RRT-4: after a reload the D-18 form shows from the precheck list alone (no fetch, no Run)", () => {
+    const road = { ...scenario, inputs: { ...sample, distanceMethod: "road" } };
+    mockUseGetScenario.mockReturnValue({ data: road } as unknown as ReturnType<typeof mockUseGetScenario>);
+    mockUseListScenarios.mockReturnValue({ data: [road] } as unknown as ReturnType<typeof mockUseListScenarios>);
+    const pair = { fromId: sample.warehouses[0].id, toId: sample.customers[0].id, leg: "warehouse_to_customer" };
+    vi.mocked(usePrecheckScenario).mockReturnValue({ data: { ok: false, errors: [], roadUnroutable: [pair] } } as never);
+    try {
+      mockRoadMutate.mockClear();
+      renderWorkspace();
+      fireEvent.click(screen.getByTestId("sidebar-input-distances"));
+      expect(screen.getByTestId("road-unroutable")).toHaveTextContent("No road route exists for 1 pair");
+      expect(screen.getByTestId(`unroutable-row-${pair.fromId}-${pair.toId}`)).toBeInTheDocument();
+      expect(mockRoadMutate).not.toHaveBeenCalled();
+    } finally {
+      vi.mocked(usePrecheckScenario).mockReturnValue({ data: { ok: true, errors: [] } } as never);
+    }
+  });
+
   it("SM-8: solved scenario opens the output map and a city-labelled open-warehouses grid built from inputs", () => {
     const solved = { ...scenario, result: JSON.parse(fs.readFileSync(path.resolve(__dirname, "fixtures/superResult.json"), "utf8")) };
     mockUseGetScenario.mockReturnValue({ data: solved } as unknown as ReturnType<typeof mockUseGetScenario>);

@@ -6,6 +6,7 @@
  * OpenAPI spec version: 0.1.0
  */
 import type { PrecheckError } from './precheckError';
+import type { RoadPairRef } from './roadPairRef';
 
 /**
  * Result of the semantic precheck against a scenario's addedWarehouses/addedCustomers/distanceOverrides fields (B1.1). Also the shape of the extra `errors` field on the solve route's 422 when the same precheck fails before enqueue.
@@ -13,4 +14,6 @@ import type { PrecheckError } from './precheckError';
 export interface PrecheckResult {
   ok: boolean;
   errors: PrecheckError[];
+  /** Super model only, present (possibly empty) only when the scenario resolves Road. Every required pair cached as "no route" and not covered by a saved override, so the studio can rebuild the enter-a-distance form after a reload. */
+  roadUnroutable?: RoadPairRef[];
 }

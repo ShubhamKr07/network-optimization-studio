@@ -1475,6 +1475,8 @@ export interface PrecheckError {
 export interface PrecheckResult {
   ok: boolean;
   errors: PrecheckError[];
+  /** Super model only, present (possibly empty) only when the scenario resolves Road. Every required pair cached as "no route" and not covered by a saved override, so the studio can rebuild the enter-a-distance form after a reload. */
+  roadUnroutable?: RoadPairRef[];
 }
 
 /**

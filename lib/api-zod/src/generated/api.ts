@@ -538,7 +538,12 @@ export const PrecheckScenarioResponse = zod.object({
   "code": zod.enum(['completeness', 'id_collision', 'reference_integrity', 'p_range', 'capacity', 'zero_demand', 'no_feasible_route', 'objective_required', 'coefficient_range', 'avg_distance_cap_infeasible']),
   "message": zod.string(),
   "road": zod.boolean().optional().describe('True for road-distance readiness errors the studio resolves by fetching.')
-}).describe('One structured, specific precheck finding (SCN v0.3 Phase B, B2.1) — e.g. \"WH-09 missing distances to 4 customers, C-12, C-15, C-88, C-142\".'))
+}).describe('One structured, specific precheck finding (SCN v0.3 Phase B, B2.1) — e.g. \"WH-09 missing distances to 4 customers, C-12, C-15, C-88, C-142\".')),
+  "roadUnroutable": zod.array(zod.object({
+  "fromId": zod.string(),
+  "toId": zod.string(),
+  "leg": zod.string().optional().describe('Two-echelon models only (the leg the pair belongs to).')
+})).optional().describe('Super model only, present (possibly empty) only when the scenario resolves Road. Every required pair cached as \"no route\" and not covered by a saved override, so the studio can rebuild the enter-a-distance form after a reload.')
 }).describe('Result of the semantic precheck against a scenario\'s addedWarehouses\/addedCustomers\/distanceOverrides fields (B1.1). Also the shape of the extra `errors` field on the solve route\'s 422 when the same precheck fails before enqueue.')
 
 

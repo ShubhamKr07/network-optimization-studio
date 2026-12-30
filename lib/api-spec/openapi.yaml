@@ -3357,6 +3357,11 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/PrecheckError"
+        roadUnroutable:
+          type: array
+          description: Super model only, present (possibly empty) only when the scenario resolves Road. Every required pair cached as "no route" and not covered by a saved override, so the studio can rebuild the enter-a-distance form after a reload.
+          items:
+            $ref: "#/components/schemas/RoadPairRef"
 
     ImportEntity:
       type: string

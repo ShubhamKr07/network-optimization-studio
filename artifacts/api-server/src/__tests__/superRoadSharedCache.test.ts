@@ -211,6 +211,28 @@ describe("ROAD-3 (d) precheck, unroutable, and the D-18 write for Super's own sh
     expect(ok.status).toBe(202);
     expect((await untilTerminal(ok.body.jobId)).status).toBe("succeeded");
   }, 180_000);
+
+  it("RRT-4: GET precheck returns roadUnroutable for cached-null required pairs (Road only), and drops a pair once overridden", async () => {
+    const v = superNet();
+    await seedAll(v, (i) => (i === 0 ? null : 300 + i));
+    const [first] = enumerateRoadPairs(MODEL, v);
+    const target = { fromId: first!.from.id, toId: first!.to.id, ...(first!.leg ? { leg: first!.leg } : {}) };
+    const created = await request(app).post("/api/scenarios").set("Cookie", users[1]!.cookie).send({ name: "rrt-4", modelId: MODEL, inputs: v }).expect(201);
+    const id = created.body.id as number;
+    scenarioIds.push(id);
+    const pre = () => request(app).get(`/api/scenarios/${id}/precheck`).set("Cookie", users[1]!.cookie).expect(200);
+
+    expect((await pre()).body.roadUnroutable).toEqual([target]);
+    await request(app).get(`/api/scenarios/${id}/precheck`).expect(401);
+    await request(app).patch(`/api/scenarios/${id}`).set("Cookie", users[1]!.cookie).send({ inputs: { ...created.body.inputs, distanceOverrides: [{ fromId: target.fromId, toId: target.toId, miles: 12.5 }] } }).expect(200);
+    expect((await pre()).body.roadUnroutable).toEqual([]);
+    const other = await request(app).get(`/api/scenarios/${id}/precheck`).set("Cookie", users[0]!.cookie);
+    expect(other.status).toBe(404);                                                    // not the owner: never 403
+
+    const hav = await request(app).post("/api/scenarios").set("Cookie", users[1]!.cookie).send({ name: "rrt-4-h", modelId: MODEL, inputs: { ...v, distanceMethod: "haversine" } }).expect(201);
+    scenarioIds.push(hav.body.id);
+    expect((await request(app).get(`/api/scenarios/${hav.body.id}/precheck`).set("Cookie", users[1]!.cookie).expect(200)).body).not.toHaveProperty("roadUnroutable");
+  });
 });
 
 describe("ROAD-3 (g) results solved before the change", () => {
