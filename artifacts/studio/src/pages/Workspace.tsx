@@ -3104,6 +3104,7 @@ export function Workspace({ modelId, userEmail, writeLimitBytes = MAX_IMPORT_BYT
   // MPR-4b — whole-seconds clock for the scenario chip's "Solving… n s".
   const solveActive = solvePhase === "saving" || solvePhase === "solving";
   const [solveSeconds, setSolveSeconds] = useState(0);
+  const [fetchingRoad, setFetchingRoad] = useState(false);   // ROAD: pre-solve road fetch; no job exists yet
   useEffect(() => {
     if (!solveActive) return;
     const t0 = Date.now();
@@ -3114,7 +3115,7 @@ export function Workspace({ modelId, userEmail, writeLimitBytes = MAX_IMPORT_BYT
   // MPF-1 (F8/F10) — why Run is off, in one place (the visible strip, the tooltip, aria-describedby, NoResultsNotice).
   const runReason = runDisabledReason({
     hasScenario: !!currentScenario, browsingHistory: isBrowsingHistoryNow, solveActive,
-    solveIsHere: solveScenarioId === currentScenario?.id, solveSeconds, blocked: solveBlockedReason,
+    solveIsHere: solveScenarioId === currentScenario?.id, solveSeconds, fetchingRoad, blocked: solveBlockedReason,
   });
   const runOptimizerReason = runReason?.text ?? null;
   // MPF-1 (F9) — a connectivity failure is one surface (the overlay card, no toast) whose action is Try again.
@@ -3221,7 +3222,6 @@ export function Workspace({ modelId, userEmail, writeLimitBytes = MAX_IMPORT_BYT
   }
 
   // ROAD (R-11) — the one place Run talks to the road endpoint. A blocked run releases the in-flight lock and returns to idle.
-  const [fetchingRoad, setFetchingRoad] = useState(false);
   const [superUnroutable, setSuperUnroutable] = useState<{ scenarioId: number; pairs: RoadPairRef[] } | null>(null);
   function applyRoadDecision(scenarioId: number, d: RoadRunDecision) {
     if (d.kind === "proceed") { enqueueSolve(scenarioId); return; }
@@ -4799,7 +4799,7 @@ export function Workspace({ modelId, userEmail, writeLimitBytes = MAX_IMPORT_BYT
                 name={currentScenario.name}
                 // MUX-15 (N7): while stepping through older runs the chip shows that run's P, not the current inputs'.
                 p={activeModelManifest?.capabilities?.supportsP ? (pFromInputs((isBrowsingHistoryNow ? displayedInputs : currentScenario.inputs) as Record<string, unknown> | null) ?? null) : null}
-                solving={solveActive && solveScenarioId === currentScenario.id ? { seconds: solveSeconds } : null}
+                solving={solveActive && solveScenarioId === currentScenario.id ? { seconds: solveSeconds, fetching: fetchingRoad } : null}
                 onShowProgress={() => setOverlayHidden(false)}
                 autosaveSlot={<AutosaveIndicator state={autosave} onRetry={() => {
                   flushAutosave().catch(err => toast({ title: "Still couldn't save", description: describeWriteError(err), variant: "destructive" }));

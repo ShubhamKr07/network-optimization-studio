@@ -42,7 +42,7 @@ export function RoadQuotaTab({ from, to, includeAdmins }: { from: string; to: st
         <Tile label="Unroutable pairs found" value={num(t.unroutable)} sub={`${num(t.pairs)} pairs stored with a distance`} />
       </div>
       <LineCard id="rd1" wide title="Requests per day" meta={`Hosted ORS requests, all roles, against ${num(dailyLimit)} per day`} xHead="Day"
-        xs={days.map((d) => dayLabel(d.date))} fmt={num} yMax={Math.max(dailyLimit, t.peakDayRequests)}
+        xs={days.map((d) => dayLabel(d.date))} fmt={num} yMax={Math.max(dailyLimit, t.peakDayRequests)} yTicks={[0, reviewThreshold, dailyLimit]}
         refLine={[{ y: reviewThreshold, label: `Review at ${num(reviewThreshold)}` }, { y: dailyLimit, label: `Daily limit ${num(dailyLimit)}` }]}
         series={[{ name: "Requests", tone: "olive", values: days.map((d) => d.requests) }]} />
       <ChartCard id="rd2" wide title="Days" meta="Fetches count calls that reached ORS; cooldown and busy are our own refusals and spend no requests">

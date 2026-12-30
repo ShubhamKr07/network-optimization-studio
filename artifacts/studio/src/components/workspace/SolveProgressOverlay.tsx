@@ -208,13 +208,15 @@ export function SolveProgressOverlay({
               </AlertDialogDescription>
             </AlertDialogHeader>
 
-            <p
-              className="text-sm text-muted-foreground"
-              aria-hidden="true"
-              data-testid="solve-progress-quip"
-            >
-              {SOLVE_QUIPS[quipIndex]}
-            </p>
+            {!fetchingRoad && (
+              <p
+                className="text-sm text-muted-foreground"
+                aria-hidden="true"
+                data-testid="solve-progress-quip"
+              >
+                {SOLVE_QUIPS[quipIndex]}
+              </p>
+            )}
 
             {elapsed.label && (
               <p className="text-xs font-mono text-muted-foreground" data-testid="solve-progress-elapsed">

@@ -7,6 +7,8 @@ export interface RunReasonInput {
   /** The active solve belongs to the open scenario. */
   solveIsHere: boolean;
   solveSeconds: number;
+  /** ROAD-6b — the pre-solve road fetch is running; no job exists yet. */
+  fetchingRoad?: boolean;
   /** Workspace's existing solveBlockedReason (autosave error, objective hint, draft, P limit, Super readiness). */
   blocked: string | null;
 }
@@ -15,6 +17,7 @@ export interface RunReasonInput {
 export function runDisabledReason(i: RunReasonInput): { kind: RunReasonKind; text: string } | null {
   if (!i.hasScenario) return { kind: "no-scenario", text: "Create a scenario first" };
   if (i.solveActive) {
+    if (i.solveIsHere && i.fetchingRoad) return { kind: "solving", text: "Fetching road distances…" };
     return i.solveIsHere
       ? { kind: "solving", text: `Solving… (started ${i.solveSeconds} s ago) · can't be stopped; ends by itself within Max time` }
       : { kind: "other-solving", text: `Another scenario is solving (started ${i.solveSeconds} s ago)` };

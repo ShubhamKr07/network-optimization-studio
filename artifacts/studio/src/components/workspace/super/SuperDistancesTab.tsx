@@ -175,7 +175,7 @@ export function SuperDistancesTab(p: SuperDistancesTabProps) {
             })} />
         </div>
       )}
-      <p className="text-xs text-muted-foreground">Pairs without an override use the method above. Overrides always win. Road pairs are checked by the readiness panel.</p>
+      <p className="text-xs text-muted-foreground">Pairs without an override use the method above. Overrides always win. Road pairs are checked on the Optimization Parameters tab.</p>
       <SuperTableTab table="distanceOverrides" rows={p.overrides} readOnly={p.readOnly} network={p.network}
         onChange={rows => p.onChange({ distanceOverrides: rows })}
         options={{ labels: p.labels }} />

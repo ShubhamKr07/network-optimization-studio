@@ -92,6 +92,7 @@ describe("UnroutablePairsForm", () => {
     );
     fireEvent.click(screen.getByText("km"));
     expect(screen.getByRole("textbox", { name: "Distance from City A to City X (km)" })).toBeInTheDocument();
+    expect(screen.getByTestId("unroutable-headings")).toHaveTextContent("FromToDistance (km)");
     fireEvent.change(screen.getByRole("textbox"), { target: { value: "160.9344" } });
     fireEvent.click(screen.getByTestId("unroutable-save"));
     expect(onSave.mock.calls[0][0][0].value).toBeCloseTo(100, 6);

@@ -42,6 +42,9 @@ export function UnroutablePairsForm({ pairs, labelOf, onSaveOverrides, readOnly 
   };
   return (
     <div className="space-y-2" data-testid="unroutable-pairs-form">
+      <div className="flex flex-wrap gap-3 text-xs font-medium text-muted-foreground" aria-hidden="true" data-testid="unroutable-headings">
+        <span className="min-w-[10rem]">From</span><span className="min-w-[10rem]">To</span><span>Distance ({unit})</span>
+      </div>
       <ul className="space-y-2">
         {open.map(p => {
           const k = keyOf(p);

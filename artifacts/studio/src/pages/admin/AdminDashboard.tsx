@@ -90,7 +90,7 @@ export function AdminDashboard() {
       </div>
       {!valid && <p className="px-7 pt-4 text-[13px]" role="alert">Pick a range of at most 90 days that ends today or earlier.</p>}
 
-      <div className="grid min-[1100px]:grid-cols-[minmax(0,1fr)_440px]">
+      <div className={tab === "road" ? "" : "grid min-[1100px]:grid-cols-[minmax(0,1fr)_440px]"}>
         <main className="min-w-0 px-7 pb-10 pt-4" style={{ opacity: metrics.isPlaceholderData ? 0.6 : 1 }} aria-busy={metrics.isPlaceholderData}>
           {tab === "road" ? (
             valid ? <>{tabBar}<div role="tabpanel" className="grid gap-3 md:grid-cols-2"><RoadQuotaTab from={from} to={to} includeAdmins={includeAdmins} /></div></> : null
@@ -108,8 +108,10 @@ export function AdminDashboard() {
             </>
           )}
         </main>
-        <VoiceColumn flagged={flagged.data} site={site.data} tab={vtab} onTab={setVtab} modelId={modelId} modelName={modelName} scope={scope}
-          failed={flagged.isError || site.isError} onRetry={() => { void flagged.refetch(); void site.refetch(); }} />
+        {tab !== "road" && (
+          <VoiceColumn flagged={flagged.data} site={site.data} tab={vtab} onTab={setVtab} modelId={modelId} modelName={modelName} scope={scope}
+            failed={flagged.isError || site.isError} onRetry={() => { void flagged.refetch(); void site.refetch(); }} />
+        )}
       </div>
     </div>
   );

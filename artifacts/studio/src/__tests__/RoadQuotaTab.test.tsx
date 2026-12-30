@@ -72,6 +72,13 @@ describe("Road quota tab (ROAD-5)", () => {
     expect(screen.getByRole("button", { name: "Retry" })).toBeTruthy();
   });
 
+  it("ROAD-6b: the Road quota tab hides the student-voice pane", () => {
+    wrap(<AdminDashboard />);
+    expect(screen.getByRole("complementary", { name: "What students said" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("tab", { name: "Road quota" }));
+    expect(screen.queryByRole("complementary", { name: "What students said" })).toBeNull();
+  });
+
   it("the dashboard issues no road query until the Road quota tab is selected, then passes the range and the admin switch", () => {
     wrap(<AdminDashboard />);
     expect(roadHook).not.toHaveBeenCalled();

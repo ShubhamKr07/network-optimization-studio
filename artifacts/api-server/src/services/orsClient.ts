@@ -63,7 +63,8 @@ export function planMissingBatches(missing: RoadPairReq[]): OrsBatch[] {
   return out;
 }
 
-const failed = (b: OrsBatch, why: string) => new RoadDistancesError("road_distances_failed", `OpenRouteService ${why} for ${b.label}.`);
+// The batch label is internal; the student sentence carries none of it.
+const failed = (why: string) => new RoadDistancesError("road_distances_failed", `OpenRouteService ${why}.`);
 const matrixCell = z.number().finite().nonnegative().nullable();
 
 export type RoadMatrixRow = { from: string; to: string; miles: number | null };
@@ -102,18 +103,18 @@ export async function fetchRoadMatrix(o: {
           });
         } catch {                                                     // no binding: nothing from the request can leak
           if (deadline.signal.aborted) return { done: false };
-          throw failed(b, "did not answer (timed out or unreachable)");
+          throw failed("did not answer (timed out or unreachable)");
         }
         // 403 = daily quota, 429 = per-minute (ORS FAQ); one code for both
         if (res.status === 429 || res.status === 403) throw new RoadDistancesError("road_distances_quota", res.status === 403 ? REFUSED : QUOTA);
-        if (!res.ok) throw failed(b, `failed (HTTP ${res.status})`);
+        if (!res.ok) throw failed(`failed (HTTP ${res.status})`);
         d = ((await res.json().catch(() => null)) as { distances?: unknown } | null)?.distances;
       } finally {
         clearTimeout(requestTimer);
       }
       const rows = z.array(z.array(matrixCell)).safeParse(d);
       if (!rows.success || rows.data.length !== b.sources.length || rows.data.some(r => r.length !== b.destinations.length))
-        throw failed(b, "returned an unexpected response");
+        throw failed("returned an unexpected response");
       await o.onBatch(b.sources.flatMap((s, i) => b.destinations.map((t, j) => ({ from: s.id, to: t.id, miles: rows.data[i]![j]! }))));   // unrounded (§8)
     }
     return { done: true };

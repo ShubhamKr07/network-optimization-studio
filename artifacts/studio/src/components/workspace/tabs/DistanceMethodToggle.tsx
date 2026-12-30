@@ -77,7 +77,7 @@ export function DistancesReadOnlyNote({ canSwitch }: { canSwitch: boolean }) {
   return (
     <p className="text-xs text-muted-foreground mb-2" data-testid="distances-read-only-note">
       {canSwitch
-        ? "This table is read only. Use the Distance method switch below, or Import a file to override pairs. Haversine (straight-line) distances change the solve and differ from the textbook answer."
+        ? "This table is read only. Use the Distance method switch below, or Import a file to override pairs. Haversine (straight-line) and Road (truck routes) distances change the solve and differ from the textbook answer."
         : "This table is read only. Import a file to override pairs."}
     </p>
   );

@@ -96,6 +96,11 @@ describe("fetchRoadMatrix", () => {
     expect(await codeOf(okFetch(() => ({ distances: [[-1, 2]] })))).toBe("road_distances_failed");      // negative
     expect(await codeOf((async () => { throw new Error("SECRETKEY connection refused"); }) as unknown as typeof fetch)).toBe("road_distances_failed");
   });
+  it("the student-facing failure sentence carries no internal batch label", async () => {
+    const msg = await fetchRoadMatrix({ apiKey: "k", batches: [{ ...batch(), label: "pairs 1" }], fetchImpl: okFetch(() => ({}), 500), onBatch: async () => {} })
+      .then(() => "", (e: Error) => e.message);
+    expect(msg).toBe("OpenRouteService failed (HTTP 500).");
+  });
   it("a request timeout is road_distances_failed", async () => {
     const hang = (async (_u: unknown, init?: RequestInit) => new Promise((_, rej) => init!.signal!.addEventListener("abort", () => rej(new Error("aborted"))))) as unknown as typeof fetch;
     await expect(fetchRoadMatrix({ apiKey: "k", batches: [batch()], fetchImpl: hang, requestTimeoutMs: 20, onBatch: async () => {} }))
