@@ -2147,10 +2147,6 @@ export const ExportScenarioNetworkFormat = {
 
 export type ExportScenarioNetwork200 = { [key: string]: unknown };
 
-export type FetchScenarioRoadDistances200 = {
-  scenario: Scenario;
-};
-
 export type ExportScenarioParams = {
 entity: ExportScenarioEntity;
 format: ExportScenarioFormat;

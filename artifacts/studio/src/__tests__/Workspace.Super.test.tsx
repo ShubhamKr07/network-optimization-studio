@@ -28,7 +28,10 @@ const render = (
 
 vi.mock("@/hooks/use-toast", () => ({ toast: vi.fn() }));
 
-const { mockNavigate } = vi.hoisted(() => ({ mockNavigate: vi.fn() }));
+const { mockNavigate, mockRoadMutate } = vi.hoisted(() => ({
+  mockNavigate: vi.fn(),
+  mockRoadMutate: vi.fn((_v: unknown, o?: { onSuccess?: (r: unknown) => void }) => o?.onSuccess?.({ fetched: 8, alreadyCached: 0, unroutable: 0, remaining: 0, unroutablePairs: [] })),
+}));
 vi.mock("wouter", () => ({
   useSearch: vi.fn(() => "?scenario=1"),
   useLocation: () => ["/super-model", mockNavigate],
@@ -100,7 +103,7 @@ vi.mock("@workspace/api-client-react", () => ({
   getListScenariosQueryKey: vi.fn(() => ["scenarios"]),
   getGetSolveJobQueryKey: vi.fn((scenarioId: number, jobId: number) => ["solve-jobs", scenarioId, jobId]),
   getGetDatasetQueryKey: vi.fn(() => ["dataset"]),
-  useFetchScenarioRoadDistances: vi.fn(() => ({ mutate: vi.fn(), reset: vi.fn(), isPending: false, isError: false })),
+  useFetchRoadDistances: vi.fn(() => ({ mutate: mockRoadMutate, reset: vi.fn(), isPending: false, isError: false })),
   RoadDistancesErrorCode: { road_distances_unavailable: "road_distances_unavailable", road_distances_quota: "road_distances_quota",
     road_distances_failed: "road_distances_failed", road_distances_unroutable: "road_distances_unroutable", road_distances_busy: "road_distances_busy" },
   useImportScenarioNetwork: vi.fn(() => ({ mutate: vi.fn(), reset: vi.fn(), isPending: false, isError: false })),
@@ -267,6 +270,20 @@ describe("Workspace — super-model input tabs (SM-7)", () => {
     fireEvent.click(screen.getByTestId("sidebar-input-distances"));
     fireEvent.click(screen.getByTestId("super-road-fetch"));
     expect(screen.getByTestId("super-road-privacy")).toHaveTextContent("OpenRouteService");
+  });
+
+  it("ROAD-3: a successful fetch refetches the scenario and its precheck (the server cache changed, not the row)", () => {
+    const road = { ...scenario, inputs: { ...sample, distanceMethod: "road" } };
+    mockUseGetScenario.mockReturnValue({ data: road } as unknown as ReturnType<typeof mockUseGetScenario>);
+    mockUseListScenarios.mockReturnValue({ data: [road] } as unknown as ReturnType<typeof mockUseListScenarios>);
+    renderWorkspace();
+    fireEvent.click(screen.getByTestId("sidebar-input-distances"));
+    fireEvent.click(screen.getByTestId("super-road-fetch"));
+    fireEvent.click(screen.getByTestId("super-road-confirm"));
+    expect(mockRoadMutate).toHaveBeenCalledWith({ scenarioId: road.id }, expect.anything());
+    expect(mockQueryClient.invalidateQueries).toHaveBeenCalledWith({ queryKey: ["precheck", road.id] });
+    expect(mockQueryClient.invalidateQueries).toHaveBeenCalledWith({ queryKey: ["scenarios", road.id] });
+    expect(mockUpdateScenario.mutate).not.toHaveBeenCalled();   // no scenario write, no local resync
   });
 
   it("SM-8: solved scenario opens the output map and a city-labelled open-warehouses grid built from inputs", () => {

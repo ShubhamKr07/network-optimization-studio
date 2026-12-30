@@ -15,7 +15,7 @@
  *
  * Tests D-F (SM2-11): CSV set / XLSX workbook import -> Input Map pins -> edit on the
  *   map -> Save -> persisted; CSV error mapping. Test G: the Road method's privacy
- *   notice (no real ORS fetch - the 503 road_distances_unavailable path only).
+ *   notice and the shared-cache fetch (no real ORS fetch - the 503 road_distances_unavailable path only).
  *
  * Target: E2E_BASE_URL (NEVER run without it — see e2e/CLAUDE.md).
  */
@@ -359,10 +359,11 @@ test.describe("Super Model", () => {
     }
   });
 
-  // Assumes ORS_API_KEY is UNSET in the api-server's environment (routes/superNetwork.ts:84-86 returns 503
-  // road_distances_unavailable only then); with a key set, the confirm click would start a real ORS fetch.
-  test("G: the Road method shows the privacy notice; with no ORS key the fetch surfaces road_distances_unavailable", async ({ page }) => {
-    test.setTimeout(90_000);
+  // Assumes ORS_API_KEY is UNSET in the api-server's environment: the generic POST /scenarios/:id/road-distances answers
+  // 503 road_distances_unavailable only when a REQUIRED pair is missing from the shared cache (RS-4: nothing missing is
+  // answered without a key). With a key set, the second confirm click below would start a real ORS fetch.
+  test("G: the Road method shows the privacy notice; nothing missing closes quietly; with no ORS key a missing pair surfaces road_distances_unavailable", async ({ page }) => {
+    test.setTimeout(120_000);
     await registerAndGoHome(page);
     await page.goto("/super-model");
     await expect(page.getByTestId("workspace-page")).toBeVisible({ timeout: HEADER_TIMEOUT });
@@ -382,7 +383,18 @@ test.describe("Super Model", () => {
       await expect(page.getByTestId("super-road-dialog")).toBeVisible({ timeout: HEADER_TIMEOUT });
       await expect(page.getByTestId("super-road-privacy")).toContainText("OpenRouteService");
       await expect(page.getByTestId("super-road-privacy")).toContainText("Names and demand are not sent");
-      // No ORS key locally: the server answers 503 road_distances_unavailable and the dialog shows its sentence.
+      // The sample overrides every required pair, so nothing is missing: the server answers zero counts (no key needed) and the dialog closes.
+      await page.getByTestId("super-road-confirm").click({ timeout: HEADER_TIMEOUT });
+      await expect(page.getByTestId("super-road-dialog")).toBeHidden({ timeout: HEADER_TIMEOUT });
+
+      // Drop the overrides through the API (a real PATCH), reload, and the required pairs are missing: with no key the dialog shows the 503 sentence.
+      const current = await serverInputs(page, id);
+      const patch = await page.request.patch(`/api/scenarios/${id}`, { data: { inputs: { ...current, distanceOverrides: [] } } });
+      expect(patch.status()).toBe(200);
+      await page.reload();
+      await page.getByTestId("sidebar-input-distances").click({ timeout: HEADER_TIMEOUT });
+      await expect(page.getByTestId("super-road-fetch")).toBeEnabled({ timeout: HEADER_TIMEOUT });
+      await page.getByTestId("super-road-fetch").click({ timeout: HEADER_TIMEOUT });
       await page.getByTestId("super-road-confirm").click({ timeout: HEADER_TIMEOUT });
       await expect(page.getByTestId("super-road-error")).toContainText("no OpenRouteService key is configured", { timeout: HEADER_TIMEOUT });
       expect((await serverInputs(page, id)).roadDistances ?? null).toBeNull();

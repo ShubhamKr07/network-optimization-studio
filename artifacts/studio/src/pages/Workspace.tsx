@@ -2485,6 +2485,14 @@ export function Workspace({ modelId, userEmail, writeLimitBytes = MAX_IMPORT_BYT
     openTab("input", { id: "input-map", label: "Input Map" });
     setSuperFitKey(k => k + 1);
   }
+  // A road fetch writes the shared server cache, never the scenario row: only the derived readings are stale.
+  function handleRoadFetched() {
+    const id = currentScenario?.id;
+    if (id == null) return;
+    queryClient.invalidateQueries({ queryKey: getGetScenarioQueryKey(id) });
+    queryClient.invalidateQueries({ queryKey: getPrecheckScenarioQueryKey(id) });
+    queryClient.invalidateQueries({ queryKey: getGetScenarioDistanceTableQueryKey(id) });
+  }
   function handleSampleStarted(created: Scenario, imported: Scenario) {
     queryClient.setQueryData<Scenario[]>(getListScenariosQueryKey({ modelId }), prev => (prev ? [...prev, imported] : [imported]));
     navigate(`?scenario=${created.id}`);
@@ -4999,7 +5007,7 @@ export function Workspace({ modelId, userEmail, writeLimitBytes = MAX_IMPORT_BYT
         />
       )}
       {modelId === "super-model" && currentScenario && (
-        <SuperRoadDistancesDialog open={superRoadOpen} onOpenChange={setSuperRoadOpen} scenarioId={currentScenario.id} onApplied={handleImportApplied} />
+        <SuperRoadDistancesDialog open={superRoadOpen} onOpenChange={setSuperRoadOpen} scenarioId={currentScenario.id} onApplied={handleRoadFetched} />
       )}
       <AlertDialog open={superDeleteTarget != null} onOpenChange={o => { if (!o) setSuperDeleteTarget(null); }}>
         <AlertDialogContent data-testid="super-delete-confirm">

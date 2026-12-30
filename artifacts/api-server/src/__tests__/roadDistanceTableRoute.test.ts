@@ -103,9 +103,10 @@ describe("ROAD-2 (f) data compatibility", () => {
     }
   });
 
-  it("super-model's own road method is NOT resolved by the six-model path in this task", async () => {
+  it("super-model's own road method resolves through the shared cache since ROAD-3 (its other methods stay unresolved)", async () => {
     const inputs = { distanceMethod: "road", p: 1, plants: [], warehouses: [], customers: [] };
-    expect((await resolveSolveInput({ modelId: "super-model", inputs })).resolved).toBeNull();
+    expect((await resolveSolveInput({ modelId: "super-model", inputs })).resolved).toMatchObject({ method: "road", pairs: [], missing: [], unroutable: [] });
+    expect((await resolveSolveInput({ modelId: "super-model", inputs: { ...inputs, distanceMethod: "circuity" } })).resolved).toBeNull();
   });
 
   it("WatBot names Road only when the method is road and the model offers methods", async () => {

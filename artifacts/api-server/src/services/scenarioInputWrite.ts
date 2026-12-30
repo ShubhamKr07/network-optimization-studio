@@ -3,7 +3,6 @@ import { and, eq, sql } from "drizzle-orm";
 import { scenariosTable } from "@workspace/db";
 import { resolveMaxCoverageRun } from "@workspace/units";
 import { validateInputsForModel } from "../validation/inputs/index.js";
-import type { RoadDistances } from "../validation/inputs/superInputs.js";
 import { normalizeAddedEntityDistances } from "./autoDistance.js";
 
 export type ScenarioRow = typeof scenariosTable.$inferSelect;
@@ -18,7 +17,6 @@ export function dropClientOwnedInputs(modelId: string, inputs: Record<string, un
   const { roadDistances: _clientCopy, ...rest } = inputs;
   return rest;
 }
-export type RoadDistancesWrite = "keep" | "clear" | { set: RoadDistances };
 
 // The create/clone half of the write contract. `applyScenarioInputWrite`
 // below is the UPDATE half; both apply the same rule.
@@ -53,8 +51,6 @@ export interface ApplyScenarioInputWriteParams {
   scenarioId: number;
   userId: string;
   nextInputs: Record<string, unknown>;
-  /** super-model only; default "keep" (carry the persisted value). */
-  roadDistances?: RoadDistancesWrite;
 }
 
 /**
@@ -98,9 +94,8 @@ export async function applyScenarioInputWrite(
   if (!persisted) return { kind: "not_found" };
 
   const persistedInputs = (persisted.inputs ?? {}) as Record<string, unknown>;
-  const road = params.roadDistances ?? "keep";
-  const carried = persisted.modelId !== SUPER_MODEL_ID || road === "clear" ? undefined
-    : road === "keep" ? persistedInputs.roadDistances : road.set;
+  // super-model: carry the persisted legacy `roadDistances` blob untouched (never rewritten or deleted, D-16).
+  const carried = persisted.modelId === SUPER_MODEL_ID ? persistedInputs.roadDistances : undefined;
   const candidate = dropClientOwnedInputs(persisted.modelId, params.nextInputs);
   const validation = validateInputsForModel(persisted.modelId, carried === undefined ? candidate : { ...candidate, roadDistances: carried });
   if (!validation.success) return { kind: "invalid", error: validation.error, issues: validation.issues };

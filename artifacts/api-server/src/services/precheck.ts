@@ -16,6 +16,7 @@ import type { MaxCoverageInputs } from "../validation/inputs/maxCoverage.js";
 import type { DeliveryInputs } from "../validation/inputs/delivery.js";
 import type { SuperInputs } from "../validation/inputs/superInputs.js";
 import { precheckSuperInputs } from "./precheckSuper.js";
+import { roadReadinessErrors } from "./roadReadiness.js";
 import { getManifest } from "../registry/modelRegistry.js";
 import { resolveMaxCoverageRun } from "@workspace/units";
 
@@ -1555,7 +1556,7 @@ export function precheckDeliveryInputs(inputs: DeliveryInputs): PrecheckResult {
 // to the solver: the resolved method overlay with saved non-estimated rows on
 // top (`withOverlay`), else Haversine solves are blocked on Textbook numbers.
 function withResolvedOverlay(modelId: string, inputs: Record<string, unknown>, resolved: ResolvedOverlay | null): Record<string, unknown> {
-  if (!resolved) return inputs;
+  if (!resolved || modelId === "super-model") return inputs;   // Super carries its own `distanceOverrides` shape and reads `resolved` directly
   if (modelId === "transport-coal") {
     const saved = (inputs.laneCostOverrides ?? []) as { fromId: string; toId: string; estimated?: boolean }[];
     return { ...inputs, laneCostOverrides: withOverlay(saved, resolved, (p) => ({ fromId: p.fromId, toId: p.toId, cost: p.distance })) };
@@ -1577,23 +1578,16 @@ export function runNetworkEditsPrecheckForModel(
   rawInputs: Record<string, unknown>,
   resolved: ResolvedOverlay | null = null,
 ): PrecheckResult {
-  const base = precheckModel(modelId, withResolvedOverlay(modelId, rawInputs, resolved));
+  const base = precheckModel(modelId, withResolvedOverlay(modelId, rawInputs, resolved), resolved);
   // ROAD (RS-2): the model's own completeness treats every base pair as covered by the textbook matrix, so a pair missing
   // from the cache would pass it and solve on the textbook number. Under Road the resolver's own lists decide (already
   // net of saved overrides and restricted to the active network).
-  if (resolved?.method !== "road") return base;
-  const errors = [...base.errors];
-  const { missing = [], unroutable = [] } = resolved;
-  if (missing.length > 0) errors.push({ code: "completeness", road: true, message: `Road distances are missing for ${missing.length} pairs. Fetch road distances first.` });
-  if (unroutable.length > 0) {
-    const named = unroutable.slice(0, 5).map((p) => `${p.fromId} to ${p.toId}`).join(", ");
-    const more = unroutable.length > 5 ? ` and ${unroutable.length - 5} more` : "";
-    errors.push({ code: "completeness", road: true, message: `No road route exists for ${unroutable.length} pairs (${named}${more}). Enter a distance for each below, or choose another method.` });
-  }
+  if (resolved?.method !== "road" || modelId === "super-model") return base;   // Super adds the same errors itself, at its own position
+  const errors = [...base.errors, ...roadReadinessErrors(resolved)];
   return { ok: errors.length === 0, errors };
 }
 
-function precheckModel(modelId: string, inputs: Record<string, unknown>): PrecheckResult {
+function precheckModel(modelId: string, inputs: Record<string, unknown>, resolved: ResolvedOverlay | null): PrecheckResult {
   if (modelId === "p-median-us") {
     return precheckPMedianInputs(inputs as unknown as PMedianInputs);
   }
@@ -1616,7 +1610,7 @@ function precheckModel(modelId: string, inputs: Record<string, unknown>): Preche
     return precheckDeliveryInputs(inputs as unknown as DeliveryInputs);
   }
   if (modelId === "super-model") {
-    return precheckSuperInputs(inputs as unknown as SuperInputs);
+    return precheckSuperInputs(inputs as unknown as SuperInputs, resolved);
   }
   return { ok: true, errors: [] };
 }

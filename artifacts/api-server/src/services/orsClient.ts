@@ -1,6 +1,5 @@
 // SM2-9 (spec §8, D7/D9) — OpenRouteService matrix client. Tests inject fetch; nothing here ever logs the key.
 import { z } from "zod";
-import type { RoadPair } from "./superRoad.js";
 
 export type RoadDistancesErrorCode =
   | "road_distances_unavailable" | "road_distances_quota" | "road_distances_failed" | "road_distances_unroutable" | "road_distances_busy";
@@ -19,7 +18,6 @@ export const ORS_REQUEST_TIMEOUT_MS = 30_000;
 export const ORS_DEADLINE_MS = 120_000;
 const QUOTA = "OpenRouteService per-minute quota reached, try again later";
 const REFUSED = "OpenRouteService refused the request: daily quota reached or API key rejected. Try again later or check ORS_API_KEY.";
-const BUSY = "Road distances are already being fetched on this server. Try again in a minute.";
 const BAD_BASE = "Road distances are not available: ORS_BASE_URL is not a valid https URL.";
 
 /** R-3: ORS_BASE_URL (default the hosted API), read per call. https only in production; anything else is unavailable. */
@@ -62,19 +60,6 @@ export function planMissingBatches(missing: RoadPairReq[]): OrsBatch[] {
       }
     }
   }
-  return out;
-}
-
-/** §8: all plants × all warehouses, then customers in chunks of floor(3500 / warehouses) with every warehouse as a source.
- *  R8: no warehouses or no customers => nothing to fetch (the network cannot be solved anyway). */
-// removed in ROAD-3 (Super's old endpoint is the last caller)
-export function planBatches(plants: OrsLocation[], warehouses: OrsLocation[], customers: OrsLocation[]): OrsBatch[] {
-  if (warehouses.length === 0 || customers.length === 0) return [];
-  const out: OrsBatch[] = [];
-  if (plants.length > 0) out.push({ label: "plants → warehouses", sources: plants, destinations: warehouses });
-  const chunk = Math.floor(ORS_MAX_PAIRS / warehouses.length);
-  for (let i = 0; i < customers.length; i += chunk)
-    out.push({ label: `warehouses → customers ${i + 1}–${Math.min(i + chunk, customers.length)}`, sources: warehouses, destinations: customers.slice(i, i + chunk) });
   return out;
 }
 
@@ -135,27 +120,6 @@ export async function fetchRoadMatrix(o: {
   } finally {
     clearTimeout(deadlineTimer);
   }
-}
-
-// removed in ROAD-3 — Super's old endpoint still wants every pair or a typed error.
-export async function fetchRoadPairs(o: { apiKey: string; batches: OrsBatch[]; fetchImpl?: typeof fetch; requestTimeoutMs?: number; deadlineMs?: number }): Promise<RoadPair[]> {
-  const pairs: RoadPair[] = [];
-  const out = await fetchRoadMatrix({ ...o, onBatch: async (rows) => {
-    for (const r of rows) {
-      if (r.miles === null) throw new RoadDistancesError("road_distances_unroutable", `No road route from ${r.from} to ${r.to}. Add a distance override for that pair.`);
-      pairs.push({ fromId: r.from, toId: r.to, miles: r.miles });
-    }
-  } });
-  if (!out.done) throw new RoadDistancesError("road_distances_failed", "OpenRouteService did not answer in time.");
-  return pairs;
-}
-
-// removed in ROAD-3 (replaced by the DB-backed withRoadFetchLock in roadFetchGuard.ts).
-let busy = false;
-export async function runIfIdle<T>(task: () => Promise<T>): Promise<T> {
-  if (busy) throw new RoadDistancesError("road_distances_busy", BUSY);
-  busy = true;
-  try { return await task(); } finally { busy = false; }
 }
 
 let fetchForTests: typeof fetch | null = null;

@@ -249,9 +249,12 @@ export function buildPayload(input: ResolvedSolveInput): Record<string, unknown>
   }
 
   if (input.modelId === "super-model") {
-    // spec §8: Python receives only valid road pairs and never the cache itself (D8 validity stays server-side).
+    // Python receives only the resolved road pairs (the shared cache's numbers) and never the legacy blob. A snapshot queued
+    // by the pre-ROAD build has no `resolved`: fall back to the blob's valid pairs, which is what that build sent.
     const { roadDistances: _cache, ...inputs } = input.inputs;
-    return { modelType: "super_model", ...inputs, roadPairs: inputs.distanceMethod === "road" ? validRoadPairs(input.inputs) : [] };
+    const roadPairs = input.resolved ? input.resolved.pairs.map((p) => ({ fromId: p.fromId, toId: p.toId, miles: p.distance }))
+      : inputs.distanceMethod === "road" ? validRoadPairs(input.inputs) : [];
+    return { modelType: "super_model", ...inputs, roadPairs };
   }
 
   const i = input.inputs;

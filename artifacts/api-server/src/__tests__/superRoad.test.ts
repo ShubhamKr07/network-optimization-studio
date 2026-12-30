@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { superInputsSchema, SUPER_DEFAULT_INPUTS } from "../validation/inputs/superInputs.js";
-import { missingRequiredRoadPairs, validRoadPairs } from "../services/superRoad.js";
+import { validRoadPairs } from "../services/superRoad.js";
 import { buildPayload } from "../solver/pmedian.js";
 import { noOverlay } from "./fixtures/noOverlay.js";
 
@@ -29,31 +29,6 @@ describe("validRoadPairs (D8)", () => {
     expect(validRoadPairs(gone).map(p => p.toId)).toEqual(["W1", "C1"]);
   });
   it("no roadDistances -> none", () => expect(validRoadPairs(net({ roadDistances: undefined }))).toEqual([]));
-});
-
-describe("required road pairs (readiness)", () => {
-  it("complete when every required pair is valid; inactive / excluded never block", () => {
-    expect(missingRequiredRoadPairs(net())).toBe(0);
-  });
-  it("counts a stale required pair; an override covers it", () => {
-    const moved = net({ customers: [{ id: "C1", lat: 9, lng: 9, status: "active" }, { id: "C2", lat: 5, lng: 5, status: "excluded" }] });
-    expect(missingRequiredRoadPairs(moved)).toBe(1);
-    expect(missingRequiredRoadPairs({ ...moved, distanceOverrides: [{ fromId: "W1", toId: "C1", miles: 3 }] })).toBe(0);
-  });
-});
-
-describe("required road pairs: ids containing '|'", () => {
-  it("a missing plant a|b -> wh c pair is not satisfied by a valid plant a -> wh b|c pair", () => {
-    const v = net({
-      plants: [{ id: "a|b", lat: 1, lng: 1 }, { id: "a", lat: 2, lng: 2 }],
-      warehouses: [{ id: "c", lat: 3, lng: 3, status: "active" }, { id: "b|c", lat: 4, lng: 4, status: "active" }],
-      customers: [], plantProducts: [], demand: [],
-      roadDistances: { fetchedAt: "2026-10-23T00:00:00.000Z", profile: "driving-hgv",
-        coords: { "a|b": [1, 1], a: [2, 2], c: [3, 3], "b|c": [4, 4] },
-        pairs: [{ fromId: "a", toId: "b|c", miles: 5 }] },
-    });
-    expect(missingRequiredRoadPairs(v)).toBe(3);
-  });
 });
 
 describe("solve payload", () => {
