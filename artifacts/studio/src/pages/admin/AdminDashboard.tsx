@@ -46,10 +46,10 @@ export function AdminDashboard() {
   const modelName = (id: string) => models?.find((m) => m.id === id)?.name ?? id;
 
   const tabBar = (
-    <div role="tablist" aria-label="Metric groups" className="mb-3.5 mt-5 flex gap-0.5 border-b border-border">
+    <div role="tablist" aria-label="Metric groups" className="mb-3.5 mt-5 flex gap-0.5 overflow-x-auto border-b border-border">
       {TABS.map(([k, label]) => (
         <button key={k} role="tab" type="button" aria-selected={tab === k} onClick={() => setTab(k)}
-          className={`-mb-px border-b-2 px-3.5 py-2 text-sm ${tab === k ? "border-primary font-semibold" : "border-transparent text-muted-foreground"}`}>{label}</button>
+          className={`-mb-px shrink-0 whitespace-nowrap border-b-2 px-3.5 py-2 text-sm ${tab === k ? "border-primary font-semibold" : "border-transparent text-muted-foreground"}`}>{label}</button>
       ))}
     </div>
   );
