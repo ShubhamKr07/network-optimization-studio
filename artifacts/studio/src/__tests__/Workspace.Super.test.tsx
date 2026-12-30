@@ -127,7 +127,7 @@ import { updateScenario as patchScenario, updateDistanceBands as patchBands, upd
 const mockPatchScenario = vi.mocked(patchScenario);
 const mockPatchBands = vi.mocked(patchBands);
 const mockPatchInbound = vi.mocked(patchInbound);
-import { usePrecheckScenario, useSolveScenario } from "@workspace/api-client-react";
+import { usePrecheckScenario, useSolveScenario, useListModels } from "@workspace/api-client-react";
 
 function renderWorkspace() {
   return render(<Workspace modelId="super-model" userEmail="student@example.com" />);
@@ -603,5 +603,53 @@ describe("MUX-15 N10 first-run Import a File", () => {
     expect(screen.getByTestId("super-import-file")).toBeInTheDocument();
     expect(mockCreateScenario.mutate).not.toHaveBeenCalled();
     expect(mockCreateScenario.mutateAsync).not.toHaveBeenCalled();
+  });
+});
+
+// ROAD-4 (R-11) — Super is on the same fetch-on-Run path; its Road readiness errors are resolved by Run, not blockers.
+describe("Workspace — super-model Road readiness and fetch on Run (ROAD-4)", () => {
+  const mockSolve = { mutate: vi.fn(), mutateAsync: vi.fn(), isPending: false };
+  const road = { ...scenario, inputs: { ...sample, distanceMethod: "road" } };
+  const original = vi.mocked(useListModels).getMockImplementation()!;
+  beforeEach(() => {
+    mockSolve.mutate.mockReset();
+    vi.mocked(useSolveScenario).mockReturnValue(mockSolve as never);
+    vi.mocked(useListModels).mockImplementation(() => ({ data: [{ ...(original() as { data: object[] }).data[0], capabilities: { ...(original() as { data: { capabilities: object }[] }).data[0].capabilities, supportsRoadDistances: true } }] }) as never);
+    mockUseGetScenario.mockReturnValue({ data: road } as never);
+    mockUseListScenarios.mockReturnValue({ data: [road] } as never);
+  });
+  afterEach(() => {
+    vi.mocked(useListModels).mockImplementation(original);
+    vi.mocked(usePrecheckScenario).mockReturnValue({ data: { ok: true, errors: [] } } as never);
+  });
+
+  it("only road:true precheck errors: Run stays enabled", () => {
+    vi.mocked(usePrecheckScenario).mockReturnValue({ data: { ok: false, errors: [{ code: "completeness", road: true, message: "Road distances are missing for 2 pairs. Fetch road distances first." }] } } as never);
+    renderWorkspace();
+    fireEvent.click(screen.getByTestId("sidebar-input-optimization-parameters"));
+    expect(screen.getByTestId("button-run-optimizer")).toBeEnabled();
+    expect(screen.queryByTestId("run-optimizer-reason")).not.toBeInTheDocument();
+  });
+
+  it("a non-road error still blocks (QFX-3 unchanged) and is the one named, even after a road error", () => {
+    vi.mocked(usePrecheckScenario).mockReturnValue({ data: { ok: false, errors: [
+      { code: "completeness", road: true, message: "Road distances are missing for 2 pairs." }, { code: "noPlants", message: "No plants" },
+    ] } } as never);
+    renderWorkspace();
+    fireEvent.click(screen.getByTestId("sidebar-input-optimization-parameters"));
+    expect(screen.getByTestId("button-run-optimizer")).toBeDisabled();
+    expect(screen.getByTestId("run-optimizer-reason")).toHaveTextContent("Fix the readiness issues before solving: No plants");
+  });
+
+  it("Run with Road and unroutable pairs: no enqueue, the Distances tab opens with the form, and Save closes the form", () => {
+    mockRoadMutate.mockImplementationOnce((_v, o) => o?.onSuccess?.({ fetched: 0, alreadyCached: 4, unroutable: 0, remaining: 0, unroutablePairs: [{ fromId: "P1", toId: "W1" }] }));
+    renderWorkspace();
+    fireEvent.click(screen.getByTestId("sidebar-input-optimization-parameters"));
+    fireEvent.click(screen.getByTestId("button-run-optimizer"));
+    expect(mockSolve.mutate).not.toHaveBeenCalled();
+    expect(screen.getByTestId("super-distances-tab")).toBeInTheDocument();
+    fireEvent.change(screen.getByTestId("unroutable-input-P1-W1"), { target: { value: "310" } });
+    fireEvent.click(screen.getByTestId("unroutable-save"));
+    expect(screen.queryByTestId("unroutable-pairs-form")).toBeNull();
   });
 });

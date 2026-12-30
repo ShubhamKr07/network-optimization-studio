@@ -222,7 +222,13 @@ export function DistancesTab({
   canonicalUnit = null,
   ...methodProps
 }: DistancesTabProps) {
-  const method = useDistanceMethodUi(methodProps, scenarioId);
+  const method = useDistanceMethodUi(methodProps, scenarioId, {
+    labelOf: id => ({ name: nameOf(id), id: resolvedDisplayId(id) }),
+    onSaveOverrides: rows => onChange([
+      ...distanceOverrides.filter(o => !rows.some(r => r.fromId === o.fromId && r.toId === o.toId)),
+      ...rows.map(r => ({ fromId: r.fromId, toId: r.toId, distance: r.value })),
+    ]),
+  });
   const files = useEntityFileMenus({
     entity: "distances", testIdEntity: "distances", modelId, scenarioId, onImportApplied,
     clearOverrides: { count: distanceOverrides.length, onClear: () => onChange([]) },

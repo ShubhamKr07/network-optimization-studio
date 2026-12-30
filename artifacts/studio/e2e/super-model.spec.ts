@@ -396,7 +396,7 @@ test.describe("Super Model", () => {
       await expect(page.getByTestId("super-road-fetch")).toBeEnabled({ timeout: HEADER_TIMEOUT });
       await page.getByTestId("super-road-fetch").click({ timeout: HEADER_TIMEOUT });
       await page.getByTestId("super-road-confirm").click({ timeout: HEADER_TIMEOUT });
-      await expect(page.getByTestId("super-road-error")).toContainText("no OpenRouteService key is configured", { timeout: HEADER_TIMEOUT });
+      await expect(page.getByTestId("super-road-error")).toContainText("Road distances are not set up on this server yet", { timeout: HEADER_TIMEOUT });
       expect((await serverInputs(page, id)).roadDistances ?? null).toBeNull();
     } finally {
       await page.request.delete(`/api/scenarios/${id}`);

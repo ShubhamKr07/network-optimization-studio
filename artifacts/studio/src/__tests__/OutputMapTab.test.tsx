@@ -1193,6 +1193,12 @@ describe("OutputMapTab — distance method line (MUX-10)", () => {
     expect(screen.getByTestId("output-map-distance-method")).toHaveTextContent("Distances: Haversine");
   });
 
+  it("ROAD (e) a Road stamp shows the label and the fetched date", () => {
+    withCap();
+    render(ui({ distanceMethod: "road", roadFetchedAt: "2026-12-30T10:20:30.000Z" }));
+    expect(screen.getByTestId("output-map-distance-method")).toHaveTextContent("Distances: Road (truck routes), fetched 2026-12-30");
+  });
+
   it("an unstamped result reads Textbook; a model without the capability shows no line", () => {
     withCap();
     const { unmount } = render(ui({}));

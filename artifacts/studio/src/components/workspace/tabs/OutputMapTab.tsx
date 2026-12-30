@@ -431,6 +431,9 @@ export function OutputMapTab({
       <div data-testid="output-map-distance-method">
         <span className="text-muted-foreground">Distances: </span>
         <span className="font-medium">{DISTANCE_METHOD_LABELS[distanceMethodOf(null, (result.details ?? {}) as Record<string, unknown>)]}</span>
+        {typeof (result.details as { roadFetchedAt?: unknown } | undefined)?.roadFetchedAt === "string" && (
+          <span className="text-muted-foreground">, fetched {((result.details as { roadFetchedAt: string }).roadFetchedAt).slice(0, 10)}</span>
+        )}
       </div>
     ) : null}
     {result && (

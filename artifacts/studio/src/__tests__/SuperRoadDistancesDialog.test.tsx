@@ -8,7 +8,8 @@ vi.mock("@workspace/api-client-react", () => ({
     road_distances_failed: "road_distances_failed", road_distances_unroutable: "road_distances_unroutable", road_distances_busy: "road_distances_busy" },
 }));
 vi.mock("@/hooks/use-toast", () => ({ toast: vi.fn() }));
-import { SuperRoadDistancesDialog, describeRoadError } from "@/components/workspace/super/SuperRoadDistancesDialog";
+import { SuperRoadDistancesDialog } from "@/components/workspace/super/SuperRoadDistancesDialog";
+import { describeRoadError } from "@/lib/describeRoadError";
 
 beforeEach(() => { mutate.mockReset(); Object.assign(state, { isError: false, error: null, isPending: false }); });
 const open = (onApplied: () => void = vi.fn()) => render(<SuperRoadDistancesDialog open onOpenChange={vi.fn()} scenarioId={7} onApplied={onApplied} />);
@@ -57,7 +58,7 @@ describe("SuperRoadDistancesDialog", () => {
     ["road_distances_quota", 429, "OpenRouteService quota reached, try again later. The daily quota is shared by everyone using this server."],
     ["road_distances_quota", 403, "OpenRouteService quota reached, try again later. The daily quota is shared by everyone using this server."],
     ["road_distances_unroutable", 422, "No road route from P1 to W1. Add a distance override for that pair."],
-    ["road_distances_unavailable", 503, "Road distances are not available: no OpenRouteService key is configured on this server."],
+    ["road_distances_unavailable", 503, "Road distances are not set up on this server yet."],
     ["road_distances_failed", 502, "OpenRouteService failed (HTTP 500) for warehouses → customers 71–140."],
     ["road_distances_busy", 409, "Road distances are already being fetched on this server. Try again in a minute."],
   ])("shows the server message for %s (HTTP %s)", (code, status, message) => {

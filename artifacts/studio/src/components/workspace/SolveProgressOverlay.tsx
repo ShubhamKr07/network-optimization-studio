@@ -48,6 +48,8 @@ export interface SolveProgressOverlayProps {
   /** MPF-1 (F9) — "connection": the server was unreachable, so the action is Try Again, not Adjust. */
   errorKind?: "solver" | "connection";
   onTryAgain?: () => void;
+  /** ROAD — the "saving" phase is the pre-solve road fetch (can take up to two minutes). */
+  fetchingRoad?: boolean;
 }
 
 // CH4UX-5 — a Radix AlertDialog, NOT a bare `fixed inset-0` div and NOT
@@ -74,6 +76,7 @@ export function SolveProgressOverlay({
   onKeepWorking,
   errorKind = "solver",
   onTryAgain,
+  fetchingRoad,
 }: SolveProgressOverlayProps) {
   const open = phase !== "idle";
   // MPR-9b F1 — Radix keeps the content mounted for its exit animation after
@@ -201,7 +204,7 @@ export function SolveProgressOverlay({
               {/* The ONLY live region. The clock below must not be one, or a
                   screen reader announces it once per second. */}
               <AlertDialogDescription aria-live="polite" data-testid="solve-progress-phase">
-                {shown === "saving" ? "Saving changes…" : "Solving…"}
+                {shown === "saving" ? (fetchingRoad ? "Fetching road distances…" : "Saving changes…") : "Solving…"}
               </AlertDialogDescription>
             </AlertDialogHeader>
 

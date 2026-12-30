@@ -1330,6 +1330,19 @@ describe("MUX-10 Compare across distance methods", () => {
     spy.mockRestore();
   });
 
+  it("ROAD (e) Road vs Textbook: both labels from the stamp (not the inputs), the note renders, CSV and JSON carry them", () => {
+    withMethods();
+    const spy = vi.spyOn(clientCsv, "downloadAs").mockResolvedValue(undefined);
+    const roadRun = { ...stamped(1, "A", "road"), inputs: { distanceMethod: "textbook" } } as Scenario;   // inputs changed after the solve
+    open(roadRun, stamped(2, "B", "textbook"));
+    expect(screen.getByTestId("cost-summary-compare-distance-method-1")).toHaveTextContent("Road (truck routes)");
+    expect(screen.getByTestId("cost-summary-compare-distance-method-2")).toHaveTextContent("Textbook");
+    expect(screen.getByTestId("cost-summary-compare-methods-note")).toBeInTheDocument();
+    chooseDownload("button-download-cost-summary", "button-download-cost-summary-csv");
+    expect(spy.mock.calls[0][2]).toContain("Distance method,Road (truck routes),Textbook");
+    spy.mockRestore();
+  });
+
   it("a model without the capability gets no row", () => {
     open(stamped(1, "A", "textbook"), stamped(2, "B", "haversine"));
     expect(screen.queryByTestId("cost-summary-compare-distance-method-1")).not.toBeInTheDocument();

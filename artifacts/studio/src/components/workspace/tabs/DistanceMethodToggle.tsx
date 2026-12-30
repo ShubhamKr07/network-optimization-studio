@@ -1,14 +1,18 @@
 // MUX-10 (D-3) — the distance-method radiogroup and the hook that gives a distance tab its method-driven rows.
 import { useRef, type KeyboardEvent, type ReactNode } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import {
   useGetScenarioDistanceTable,
   getGetScenarioDistanceTableQueryKey,
+  getPrecheckScenarioQueryKey,
   type DistanceTableRow,
 } from "@workspace/api-client-react";
 import { READ_ONLY_TITLE, type DistanceSource } from "@/components/data-table/entityCells";
 import { useExport } from "@/contexts/ExportContext";
 import { cn } from "@/lib/utils";
 import { DISTANCE_METHOD_LABELS, type DistanceMethodKey } from "@/lib/distanceMethod";
+import { RoadDistancesPanel } from "./RoadDistancesPanel";
+import type { UnroutableRow } from "./UnroutablePairsForm";
 
 export interface DistanceMethodToggleProps {
   value: DistanceMethodKey;
@@ -82,6 +86,8 @@ export function DistancesReadOnlyNote({ canSwitch }: { canSwitch: boolean }) {
 /** The props a distance tab takes to offer the toggle; all absent means no toggle (no capability). */
 export interface DistanceMethodProps {
   distanceMethods?: ReadonlyArray<DistanceMethodKey>;
+  /** ROAD (RS-8) — `capabilities.supportsRoadDistances`; Road is offered only when true AND `distanceMethods` is non-empty. */
+  supportsRoadDistances?: boolean;
   /** The draft's current method (absent = Textbook). */
   distanceMethod?: DistanceMethodKey;
   onDistanceMethodChange?: (m: DistanceMethodKey) => void;
@@ -101,30 +107,53 @@ export const SOURCE_LABELS: Record<DistanceTableRow["source"], DistanceSource> =
  * Textbook keeps each tab's own rows, so `active` is false and nothing is fetched.
  * Pairs with no number under the method are left out and counted in `note` (never shown as zero).
  */
-export function useDistanceMethodUi(p: DistanceMethodProps, scenarioId: number | undefined) {
+export function useDistanceMethodUi(
+  p: DistanceMethodProps,
+  scenarioId: number | undefined,
+  /** Each tab's own names and override shape; the Road panel (fetch + entered distances) needs both. */
+  road?: { labelOf: (id: string) => { name: string; id: string }; onSaveOverrides: (rows: UnroutableRow[]) => void },
+) {
   const { inputDisabledReason } = useExport();
+  const queryClient = useQueryClient();
   const method = p.distanceMethod ?? "textbook";
-  const active = !!p.distanceMethods?.length && method !== "textbook" && scenarioId != null;
+  const options: ReadonlyArray<DistanceMethodKey> = p.distanceMethods?.length
+    ? [...p.distanceMethods, ...(p.supportsRoadDistances ? ["road" as const] : [])]
+    : [];
+  const active = options.length > 0 && method !== "textbook" && scenarioId != null;
   const params = { method };
   const q = useGetScenarioDistanceTable(scenarioId ?? 0, params, {
     query: { enabled: active, queryKey: getGetScenarioDistanceTableQueryKey(scenarioId ?? 0, params) },
   });
   const rows = (active ? q.data?.pairs ?? [] : []).filter((r): r is DistanceTableRow & { distance: number } => r.distance != null);
   const missing = q.data?.missing ?? 0;
-  const toggle: ReactNode = p.distanceMethods?.length ? (
+  const toggle: ReactNode = options.length ? (
     <DistanceMethodToggle
       value={method}
-      options={p.distanceMethods}
+      options={options}
       onChange={m => p.onDistanceMethodChange?.(m)}
       readOnly={!!inputDisabledReason || !p.onDistanceMethodChange}
     />
   ) : null;
-  const note: ReactNode = active && (q.isError || missing > 0) ? (
+  const roadPanel = active && method === "road" && !q.isError && road && scenarioId != null && (
+    <RoadDistancesPanel
+      scenarioId={scenarioId}
+      missing={missing}
+      unroutable={q.data?.unroutable ?? []}
+      labelOf={road.labelOf}
+      onSaveOverrides={road.onSaveOverrides}
+      readOnly={!!inputDisabledReason}
+      onFetched={() => {
+        queryClient.invalidateQueries({ queryKey: getGetScenarioDistanceTableQueryKey(scenarioId) });
+        queryClient.invalidateQueries({ queryKey: getPrecheckScenarioQueryKey(scenarioId) });
+      }}
+    />
+  );
+  const note: ReactNode = roadPanel || (active && (q.isError || missing > 0) ? (
     <p className={cn("text-xs mb-2", q.isError ? "text-destructive" : "text-muted-foreground")} data-testid="distance-method-missing-note">
       {q.isError
         ? "Failed to load distances for this method."
         : `${missing} ${missing === 1 ? "pair has" : "pairs have"} no distance under ${DISTANCE_METHOD_LABELS[method]} and ${missing === 1 ? "is" : "are"} not shown.`}
     </p>
-  ) : null;
+  ) : null);
   return { toggle, active, rows, loading: active && q.isLoading, note };
 }
