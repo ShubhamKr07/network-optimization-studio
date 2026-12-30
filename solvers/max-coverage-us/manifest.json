@@ -21,6 +21,7 @@
     "supportsAddedCustomerExclusion": true,
     "supportsReferenceDistances": true,
     "distanceMethods": ["textbook", "haversine"],
+    "supportsRoadDistances": true,
     "outputGrids": ["openWarehouses", "assignments", "costSummary", "serviceStats"]
   },
   "inputsSchema": {

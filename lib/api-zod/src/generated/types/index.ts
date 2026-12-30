@@ -193,6 +193,8 @@ export * from './registerRequest';
 export * from './resetPasswordRequest';
 export * from './roadDistancesError';
 export * from './roadDistancesErrorCode';
+export * from './roadFetchResult';
+export * from './roadPairRef';
 export * from './scenario';
 export * from './scenarioInput';
 export * from './scenarioInputInputs';

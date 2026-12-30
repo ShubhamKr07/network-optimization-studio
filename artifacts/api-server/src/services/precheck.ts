@@ -128,7 +128,7 @@ export interface PrecheckDataset {
 // default, but B6.x's fast-follow to the other three models can reuse this
 // same function against a different model's base dataset without a
 // rewrite. No multi-model dispatch is built here - that's still B6.x's job.
-const DEFAULT_DATASET: PrecheckDataset = {
+export const DEFAULT_DATASET: PrecheckDataset = {
   warehouses: WAREHOUSES,
   customers: CUSTOMERS,
   supportsAddedCustomerExclusion: getManifest("p-median-us")?.capabilities.supportsAddedCustomerExclusion ?? false,
@@ -894,6 +894,21 @@ export function buildTransportIdSpaces(
   const stationIdSpace = new Set(dataset.customers.map((s) => s.id));
   for (const s of addedEntities.addedStations ?? []) stationIdSpace.add(s.id);
   return { mineIdSpace, stationIdSpace };
+}
+
+/**
+ * ROAD (R-9) — the transport-coal entities the solver actually uses. transport-coal has NO status concept (the schema
+ * has no warehouseOverrides/customerOverrides, the payload sends no warehouseStatuses/excludedCustomerIds, and
+ * `supportsFacilityStatus` is false), so every base and added mine/station is active — the same rule
+ * precheckTransportInputs' completeness check applies. Reuses buildTransportIdSpaces; the road requirement and its pin
+ * test call this one function.
+ */
+export function buildActiveTransportIds(
+  inputs: { addedMines?: readonly PrecheckDatasetEntity[]; addedStations?: readonly PrecheckDatasetEntity[] },
+  dataset: PrecheckDataset = TRANSPORT_DATASET,
+): { activeMineIds: string[]; activeStationIds: string[] } {
+  const { mineIdSpace, stationIdSpace } = buildTransportIdSpaces(inputs, dataset);
+  return { activeMineIds: [...mineIdSpace], activeStationIds: [...stationIdSpace] };
 }
 
 export function precheckTransportInputs(

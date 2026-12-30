@@ -617,6 +617,69 @@ paths:
               schema:
                 $ref: "#/components/schemas/RoadDistancesError"
 
+  /scenarios/{scenarioId}/road-distances:
+    post:
+      operationId: fetchRoadDistances
+      tags: [scenarios]
+      summary: Fetch missing truck road distances for this scenario into the shared server cache (ROAD-1)
+      description: >-
+        No request body. Owner-scoped (a non-owned scenario is 404, never 403). Reads the
+        scenario's REQUIRED pairs (the active network, saved overrides excluded); when every one
+        is already cached it answers zero counts without needing a key, the lock or the cooldown.
+        Otherwise it sends only uncached pairs' coordinates to OpenRouteService (driving-hgv),
+        blocking pairs first and then the rest of the model's matrix, up to 6,000 pairs per call.
+        A pair OpenRouteService cannot route is stored as "no route" and listed in
+        `unroutablePairs`. 422 when the model does not support road distances.
+      parameters:
+        - name: scenarioId
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Counts for this call plus every required unroutable pair
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RoadFetchResult"
+        "401":
+          description: Not authenticated
+        "403":
+          description: Model is locked
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+        "404":
+          description: Not found (also another user's scenario, never 403)
+        "409":
+          description: road_distances_busy (another road-distance fetch holds the server-wide lock)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RoadDistancesError"
+        "422":
+          description: The model does not support road distances
+        "429":
+          description: road_distances_quota (ORS daily quota 403 or per-minute 429, or this user's 30 s cooldown; Retry-After carries the wait)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RoadDistancesError"
+        "502":
+          description: road_distances_failed (timeout, deadline before anything stored, or an OpenRouteService error)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RoadDistancesError"
+        "503":
+          description: road_distances_unavailable (no ORS_API_KEY or an invalid ORS_BASE_URL, and pairs need fetching)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RoadDistancesError"
+
   /scenarios/{scenarioId}/import:
     post:
       operationId: previewScenarioImport
@@ -2130,6 +2193,42 @@ components:
           $ref: "#/components/schemas/RoadDistancesErrorCode"
         message:
           type: string
+    RoadPairRef:
+      type: object
+      required: [fromId, toId]
+      properties:
+        fromId:
+          type: string
+        toId:
+          type: string
+        leg:
+          type: string
+          description: Two-echelon models only (the leg the pair belongs to).
+    RoadFetchResult:
+      type: object
+      required: [fetched, alreadyCached, unroutable, remaining, unroutablePairs]
+      properties:
+        fetched:
+          type: integer
+          minimum: 0
+          description: Pairs newly stored with a distance by this call (blocking and non-blocking).
+        alreadyCached:
+          type: integer
+          minimum: 0
+          description: Required pairs that were already cached (with a distance or as unroutable) when the call started.
+        unroutable:
+          type: integer
+          minimum: 0
+          description: Pairs this call stored as "no route".
+        remaining:
+          type: integer
+          minimum: 0
+          description: Required (blocking) pairs still not cached after the call (work cap or deadline); call again to continue.
+        unroutablePairs:
+          type: array
+          description: EVERY required pair cached as "no route" and not covered by a saved override (not only this call's).
+          items:
+            $ref: "#/components/schemas/RoadPairRef"
     LegacyResultExportRejection:
       type: object
       description: >-
@@ -2350,6 +2449,9 @@ components:
               items:
                 type: string
                 enum: [textbook, haversine]
+            supportsRoadDistances:
+              type: boolean
+              description: ROAD — true when scenarios of this model can fetch truck road distances (POST /scenarios/{id}/road-distances). Optional; absent on an older API. The Studio offers Road only when this is true (options are distanceMethods plus road). Gate on this, never on modelId or on distanceMethods alone.
             supportsReferenceCosts:
               type: boolean
               description: Chapter 5 (delivery-teaching-us) only — true when this model exposes its immutable base×base reference lane-cost matrix. The registry always emits this field (defaulting false for pre-existing manifests). Gate the reference-costs UI on this, never on modelId.

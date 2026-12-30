@@ -4,3 +4,6 @@ export * from "./solve_jobs.js";
 export * from "./result_cache.js";
 export * from "./feedback.js";
 export * from "./watbot.js";
+export * from "./road_distance_cache.js";
+export * from "./road_fetch_attempt.js";
+export * from "./road_fetch_log.js";

@@ -106,6 +106,7 @@ export const ListModelsResponseItem = zod.object({
   "supportsAddedCustomerExclusion": zod.boolean().describe('True when this model\'s solver honors an Active\/Excluded status on a user-added customer (addedCustomers[].status). p-median-us and two-echelon-gold-au only — p-median-brazil\'s solver applies no customer exclusion (Bundle 2.2, A3). Gate added-customer exclusion controls on this, never on modelId.'),
   "supportsPlantProductCapability": zod.boolean().default(listModelsResponseCapabilitiesSupportsPlantProductCapabilityDefault).describe('Chapter 9 JADE only — true when this model has a plant echelon with a plant×product capability matrix editor. Optional, defaults false at the public boundary so existing manifests are unaffected. Gate the Capability Matrix UI on this, never on modelId.'),
   "distanceMethods": zod.array(zod.enum(['textbook', 'haversine'])).optional().describe('MUX-9 — the distance methods a scenario of this model may select via inputs.distanceMethod (absent means Textbook, always). Absent on delivery-teaching-us (its distances are a fixed company matrix) and on super-model (which keeps its own method input). Gate the distance-method toggle on this, never on modelId.'),
+  "supportsRoadDistances": zod.boolean().optional().describe('ROAD — true when scenarios of this model can fetch truck road distances (POST \/scenarios\/{id}\/road-distances). Optional; absent on an older API. The Studio offers Road only when this is true (options are distanceMethods plus road). Gate on this, never on modelId or on distanceMethods alone.'),
   "supportsReferenceCosts": zod.boolean().describe('Chapter 5 (delivery-teaching-us) only — true when this model exposes its immutable base×base reference lane-cost matrix. The registry always emits this field (defaulting false for pre-existing manifests). Gate the reference-costs UI on this, never on modelId.')
 }),
   "inputsSchema": zod.object({
@@ -749,6 +750,37 @@ export const FetchScenarioRoadDistancesResponse = zod.object({
   "stale": zod.boolean().describe('Derived, never stored — true when inputs changed after the last solve (result is present but no longer reflects current inputs). Always false when result is null.'),
   "resultRunId": zod.number().nullable().describe('The solve_jobs id that produced this scenario\'s current `result`. Null for pre-migration solves, whose full result was not retained — such a history entry is non-exportable.')
 })
+})
+
+
+/**
+ * No request body. Owner-scoped (a non-owned scenario is 404, never 403). Reads the scenario's REQUIRED pairs (the active network, saved overrides excluded); when every one is already cached it answers zero counts without needing a key, the lock or the cooldown. Otherwise it sends only uncached pairs' coordinates to OpenRouteService (driving-hgv), blocking pairs first and then the rest of the model's matrix, up to 6,000 pairs per call. A pair OpenRouteService cannot route is stored as "no route" and listed in `unroutablePairs`. 422 when the model does not support road distances.
+ * @summary Fetch missing truck road distances for this scenario into the shared server cache (ROAD-1)
+ */
+export const FetchRoadDistancesParams = zod.object({
+  "scenarioId": zod.coerce.number()
+})
+
+export const fetchRoadDistancesResponseFetchedMin = 0;
+
+export const fetchRoadDistancesResponseAlreadyCachedMin = 0;
+
+export const fetchRoadDistancesResponseUnroutableMin = 0;
+
+export const fetchRoadDistancesResponseRemainingMin = 0;
+
+
+
+export const FetchRoadDistancesResponse = zod.object({
+  "fetched": zod.number().min(fetchRoadDistancesResponseFetchedMin).describe('Pairs newly stored with a distance by this call (blocking and non-blocking).'),
+  "alreadyCached": zod.number().min(fetchRoadDistancesResponseAlreadyCachedMin).describe('Required pairs that were already cached (with a distance or as unroutable) when the call started.'),
+  "unroutable": zod.number().min(fetchRoadDistancesResponseUnroutableMin).describe('Pairs this call stored as \"no route\".'),
+  "remaining": zod.number().min(fetchRoadDistancesResponseRemainingMin).describe('Required (blocking) pairs still not cached after the call (work cap or deadline); call again to continue.'),
+  "unroutablePairs": zod.array(zod.object({
+  "fromId": zod.string(),
+  "toId": zod.string(),
+  "leg": zod.string().optional().describe('Two-echelon models only (the leg the pair belongs to).')
+})).describe('EVERY required pair cached as \"no route\" and not covered by a saved override (not only this call\'s).')
 })
 
 

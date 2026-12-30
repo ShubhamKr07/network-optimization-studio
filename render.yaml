@@ -66,6 +66,8 @@ services:
       # route returns 503 road_distances_unavailable. Adding it is a deploy-checklist item.
       - key: ORS_API_KEY
         sync: false
+      # ROAD (R-3) - optional ORS_BASE_URL (default https://api.openrouteservice.org). Not declared:
+      # set it in the Dashboard only to point at another ORS-compatible host (https required in production).
       # WATBOT — tutor panel. Declaring these deploys nothing. Auth is Render managed
       # OIDC (workload identity federation), no static key: values are Dashboard-
       # managed (docs/ops/watbot-corpus.md step 7). Render sets

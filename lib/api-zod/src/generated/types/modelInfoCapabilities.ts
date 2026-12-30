@@ -22,6 +22,8 @@ export type ModelInfoCapabilities = {
   supportsPlantProductCapability?: boolean;
   /** MUX-9 — the distance methods a scenario of this model may select via inputs.distanceMethod (absent means Textbook, always). Absent on delivery-teaching-us (its distances are a fixed company matrix) and on super-model (which keeps its own method input). Gate the distance-method toggle on this, never on modelId. */
   distanceMethods?: ModelInfoCapabilitiesDistanceMethodsItem[];
+  /** ROAD — true when scenarios of this model can fetch truck road distances (POST /scenarios/{id}/road-distances). Optional; absent on an older API. The Studio offers Road only when this is true (options are distanceMethods plus road). Gate on this, never on modelId or on distanceMethods alone. */
+  supportsRoadDistances?: boolean;
   /** Chapter 5 (delivery-teaching-us) only — true when this model exposes its immutable base×base reference lane-cost matrix. The registry always emits this field (defaulting false for pre-existing manifests). Gate the reference-costs UI on this, never on modelId. */
   supportsReferenceCosts: boolean;
 };

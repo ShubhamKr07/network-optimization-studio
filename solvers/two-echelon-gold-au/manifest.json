@@ -4,7 +4,7 @@
   "chapter": "Chapter 10",
   "datasetDir": "solvers/two-echelon-gold-au/dataset",
   "countryBounds": { "sw": [-38.5, 113.0], "ne": [-16.0, 154.5] },
-  "capabilities": { "distanceMethods": ["textbook", "haversine"], "supportsReferenceDistances": true, "supportsP": false, "capacityModes": [], "demandEditable": true, "outputGrids": ["openWarehouses", "flows", "assignments", "costSummary", "serviceStats"], "supportsFacilityStatus": true, "supportsAddedCustomerExclusion": true },
+  "capabilities": { "distanceMethods": ["textbook", "haversine"], "supportsReferenceDistances": true, "supportsRoadDistances": true, "supportsP": false, "capacityModes": [], "demandEditable": true, "outputGrids": ["openWarehouses", "flows", "assignments", "costSummary", "serviceStats"], "supportsFacilityStatus": true, "supportsAddedCustomerExclusion": true },
   "distanceUnit": "mi",
   "tutor": {
     "readingList": [{ "kind": "book", "chapter": 10 }, { "kind": "book", "chapter": 9 }, { "kind": "notebook", "chapter": 10 }],

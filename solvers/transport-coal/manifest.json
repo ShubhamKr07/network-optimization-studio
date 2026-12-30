@@ -4,7 +4,7 @@
   "chapter": "Chapter 5",
   "datasetDir": "solvers/transport-coal/dataset",
   "countryBounds": { "sw": [29.76, -122.42], "ne": [47.61, -73.61] },
-  "capabilities": { "distanceMethods": ["textbook", "haversine"], "supportsReferenceDistances": true, "supportsP": false, "capacityModes": ["per_mine"], "demandEditable": true, "outputGrids": ["flows", "costSummary", "serviceStats"], "supportsFacilityStatus": false },
+  "capabilities": { "distanceMethods": ["textbook", "haversine"], "supportsReferenceDistances": true, "supportsRoadDistances": true, "supportsP": false, "capacityModes": ["per_mine"], "demandEditable": true, "outputGrids": ["flows", "costSummary", "serviceStats"], "supportsFacilityStatus": false },
   "distanceUnit": "mi",
   "tutor": {
     "readingList": [{ "kind": "book", "chapter": 5 }, { "kind": "notebook", "chapter": 5 }],

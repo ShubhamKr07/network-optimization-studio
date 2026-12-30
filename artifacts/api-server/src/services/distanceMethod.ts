@@ -21,8 +21,8 @@ export type PairLeg = "plant_to_warehouse" | "warehouse_to_customer" | "mine_to_
 export interface PairRef { fromId: string; toId: string; leg?: PairLeg }
 export interface ResolvedPair extends PairRef { distance: number }
 
-interface Pt { id: string; lat: number; lng: number }
-interface Leg { leg?: PairLeg; from: Pt[]; to: Pt[] }
+export interface Pt { id: string; lat: number; lng: number }
+export interface Leg { leg?: PairLeg; from: Pt[]; to: Pt[] }
 type Inputs = object;
 
 const added = (inputs: Inputs, key: string): Pt[] => ((inputs as Record<string, Pt[] | undefined>)[key] ?? []);
@@ -30,7 +30,7 @@ const added = (inputs: Inputs, key: string): Pt[] => ((inputs as Record<string, 
 // Every pair a model needs, as legs of (from entities) x (to entities): the base
 // role datasets plus the scenario's added entities, with no active/inactive
 // filtering — the overlay is a full matrix, the solver ignores pairs it does not use.
-function legsFor(modelId: string, inputs: Inputs): Leg[] {
+export function legsFor(modelId: string, inputs: Inputs): Leg[] {
   switch (modelId) {
     case "p-median-us":
       return [{ from: [...WAREHOUSES, ...added(inputs, "addedWarehouses")], to: [...CUSTOMERS, ...added(inputs, "addedCustomers")] }];
@@ -57,6 +57,19 @@ function legsFor(modelId: string, inputs: Inputs): Leg[] {
     default:
       return [];
   }
+}
+
+/** ROAD — the full matrix a Road fetch MAY pull (and the warm-up pulls), with coordinates; one enumerator with Haversine,
+ *  so the two cannot disagree on the pair set. super-model has no `legsFor` case (its network is entirely scenario data):
+ *  plants to non-inactive warehouses, then non-inactive warehouses to non-excluded customers (its own required set, RS-1). */
+export function enumerateRoadPairs(modelId: string, inputs: Inputs): { from: Pt; to: Pt; leg?: PairLeg }[] {
+  if (modelId === "super-model") {
+    const v = inputs as { plants?: Pt[]; warehouses?: (Pt & { status?: string })[]; customers?: (Pt & { status?: string })[] };
+    const wh = (v.warehouses ?? []).filter((w) => w.status !== "inactive");
+    const cu = (v.customers ?? []).filter((c) => c.status !== "excluded");
+    return [...(v.plants ?? []).flatMap((a) => wh.map((b) => ({ from: a, to: b }))), ...wh.flatMap((a) => cu.map((b) => ({ from: a, to: b })))];
+  }
+  return legsFor(modelId, inputs).flatMap(({ leg, from, to }) => from.flatMap((a) => to.map((b) => ({ from: a, to: b, ...(leg ? { leg } : {}) }))));
 }
 
 export function enumeratePairs(modelId: string, inputs: Inputs): PairRef[] {

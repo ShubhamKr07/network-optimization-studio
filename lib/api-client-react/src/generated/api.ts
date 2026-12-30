@@ -72,6 +72,7 @@ import type {
   RegisterRequest,
   ResetPasswordRequest,
   RoadDistancesError,
+  RoadFetchResult,
   Scenario,
   ScenarioInput,
   ScenarioUpdate,
@@ -1606,6 +1607,77 @@ export const useFetchScenarioRoadDistances = <TError = ErrorType<void | ErrorEnv
         TContext
       > => {
       return useMutation(getFetchScenarioRoadDistancesMutationOptions(options));
+    }
+
+export const getFetchRoadDistancesUrl = (scenarioId: number,) => {
+
+
+
+
+  return `/api/scenarios/${scenarioId}/road-distances`
+}
+
+/**
+ * No request body. Owner-scoped (a non-owned scenario is 404, never 403). Reads the scenario's REQUIRED pairs (the active network, saved overrides excluded); when every one is already cached it answers zero counts without needing a key, the lock or the cooldown. Otherwise it sends only uncached pairs' coordinates to OpenRouteService (driving-hgv), blocking pairs first and then the rest of the model's matrix, up to 6,000 pairs per call. A pair OpenRouteService cannot route is stored as "no route" and listed in `unroutablePairs`. 422 when the model does not support road distances.
+ * @summary Fetch missing truck road distances for this scenario into the shared server cache (ROAD-1)
+ */
+export const fetchRoadDistances = async (scenarioId: number, options?: RequestInit): Promise<RoadFetchResult> => {
+
+  return customFetch<RoadFetchResult>(getFetchRoadDistancesUrl(scenarioId),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+
+export const getFetchRoadDistancesMutationOptions = <TError = ErrorType<void | ErrorEnvelope | RoadDistancesError>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof fetchRoadDistances>>, TError,{scenarioId: number}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof fetchRoadDistances>>, TError,{scenarioId: number}, TContext> => {
+
+const mutationKey = ['fetchRoadDistances'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof fetchRoadDistances>>, {scenarioId: number}> = (props) => {
+          const {scenarioId} = props ?? {};
+
+          return  fetchRoadDistances(scenarioId,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type FetchRoadDistancesMutationResult = NonNullable<Awaited<ReturnType<typeof fetchRoadDistances>>>
+
+    export type FetchRoadDistancesMutationError = ErrorType<void | ErrorEnvelope | RoadDistancesError>
+
+    /**
+ * @summary Fetch missing truck road distances for this scenario into the shared server cache (ROAD-1)
+ */
+export const useFetchRoadDistances = <TError = ErrorType<void | ErrorEnvelope | RoadDistancesError>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof fetchRoadDistances>>, TError,{scenarioId: number}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof fetchRoadDistances>>,
+        TError,
+        {scenarioId: number},
+        TContext
+      > => {
+      return useMutation(getFetchRoadDistancesMutationOptions(options));
     }
 
 export const getPreviewScenarioImportUrl = (scenarioId: number,) => {

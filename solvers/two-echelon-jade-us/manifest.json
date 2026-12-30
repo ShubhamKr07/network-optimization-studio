@@ -12,6 +12,7 @@
     "supportsFacilityStatus": true,
     "supportsReferenceDistances": true,
     "distanceMethods": ["textbook", "haversine"],
+    "supportsRoadDistances": true,
     "supportsAddedCustomerExclusion": true,
     "supportsPlantProductCapability": true
   },
