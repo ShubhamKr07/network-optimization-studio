@@ -1420,6 +1420,58 @@ export const GetAdminWatBotMetricsResponse = zod.object({
 
 
 /**
+ * Admin only. Every non-admin caller, signed out or not, gets 404. Dates are America/Chicago calendar days, inclusive; at most 90 days, not in the future. Day totals count every role (admin warm-up requests spend the same quota); topStudents follows includeAdmins. No user ids: students are rank labels assigned per response.
+ * @summary Road distances hosted-quota usage
+ */
+export const getAdminRoadUsageQueryFromRegExp = new RegExp('^\\d{4}-\\d{2}-\\d{2}$');
+export const getAdminRoadUsageQueryToRegExp = new RegExp('^\\d{4}-\\d{2}-\\d{2}$');
+export const getAdminRoadUsageQueryIncludeAdminsDefault = false;
+
+export const GetAdminRoadUsageQueryParams = zod.object({
+  "from": zod.coerce.string().regex(getAdminRoadUsageQueryFromRegExp).describe('First day, YYYY-MM-DD (Chicago).'),
+  "to": zod.coerce.string().regex(getAdminRoadUsageQueryToRegExp).describe('Last day, YYYY-MM-DD (Chicago).'),
+  "includeAdmins": zod.coerce.boolean().default(getAdminRoadUsageQueryIncludeAdminsDefault).describe('Count admin accounts in topStudents. Only the string \"true\" turns it on.')
+})
+
+export const getAdminRoadUsageResponseDaysItemDateRegExp = new RegExp('^\\d{4}-\\d{2}-\\d{2}$');
+
+
+export const GetAdminRoadUsageResponse = zod.object({
+  "dailyLimit": zod.number(),
+  "reviewThreshold": zod.number(),
+  "days": zod.array(zod.object({
+  "date": zod.string().regex(getAdminRoadUsageResponseDaysItemDateRegExp),
+  "requests": zod.number(),
+  "fetches": zod.number(),
+  "pairs": zod.number(),
+  "unroutable": zod.number(),
+  "quota": zod.number(),
+  "failed": zod.number(),
+  "cooldown": zod.number(),
+  "busy": zod.number()
+})),
+  "totals": zod.object({
+  "requests": zod.number(),
+  "fetches": zod.number(),
+  "pairs": zod.number(),
+  "unroutable": zod.number(),
+  "quota": zod.number(),
+  "failed": zod.number(),
+  "cooldown": zod.number(),
+  "busy": zod.number(),
+  "peakDayRequests": zod.number()
+}),
+  "topStudents": zod.array(zod.object({
+  "label": zod.string(),
+  "fetches": zod.number(),
+  "requests": zod.number(),
+  "pairs": zod.number(),
+  "unroutable": zod.number()
+}))
+})
+
+
+/**
  * Admin only. Every non-admin caller, signed out or not, gets 404. Dates are America/Chicago calendar days, inclusive; at most 90 days, not in the future.
  * @summary Flagged WatBot answers
  */

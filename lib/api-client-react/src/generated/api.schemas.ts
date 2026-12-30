@@ -287,6 +287,47 @@ export const LogoutSuccessValue = {
 } as const;
 export type LogoutSuccess = typeof LogoutSuccessValue;
 
+export type AdminRoadUsageDaysItem = {
+  /** @pattern ^\d{4}-\d{2}-\d{2}$ */
+  date: string;
+  requests: number;
+  fetches: number;
+  pairs: number;
+  unroutable: number;
+  quota: number;
+  failed: number;
+  cooldown: number;
+  busy: number;
+};
+
+export type AdminRoadUsageTotals = {
+  requests: number;
+  fetches: number;
+  pairs: number;
+  unroutable: number;
+  quota: number;
+  failed: number;
+  cooldown: number;
+  busy: number;
+  peakDayRequests: number;
+};
+
+export type AdminRoadUsageTopStudentsItem = {
+  label: string;
+  fetches: number;
+  requests: number;
+  pairs: number;
+  unroutable: number;
+};
+
+export interface AdminRoadUsage {
+  dailyLimit: number;
+  reviewThreshold: number;
+  days: AdminRoadUsageDaysItem[];
+  totals: AdminRoadUsageTotals;
+  topStudents: AdminRoadUsageTopStudentsItem[];
+}
+
 export type AdminWatBotMetricsDaysItem = {
   /** @pattern ^\d{4}-\d{2}-\d{2}$ */
   date: string;
@@ -2234,6 +2275,23 @@ to: string;
 modelId?: string;
 /**
  * Count admin accounts too. Only the string "true" turns it on.
+ */
+includeAdmins?: boolean;
+};
+
+export type GetAdminRoadUsageParams = {
+/**
+ * First day, YYYY-MM-DD (Chicago).
+ * @pattern ^\d{4}-\d{2}-\d{2}$
+ */
+from: string;
+/**
+ * Last day, YYYY-MM-DD (Chicago).
+ * @pattern ^\d{4}-\d{2}-\d{2}$
+ */
+to: string;
+/**
+ * Count admin accounts in topStudents. Only the string "true" turns it on.
  */
 includeAdmins?: boolean;
 };

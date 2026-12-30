@@ -1250,6 +1250,52 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorEnvelope'
+  /admin/road/usage:
+    get:
+      tags: [Admin]
+      operationId: getAdminRoadUsage
+      summary: Road distances hosted-quota usage
+      description: >-
+        Admin only. Every non-admin caller, signed out or not, gets 404.
+        Dates are America/Chicago calendar days, inclusive; at most 90 days,
+        not in the future. Day totals count every role (admin warm-up
+        requests spend the same quota); topStudents follows includeAdmins.
+        No user ids: students are rank labels assigned per response.
+      parameters:
+        - name: from
+          in: query
+          required: true
+          schema: { type: string, pattern: '^\d{4}-\d{2}-\d{2}$' }
+          description: First day, YYYY-MM-DD (Chicago).
+        - name: to
+          in: query
+          required: true
+          schema: { type: string, pattern: '^\d{4}-\d{2}-\d{2}$' }
+          description: Last day, YYYY-MM-DD (Chicago).
+        - name: includeAdmins
+          in: query
+          required: false
+          schema: { type: boolean, default: false }
+          description: Count admin accounts in topStudents. Only the string "true" turns it on.
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminRoadUsage'
+        '404':
+          description: Not found (also returned to every non-admin caller).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '422':
+          description: Invalid date range.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
   /admin/watbot/flagged:
     get:
       tags: [Admin]
@@ -1952,6 +1998,51 @@ components:
         success:
           type: boolean
           const: true
+    AdminRoadUsage:
+      type: object
+      required: [dailyLimit, reviewThreshold, days, totals, topStudents]
+      properties:
+        dailyLimit: { type: integer }
+        reviewThreshold: { type: integer }
+        days:
+          type: array
+          items:
+            type: object
+            required: [date, requests, fetches, pairs, unroutable, quota, failed, cooldown, busy]
+            properties:
+              date: { type: string, pattern: '^\d{4}-\d{2}-\d{2}$' }
+              requests: { type: integer }
+              fetches: { type: integer }
+              pairs: { type: integer }
+              unroutable: { type: integer }
+              quota: { type: integer }
+              failed: { type: integer }
+              cooldown: { type: integer }
+              busy: { type: integer }
+        totals:
+          type: object
+          required: [requests, fetches, pairs, unroutable, quota, failed, cooldown, busy, peakDayRequests]
+          properties:
+            requests: { type: integer }
+            fetches: { type: integer }
+            pairs: { type: integer }
+            unroutable: { type: integer }
+            quota: { type: integer }
+            failed: { type: integer }
+            cooldown: { type: integer }
+            busy: { type: integer }
+            peakDayRequests: { type: integer }
+        topStudents:
+          type: array
+          items:
+            type: object
+            required: [label, fetches, requests, pairs, unroutable]
+            properties:
+              label: { type: string }
+              fetches: { type: integer }
+              requests: { type: integer }
+              pairs: { type: integer }
+              unroutable: { type: integer }
     AdminWatBotMetrics:
       type: object
       required: [days, matrix, period, prior, monthToDate, sessionsByWeek]

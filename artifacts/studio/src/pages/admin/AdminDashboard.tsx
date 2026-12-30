@@ -11,6 +11,7 @@ import { ChartCard, DataTable } from "@/components/admin/ChartCard";
 import type { CellRange } from "@/components/admin/CellQuestions";
 import { Heatmap } from "@/components/admin/Heatmap";
 import { LineCard } from "@/components/admin/LineCard";
+import { RoadQuotaTab } from "@/components/admin/RoadQuotaTab";
 import { Tiles } from "@/components/admin/Tiles";
 import { VoiceColumn, type VoiceTab } from "@/components/admin/VoiceColumn";
 import {
@@ -18,8 +19,8 @@ import {
 } from "@/lib/adminMetrics";
 
 type Preset = 7 | 30 | 90 | "custom";
-type Tab = "usage" | "quality" | "cost" | "reliability";
-const TABS: Array<[Tab, string]> = [["usage", "Usage"], ["quality", "Quality"], ["cost", "Cost"], ["reliability", "Reliability"]];
+type Tab = "usage" | "quality" | "cost" | "reliability" | "road";
+const TABS: Array<[Tab, string]> = [["usage", "Usage"], ["quality", "Quality"], ["cost", "Cost"], ["reliability", "Reliability"], ["road", "Road quota"]];
 const KNOWN_TYPES = Object.keys(MESSAGE_TYPE_LABEL);
 const keep = { placeholderData: keepPreviousData };
 const seg = "rounded-md border border-input px-3 py-1 text-[13px] aria-pressed:border-primary aria-pressed:bg-secondary aria-pressed:font-semibold";
@@ -44,6 +45,14 @@ export function AdminDashboard() {
   const { data: models } = useListModels();
   const modelName = (id: string) => models?.find((m) => m.id === id)?.name ?? id;
 
+  const tabBar = (
+    <div role="tablist" aria-label="Metric groups" className="mb-3.5 mt-5 flex gap-0.5 border-b border-border">
+      {TABS.map(([k, label]) => (
+        <button key={k} role="tab" type="button" aria-selected={tab === k} onClick={() => setTab(k)}
+          className={`-mb-px border-b-2 px-3.5 py-2 text-sm ${tab === k ? "border-primary font-semibold" : "border-transparent text-muted-foreground"}`}>{label}</button>
+      ))}
+    </div>
+  );
   const m = metrics.data;
   // The three 7-day chips are anchored to the range end, [to-6, to] (Chicago dates).
   const weekAgo = valid ? addDays(to, -6) : "";
@@ -83,7 +92,9 @@ export function AdminDashboard() {
 
       <div className="grid min-[1100px]:grid-cols-[minmax(0,1fr)_440px]">
         <main className="min-w-0 px-7 pb-10 pt-4" style={{ opacity: metrics.isPlaceholderData ? 0.6 : 1 }} aria-busy={metrics.isPlaceholderData}>
-          {metrics.isError ? (
+          {tab === "road" ? (
+            valid ? <>{tabBar}<div role="tabpanel" className="grid gap-3 md:grid-cols-2"><RoadQuotaTab from={from} to={to} includeAdmins={includeAdmins} /></div></> : null
+          ) : metrics.isError ? (
             <div className="py-10 text-center text-sm">Couldn't load the dashboard. Try again. <button type="button" className="ml-1 underline" onClick={() => void metrics.refetch()}>Retry</button></div>
           ) : !m ? (
             valid && <div className="py-10 text-center text-sm text-muted-foreground">Loading…</div>
@@ -92,12 +103,7 @@ export function AdminDashboard() {
               <AttentionStrip m={m} to={to} windowLabel={to === today ? "last 7 days" : `7 days to ${dayLabel(to)}`} weekAgo={weekAgo} flaggedThisWeek={flaggedThisWeek} siteThisWeek={siteThisWeek} voiceCount={voiceCount}
                 onTab={setTab} onVoice={setVtab} />
               <Tiles period={m.period} prior={m.prior} />
-              <div role="tablist" aria-label="Metric groups" className="mb-3.5 mt-5 flex gap-0.5 border-b border-border">
-                {TABS.map(([k, label]) => (
-                  <button key={k} role="tab" type="button" aria-selected={tab === k} onClick={() => setTab(k)}
-                    className={`-mb-px border-b-2 px-3.5 py-2 text-sm ${tab === k ? "border-primary font-semibold" : "border-transparent text-muted-foreground"}`}>{label}</button>
-                ))}
-              </div>
+              {tabBar}
               <div role="tabpanel" className="grid gap-3 md:grid-cols-2"><Panel tab={tab} m={m} modelName={modelName} range={{ from, to, ...(includeAdmins && { includeAdmins }) }} /></div>
             </>
           )}

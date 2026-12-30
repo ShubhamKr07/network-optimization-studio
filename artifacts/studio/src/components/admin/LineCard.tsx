@@ -13,7 +13,7 @@ const TONE = { olive: "hsl(var(--chart-1))", grey: "hsl(var(--chart-5))" };
 
 export function LineCard({ id, title, meta, xs, series, fmt, yMax, refLine, wide, xHead }: {
   id: string; title: string; meta?: string; xs: string[]; series: LineSeries[]; fmt: (v: number) => string;
-  yMax?: number; refLine?: { y: number; label: string }; wide?: boolean; xHead: string;
+  yMax?: number; refLine?: { y: number; label: string } | Array<{ y: number; label: string }>; wide?: boolean; xHead: string;
 }) {
   const data = xs.map((x, i) => {
     const row: Record<string, string | number | null> = { x };
@@ -35,7 +35,9 @@ export function LineCard({ id, title, meta, xs, series, fmt, yMax, refLine, wide
             <CartesianGrid vertical={false} stroke="var(--chart-grid)" />
             <XAxis dataKey="x" tick={{ fontSize: 12, fill: "var(--chart-axis-label)" }} minTickGap={32} />
             <YAxis tick={{ fontSize: 12, fill: "var(--chart-axis-label)" }} tickFormatter={fmt} width={48} domain={[0, yMax ?? "auto"]} />
-            {refLine && <ReferenceLine y={refLine.y} stroke="hsl(var(--chart-5))" label={{ value: refLine.label, fontSize: 12, position: "insideTopRight" }} />}
+            {([] as Array<{ y: number; label: string }>).concat(refLine ?? []).map((l) => (
+              <ReferenceLine key={l.y} y={l.y} stroke="hsl(var(--chart-5))" label={{ value: l.label, fontSize: 12, position: "insideTopRight" }} />
+            ))}
             <Tooltip content={({ active, payload, label }) => active && payload?.length ? (
               <div className="rounded-lg border border-border bg-popover p-2 text-xs shadow-md">
                 <div className="mb-1 text-muted-foreground">{label}</div>

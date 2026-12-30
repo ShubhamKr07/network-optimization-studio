@@ -22,6 +22,7 @@ import type {
 import type {
   AdminCellQuestions,
   AdminFlaggedAnswers,
+  AdminRoadUsage,
   AdminSiteFeedback,
   AdminWatBotMetrics,
   AskWatBotRequest,
@@ -39,6 +40,7 @@ import type {
   ForgotPasswordAccepted,
   ForgotPasswordRequest,
   GetAdminFeedbackParams,
+  GetAdminRoadUsageParams,
   GetAdminWatBotFlaggedParams,
   GetAdminWatBotMetricsParams,
   GetAdminWatBotQuestionsParams,
@@ -2708,6 +2710,91 @@ export function useGetAdminWatBotMetrics<TData = Awaited<ReturnType<typeof getAd
  ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
 
   const queryOptions = getGetAdminWatBotMetricsQueryOptions(params,options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+
+
+
+
+
+
+export const getGetAdminRoadUsageUrl = (params: GetAdminRoadUsageParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : value.toString())
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/admin/road/usage?${stringifiedParams}` : `/api/admin/road/usage`
+}
+
+/**
+ * Admin only. Every non-admin caller, signed out or not, gets 404. Dates are America/Chicago calendar days, inclusive; at most 90 days, not in the future. Day totals count every role (admin warm-up requests spend the same quota); topStudents follows includeAdmins. No user ids: students are rank labels assigned per response.
+ * @summary Road distances hosted-quota usage
+ */
+export const getAdminRoadUsage = async (params: GetAdminRoadUsageParams, options?: RequestInit): Promise<AdminRoadUsage> => {
+
+  return customFetch<AdminRoadUsage>(getGetAdminRoadUsageUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetAdminRoadUsageQueryKey = (params?: GetAdminRoadUsageParams,) => {
+    return [
+    `/api/admin/road/usage`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getGetAdminRoadUsageQueryOptions = <TData = Awaited<ReturnType<typeof getAdminRoadUsage>>, TError = ErrorType<ErrorEnvelope>>(params: GetAdminRoadUsageParams, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getAdminRoadUsage>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetAdminRoadUsageQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getAdminRoadUsage>>> = ({ signal }) => getAdminRoadUsage(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getAdminRoadUsage>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type GetAdminRoadUsageQueryResult = NonNullable<Awaited<ReturnType<typeof getAdminRoadUsage>>>
+export type GetAdminRoadUsageQueryError = ErrorType<ErrorEnvelope>
+
+
+/**
+ * @summary Road distances hosted-quota usage
+ */
+
+export function useGetAdminRoadUsage<TData = Awaited<ReturnType<typeof getAdminRoadUsage>>, TError = ErrorType<ErrorEnvelope>>(
+ params: GetAdminRoadUsageParams, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getAdminRoadUsage>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getGetAdminRoadUsageQueryOptions(params,options)
 
   const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
 
