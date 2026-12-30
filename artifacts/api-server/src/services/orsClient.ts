@@ -9,11 +9,11 @@ export const ROAD_ERROR_STATUS: Record<RoadDistancesErrorCode, number> = {
 export class RoadDistancesError extends Error {
   constructor(readonly code: RoadDistancesErrorCode, message: string) { super(message); this.name = "RoadDistancesError"; }
 }
-// UNVERIFIED until a real ORS key is supplied (SM2-6): the /v2/matrix/driving-hgv path, the Authorization header carrying the key,
-// and the hosted 3,500-pair limit. The self-hosted default is 2,500; if the live check disagrees, change ORS_MAX_PAIRS only.
+// VERIFIED live 2026-12-31 against the base below: the /v2/matrix/driving-hgv path, the Authorization header carrying the key,
+// and a 3,484-route request. (api.openrouteservice.org was removed 2026-11-24 and answers 410.) Self-hosted default limit is 2,500.
 export const ORS_MAX_PAIRS = 3500;                       // THE batch-size constant (R-4c)
 export const ROAD_MAX_PAIRS_PER_FETCH = 6000;            // work cap per fetch request (RS-5)
-const ORS_DEFAULT_BASE = "https://api.openrouteservice.org";
+const ORS_DEFAULT_BASE = "https://api.heigit.org/openrouteservice";
 export const ORS_REQUEST_TIMEOUT_MS = 30_000;
 export const ORS_DEADLINE_MS = 120_000;
 const QUOTA = "OpenRouteService per-minute quota reached, try again later";

@@ -6691,3 +6691,9 @@ Road distances, owner Option C (hosted OpenRouteService API, `driving-hgv`) — 
 - **Simplifications:** the `lockKey` option on `fetchRoadForScenario` deleted (tests use `setRoadFetchLockKeyForTests`); `nonEstimatedKeys` is the one saved-pair helper for `savedOverrideKeys` and `withOverlay`.
 - **M2 (owner, 2026-12-31):** accepted as built, recorded as spec R-13 (no code change).
 - **Deferred:** consolidating `SuperRoadDistancesDialog` into `RoadDistancesPanel`.
+
+### ROAD-F1 — routing points for two off-road built-in sites; ORS default base moves (branch `road-routing-points`, base `1d189df2`)
+- **Why:** the production warm-up stored 41 built-in pairs as "no route": C37 Columbia, SC (p-median-us / max-coverage-us, 26 warehouses) and the transport-coal WY mine (15 stations) sit off-road beyond ORS's snap radius. Owner decision R-14 (spec): a routing coordinate used only for the road lookup (C37 to the Columbia city centre, WY to the Rock Springs city centre); markers, Haversine, Circuity, Textbook and `version.json` unchanged.
+- **Where:** `routingPt` + a two-entry table in `services/roadPairKey.ts`, applied in `enumerateRoadPairs` (`distanceMethod.ts`) and `requiredRoadPairs` (`activeNetwork.ts`), the two producers behind fetch planning, ORS requests, the overlay digest, precheck, the distance table and `roadExpectedKeys`. Base counts unchanged (5200 / 5200 / 60); 26 + 15 = 41 new keys need a fetch. Old null cache rows are untouched and no longer referenced.
+- **ORS base:** `ORS_DEFAULT_BASE` is now `https://api.heigit.org/openrouteservice` (the old host was removed 2026-11-24 and answers 410); path, `Authorization` header and a 3,484-route request VERIFIED live 2026-12-31 (R-4/R-8 updated). `render.yaml` comment updated.
+- **Tests:** `roadRoutingPoints.test.ts` (helper, key counts, overlay under the new key, ORS body), `orsClientRoad.test.ts` default-base assertion.
