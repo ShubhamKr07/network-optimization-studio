@@ -220,12 +220,12 @@ No test calls hosted ORS. `orsClient`'s existing seam `setOrsFetchForTests` is t
 5. A student on a slow day sees "Loading road shapes" for up to 16 minutes on a cold Super network; the note says so, the map is fully usable.
 6. The heal-on-GET writes queue rows from a read; it is idempotent and cache-only (stated in §10).
 
-## 16. Owner questions (cannot be decided from the code; the defaults below stay OPEN for the Lavish review)
+## 16. Owner answers (Lavish review, 2026-12-31: approved for execution; all four defaults chosen)
 
-1. **Pre-warming (decide after verification, RRT-V V6).** Should the owner's throwaway account solve each model's default Road scenario once the worker is enabled, so the common default lanes (about 565 requests, 28% of one day's 2,000) are cached before students arrive? Default if unanswered: yes, once, at the owner's go.
-2. **Cold-class expectation.** Confirm that a class which solves many different `p` values on a cold p-median-us network may exhaust the 2,000/day and see straight lanes (with the note) until the next day. T-6 says no cap and pause; the question is only whether that behaviour is acceptable or whether to add a per-solve lane limit later. Default: accept; revisit trigger: any Directions `quota` outcome in the admin tab.
-3. **Storage and retention.** Production is 35 MB on a 15 GB disk (measured 2026-12-31), so the 50 MB estimate is acceptable; the soft budget is 1 GiB (RT-11). Open for the owner: whether routes older than a class term should ever be archived or purged (default: never, rows are immutable; revisit when the admin tab shows more than 500 MB).
-4. **Enablement approvals.** Two env deploys follow the PR merge, each its own approval: `ROAD_ROUTES_ENABLED=verify`, then (after the one-lane check passes) `ROAD_ROUTES_ENABLED=1`. Default: as written.
+1. **Pre-warming (decide after verification, RRT-V V6).** Should the owner's throwaway account solve each model's default Road scenario once the worker is enabled, so the common default lanes (about 565 requests, 28% of one day's 2,000) are cached before students arrive? **Answered: yes, once, at the owner's go.**
+2. **Cold-class expectation.** Confirm that a class which solves many different `p` values on a cold p-median-us network may exhaust the 2,000/day and see straight lanes (with the note) until the next day. T-6 says no cap and pause; the question is only whether that behaviour is acceptable or whether to add a per-solve lane limit later. **Answered: accept**; revisit trigger: any Directions `quota` outcome in the admin tab. (Owner note: the shared cache means quota is spent only on never-seen lanes, so after the pre-warm the risk is mostly the first days.)
+3. **Storage and retention.** Production is 35 MB on a 15 GB disk (measured 2026-12-31), so the 50 MB estimate is acceptable; the soft budget is 1 GiB (RT-11). Open for the owner: whether routes older than a class term should ever be archived or purged **Answered: never purge; revisit above 500 MB.**
+4. **Enablement approvals.** Two env deploys follow the PR merge, each its own approval: `ROAD_ROUTES_ENABLED=verify`, then (after the one-lane check passes) `ROAD_ROUTES_ENABLED=1`. **Answered: confirmed.**
 
 ## Appendix A. Code pointers (read on `7556c2a6`; re-run `rg -n` at task time)
 
