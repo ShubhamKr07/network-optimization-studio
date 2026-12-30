@@ -634,7 +634,7 @@ test.describe("Cross-model regression — p-median-us (requirement #1 all-models
 
       await page.getByTestId("sidebar-output-output-map").click();
       await expect(page.getByTestId("output-map-tab")).toBeVisible({ timeout: HEADER_TIMEOUT });
-      await expect(page.getByTestId("stale-output-banner")).toHaveCount(0);
+      await expect(page.getByTestId("objective-box-stale-info")).toHaveCount(0);
       // Ground-truth bands = [200,400,800,1600] -> 4 legend swatches.
       await expect(page.locator('[data-testid^="legend-band-"]')).toHaveCount(4);
       await expect(page.getByTestId("legend-overflow-band")).toBeVisible();
@@ -657,7 +657,7 @@ test.describe("Cross-model regression — p-median-us (requirement #1 all-models
       await expect(page.getByTestId("output-map-tab")).toBeVisible({ timeout: HEADER_TIMEOUT });
       await expect(page.locator('[data-testid^="legend-band-"]')).toHaveCount(5);
       expect(solveCalls.count()).toBe(callsBeforeEdit);
-      await expect(page.getByTestId("stale-output-banner")).toHaveCount(0);
+      await expect(page.getByTestId("objective-box-stale-info")).toHaveCount(0);
 
       // Save the bands-only change.
       await page.getByTestId("sidebar-input-optimization-parameters").click();
@@ -670,7 +670,7 @@ test.describe("Cross-model regression — p-median-us (requirement #1 all-models
       await expect(page.getByTestId("workspace-page")).toBeVisible({ timeout: HEADER_TIMEOUT });
       await page.getByTestId("sidebar-output-output-map").click();
       await expect(page.getByTestId("output-map-tab")).toBeVisible({ timeout: HEADER_TIMEOUT });
-      await expect(page.getByTestId("stale-output-banner")).toHaveCount(0);
+      await expect(page.getByTestId("objective-box-stale-info")).toHaveCount(0);
       await expect(page.locator('[data-testid^="legend-band-"]')).toHaveCount(5);
       expect(solveCalls.count()).toBe(callsBeforeEdit);
     } finally {

@@ -3,19 +3,15 @@ import { render, screen } from "@testing-library/react";
 import { RunStatusStrip } from "@/components/workspace/RunStatusStrip";
 import { NoResultsNotice } from "@/components/workspace/StaleOutputBanner";
 
-// MUX-15 (N4) — the strip holds its height with or without a reason, and says it at most twice.
+// MQF-1 — the strip is absent without a reason; MUX-15 (N4) — a reason is said at most twice.
 const blocked = { kind: "blocked" as const, text: "P can't exceed 1 candidate." };
 
 describe("RunStatusStrip (N4)", () => {
-  it("reserves the same height with and without a reason (no layout shift)", () => {
-    const { rerender } = render(<RunStatusStrip reason={blocked} />);
-    const withReason = screen.getByTestId("run-optimizer-reason");
-    expect(withReason.className).toContain("min-h-7");
+  it("renders nothing without a reason (no empty gap under the header) and a row with one", () => {
+    const { rerender, container } = render(<RunStatusStrip reason={blocked} />);
+    expect(screen.getByTestId("run-optimizer-reason")).toBeInTheDocument();
     rerender(<RunStatusStrip reason={null} />);
-    const without = screen.getByTestId("run-status-strip-spacer");
-    expect(without.className).toContain("min-h-7");
-    expect(without).toHaveAttribute("aria-hidden", "true");
-    expect(screen.queryByTestId("run-optimizer-reason")).toBeNull();
+    expect(container).toBeEmptyDOMElement();
   });
 
   it("history: the strip keeps its (screen-reader) text for the Run button but shows nothing the older-run banner already says", () => {

@@ -223,7 +223,7 @@ test.describe("Super Model", () => {
       await expect(page.locator('[data-testid^="row-assignment-"]').first()).toBeVisible({ timeout: HEADER_TIMEOUT });
       expect((await downloadCsv("button-download-assignments", "button-download-assignments-csv")).length).toBeGreaterThan(1);
       await page.getByTestId("sidebar-output-service-stats").click({ timeout: HEADER_TIMEOUT });
-      await expect(page.getByTestId("service-levels-within400")).toBeVisible({ timeout: HEADER_TIMEOUT });
+      await expect(page.getByTestId("service-levels-band-400")).toBeVisible({ timeout: HEADER_TIMEOUT });
       expect((await downloadCsv("button-download-service-stats", "button-download-service-stats-csv")).length).toBeGreaterThan(1);
     } finally {
       await page.request.delete(`/api/scenarios/${id}`);

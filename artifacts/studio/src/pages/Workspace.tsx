@@ -1668,12 +1668,11 @@ export function Workspace({ modelId, userEmail, writeLimitBytes = MAX_IMPORT_BYT
   // `stale` (X1.1's `Scenario.stale` — derived server-side, always false
   // when `result` is null). The correct "outputs are fresh and viewable"
   // condition combines both; this drives BOTH the sidebar's Outputs
-  // greying (SidebarTree's `hasAnyRun` prop since MPR-5) AND, per-tab, whether
-  // output-kind tab content renders for real or gets blanked behind
-  // StaleOutputBanner (see renderTabContent's output-map branch below).
+  // greying (SidebarTree's `hasAnyRun` prop since MPR-5) AND the stale
+  // signal: the amber StaleOutputBanner on output views, the red Objective box on the Output Map (MQF-1).
   const hasFreshSolvedRun = currentScenario?.result != null && !currentScenario?.stale;
   // O3 / MPR-5 — a stale result stays viewable under a banner, so the sidebar gate and the result
-  // views' blank-out gate are "has ANY run"; `hasFreshSolvedRun` only decides whether the banner shows.
+  // views' blank-out gate are "has ANY run"; `hasFreshSolvedRun` only decides whether the stale banner / red Objective box shows.
   const hasAnyRun = currentScenario?.result != null;
   // MUX-2 (D-8): Compare stays listed but muted until two scenarios of this model have a stored result.
   const compareReason = compareLockReason(solvedCount(scenarios ?? [], modelId));
@@ -3583,10 +3582,11 @@ export function Workspace({ modelId, userEmail, writeLimitBytes = MAX_IMPORT_BYT
   // O3 / MPR-5 — every result view gets its banners ABOVE the content: "inputs changed" when the
   // scenario is stale, "viewing run n of m" while the stepper is parked on an earlier run. With neither
   // banner the content is returned bare, so the common case's layout is untouched.
+  // MQF-1b: the Output Map shows staleness as its red Objective box instead, so it never gets the stale banner.
   function renderView(): ReactNode {
     const content = renderTabContent();
     if (activeView?.kind !== "output" || !hasAnyRun) return content;
-    const showStale = !hasFreshSolvedRun;
+    const showStale = !hasFreshSolvedRun && activeView.entity !== "output-map";
     if (!showStale && !isBrowsingHistoryNow) return content;
     const lastResult = currentScenario?.result;
     const lastSolveP = activeModelManifest?.capabilities?.supportsP && lastResult && hasIncumbent(classifyResultOutcome(lastResult)) ? (openSiteIds(lastResult, modelId)?.length ?? null) : null;
@@ -4330,6 +4330,7 @@ export function Workspace({ modelId, userEmail, writeLimitBytes = MAX_IMPORT_BYT
       return (
         <OutputMapTab
           mapCornerSlot={watbotLauncher}
+          stale={hasAnyRun && !hasFreshSolvedRun}
           dataset={outputDataset}
           // B2.1-T2 — the metric overlay resolves its distance unit from the
           // model's manifest (useListModels), so the tab needs the active id.
@@ -4390,6 +4391,7 @@ export function Workspace({ modelId, userEmail, writeLimitBytes = MAX_IMPORT_BYT
           // jade-INT (#8, spec §9) — the displayed history entry's own
           // frozen timing; suppressed by OutputMapTab itself when absent.
           timing={displayedTiming}
+          products={modelId === "super-model" ? superRowsFromInputs(activeOutputInputs, "products") as { id: string; name: string }[] : undefined}
           // jade-INT (workspace-fixups-2, item 4) — canonical-id -> displayId
           // map, forwarded verbatim to NetworkMap so an added output marker
           // (warehouse/customer/plant) shows its display code instead of its

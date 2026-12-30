@@ -1,7 +1,7 @@
 import { useMemo } from "react";
 import type { Edge, SolveResult } from "@workspace/api-client-react";
 import { bandRangeLabel, type CanonicalUnit } from "@workspace/units";
-import { assignBandOrOverflow } from "@/lib/bands";
+import { assignBandOrOverflow, computeExclusiveBandCoverage, OVERFLOW_BAND } from "@/lib/bands";
 import { BandLabel } from "@/components/BandLabel";
 import { DataTable } from "@/components/data-table/DataTable";
 import { DownloadMenu } from "@/components/data-table/DownloadMenu";
@@ -174,12 +174,11 @@ export function SuperAssignmentsTab(props: TabProps) {
   );
 }
 
-/** Demand-weighted share (0-100) of flow within each threshold; demand-weighted like every other coverage figure. */
-function superServiceLevels(assignments: SuperAssignment[]) {
-  const total = assignments.reduce((s, a) => s + a.flow, 0);
-  const within = SUPER_BANDS.map(t => ({ miles: t, percent: total > 0 ? (assignments.filter(a => a.distanceMi <= t).reduce((s, a) => s + a.flow, 0) / total) * 100 : 0 }));
+/** Flow-weighted share (0-100) per EXCLUSIVE band (≤200, 200–400, … plus >1600), summing to 100; farthest assignment alongside. */
+export function superServiceLevels(assignments: SuperAssignment[]) {
+  const shares = computeExclusiveBandCoverage(assignments.map(a => ({ distance: a.distanceMi, flow: a.flow })), SUPER_BANDS);
   const farthest = assignments.reduce<SuperAssignment | null>((far, a) => (far == null || a.distanceMi > far.distanceMi ? a : far), null);
-  return { within, farthest };
+  return { shares, farthest };
 }
 
 const LEG_AVG_LABEL: Record<string, string> = { plant_to_warehouse: "Average plant → warehouse", warehouse_to_customer: "Average warehouse → customer" };
@@ -187,11 +186,12 @@ const LEG_AVG_LABEL: Record<string, string> = { plant_to_warehouse: "Average pla
 export function SuperServiceLevelsTab({ result, distanceUnit, locationById }: TabProps) {
   const { download, disabledReasonFor } = useExport();
   const unit = useDisplayUnit();
-  const { within, farthest } = useMemo(() => superServiceLevels(superAssignmentsOf(result)), [result]);
+  const { shares, farthest } = useMemo(() => superServiceLevels(superAssignmentsOf(result)), [result]);
   if (!result) return empty("service-stats-empty");
   if (distanceUnit == null) return <div className="p-4 text-sm text-muted-foreground" data-testid="service-stats-unit-pending">Loading distance unit…</div>;
   const u = unit.effectiveUnit(distanceUnit);
   const dist = (mi: number) => `${formatDistance(unit.toDisplay(mi, distanceUnit))} ${u}`;
+  const displayBands = SUPER_BANDS.map(b => unit.toDisplay(b, distanceUnit));
   const legs = (result.metrics as { avgDistanceByLeg?: { leg: string; avgDistance: number }[] }).avgDistanceByLeg ?? [];
   const loc = farthest ? locationById?.[farthest.customerId] : undefined;
   return (
@@ -204,17 +204,19 @@ export function SuperServiceLevelsTab({ result, distanceUnit, locationById }: Ta
           disabledReason={disabledReasonFor("serviceStats")}
         />
       </div>
-      <p className="px-2 pt-2 text-xs text-muted-foreground">Share of demand within each of these <Term term="Distance band">distance bands</Term> of the warehouse that serves it</p>
+      <p className="px-2 pt-2 text-xs text-muted-foreground">Share of demand in each of these <Term term="Distance band">distance bands</Term> from the warehouse that serves it; every shipment falls in exactly one, so they add up to 100%</p>
       <div className="space-y-2 p-4">
-        {within.map((w, i) => {
+        {shares.map((w, i) => {
           const pct = Math.round(w.percent);
+          const index = i < SUPER_BANDS.length ? i : OVERFLOW_BAND; // rows are the sorted boundaries, then overflow
+          const key = index === OVERFLOW_BAND ? "over" : w.band;
           return (
-            <div key={w.miles} data-testid={`service-levels-within${w.miles}`} className="flex items-center gap-2 text-sm">
-              <span className="w-44 flex-shrink-0 font-mono">Within {dist(w.miles)}</span>
+            <div key={key} data-testid={`service-levels-band-${key}`} className="flex items-center gap-2 text-sm">
+              <span className="w-44 flex-shrink-0 font-mono"><BandLabel index={index} bands={displayBands} unit={u} /></span>
               <div className="h-3 flex-1 overflow-hidden rounded bg-muted" role="img" aria-label={`${pct}%`}>
-                <div data-band-fill className="h-full" style={{ width: `${Math.min(w.percent, 100)}%`, backgroundColor: getBandColor(i) }} />
+                <div data-band-fill className="h-full" style={{ width: `${Math.min(w.percent, 100)}%`, backgroundColor: getBandColor(index) }} />
               </div>
-              <span className="w-14 text-right font-mono" data-testid={`service-levels-within${w.miles}-value`}>{pct}%</span>
+              <span className="w-14 text-right font-mono" data-testid={`service-levels-band-${key}-value`}>{pct}%</span>
             </div>
           );
         })}

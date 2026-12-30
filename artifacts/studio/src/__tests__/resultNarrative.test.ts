@@ -253,12 +253,35 @@ describe("buildResultNarrative — compare to previous run", () => {
     expect(t).toContain("is $181.99M ($6.30M less than your previous run), about $118 per ton");
   });
 
-  it("super-model has its own band-free narrative (real solve envelope, bands: [])", () => {
-    const r = JSON.parse(readFileSync(path.join(__dirname, "fixtures/superResult.json"), "utf8"));
-    const text = buildResultNarrative("super-model", r, { bands: [], distance: MI })?.text;
+  // Real Super envelope (fixtures/superResult.json: 400 assignment rows, 4 products, wh-11 + wh-14 open).
+  const superNames = { "wh-11": "Dallas, TX", "wh-14": "Chicago, IL" };
+  const superProducts = { "product-1": "Family 1", "product-2": "Family 2", "product-3": "Family 3", "product-4": "Family 4" };
+  const superResult = () => JSON.parse(readFileSync(path.join(__dirname, "fixtures/superResult.json"), "utf8")) as SolveResult;
+  const flowOf = (r: SolveResult, pid: string, wh?: string) =>
+    Math.round((r.details as { assignments: { productId: string; warehouseId: string; flow: number }[] }).assignments
+      .filter(a => a.productId === pid && (!wh || a.warehouseId === wh)).reduce((s, a) => s + a.flow, 0)).toLocaleString("en-US");
+
+  it("super-model names the open warehouses and the volume shipped per product (ids never shown)", () => {
+    const r = superResult();
+    const text = buildResultNarrative("super-model", r, { bands: [], distance: MI, nameById: superNames, productNameById: superProducts, demandUnit: "units" })?.text;
     expect(text).toBe(
-      "Opened 2 warehouses. Total cost $254,060,829; plant\u2192warehouse shipments average 1,229 miles and warehouse\u2192customer deliveries 650 miles.",
+      "Open Dallas, TX and Chicago, IL. Total cost $254,060,829; plant\u2192warehouse shipments average 1,229 miles and warehouse\u2192customer deliveries 650 miles. " +
+      `Ships ${flowOf(r, "product-1")} units of Family 1, ${flowOf(r, "product-2")} of Family 2, ${flowOf(r, "product-3")} of Family 3 and ${flowOf(r, "product-4")} of Family 4.`,
     );
+    expect(text).not.toMatch(/product-\d|wh-\d/);
+  });
+
+  it("super-model without per-product rows keeps the cost sentence only", () => {
+    const r = superResult();
+    const text = buildResultNarrative("super-model", { ...r, details: { ...r.details, assignments: undefined } }, { bands: [], distance: MI, nameById: superNames })?.text;
+    expect(text).toBe("Open Dallas, TX and Chicago, IL. Total cost $254,060,829; plant\u2192warehouse shipments average 1,229 miles and warehouse\u2192customer deliveries 650 miles.");
+  });
+
+  it("super-model selected warehouse adds that warehouse's product mix", () => {
+    const r = superResult();
+    const text = buildResultNarrative("super-model", r, { bands: [], distance: MI, nameById: superNames, productNameById: superProducts, demandUnit: "units", selectedWarehouseId: "wh-11", sourceRole: "plant" })?.text;
+    expect(text).toContain(`It ships ${flowOf(r, "product-1", "wh-11")} units of Family 1, ${flowOf(r, "product-2", "wh-11")} of Family 2, ${flowOf(r, "product-3", "wh-11")} of Family 3 and ${flowOf(r, "product-4", "wh-11")} of Family 4.`);
+    expect(text).not.toContain("Open ");
   });
 });
 
@@ -299,8 +322,8 @@ describe("buildResultNarrative — selected warehouse (DU-3.3)", () => {
   it("super: the selected branch wins over the Super branch", () => {
     const r = JSON.parse(readFileSync(path.join(__dirname, "fixtures/superResult.json"), "utf8")) as SolveResult;
     const text = buildResultNarrative("super-model", r, { bands: [], distance: MI, selectedWarehouseId: "wh-11", demandUnit: "tons", sourceRole: "plant" })?.text;
-    expect(text).toBe(expected(r, "wh-11", {}, "tons", "plant"));
-    expect(text).not.toContain("Opened");
+    expect(text!.startsWith(expected(r, "wh-11", {}, "tons", "plant"))).toBe(true);
+    expect(text).not.toContain("Open ");
   });
 
   it("a warehouse with no outbound flow gets the short sentence", () => {

@@ -20,7 +20,7 @@ const render = (
 // have a non-null `result` and still be `stale` (X1.1). The correct
 // "outputs are fresh and viewable" condition is `result != null &&
 // !stale`, and it must drive BOTH the sidebar's Outputs greying AND the
-// Output Map tab's content (blanked behind StaleOutputBanner instead of
+// Output Map tab's content (blanked instead of
 // OutputMapTab's real content). Kept in its own file (own fixtures/mocks,
 // dynamic `vi.fn()` hook mocks so scenario data can change between
 // assertions within one test) rather than appended to Workspace.test.tsx
@@ -158,43 +158,42 @@ beforeEach(() => {
 });
 
 describe("Workspace — MPR-5 state and navigation", () => {
-  it("keeps stale results viewable under a banner (O3)", () => {
+  it("keeps stale results viewable, with a red Objective box and no banner (O3, MQF-1)", () => {
     mockScenarios([{ ...baseScenario, result: solvedResult, stale: true }]);
     renderWorkspace();
     const map = screen.getByTestId("sidebar-output-output-map");
     expect(map).not.toBeDisabled();
     expect(screen.getByTestId("sidebar-results-stale-tag")).toBeInTheDocument();
     fireEvent.click(map);
-    expect(screen.getByRole("status")).toHaveTextContent("Your inputs changed after this result.");
-    expect(screen.getByRole("status")).toHaveTextContent("(P 1)");
     expect(screen.getByTestId("output-map-tab")).toBeInTheDocument();
-    fireEvent.click(screen.getByTestId("button-stale-banner-run-optimizer"));
-    expect(mockSolveScenario.mutate).toHaveBeenCalledTimes(1);
+    expect(screen.getByTestId("objective-box")).toHaveClass("bg-destructive/10");
+    expect(screen.queryByTestId("stale-output-banner")).not.toBeInTheDocument();
   });
 
-  it("omits the P clause from the stale banner when the last result has no plan (MPR-9b F3)", () => {
-    const noPlan = { ...solvedResult, status: "infeasible", solutionStatus: "infeasible", objective: 0, details: { openWarehouseIds: [] } };
-    mockScenarios([{ ...baseScenario, result: noPlan, stale: true }]);
-    renderWorkspace();
-    fireEvent.click(screen.getByTestId("sidebar-output-output-map"));
-    expect(screen.getByRole("status")).toHaveTextContent("Your inputs changed after this result.");
-    expect(screen.getByRole("status")).not.toHaveTextContent("(P");
-  });
-
-  it("MPR-6: the Compare view sits under the same stale banner as the other result views", () => {
+  it("a stale non-map output view (Compare) keeps the banner with the last solve's P and a working Run Optimizer (MQF-1b)", () => {
     mockScenarios([{ ...baseScenario, result: solvedResult, stale: true }]);
     renderWorkspace();
     fireEvent.click(screen.getByTestId("sidebar-output-compare"));
     // MUX-2: the locked Compare notice is also role="status" (one solved scenario), so address the banner by testid.
     expect(screen.getByTestId("stale-output-banner")).toHaveTextContent("Your inputs changed after this result.");
+    expect(screen.getByTestId("stale-output-banner")).toHaveTextContent("(P 1)");
     expect(screen.getByTestId("compare-tab")).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId("button-stale-banner-run-optimizer"));
+    expect(mockSolveScenario.mutate).toHaveBeenCalledTimes(1);
   });
 
-  it("shows no banner and no stale tag on a fresh result", () => {
+  it("a fresh result shows no banner on a non-map view (MQF-1b)", () => {
+    mockScenarios([{ ...baseScenario, result: solvedResult, stale: false }]);
+    renderWorkspace();
+    fireEvent.click(screen.getByTestId("sidebar-output-compare"));
+    expect(screen.queryByTestId("stale-output-banner")).not.toBeInTheDocument();
+  });
+
+  it("shows a normal Objective box and no stale tag on a fresh result", () => {
     mockScenarios([{ ...baseScenario, result: solvedResult, stale: false }]);
     renderWorkspace();
     fireEvent.click(screen.getByTestId("sidebar-output-output-map"));
-    expect(screen.queryByTestId("stale-output-banner")).not.toBeInTheDocument();
+    expect(screen.getByTestId("objective-box")).not.toHaveClass("bg-destructive/10");
     expect(screen.queryByTestId("sidebar-results-stale-tag")).not.toBeInTheDocument();
   });
 

@@ -35,6 +35,8 @@ export interface NarrativeContext {
   demandUnit?: string;
   /** DU-3.3 — role label of the feeding sources ("mine" on gold, "plant" on JADE/Super). */
   sourceRole?: string;
+  /** Super model — product id -> display name, from the scenario inputs' products. An id with no entry is shown raw. */
+  productNameById?: Record<string, string>;
 }
 
 export interface ResultNarrative {
@@ -113,6 +115,20 @@ export function buildResultNarrative(modelId: string, result: SolveResult, ctx: 
   const num = (canonical: number) => formatDistanceDisplay(Math.round(d.toDisplay(canonical)));
   const dist = (canonical: number) => `${num(canonical)} ${unitWord}`;
 
+  // Super model — units per product from details.assignments[] (productId/flow), optionally for one warehouse.
+  // "1,200 units of Family 1, 800 of Family 2 and 40 of Family 3"; null when the result carries no per-product rows.
+  const productVolumes = (warehouseId?: string): string | null => {
+    const rows = (Array.isArray(details.assignments) ? details.assignments : []) as { warehouseId?: string; productId?: string; flow?: number }[];
+    const byProduct = new Map<string, number>();
+    for (const a of rows) {
+      if (typeof a.productId !== "string" || typeof a.flow !== "number" || (warehouseId && a.warehouseId !== warehouseId)) continue;
+      byProduct.set(a.productId, (byProduct.get(a.productId) ?? 0) + a.flow);
+    }
+    if (byProduct.size === 0) return null;
+    const unitText = ctx.demandUnit ?? "units";
+    return list([...byProduct].map(([id, flow], i) => `${grouped(Math.round(flow))}${i === 0 ? ` ${unitText}` : ""} of ${ctx.productNameById?.[id] || id}`));
+  };
+
   // DU-3.3 — a filtered warehouse gets its own sentence (before the Super
   // branch, which returns first). Edge figures only; never a cost.
   if (ctx.selectedWarehouseId) {
@@ -122,7 +138,8 @@ export function buildResultNarrative(modelId: string, result: SolveResult, ctx: 
     const unitText = ctx.demandUnit ? ` ${ctx.demandUnit}` : "";
     const fed = f.feedingIds.length > 0 && ctx.sourceRole
       ? ` It is fed from ${ctx.sourceRole}${f.feedingIds.length === 1 ? "" : "s"} ${list(f.feedingIds.map(name))}.` : "";
-    return { text: `${name(id)} serves ${f.customers} ${f.customers === 1 ? "customer" : "customers"} \u2014 ${grouped(Math.round(f.demandServed))}${unitText} of demand, about ${dist(f.avgDistance)} on average; the farthest is ${name(f.farthest.customerId)} at ${dist(f.farthest.distance)}.${fed}` };
+    const mix = modelId === "super-model" ? productVolumes(id) : null;
+    return { text: `${name(id)} serves ${f.customers} ${f.customers === 1 ? "customer" : "customers"} \u2014 ${grouped(Math.round(f.demandServed))}${unitText} of demand, about ${dist(f.avgDistance)} on average; the farthest is ${name(f.farthest.customerId)} at ${dist(f.farthest.distance)}.${fed}${mix ? ` It ships ${mix}.` : ""}` };
   }
 
   // SM-8 — super-model has no distance bands, so its narrative never touches
@@ -133,8 +150,12 @@ export function buildResultNarrative(modelId: string, result: SolveResult, ctx: 
     const wc = finite(metrics.avgDistWhToCustomer);
     const ids = openSiteIds(result, modelId);
     if (total == null || pw == null || wc == null || !ids) return null;
-    const cost = formatMoney(total);
-    return { text: `Opened ${ids.length} ${ids.length === 1 ? "warehouse" : "warehouses"}. Total cost ${cost}; plant\u2192warehouse shipments average ${dist(pw)} and warehouse\u2192customer deliveries ${dist(wc)}.` };
+    const volumes = productVolumes();
+    return { text: [
+      `Open ${list(ids.map(name))}.`,
+      `Total cost ${formatMoney(total)}; plant\u2192warehouse shipments average ${dist(pw)} and warehouse\u2192customer deliveries ${dist(wc)}.`,
+      volumes ? `Ships ${volumes}.` : null,
+    ].filter(Boolean).join(" ") };
   }
 
   // "(41 miles shorter than your previous run)" — only against an earlier

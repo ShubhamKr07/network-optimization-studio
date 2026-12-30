@@ -18,7 +18,7 @@ const render = (
 // have a non-null `result` and still be `stale` (X1.1). The correct
 // "outputs are fresh and viewable" condition is `result != null &&
 // !stale`, and it must drive BOTH the sidebar's Outputs greying AND the
-// Output Map tab's content (blanked behind StaleOutputBanner instead of
+// Output Map tab's content (blanked instead of
 // OutputMapTab's real content). Kept in its own file (own fixtures/mocks,
 // dynamic `vi.fn()` hook mocks so scenario data can change between
 // assertions within one test) rather than appended to Workspace.test.tsx
@@ -180,15 +180,15 @@ describe("Workspace — stale-state consumption (A3.2, reworked by MPR-5 / O3)",
     expect(output).not.toHaveAttribute("aria-describedby");
   });
 
-  it("shows the real OutputMapTab content, with no stale banner, when the scenario is solved and fresh", () => {
+  it("shows the real OutputMapTab content, with no stale styling, when the scenario is solved and fresh", () => {
     mockScenario(freshSolvedScenario);
     renderWorkspace();
     fireEvent.click(screen.getByTestId("sidebar-output-output-map"));
     expect(screen.getByTestId("output-map-tab")).toBeInTheDocument();
-    expect(screen.queryByTestId("stale-output-banner")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("objective-box-stale-info")).not.toBeInTheDocument();
   });
 
-  it("shows the Result map UNDER the stale banner on a stale-but-solved scenario, and the banner's Run optimizer starts a solve directly", () => {
+  it("shows the Result map with a red Objective box on a stale-but-solved scenario; the old banner is gone", () => {
     mockScenario(staleSolvedScenario);
     mockSolveScenario.mutate.mockImplementation((_vars: unknown, opts: { onSuccess: (r: { jobId: number }) => void }) => {
       opts.onSuccess({ jobId: 7 });
@@ -205,12 +205,10 @@ describe("Workspace — stale-state consumption (A3.2, reworked by MPR-5 / O3)",
     fireEvent.click(screen.getByTestId("button-run-optimizer"));
 
     expect(screen.getByTestId("output-map-tab")).toBeInTheDocument();
-    expect(screen.getByTestId("stale-output-banner")).toBeInTheDocument();
-    expect(screen.getByText(/your inputs changed after this result/i)).toBeInTheDocument();
-
+    expect(screen.getByTestId("objective-box")).toHaveClass("bg-destructive/10");
+    expect(screen.getByRole("button", { name: "Results out of date" })).toBeInTheDocument();
+    expect(screen.queryByTestId("stale-output-banner")).not.toBeInTheDocument();
     expect(mockSolveScenario.mutate).toHaveBeenCalledTimes(1);
-    fireEvent.click(screen.getByTestId("button-stale-banner-run-optimizer"));
-    expect(mockSolveScenario.mutate).toHaveBeenCalledTimes(2);
     expect(document.querySelector('[data-testid^="solve-dialog-"]')).toBeNull();
   });
 });

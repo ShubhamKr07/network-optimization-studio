@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from "react";
 import { AskChip } from "@/components/workspace/watbot/AskChip";
-import { Check, ChevronDown, ChevronUp } from "lucide-react";
+import { Check, ChevronDown, ChevronUp, Info } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import type { ResultFacts, ResultNarrative } from "@/lib/resultNarrative";
@@ -70,28 +70,46 @@ interface ObjectiveBoxProps {
   details: ReactNode;
   askQuestion: string;
   noPlan?: boolean;
+  /** MQF-1: the scenario's inputs changed after this solve: the box turns red and says so. */
+  stale?: boolean;
   className?: string;
 }
 
 /** MMO-3 (M-2) — the objective bar: objective, average distances and the not-proven warning stay visible;
  *  the rest of the solver's details open as one wrapping row. Positioning is the caller's. */
-export function ObjectiveBox({ facts, metrics, details, askQuestion, noPlan, className = "" }: ObjectiveBoxProps) {
+export function ObjectiveBox({ facts, metrics, details, askQuestion, noPlan, stale, className = "" }: ObjectiveBoxProps) {
   const proven = facts.quality === "Proven optimal";
   const [open, setOpen] = useState(false);
   const Chevron = open ? ChevronUp : ChevronDown;
   return (
-    <div data-testid="objective-box" className={`rounded-md border border-border bg-card/95 px-2 py-1 text-xs shadow ${className}`}>
-      <div data-testid="objective-box-header" className="flex flex-wrap items-center gap-x-3 gap-y-0.5">
+    <div data-testid="objective-box" className={`rounded-md border px-2 py-1 text-xs shadow ${stale ? "border-destructive/50 bg-destructive/10" : "border-border bg-card/95"} ${className}`}>
+      {/* MQF-1: the chip is its own column, so a long metrics line wraps beside it instead of pushing it onto an empty row of its own. */}
+      <div data-testid="objective-box-header" className="flex items-start gap-x-3">
+      <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-0.5">
         <button type="button" data-testid="solver-details-toggle" aria-expanded={open} aria-controls="solver-details"
           onClick={() => setOpen(o => !o)}
           className="inline-flex min-h-6 items-center gap-1 rounded-sm text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
           <Chevron className="size-4" aria-hidden="true" />Solver Details
         </button>
+        {stale && (
+          <TooltipProvider delayDuration={150}>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <button type="button" aria-label="Results out of date" data-testid="objective-box-stale-info"
+                  className="inline-flex min-h-6 min-w-6 items-center justify-center rounded-sm text-destructive focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+                  <Info className="size-4" aria-hidden="true" />
+                </button>
+              </TooltipTrigger>
+              <TooltipContent side="bottom" className="max-w-64">Inputs changed after this solve, so these results are out of date. Run the optimizer again to update them.</TooltipContent>
+            </Tooltip>
+          </TooltipProvider>
+        )}
         {facts.objectiveText && <span data-testid="result-card-objective"><Term term="Objective" />: <span className="font-mono">{facts.objectiveText}</span></span>}
         <div data-testid="output-map-metrics" className="contents">{metrics}</div>
         {/* S-11 / D-21: an unproven plan is flagged in the bar, collapsed or expanded. */}
         {!noPlan && !proven && <span className="font-medium text-warning" data-testid="result-card-quality-warning">{facts.quality}: the solver did not prove this plan is the best possible.</span>}
-        {!noPlan && <AskChip question={askQuestion} data-testid="button-ask-result" className="ml-auto">Ask why these sites</AskChip>}
+      </div>
+        {!noPlan && <AskChip question={askQuestion} data-testid="button-ask-result" className="ml-auto flex-shrink-0">Ask why these sites</AskChip>}
       </div>
       <div id="solver-details" hidden={!open} data-testid="solver-details" className="mt-1 flex flex-wrap items-start gap-x-4 gap-y-1 border-t pt-1">
         {!noPlan && <span className="inline-flex items-center gap-1 font-medium" data-testid="result-card-quality">
