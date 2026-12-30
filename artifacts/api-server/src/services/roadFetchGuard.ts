@@ -6,6 +6,11 @@ export type LockPool = Pick<typeof pool, "connect">;
 
 // ROAD (CX-2) — cross-process guards for the fetch endpoint: nothing here is process-local.
 export const ROAD_FETCH_LOCK_KEY = 7_204_001;
+// Test files run in parallel against one database, so two files that fetch through the route would contend for this one
+// key (a 409 "busy" that is not the behaviour under test). A file picks its own key here; production never calls it.
+let routeLockKey = ROAD_FETCH_LOCK_KEY;
+export const setRoadFetchLockKeyForTests = (key: number | null) => { routeLockKey = key ?? ROAD_FETCH_LOCK_KEY; };
+export const roadFetchLockKey = () => routeLockKey;
 export const ROAD_FETCH_COOLDOWN_SEC = 30;
 const BUSY = "Another road distance fetch is running. Try again in a minute.";
 

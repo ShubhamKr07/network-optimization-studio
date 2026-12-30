@@ -1,4 +1,3 @@
-import { BRAZIL_WAREHOUSES, BRAZIL_REGIONS } from "../../data/dataset.js";
 import { GOLD_REFINERIES, GOLD_CUSTOMERS } from "../../data/twoEchelonDataset.js";
 import { JADE_WAREHOUSES, JADE_CUSTOMERS } from "../../data/jadeDataset.js";
 import { getReferenceDistances } from "../../data/referenceDistances.js";
@@ -18,11 +17,12 @@ const demands = { "product-1": 100, "product-2": 100, "product-3": 100, "product
 export function isolatedInputs(modelId: string, extra: Record<string, unknown> = {}): Record<string, unknown> {
   const road = { distanceMethod: "road", timeLimitSec: 100 + Math.floor(Math.random() * 190) };
   switch (modelId) {
-    case "p-median-brazil":
-      return distanceModelInputs(modelId, { ...road, p: 1, capacityMode: "uniform", uniformCapacity: 200_000_000,
-        warehouseOverrides: off(BRAZIL_WAREHOUSES.map((w) => w.id), "inactive"), customerOverrides: off(BRAZIL_REGIONS.map((c) => c.id), "excluded"),
+    case "p-median-brazil": {   // the brazil solver ignores base statuses (R-9 follows the solver), so base-by-base pairs are covered by saved overrides instead
+      const base = getReferenceDistances(modelId)!.pairs.filter((p) => p.distance > 0).map((p) => ({ fromId: p.fromId, toId: p.toId, distance: p.distance }));   // a same-city pair is 0 and not a valid override
+      return distanceModelInputs(modelId, { ...road, p: 1, capacityMode: "uniform", uniformCapacity: 200_000_000, distanceOverrides: base,
         addedWarehouses: [{ id: "XW1", ...loc, lat: u(-15), lng: u(-47), status: "active" }],
         addedCustomers: [{ id: "XC1", ...loc, lat: u(-20), lng: u(-44), demand: 1000 }], ...extra });
+    }
     case "two-echelon-gold-au":
       return distanceModelInputs(modelId, { ...road,
         refineryOverrides: off(GOLD_REFINERIES.map((r) => r.id), "inactive"), customerOverrides: off(GOLD_CUSTOMERS.map((c) => c.id), "excluded"),

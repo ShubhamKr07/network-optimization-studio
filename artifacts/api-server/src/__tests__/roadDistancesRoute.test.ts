@@ -6,6 +6,7 @@ import { eq, inArray } from "drizzle-orm";
 import { db, pool, usersTable, scenariosTable, roadFetchLogTable, roadFetchAttemptTable } from "@workspace/db";
 import { FetchRoadDistancesResponse, ListModelsResponse, RoadDistancesErrorCode } from "@workspace/api-zod";
 import app from "../app.js";
+import { setRoadFetchLockKeyForTests } from "../services/roadFetchGuard.js";
 import { setLockedModelsForTests } from "../middlewares/lockedModel.js";
 import { setOrsFetchForTests, ROAD_MAX_PAIRS_PER_FETCH } from "../services/orsClient.js";
 import { storeRoad, lookupRoad } from "../services/roadCache.js";
@@ -46,7 +47,7 @@ const track = (s: ReturnType<typeof orsStub>) => { stubs.push(s); return s; };
 const useOrs = (stub: ReturnType<typeof orsStub>) => { track(stub); process.env.ORS_API_KEY = KEY_ENV; setOrsFetchForTests(stub.fn); };
 const attemptsCleared = (u = uid) => db.delete(roadFetchAttemptTable).where(eq(roadFetchAttemptTable.userId, u));
 
-beforeAll(() => { setLockedModelsForTests([]); });
+beforeAll(() => { setLockedModelsForTests([]); setRoadFetchLockKeyForTests(7_204_202); });   // own route lock key: parallel files must not 409 each other
 beforeEach(async () => { const a = await registerUser(), b = await registerUser(); ({ cookie, id: uid } = a); other = b.cookie; userIds.push(a.id, b.id); });
 afterEach(async () => {
   setOrsFetchForTests(null); delete process.env.ORS_API_KEY; setLockedModelsForTests([]); vi.restoreAllMocks();
@@ -54,6 +55,7 @@ afterEach(async () => {
   await deleteRoadKeys(touched); touched.clear();
 });
 afterAll(async () => {
+  setRoadFetchLockKeyForTests(null);
   const rows = userIds.length ? await db.select({ id: roadFetchLogTable.id }).from(roadFetchLogTable).where(inArray(roadFetchLogTable.userId, userIds)) : [];
   const ids = [...rows.map((r) => r.id), ...logIds];
   if (ids.length) await pool.query("delete from road_fetch_log where id = any($1)", [ids]);

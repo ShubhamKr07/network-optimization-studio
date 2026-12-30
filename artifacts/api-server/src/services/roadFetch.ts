@@ -5,7 +5,7 @@ import {
   type RoadPairReq,
 } from "./orsClient.js";
 import { lookupRoad, pairKey, storeRoad, type RoadCacheEntry } from "./roadCache.js";
-import { ROAD_FETCH_LOCK_KEY, claimRoadCooldown, withRoadFetchLock } from "./roadFetchGuard.js";
+import { claimRoadCooldown, roadFetchLockKey, withRoadFetchLock } from "./roadFetchGuard.js";
 import { logRoadFetch, type RoadFetchOutcome } from "./roadFetchLog.js";
 
 // ROAD (spec §6.2) — the one fetch algorithm behind POST /scenarios/:id/road-distances. No ORS call happens anywhere on
@@ -104,7 +104,7 @@ export async function fetchRoadForScenario(o: {
         fetched: stored.size - nulls, alreadyCached: p.required.length - p.blocking.length, unroutable: nulls, remaining,
         unroutablePairs: unroutableOf(p.required, p.key, (k) => (stored.has(k) ? { miles: stored.get(k)!, fetchedAt: new Date() } : p.cached.get(k))),
       };
-    }, o.lockKey ?? ROAD_FETCH_LOCK_KEY);
+    }, o.lockKey ?? roadFetchLockKey());
   } catch (e) {
     if (e instanceof RoadDistancesError && e.code === "road_distances_busy") log.entry = { requests: 0, pairs: 0, unroutable: 0, outcome: "busy" };
     throw e;

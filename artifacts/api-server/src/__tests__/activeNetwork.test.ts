@@ -32,11 +32,13 @@ const CASES: Case[] = [
     extra: { warehouseOverrides: [{ id: MAX_COVERAGE_WAREHOUSES[0]!.id, status: "inactive" }], customerOverrides: [{ id: MAX_COVERAGE_CUSTOMERS[0]!.id, status: "excluded" }],
       addedCustomers: [{ id: "XC1", ...loc, lat: 36.2, lng: -94.1, demand: 1000, status: "excluded" }] },
     closed: [{ from: [MAX_COVERAGE_WAREHOUSES[0]!.id], to: [MAX_COVERAGE_CUSTOMERS[0]!.id, "XC1"] }] },
-  // Brazil's solver applies no ADDED-customer exclusion (manifest), so an excluded added customer stays required.
+  // R-9 follows the SOLVER. Brazil's solver applies no base warehouse status, no customer exclusion and no ADDED-customer
+  // exclusion, so only an added warehouse's own `inactive` shrinks its required set (the base overrides below must NOT).
   { model: "p-median-brazil", helper: "buildActivePMedianIds",
     extra: { warehouseOverrides: [{ id: BRAZIL_WAREHOUSES[0]!.id, status: "inactive" }], customerOverrides: [{ id: BRAZIL_REGIONS[0]!.id, status: "excluded" }],
+      addedWarehouses: [{ id: "XW1", ...loc, lat: -15, lng: -47, status: "active" }, { id: "XW2", ...loc, lat: -16, lng: -48, status: "inactive" }],
       addedCustomers: [{ id: "XC1", ...loc, lat: -20, lng: -44, demand: 1000, status: "excluded" }] },
-    closed: [{ from: [BRAZIL_WAREHOUSES[0]!.id], to: [BRAZIL_REGIONS[0]!.id] }], kept: { leg: 0, side: "to", id: "XC1" } },
+    closed: [{ from: ["XW2"], to: [] }], kept: { leg: 0, side: "to", id: "XC1" } },
   { model: "two-echelon-gold-au", helper: "buildActiveTwoEchelonIds",
     extra: { refineryOverrides: [{ id: GOLD_REFINERIES[0]!.id, status: "inactive" }], customerOverrides: [{ id: GOLD_CUSTOMERS[0]!.id, status: "excluded" }],
       addedCustomers: [{ id: "xcust", ...loc, lat: -27.4, lng: 153, demand: 1000, status: "excluded" }] },

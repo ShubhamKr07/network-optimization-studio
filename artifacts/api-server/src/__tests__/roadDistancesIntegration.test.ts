@@ -5,6 +5,7 @@ import request from "supertest";
 import { inArray } from "drizzle-orm";
 import { db, pool, usersTable, scenariosTable, roadFetchLogTable } from "@workspace/db";
 import app from "../app.js";
+import { setRoadFetchLockKeyForTests } from "../services/roadFetchGuard.js";
 import { setLockedModelsForTests } from "../middlewares/lockedModel.js";
 import { setOrsFetchForTests } from "../services/orsClient.js";
 import { distanceModelInputs } from "./fixtures/distanceMethodInputs.js";
@@ -23,8 +24,10 @@ const newScenario = async (u: { cookie: string }, modelId: string, extra: Record
 const run = (u: { cookie: string }, id: number) => request(app).post(`/api/scenarios/${id}/road-distances`).set("Cookie", u.cookie);
 const useOrs = () => { const s = orsStub(); stubs.push(s); process.env.ORS_API_KEY = "TEST-KEY"; setOrsFetchForTests(s.fn); return s; };
 
-beforeAll(async () => { setLockedModelsForTests([]); for (let i = 0; i < 3; i++) users.push(await registerUser()); });
+beforeAll(async () => { setLockedModelsForTests([]); setRoadFetchLockKeyForTests(7_204_201);   // own route lock key: parallel files must not 409 each other
+  for (let i = 0; i < 3; i++) users.push(await registerUser()); });
 afterAll(async () => {
+  setRoadFetchLockKeyForTests(null);
   setOrsFetchForTests(null); delete process.env.ORS_API_KEY;
   for (const s of stubs) s.served.forEach((k) => served.add(k));
   await deleteRoadKeys(served);

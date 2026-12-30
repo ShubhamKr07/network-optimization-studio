@@ -16,7 +16,9 @@ function activeIdsByLeg(modelId: string, inputs: Inputs): { from: Set<string>; t
   const sets = (from: string[], to: string[]) => ({ from: new Set(from), to: new Set(to) });
   switch (modelId) {
     case "p-median-us": { const a = buildActivePMedianIds(i, DEFAULT_DATASET); return [sets(a.activeWarehouseIds, a.activeCustomerIds)]; }
-    case "p-median-brazil": { const a = buildActivePMedianIds(i, BRAZIL_DATASET); return [sets(a.activeWarehouseIds, a.activeCustomerIds)]; }
+    // R-9 is "the pairs the SOLVER uses": solve_capacitated_pmedian applies NO base warehouse status and NO customer exclusion
+    // (only an added warehouse's own status), so Brazil's base statuses must not shrink the required set.
+    case "p-median-brazil": { const a = buildActivePMedianIds({ addedWarehouses: i.addedWarehouses, addedCustomers: i.addedCustomers }, BRAZIL_DATASET); return [sets(a.activeWarehouseIds, a.activeCustomerIds)]; }
     case "max-coverage-us": { const a = buildActivePMedianIds(i, MAX_COVERAGE_DATASET); return [sets(a.activeWarehouseIds, a.activeCustomerIds)]; }
     case "two-echelon-gold-au": {
       const a = buildActiveTwoEchelonIds(inputs);

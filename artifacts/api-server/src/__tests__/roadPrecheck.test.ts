@@ -1,7 +1,7 @@
 // ROAD-2 (c), (g2) — the Road precheck for the six models, from an in-memory cache map (no database): the missing / unroutable
 // errors, the RS-2 silent-mixed-basis case, the active-network rule (R-9) and the hash/digest interplay (spec §7.4).
 import { describe, it, expect } from "vitest";
-import { WAREHOUSES, BRAZIL_WAREHOUSES } from "../data/dataset.js";
+import { WAREHOUSES } from "../data/dataset.js";
 import { MAX_COVERAGE_WAREHOUSES } from "../data/maxCoverageDataset.js";
 import { GOLD_REFINERIES } from "../data/twoEchelonDataset.js";
 import { JADE_WAREHOUSES } from "../data/jadeDataset.js";
@@ -87,7 +87,6 @@ describe.each(DISTANCE_MODEL_IDS)("ROAD-2 (c) road precheck: %s", (model) => {
 const CLOSED: { model: string; key: string; id: string }[] = [
   { model: "p-median-us", key: "warehouseOverrides", id: WAREHOUSES[0]!.id },
   { model: "max-coverage-us", key: "warehouseOverrides", id: MAX_COVERAGE_WAREHOUSES[0]!.id },
-  { model: "p-median-brazil", key: "warehouseOverrides", id: BRAZIL_WAREHOUSES[0]!.id },
   { model: "two-echelon-gold-au", key: "refineryOverrides", id: GOLD_REFINERIES[0]!.id },
   { model: "two-echelon-jade-us", key: "warehouseOverrides", id: JADE_WAREHOUSES[0]!.id },
 ];
