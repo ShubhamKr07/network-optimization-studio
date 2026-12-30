@@ -6,6 +6,7 @@ import type { MaxCoverageInputs } from "../validation/inputs/maxCoverage.js";
 import type { DeliveryInputs } from "../validation/inputs/delivery.js";
 import type { SuperInputs } from "../validation/inputs/superInputs.js";
 import { validRoadPairs } from "../services/superRoad.js";
+import { nonEstimatedKeys } from "../services/roadPairKey.js";
 import { getManifest } from "../registry/modelRegistry.js";
 import type { DistanceMethod, PairRef, ResolvedPair } from "../services/distanceMethod.js";
 
@@ -44,7 +45,7 @@ export function withOverlay<T extends { fromId: string; toId: string; estimated?
 ): T[] {
   if (!resolved) return saved;
   const kept = saved.filter((r) => !r.estimated);
-  const own = new Set(kept.map((r) => r.fromId + "|" + r.toId));
+  const own = nonEstimatedKeys(saved);
   return [...resolved.pairs.filter((p) => !own.has(p.fromId + "|" + p.toId)).map(toRow), ...kept];
 }
 

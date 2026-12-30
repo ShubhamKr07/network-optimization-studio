@@ -460,7 +460,7 @@ export async function enqueueScenarioSolve(scenarioId: number, userId: string): 
 
     // CX-1 — the one resolution of this solve; the precheck and everything
     // below consume `input` (MUX-R1 H1: precheck judges the resolved overlay).
-    const input = await resolveSolveInput({ modelId: scenario.modelId, inputs: solveInputs });
+    const input = await resolveSolveInput({ modelId: scenario.modelId, inputs: solveInputs }, tx);
     const precheck = runNetworkEditsPrecheckForModel(scenario.modelId, solveInputs, input.resolved);
     if (!precheck.ok) {
       return { kind: "precheck_failed", errors: precheck.errors } as const;

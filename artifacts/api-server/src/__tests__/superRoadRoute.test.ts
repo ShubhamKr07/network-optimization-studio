@@ -13,7 +13,7 @@ import { setOrsFetchForTests } from "../services/orsClient.js";
 import { setRoadFetchLockKeyForTests } from "../services/roadFetchGuard.js";
 import { enumerateRoadPairs } from "../services/distanceMethod.js";
 import { pairKey } from "../services/roadPairKey.js";
-import { superNet } from "./fixtures/superRoadNet.js";
+import { superNet, legacyBlob, REQUIRED_PAIRS } from "./fixtures/superRoadNet.js";
 import { registerUser, orsStub, deleteRoadKeys, countRoadKeys } from "./fixtures/roadTest.js";
 
 const users: { id: string; cookie: string }[] = [];
@@ -99,5 +99,16 @@ describe("Super through the generic fetch endpoint", () => {
     expect(after.inputs).not.toHaveProperty("roadDistances");
     expect(after.inputsUpdatedAt).toEqual(before.inputsUpdatedAt);
     expect((await request(app).get(`/api/scenarios/${id}/precheck`).set("Cookie", users[0]!.cookie)).body.errors.filter((e: { road?: boolean }) => e.road)).toEqual([]);
+  });
+  it("L2: a legacy blob covering every required pair is adopted by the fetch itself: 0 ORS calls, no prior precheck", async () => {
+    const v = superNet();
+    keysOf(v).forEach((k) => touched.add(k));
+    const [row] = await db.insert(scenariosTable).values({ name: "road-r1", userId: users[0]!.id, modelId: "super-model", inputs: { ...v, roadDistances: legacyBlob(v, REQUIRED_PAIRS) } }).returning();
+    scenarioIds.push(row!.id);
+    const stub = orsStub(); stubs.push(stub);
+    process.env.ORS_API_KEY = "TEST-KEY"; setOrsFetchForTests(stub.fn);
+    const res = await fetchRoad(row!.id).expect(200);
+    expect(res.body).toMatchObject({ fetched: 0, remaining: 0, alreadyCached: 8 });
+    expect(stub.fn).not.toHaveBeenCalled();
   });
 });

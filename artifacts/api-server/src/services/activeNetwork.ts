@@ -1,3 +1,4 @@
+import { nonEstimatedKeys } from "./roadPairKey.js";
 import { enumerateRoadPairs, legsFor, type PairLeg, type Pt } from "./distanceMethod.js";
 import {
   BRAZIL_DATASET, DEFAULT_DATASET, MAX_COVERAGE_DATASET,
@@ -47,5 +48,5 @@ export function requiredRoadPairs(modelId: string, inputs: Inputs): RoadPair[] {
  *  `distanceOverrides`): the pairs a student already supplied, which win over any method and need no fetch. */
 export function savedOverrideKeys(inputs: Inputs): Set<string> {
   const i = inputs as { distanceOverrides?: { fromId: string; toId: string; estimated?: boolean }[]; laneCostOverrides?: { fromId: string; toId: string; estimated?: boolean }[] };
-  return new Set((i.distanceOverrides ?? i.laneCostOverrides ?? []).filter((r) => !r.estimated).map((r) => r.fromId + "|" + r.toId));
+  return nonEstimatedKeys(i.distanceOverrides ?? i.laneCostOverrides ?? []);
 }

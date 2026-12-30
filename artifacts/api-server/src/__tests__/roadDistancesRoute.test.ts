@@ -10,6 +10,7 @@ import { setRoadFetchLockKeyForTests } from "../services/roadFetchGuard.js";
 import { setLockedModelsForTests } from "../middlewares/lockedModel.js";
 import { setOrsFetchForTests, ROAD_MAX_PAIRS_PER_FETCH } from "../services/orsClient.js";
 import { storeRoad, lookupRoad } from "../services/roadCache.js";
+import * as roadCacheModule from "../services/roadCache.js";
 import { pairKey } from "../services/roadPairKey.js";
 import { requiredRoadPairs, savedOverrideKeys } from "../services/activeNetwork.js";
 import { enumerateRoadPairs } from "../services/distanceMethod.js";
@@ -268,10 +269,12 @@ describe("guards and failures", () => {
 
 describe("work cap, deadline and busy (service level; the production lock key is never taken)", () => {
   const LOCK = 7_400_000 + Math.floor(Math.random() * 90_000);
+  beforeEach(() => setRoadFetchLockKeyForTests(LOCK));   // the service reads the module key; the file-level key comes back after each test
+  afterEach(() => setRoadFetchLockKeyForTests(7_204_202));
   it("exactly the cap is fetched, blocking first; remaining counts the blocking pairs left; the log says partial", async () => {
     const inputs = gold();
     const f = orsStub(); useOrs(f);
-    const res = await fetchRoadForScenario({ userId: uid, modelId: GOLD, inputs, maxPairs: 10, lockKey: LOCK });
+    const res = await fetchRoadForScenario({ userId: uid, modelId: GOLD, inputs, maxPairs: 10 });
     f.served.forEach((k) => touched.add(k));
     const need = distinct(reqd(inputs).map(keyOf)).length;
     expect(res).toMatchObject({ fetched: 10, remaining: need - 10, unroutable: 0, alreadyCached: 0 });
@@ -282,7 +285,7 @@ describe("work cap, deadline and busy (service level; the production lock key is
   it("a deadline mid-way answers with remaining > 0 and keeps what was stored (partial); nothing stored is the typed error", async () => {
     const inputs = gold();
     const f = orsStub({ hang: (n) => n === 2 }); useOrs(f);
-    const res = await fetchRoadForScenario({ userId: uid, modelId: GOLD, inputs, lockKey: LOCK, deadlineMs: 150 });
+    const res = await fetchRoadForScenario({ userId: uid, modelId: GOLD, inputs, deadlineMs: 150 });
     f.served.forEach((k) => touched.add(k));
     expect(res.fetched).toBeGreaterThan(0);
     expect(res.remaining).toBeGreaterThan(0);
@@ -291,7 +294,7 @@ describe("work cap, deadline and busy (service level; the production lock key is
     expect(await logs()).toMatchObject([{ outcome: "partial", requests: 2 }]);
     await attemptsCleared();
     const g = orsStub({ hang: () => true }); useOrs(g);
-    await expect(fetchRoadForScenario({ userId: uid, modelId: GOLD, inputs: gold({ addedCustomers: [{ id: "q", city: "T", state: "TS", lat: -26, lng: 150, demand: 1 }] }), lockKey: LOCK, deadlineMs: 100 }))
+    await expect(fetchRoadForScenario({ userId: uid, modelId: GOLD, inputs: gold({ addedCustomers: [{ id: "q", city: "T", state: "TS", lat: -26, lng: 150, demand: 1 }] }), deadlineMs: 100 }))
       .rejects.toMatchObject({ code: "road_distances_failed" });
   });
   it("a concurrent fetch while another session holds the lock is road_distances_busy (409) and logs a busy row", async () => {
@@ -303,11 +306,25 @@ describe("work cap, deadline and busy (service level; the production lock key is
     const inside = new Promise<void>((r) => { entered = r; });
     const holder = withRoadFetchLock(async () => { entered(); await held; }, LOCK);
     await inside;
-    await expect(fetchRoadForScenario({ userId: uid, modelId: GOLD, inputs, lockKey: LOCK })).rejects.toMatchObject({ code: "road_distances_busy" });
+    await expect(fetchRoadForScenario({ userId: uid, modelId: GOLD, inputs })).rejects.toMatchObject({ code: "road_distances_busy" });
     release(); await holder;
     expect(f.fn).not.toHaveBeenCalled();
     expect(await logs()).toMatchObject([{ outcome: "busy", requests: 0 }]);
     expect(GOLD_CUSTOMERS.length).toBeGreaterThan(0);
+  });
+  it("L1: an unexpected (non-RoadDistancesError) failure after ORS was called still writes a failed log row with the requests sent", async () => {
+    const f = orsStub(); useOrs(f);
+    const boom = vi.spyOn(roadCacheModule, "storeRoad").mockRejectedValueOnce(new Error("db down"));
+    await expect(fetchRoadForScenario({ userId: uid, modelId: GOLD, inputs: gold() })).rejects.toThrow("db down");
+    boom.mockRestore();
+    f.served.forEach((k) => touched.add(k));
+    expect(await logs()).toMatchObject([{ outcome: "failed", requests: 1 }]);
+  });
+});
+
+describe("L3: a non-integer scenario id is 404", () => {
+  it("POST /scenarios/abc/road-distances and /1.5/ are 404", async () => {
+    for (const id of ["abc", "1.5"]) expect((await fetchRoad(id as unknown as number)).status).toBe(404);
   });
 });
 

@@ -648,6 +648,7 @@ router.get("/scenarios/:scenarioId/distance-table", async (req, res) => {
 // else (a solve only reads the cache). Ownership is the first gate: another user's scenario is 404, never 403.
 router.post("/scenarios/:scenarioId/road-distances", async (req, res) => {
   const id = Number(req.params.scenarioId);
+  if (!Number.isInteger(id)) { res.status(404).json({ error: "Not found" }); return; }
   const [scenario] = await db.select().from(scenariosTable)
     .where(and(eq(scenariosTable.id, id), eq(scenariosTable.userId, req.userId!)));
   if (!scenario) { res.status(404).json({ error: "Not found" }); return; }

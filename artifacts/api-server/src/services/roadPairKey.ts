@@ -9,3 +9,7 @@ const f5 = (x: number): string => { const s = x.toFixed(5); return s === "-0.000
 export const pairKey = (from: Coord, to: Coord): string =>
   `${ROAD_PROFILE}|${f5(from.lat)},${f5(from.lng)}|${f5(to.lat)},${f5(to.lng)}`;
 
+
+/** "fromId|toId" of every row a student authored (no `estimated` flag) — the one definition of a saved pair, shared with the overlay merge. */
+export const nonEstimatedKeys = (rows: { fromId: string; toId: string; estimated?: boolean }[]): Set<string> =>
+  new Set(rows.filter((r) => !r.estimated).map((r) => r.fromId + "|" + r.toId));
