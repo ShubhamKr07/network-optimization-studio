@@ -67,4 +67,5 @@ QFB,qfb,2026-11-30T16:26:24+05:30,2026-11-30T17:56:23+05:30,unknown,yes,no,1,90,
 MPR,model-page-redesign,2026-12-25T01:11:32+05:30,2026-12-26T17:59:38+05:30,unknown,unknown,no,unknown,2448,unknown,84b5f1fb05b1a9c51ef310927013b2dd2e83b3ca,no,5
 MPF,model-page-followup,2026-12-26T18:23:13+05:30,2026-12-27T18:09:35+05:30,unknown,unknown,no,unknown,1426,unknown,04b8f985e0786cbb915b4011e1ff53a1f42da8d9,no,unknown
 MUX,map-tables-ux,2026-12-28T02:34:09+05:30,2026-12-28T22:00:15+05:30,unknown,unknown,unknown,unknown,1166,unknown,373b430043cde4752ad22dad99bcf40f0f6cfd16,no,1
-MMO,map-overlays,2026-12-28T23:58:08+05:30,2026-12-29T01:55:25+05:30,unknown,unknown,unknown,unknown,117,unknown,971efef249003e5845dc85080c2423912188c77e,no,unknown
+MMO,map-overlays,2026-12-28T23:58:08+05:30,2026-12-29T01:55:25+05:30,unknown,unknown,unknown,unknown,117,unknown,971efef249003e5845dc85080c2423912188c77e,no,1
+MQF,map-quick-fixes,2026-12-30T01:39:27+05:30,2026-12-30T11:27:06+05:30,unknown,no,yes,1,588,unknown,e59c6de0faa0b485d65eabcba3e9a93d8b77e062,no,unknown
