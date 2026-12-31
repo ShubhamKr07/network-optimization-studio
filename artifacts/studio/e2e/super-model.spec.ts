@@ -98,6 +98,30 @@ async function expectPins(page: Page): Promise<void> {
 }
 
 /**
+ * Resolves once the Input Map is at rest: no Leaflet zoom animation in flight and the marker pane's rect identical
+ * across two consecutive animation frames. A right-click that lands mid-animation hits a stale position, or is closed
+ * by the map's own zoomstart/movestart handler (SuperInputMap closes the action menu on any move/zoom start).
+ */
+async function waitForMapSettled(page: Page): Promise<void> {
+  await page.waitForFunction(() => new Promise<boolean>(resolve => {
+    const root = document.querySelector('[data-testid="input-map-tab"]');
+    const pane = root?.querySelector(".leaflet-marker-pane");
+    if (!root || !pane) return resolve(false);
+    const key = () => `${pane.getBoundingClientRect().x},${pane.getBoundingClientRect().y}`;
+    let prev = key(), stable = 0, frames = 0;
+    const tick = () => {
+      const cur = key();
+      stable = cur === prev && !root.querySelector(".leaflet-zoom-anim") ? stable + 1 : 0;
+      prev = cur;
+      if (stable >= 2) return resolve(true);
+      if (++frames > 600) return resolve(false);
+      requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  }), null, { timeout: HEADER_TIMEOUT });
+}
+
+/**
  * Right-clicks a pin the way a user must: a real pointer right-click on a pin that is
  * actually on top at its centre. Warehouses/plants carry zIndexOffset 1000, so a customer
  * coincident with a warehouse is only reachable after zooming; this picks the first pin of
@@ -111,11 +135,19 @@ async function rightClickPin(page: Page, selector: string): Promise<number> {
     const hit = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
     return !!hit && el.contains(hit);
   }));
+  // The import's "Network imported" toast (bottom-right) can sit over the pin or the action menu this opens and
+  // intercept the click (found in the failure screenshots: it covered the menu's Copy button / a customer pin). Radix
+  // pauses a toast's 5s timer while the pointer is over its viewport or the window is blurred, so it can stay up
+  // indefinitely: dismiss it through its own close button, then assert it is gone, instead of racing its timer.
+  await page.locator("[toast-close]").first().click({ timeout: 2_000 }).catch(() => { /* already auto-dismissed */ });
+  await expect(page.getByText("Network imported")).toHaveCount(0, { timeout: HEADER_TIMEOUT });
+  await waitForMapSettled(page);
   let idx = await topmost();
   if (idx < 0) {
     const box = (await pins.first().boundingBox())!;
     await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
     for (let i = 0; i < 6; i++) { await page.mouse.wheel(0, -400); await page.waitForTimeout(150); }
+    await waitForMapSettled(page);
     idx = Math.max(await topmost(), 0);
   }
   await pins.nth(idx).click({ button: "right", timeout: HEADER_TIMEOUT });
