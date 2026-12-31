@@ -22,12 +22,14 @@ Verbatim from the spec and the repo; every task's requirements include this sect
 
 - **Phase 1 scope only** (spec §2.1, §3, §4 incl. §4.6, §5, §8, §9 Phase-1 tabs, §10 Phase-1 keys, §11, §12 Phase-1 tests, §13 Phase 1). Nothing from §2.2, §2.3, §6.1 to §6.6 (except the scheduler lock, tick, housekeeping and expiry of §6.3), §7 ships. No `concept`, no `cohort_labels`, no styles, no files, no `nos_try`, no `testingCohort`.
 - **`users` is unchanged** (spec §14.1). The account row is created only after the code is confirmed. Login is unchanged (E1).
-- **Codes:** 6 digits, valid 10 minutes, 5 tries, 3 sends an hour; stored as HMAC-SHA256(`SESSION_SECRET`, `${id}:${code}`) hex; `browser_hash` = SHA-256 of the 32-byte nonce in the signed cookie `nos_code` (httpOnly, sameSite lax, 30 minutes); compared with `timingSafeEqual`; a wrong guess increments `tries` through `UPDATE ... RETURNING`; the code appears in the email body only, never the subject; subject is exactly `Your Network Design Labs code`. Per-IP limiter 10 a minute on register and confirm (`makeRateLimiter`, IPv6 keyed by /64 via the existing `clientKey`). These numbers are fixed in code, not settings (spec §10).
+- **Codes:** 6 digits, valid 10 minutes, 5 tries, 3 sends an hour; stored as HMAC-SHA256(`SESSION_SECRET`, `${id}:${code}`) hex; `browser_hash` = SHA-256 of the 32-byte nonce in the signed cookie `nos_code` (httpOnly, signed, 30 minutes, with **exactly the session cookie's attributes**: `sameSite: none` + `secure` in production, `lax` + not secure otherwise, the same values `setSessionCookie` uses in `routes/auth.ts`; a plain `lax` cookie is not sent cross-site, so confirm would fail on the `onrender.com` URLs); compared with `timingSafeEqual`; a wrong guess increments `tries` through `UPDATE ... RETURNING`; the code appears in the email body only, never the subject; subject is exactly `Your Network Design Labs code`. Per-IP limiter 10 a minute on register and confirm (`makeRateLimiter`, IPv6 keyed by /64 via the existing `clientKey`). These numbers are fixed in code, not settings (spec §10).
+- **Email delivery is part of the contract (spec §3.1):** if `sendEmail` throws (including when `RESEND_API_KEY` is unset), `POST /auth/register` and `POST /instructor-requests/start` answer `503 { error: "email_unavailable" }`, set no cookie, and delete the pending row they just wrote (so the failed attempt costs no send and the user can retry). They never answer `202` unless a send succeeded. The API is deliberately NOT made unhealthy at boot over a missing key (`warnOnMissingEmailConfig` stays a log line); the IPD1.16 checklist is what proves the key is set.
 - **Invite tokens:** SHA-256 hex of 32 random bytes, the `resetTokens.ts` scheme; links use the URL fragment (`${APP_BASE_URL}/invite#token=<token>`), never a query string; 14-day life; 500 invite emails per instructor per day.
 - **Ownership (hard rule 5, security-critical):** every `/instructor/cohorts/:id/**` handler loads the cohort through `loadOwnedCohort` (`WHERE id = $1 AND instructor_id = req.userId`); a miss is 404, never 403. Members are reached only through that row. No endpoint takes a student id; every instructor response is a count or the roster (email, derived status, dates).
 - **Gate:** `requireInstructor` answers 404 on EVERY failure (signed out, student, admin, stale terms, deleted account, failed lookup) and checks `role === 'instructor'` exactly. Admins do not get the panel. `instructorRouter` sits right after `adminRouter`, before any router that mounts `requireAuth` path-lessly.
+- **Instructor role invariant:** cohort creation locks the caller's `users` row `FOR SHARE` and requires `role = 'instructor'` (404 otherwise); undoing an approval locks that user row `FOR UPDATE` before checking for cohorts and demoting (spec §3.3). A student can never own a cohort.
 - **Locks:** `lockedFor(req, modelId)` is `isModelLocked(modelId)` OR `modelId` in `cohorts.models_off` of the caller's open cohort; answer stays 403 `This chapter is locked.`; the check goes AFTER the ownership 404 and BEFORE any write (`lockedModelGuards.test.ts` enforces order). `PATCH .../models` validates every id against the loaded manifests, 422 on an unknown id. New models are absent from `models_off`, so they start on.
-- **Expiry (§4.6):** a cohort with no activity for 90 days is deleted; warning at 83 days; `expiry_warned_at` is set only after `sendEmail` succeeds; deletion needs activity at least 90 days old AND `expiry_warned_at` newer than that activity AND at least 7 days old; any instructor write under `/instructor/cohorts/:id/**` sets `touched_at = now()` in the same transaction; reads never do; Keep sets `touched_at = now()` and `expiry_warned_at = NULL`; log `cohort_expired` with the cohort id only.
+- **Expiry (§4.6):** a cohort with no activity for 90 days is deleted; warning at 83 days; `expiry_warned_at` is set only after `sendEmail` succeeds; deletion needs activity at least 90 days old AND `expiry_warned_at` newer than that activity AND at least 7 days old; any instructor write under `/instructor/cohorts/:id/**` sets `touched_at = now()` in the same transaction; reads never do; Keep sets `touched_at = now()` and `expiry_warned_at = NULL`; log `cohort_expired` with the cohort id only. The delete transaction locks the cohort row and its member rows `FOR UPDATE` and recomputes activity on its own connection; a student message or solve committed in the same instant as the delete is NOT guaranteed to save a cohort that already had 90 idle days and a delivered warning (documented ceiling, spec §4.6).
 - **Settings (§10, Phase-1 keys only):** `watbot.monthlyCapUsd` (default env `WATBOT_MONTHLY_USD`, else 10; bounds 0 to 500), `watbot.studentDailyLimit` (50; 1 to 500), `emailCheck.universityDomains`, `emailCheck.personalDomains`, `emailCheck.studentHosts` (each at most 5,000 entries, each a valid domain). Resolution: database row, then env var, then default; cached 30 seconds in process; a write invalidates the cache; a write to `watbot.monthlyCapUsd` clears `projectCapFlagged`.
 - **Scheduler (§6.3, Phase 1 slice):** lock key `7_204_003` (road keys are 7_204_001 and 7_204_002; the test-only road lock is 7204099); every 15 minutes check America/Chicago local time is 02:00 or later; one pool client holds `pg_try_advisory_lock` for the whole tick and unlocks and releases in `finally`; started from `index.ts` outside tests; housekeeping deletes `email_codes` rows older than 24 hours and runs expiry.
 - **Scenario delete (§4.5):** one transaction: delete this scenario's `queued` and `running` jobs; null `input_snapshot`, `result`, `result_summary` on the rest; delete the scenario (the FK then sets `scenario_id` NULL). `changed_inputs` = top-level input keys whose value differs from the model's default scenario inputs at enqueue time; NULL on older rows and for a model with no server-side defaults.
@@ -87,10 +89,10 @@ Verbatim from the spec and the repo; every task's requirements include this sect
 | IPD1.2 | Instructor schema | backend-engineer | Five new tables; real-Postgres constraint tests. |
 | IPD1.3 | Activity trail on `solve_jobs` | backend-engineer | Nullable `scenario_id` (SET NULL), `changed_inputs`, delete keeps summaries, claim guard. |
 | IPD1.4 | Admin settings | backend-engineer + frontend-engineer | Typed registry, admin API, WatBot limits read it, Settings tab. |
-| IPD1.5 | Instructor email check | backend-engineer | Prototype rules ported verbatim (38 assertions), one server endpoint. |
+| IPD1.5 | Instructor email check | backend-engineer | Prototype rules ported verbatim (every email-check case in the prototype's self-test: 38), one server endpoint. |
 | IPD1.6 | Smoke logs in | devops-engineer | The deploy smoke uses a provisioned account instead of registering. |
-| IPD1.7 | Sign-up behind an emailed code | backend-engineer + frontend-engineer + qa-sdet | Register 202, confirm, keyed hash, limits, code step, helper bodies, sibling UI specs. |
-| IPD1.8 | Instructor requests and approvals | backend-engineer + frontend-engineer | Existing-account request with a code, admin Approve, Decline, Undo, tab, dialog. |
+| IPD1.7 | Sign-up behind an emailed code | backend-engineer + frontend-engineer + qa-sdet | Register 202 (503 `email_unavailable` when the send fails), confirm, keyed hash, limits, code step, guarded e2e DB helper, helper bodies, sibling UI specs. |
+| IPD1.8 | Instructor requests and approvals | backend-engineer + frontend-engineer | Existing-account request with a code, admin Approve, Decline, Undo (user-row lock), tab, dialog. |
 | IPD1.9 | Gate, cohorts, panel shell | backend-engineer + frontend-engineer | `requireInstructor`, `loadOwnedCohort`, CRUD, X1 account-deletion guard, purge script, `/instructor`. |
 | IPD1.10 | Link, join, invites, roster, privacy notice | backend-engineer + frontend-engineer | One join transaction, invite tokens, 500 a day cap, Students tab, join and invite pages. |
 | IPD1.11 | Labs on or off per class | backend-engineer + frontend-engineer | `lockedFor` at every call site, auth payload `labsOff`, Models tab, Locked rendering. |
@@ -98,7 +100,7 @@ Verbatim from the spec and the repo; every task's requirements include this sect
 | IPD1.13 | Nightly job and cohort expiry | backend-engineer + frontend-engineer | Advisory-locked tick, 83-day warning, 90-day deletion, banner, Keep. |
 | IPD1.14 | Real-browser QA and sibling sweep | qa-sdet | Six-test Playwright spec, full `e2e:gate`, sibling-spec grep. |
 | IPD1.15 | Whole-branch review | lead (Opus) + fable for qa-sdet's diff | Runs on the MERGED state, close-out step 6. |
-| IPD1.16 | Close-out | lead, owner approvals | Merge, review, PR and CI, preflight, production schema push, separate deploy approval, retro. Three explicit STOPs. |
+| IPD1.16 | Close-out | lead, owner approvals | Merge, review, PR and CI, preflight (incl. `RESEND_API_KEY` by name), privacy copy and terms decision, production schema push, separate deploy approval, retro. Three explicit STOPs; the privacy copy blocks the merge. |
 
 ## File structure (read on `ipd-prd-v2` at `0b2bece2`; re-run `rg -n` at task time)
 
@@ -119,17 +121,20 @@ Verbatim from the spec and the repo; every task's requirements include this sect
 3. **`lockedFor` signature is `lockedFor(req, modelId)`**, not `(userId, modelId)`: the spec asks for memoisation on `req`, which needs the request.
 4. **`POST /auth/register` with `inviteToken` becomes `POST /auth/register/invite`.** One operation, one success status (register is always `202`, the invite sign-up is `201` with a session); a polymorphic `201 | 202` operation generates an ambiguous client type.
 5. **`emailCheck.personalDomains` seeds only the literal personal domains** (`me.com`, `mac.com`, `proton.me`, `mail.com`). The prototype's `PERSONAL` regex also matches `<provider>.<any tld>` (for example `gmail.co.uk`); a finite list cannot reproduce that, so the provider-name pattern stays in code ("pattern rules stay in code", spec §3.2) and the setting extends it with literal domains. See Open Question 3.
-6. **The prototype has 38 self-test assertions for the email rules, not 90** (26 `checkEmail` cases, 1 rule assertion, 11 `linkEmail` cases). All 38 are ported verbatim.
+6. **The prototype's self-test has 38 email-check assertions, not the 90 an earlier draft of the spec said** (counted from the LIVE prototype, `/Users/shubhamkr/.claude/jobs/eb2f4c5b/tmp/live/proto-live.html`: 26 `checkEmail` results, 1 rule assertion, 11 `linkEmail` cases; its other `console.assert` lines test file limits, group sizes, understanding and settings validation, which belong to other tasks). All 38 are ported verbatim, and spec §3.2 and §12 now say "every email-check case in the prototype's self-test (38 cases)".
 7. **No "account page" exists in the studio.** "Ask for instructor access" lives in the home footer `AccountLinks` (where Delete my account lives) as a dialog.
 8. **Names are collected only for instructor sign-up** (first and last name), because `GET /join/:code/info` needs an `instructorName`; student sign-up is unchanged. An existing account that becomes an instructor with no name shows as "Your instructor".
 9. **`GET /auth/user` and the login/confirm responses also carry `cohort: { id, name } | null`** next to `labsOff` (spec §4.4 names only `labsOff`); the WatBot first-open privacy notice (§5) needs to know the cohort.
 10. **The production smoke cannot register an account any more** (`scripts/src/deploy/checks/cookieAttributes.ts` registers and captures the session). IPD1.6 switches it to a provisioned smoke account (Open Question 1).
 11. **About 90 call sites post to `/auth/register` expecting `201` and a session cookie** (35 api-server test files, about 55 Playwright specs, `e2e_journey.py`, measurement scripts, the WatBot test set). The spec does not mention this; IPD1.1 and IPD1.7 handle it.
+12. **The NULL-scenario claim guard uses `failure_stage = 'dispatch'`, not the spec's original `'claim'`** (a new stage value changes `RECOVERY_CONTRACT_IDENTITY` and would fail in-flight jobs across the deploy). Spec §4.5 is amended to say `'dispatch'` (IPD1.3).
+13. **A local-only `EMAIL_DRY_RUN=1` switch is added to `sendEmail`** (IPD1.7). Because register now answers 503 when the mailer throws, every local run that registers accounts without a Resend key (the api-server fixtures, the e2e gate, the standalone scripts) needs a way to make the mailer succeed without sending. The switch is ignored when `NODE_ENV === "production"`, so it can never silence production mail.
+14. **Playwright DB helpers are guarded** by the existing purge guard (`assertPurgeableDatabase`, moved to a shared module, IPD1.14), and the purge script learns the `ipd-` prefix on `example.edu` (IPD1.9).
 
-## Open questions for the owner (the plan carries a default for each; execution does not stop on them except where marked)
+## Open questions for the owner (the plan carries a default for each; execution does not stop on them except where marked: Open Question 2 is a hard STOP at IPD1.16)
 
 1. **Smoke account (blocks IPD1.16 step 10 only).** One student account must exist in production for the deploy smoke (credentials kept out of the repo: `SMOKE_EMAIL`, `SMOKE_PASSWORD` in the operator's shell). Default in the plan: the owner registers it on production with the CURRENT register endpoint just BEFORE the deploy (it needs no mailbox then; creating it is a production write, so it is the owner's explicit action, never a task step); the smoke logs in with it; without it the three credentialed checks fail loudly.
-2. **Privacy Notice and Terms text** (spec §15: still open). The notice component uses the prototype text as a placeholder constant `COHORT_PRIVACY_NOTICE`; the final copy and whether `CURRENT_TERMS_VERSION` is bumped (which logs every user out once) are the owner's call at deploy.
+2. **Privacy Notice and Terms text** (spec §15: still open; **a hard STOP, not a default**). The notice component uses the prototype text as a placeholder constant `COHORT_PRIVACY_NOTICE`. Before the PR merge (IPD1.16 Step 10) the owner must supply the final copy (which replaces the placeholder in the same branch) and decide whether `CURRENT_TERMS_VERSION` is bumped (which logs every user out once). The merge does not proceed with the placeholder text.
 3. **Personal-mail matching** (Deviation 5): keep the provider-name-times-any-TLD pattern in code (plan default), or replace it with a finite admin-editable list (loses `gmail.co.uk`-style coverage).
 
 ---
@@ -671,7 +676,7 @@ Run `DATABASE_URL="postgresql://shubhamkr@localhost:5432/nos_dev" pnpm gate`. Ap
 
 **Findings that change the spec's instructions (hard rule 8):**
 1. `solve_jobs` has **six** CHECKs, and none reads `scenario_id`, `input_snapshot`, `result` or `result_summary`; nothing to relax. The test below proves it by performing the NULLing.
-2. The spec says a claimed job with a NULL scenario is marked failed with `failure_stage = 'claim'`. `'claim'` is not in `CK_solve_jobs_failure_stage`, and adding it means editing `solverProcessMessage.ts`, which is hashed into `RECOVERY_CONTRACT_IDENTITY` (`recoveryContractIdentity.ts:170`): every job queued across the deploy would then fail with a version mismatch. The guard uses the existing stage `'dispatch'` (reason `internal_error`, code `SOLVE_FAILED`).
+2. The spec says a claimed job with a NULL scenario is marked failed with `failure_stage = 'claim'`. `'claim'` is not in `CK_solve_jobs_failure_stage`, and adding it means editing `solverProcessMessage.ts`, which is hashed into `RECOVERY_CONTRACT_IDENTITY` (`recoveryContractIdentity.ts:170`): every job queued across the deploy would then fail with a version mismatch. The guard uses the existing stage `'dispatch'` (reason `internal_error`, code `SOLVE_FAILED`); spec §4.5 has been amended to say `'dispatch'` and why, so the plan and the normative text now agree (the alternative, a new `'claim'` stage with a versioned recovery identity and a compatibility plan, was rejected).
 3. The server has no per-model default inputs (defaults live in the studio). `MODEL_DEFAULT_INPUTS` mirrors `watbot/eval/defaultInputs.json`, which `studio/src/__tests__/watbotEvalDefaults.test.ts` already proves equals `defaultInputsForModel`, except Brazil's documented `singleSource: false` deviation, which is reversed here. `super-model` has no server defaults, so its jobs get `changed_inputs = NULL`.
 
 - [ ] **Step 1: Write the failing unit test**
@@ -1678,7 +1683,7 @@ Sweep: `rg -n "STUDENT_DAILY_LIMIT|monthlyCapUsd|admitSpend\(" artifacts` and co
 - Produces: `type EmailCheckLists`, `DEFAULT_EMAIL_CHECK_LISTS`, `type EmailCheckResult = { result: "pass" | "flag" | "stop" | "invalid"; rule: string; reason: string }`, `checkEmail(raw: string, lists: EmailCheckLists): EmailCheckResult`, `runEmailCheck(raw: string): Promise<EmailCheckResult>` (lists from settings), `domainAllowed(email: string, studentDomain: string): "ok" | "outside" | "invalid"` (the prototype's `linkEmail`, used by the join rule in IPD1.10), `clientKey(ip: string): string` in `lib/rateLimit.ts`, `emailCheckRouter` (default export of `routes/emailCodes.ts`), `resetEmailCheckLimiterForTests()`.
 - Consumes: `getSetting`, `UNIVERSITY_DOMAINS`, `PERSONAL_DOMAINS`, `STUDENT_HOST_DOMAINS` (IPD1.4).
 
-**Source of truth for the rules:** the trimmed prototype, `/Users/shubhamkr/.claude/jobs/eb2f4c5b/tmp/proto.html` lines 89 to 141 (rules and lists) and 1097 to 1105 (the self-test table). Port verbatim; do not "improve" a rule. The prototype's self-test has 38 assertions (26 `checkEmail` cases + 1 rule assertion + 11 `linkEmail` cases), not the 90 the spec mentions; all 38 are ported.
+**Source of truth for the rules:** the LIVE prototype, `/Users/shubhamkr/.claude/jobs/eb2f4c5b/tmp/live/proto-live.html` (`checkEmail` and `linkEmail` at lines 569 to 614, the `#selftest` table at lines 1661 to 1666); the trimmed `proto.html` carries the same table. Port verbatim; do not "improve" a rule. Counted from the live source, the prototype's self-test has **38 email-check assertions** (26 `checkEmail` results: 11 stop + 8 flag + 7 pass; 1 rule assertion for `notgmail.com`; 11 `linkEmail` cases: 3 ok + 3 outside + 5 invalid). Spec §3.2 and §12 are amended to "every email-check case in the prototype's self-test (38 cases)"; all 38 are ported, and two count-pinning tests below fail if one is dropped. The prototype's `checkDomains` assertions validate the admin Settings list editor, not the email check; they belong to IPD1.4.
 
 - [ ] **Step 1: Write the failing table test (the prototype's cases, verbatim)**
 
@@ -1701,6 +1706,9 @@ describe("checkEmail: the prototype's 26 cases", () => {
       expect(checkEmail(email, L).result).toBe(want);
     });
   }
+  it("ports every checkEmail case in the prototype's self-test (11 stop + 8 flag + 7 pass = 26)", () => {
+    expect([EXPECT.stop.length, EXPECT.flag.length, EXPECT.pass.length]).toEqual([11, 8, 7]);
+  });
   it("the three classes are all exercised (non-vacuity)", () => {
     const seen = new Set(Object.values(EXPECT).flat().map((e) => checkEmail(e, L).result));
     expect([...seen].sort()).toEqual(["flag", "pass", "stop"]);
@@ -1730,9 +1738,15 @@ describe("checkEmail: shape of the answer", () => {
 
 describe("domainAllowed (the prototype's linkEmail, for the class-link domain rule)", () => {
   const D = "example.edu";
-  it.each(["a.b@example.edu", "ab2027@student.example.edu", "  A.B@EXAMPLE.EDU  "])("ok: %s", (e) => expect(domainAllowed(e, D)).toBe("ok"));
-  it.each(["a@notexample.edu", "a@example.edu.evil.com", "a@example.com"])("outside: %s", (e) => expect(domainAllowed(e, D)).toBe("outside"));
-  it.each(["", "a.b", "a@@example.edu", "a b@example.edu", "<i>@example.edu"])("invalid: %j", (e) => expect(domainAllowed(e, D)).toBe("invalid"));
+  const OK = ["a.b@example.edu", "ab2027@student.example.edu", "  A.B@EXAMPLE.EDU  "];
+  const OUTSIDE = ["a@notexample.edu", "a@example.edu.evil.com", "a@example.com"];
+  const INVALID = ["", "a.b", "a@@example.edu", "a b@example.edu", "<i>@example.edu"];
+  it("ports every linkEmail case in the prototype's self-test (3 ok + 3 outside + 5 invalid = 11)", () => {
+    expect([OK.length, OUTSIDE.length, INVALID.length]).toEqual([3, 3, 5]);
+  });
+  it.each(OK)("ok: %s", (e) => expect(domainAllowed(e, D)).toBe("ok"));
+  it.each(OUTSIDE)("outside: %s", (e) => expect(domainAllowed(e, D)).toBe("outside"));
+  it.each(INVALID)("invalid: %j", (e) => expect(domainAllowed(e, D)).toBe("invalid"));
 });
 ```
 Run: `pnpm --filter api-server exec vitest run src/__tests__/emailCheck.test.ts`. Expected: FAIL, cannot resolve `../services/emailCheck.js`.
@@ -1952,7 +1966,7 @@ export default router;
 
 - [ ] **Step 6: Mount it, run, gate, commit**
 
-In `routes/index.ts` add `import emailCodesRouter from "./emailCodes.js";` and, directly after `router.use(adminRouter);`, `router.use(emailCodesRouter);` (it must precede every router that mounts `requireAuth` path-lessly; `adminRouteGuards.test.ts`'s "right after authRouter" invariant concerns `adminRouter`, which is untouched). Run `emailCheckRoute.test.ts` (6 PASS) and `adminRouteGuards.test.ts`. `DATABASE_URL=... pnpm gate`. Changelog `### IPD1.5: instructor email check` (38 ported cases, the PERSONAL deviation). Commit `[IPD1.5] add the instructor email check`.
+In `routes/index.ts` add `import emailCodesRouter from "./emailCodes.js";` and, directly after `router.use(adminRouter);`, `router.use(emailCodesRouter);` (it must precede every router that mounts `requireAuth` path-lessly; `adminRouteGuards.test.ts`'s "right after authRouter" invariant concerns `adminRouter`, which is untouched). Run `emailCheckRoute.test.ts` (6 PASS) and `adminRouteGuards.test.ts`. `DATABASE_URL=... pnpm gate`. Changelog `### IPD1.5: instructor email check` (38 ported cases counted from the live prototype, spec §3.2/§12 amended from 90, the PERSONAL deviation). Commit `[IPD1.5] add the instructor email check`.
 
 **Definition of Done:** all 38 prototype assertions green and falsified once; route test green; Orval regenerated in the same commit; `clientKey` moved without behaviour change; `pnpm gate` green; changelog appended.
 
@@ -2111,23 +2125,25 @@ Run the checks test: expected 6 PASS in that describe. Then against a local API:
 
 **Files:**
 - Create: `artifacts/api-server/src/services/emailCodes.ts`, `artifacts/api-server/src/services/authUser.ts`, `artifacts/api-server/src/lib/codeEmail.ts`
+- Modify: `artifacts/api-server/src/lib/email.ts` (the local-only `EMAIL_DRY_RUN` switch, Step 3b)
 - Modify: `artifacts/api-server/src/routes/auth.ts` (`register` `:119-177`; `setSessionCookie` `:103-113` and `toAuthUser` `:115-117` move to `services/authUser.ts`), `artifacts/api-server/src/routes/emailCodes.ts` (add confirm)
 - Modify: `lib/api-spec/openapi.yaml` (`/auth/register` `:984-1015`; new `/auth/register/confirm`; schemas `RegisterRequest` `:1938`, `RegisterPending`, `RateLimitedEnvelope`, `RegistrationCodeError`) + Orval regen
+- Create (the destructive-helper guard, Step 6b): `scripts/src/lib/assertLocalDatabase.ts` (the purge guard, moved), `artifacts/studio/e2e/helpers/psqlLocal.ts`; Modify `scripts/src/purge-test-users.ts` (re-export), `artifacts/studio/e2e/helpers/{adminDb,termsDb}.ts` (use `psqlLocal`); Test `scripts/src/__tests__/e2eDbGuard.test.ts`
 - Modify (helper bodies): `artifacts/api-server/src/__tests__/fixtures/registerAccount.ts`, `artifacts/studio/e2e/helpers/registerAccount.ts`, new `artifacts/studio/e2e/helpers/emailCodeDb.ts`; the local `registerAccount`/`register_account` functions in the seven standalone scripts listed in IPD1.1
 - Modify (studio): `artifacts/studio/src/pages/auth/SignIn.tsx`; create `artifacts/studio/src/components/auth/CodeStep.tsx`
 - Rewrite (the register contract is their subject): `__tests__/auth.test.ts` register block, `__tests__/authLookupLeak.test.ts` register block, `__tests__/termsConsentIntegration.test.ts` helper
 - Modify (sibling e2e that drive the sign-up UI): `artifacts/studio/e2e/terms-consent.spec.ts`, `bundle4-auth-landing.spec.ts`, `cover-sign-in.spec.ts`, `home-cover.spec.ts`, `sentry-capture.spec.ts`, `posthog-analytics.spec.ts` (grep step below decides the exact list)
 - Modify: `artifacts/studio/e2e/CLAUDE.md` (recipe: `CODE_IP_LIMIT_PER_MIN`, `DATABASE_URL`, `SESSION_SECRET`)
-- Test: `artifacts/api-server/src/__tests__/emailCodes.test.ts` (real Postgres), `artifacts/studio/src/__tests__/SignIn.test.tsx`, `artifacts/studio/src/__tests__/CodeStep.test.tsx`
+- Test: `artifacts/api-server/src/__tests__/emailCodes.test.ts` (real Postgres), `artifacts/api-server/src/__tests__/emailDryRun.test.ts`, `artifacts/studio/src/__tests__/SignIn.test.tsx`, `artifacts/studio/src/__tests__/CodeStep.test.tsx`
 
 **Interfaces:**
-- Produces (`services/emailCodes.ts`): `CODE_TTL_MS = 600_000`, `MAX_TRIES = 5`, `MAX_SENDS = 3`, `SEND_WINDOW_MS = 3_600_000`, `NOS_CODE_COOKIE = "nos_code"`, `codeCookieOptions()`, `generateCode(): string`, `hashCode(id: string, code: string): string`, `hashNonce(nonce: string): string`, `issueCode(input, cookieNonce, now?) => Promise<{kind:"issued"; id; code; nonce} | {kind:"limited"; retryAfterSec}>`, `checkCode(purpose, email, code, cookieNonce, now?) => Promise<{kind:"ok"; row: EmailCode} | {kind:"invalid"}>`, `completeSignup(row) => Promise<{kind:"created"; user: User} | {kind:"taken"}>`, `registerIpLimiter`, `confirmIpLimiter`, `resetCodeLimitersForTests()`.
+- Produces (`services/emailCodes.ts`): `CODE_TTL_MS = 600_000`, `MAX_TRIES = 5`, `MAX_SENDS = 3`, `SEND_WINDOW_MS = 3_600_000`, `NOS_CODE_COOKIE = "nos_code"`, `codeCookieOptions()`, `generateCode(): string`, `hashCode(id: string, code: string): string`, `hashNonce(nonce: string): string`, `issueCode(input, cookieNonce, now?) => Promise<{kind:"issued"; id; code; nonce} | {kind:"limited"; retryAfterSec}>`, `checkCode(purpose, email, code, cookieNonce, now?) => Promise<{kind:"ok"; row: EmailCode} | {kind:"invalid"}>`, `completeSignup(row) => Promise<{kind:"created"; user: User} | {kind:"taken"}>` (IPD1.10 adds `| {kind:"join_unavailable"}`), `discardCode(id: string): Promise<void>` (removes a row whose code could not be delivered), `registerIpLimiter`, `confirmIpLimiter`, `resetCodeLimitersForTests()`.
 - Produces (`services/authUser.ts`): `setSessionCookie(res, user)`, `toAuthUser(user)` (moved, unchanged).
 - Produces (`lib/codeEmail.ts`): `codeEmailSubject = "Your Network Design Labs code"`, `codeEmailHtml(code: string, purpose: "signup" | "instructor_request"): string`.
 - Produces (vitest helper): `registerAccount(body)` still returns the 201 response of the call that created the account (now the confirm response).
-- Contract: `POST /auth/register` answers `202 { pending: true }`; `POST /auth/register/confirm { email, code }` answers `201 { user }`.
+- Contract: `POST /auth/register` answers `202 { pending: true }` or, when the code email could not be sent, `503 { error: "email_unavailable" }` (no cookie, no pending row kept); `POST /auth/register/confirm { email, code }` answers `201 { user }`.
 
-**Findings (hard rule 8):** (1) the `nos_code` cookie uses the session cookie's attributes (`sameSite` none and `secure` in production, lax otherwise), not plain lax: the `onrender.com` URLs are still enabled and cross-site to the API, where a lax cookie is not sent. (2) The 10 a minute per-IP limit on register and confirm would throttle every local e2e run (hundreds of accounts from one IP), so the limit reads `CODE_IP_LIMIT_PER_MIN` (default 10) and is clamped to at most 10 when `NODE_ENV === "production"`: it can only be loosened on a dev machine. (3) The pending sign-up never carries `joinLinkCode` yet; IPD1.10 adds it with the join service.
+**Findings (hard rule 8):** (1) the `nos_code` cookie uses EXACTLY the session cookie's attributes (`sameSite` none and `secure` in production, lax otherwise), not plain lax: the `onrender.com` URLs are still enabled and cross-site to the API, where a lax cookie is not sent. Spec §3.1 and §7.2 now say the same, and a parity test below compares the two option sets key for key so they cannot drift. (2) The 10 a minute per-IP limit on register and confirm would throttle every local e2e run (hundreds of accounts from one IP), so the limit reads `CODE_IP_LIMIT_PER_MIN` (default 10) and is clamped to at most 10 when `NODE_ENV === "production"`: it can only be loosened on a dev machine. (3) The pending sign-up never carries `joinLinkCode` yet; IPD1.10 adds it with the join service. (4) A failed or impossible send (the mailer throws, including when `RESEND_API_KEY` is unset) answers `503 email_unavailable` and removes the pending row; it is never a `202`. The earlier plan swallowed the failure and answered 202, which would have left every new sign-up silently dead if the key were ever missing. (5) Because of (4), every local run that registers accounts without a Resend key needs `EMAIL_DRY_RUN=1` (Step 3b; ignored in production).
 
 - [ ] **Step 1: Write the failing real-Postgres test for the whole flow**
 
@@ -2146,7 +2162,8 @@ vi.mock("../lib/email.js", () => ({ sendEmail }));
 
 import app from "../app.js";
 import { resetLoginRateLimiterForTests } from "../routes/auth.js";
-import { resetCodeLimitersForTests, hashCode, hashNonce, MAX_TRIES } from "../services/emailCodes.js";
+import { resetCodeLimitersForTests, hashCode, hashNonce, codeCookieOptions, MAX_TRIES } from "../services/emailCodes.js";
+import { setSessionCookie } from "../services/authUser.js";
 import { SESSION_SECRET } from "../middlewares/auth.js";
 import { codeEmailSubject } from "../lib/codeEmail.js";
 import { resetEmailCheckLimiterForTests } from "../routes/emailCodes.js";
@@ -2225,10 +2242,53 @@ describe("register: a pending row, a code by email, no account", () => {
     expect(await row(email)).toBeDefined();
   });
 
-  it("a mail failure still answers 202 (the student can ask again), never a 500", async () => {
-    sendEmail.mockRejectedValue(new Error("Resend 500"));
-    const res = await register({ email: fresh("mailfail") });
-    expect(res.status).toBe(202);
+  it("a failed send (mailer throws, e.g. RESEND_API_KEY unset) answers 503 email_unavailable: no cookie, no pending row, no user", async () => {
+    sendEmail.mockRejectedValue(new Error("RESEND_API_KEY is not set"));
+    const email = fresh("mailfail");
+    const res = await register({ email });
+    expect(res.status).toBe(503);
+    expect(res.body).toEqual({ error: "email_unavailable" });
+    expect(codeCookie(res)).toBeUndefined();
+    expect(await row(email)).toBeUndefined();
+    expect((await db.select().from(usersTable).where(eq(usersTable.email, email))).length).toBe(0);
+  });
+
+  it("the failed attempt is not charged as a send: the retry answers 202 and the row shows sends = 1", async () => {
+    const email = fresh("retry");
+    sendEmail.mockRejectedValueOnce(new Error("Resend 500"));
+    expect((await register({ email })).status).toBe(503);
+    const ok = await register({ email });
+    expect(ok.status).toBe(202);
+    expect((await row(email))!.sends).toBe(1);
+    expect(codeCookie(ok)).toBeTruthy();
+  });
+
+  it("a failed RESEND from the same browser also answers 503 and removes the row, so no half-valid older code is left behind", async () => {
+    const email = fresh("resendfail");
+    const first = await register({ email });
+    expect(first.status).toBe(202);
+    sendEmail.mockRejectedValueOnce(new Error("Resend 500"));
+    const again = await register({ email }, codeCookie(first));
+    expect(again.status).toBe(503);
+    expect(await row(email)).toBeUndefined();
+    const { code } = lastCode(); // the code from the FIRST send
+    expect((await confirm({ email, code }, codeCookie(first))).status).toBe(400);
+  });
+
+  it("the nos_code cookie carries exactly the session cookie's attributes (parity, production and development)", () => {
+    for (const [env, sameSite, secure] of [["production", "none", true], ["development", "lax", false]] as const) {
+      vi.stubEnv("NODE_ENV", env);
+      try {
+        const seen: Record<string, unknown>[] = [];
+        const res = { cookie: (_n: string, _v: string, o: Record<string, unknown>) => { seen.push(o); } } as unknown as import("express").Response;
+        setSessionCookie(res, { id: "u1", passwordHash: null });
+        const { maxAge: _s, ...session } = seen[0]!;
+        const { maxAge: _c, ...code } = codeCookieOptions() as Record<string, unknown>;
+        expect(code).toEqual(session);                       // key for key: httpOnly, signed, sameSite, secure, path
+        expect(code).toMatchObject({ httpOnly: true, signed: true, sameSite, secure });
+        expect((codeCookieOptions() as { maxAge: number }).maxAge).toBe(30 * 60 * 1000);
+      } finally { vi.unstubAllEnvs(); }
+    }
   });
 
   it("validates exactly as before: terms, password length, email", async () => {
@@ -2549,6 +2609,16 @@ export async function issueCode(
   throw new Error("email code could not be stored");
 }
 
+/**
+ * Removes the pending row a failed send just wrote or refreshed (spec §3.1): the attempt is not charged against the
+ * 3-sends-an-hour limit, no older code is left half-valid, and the user can simply try again. Never throws: a failed
+ * cleanup is logged (no values) and the row ages out of the 24-hour housekeeping.
+ */
+export async function discardCode(id: string): Promise<void> {
+  try { await db.delete(emailCodesTable).where(eq(emailCodesTable.id, id)); }
+  catch { logger.error({ step: "email-code-discard" }, "undelivered code could not be removed"); }
+}
+
 export type CheckResult = { kind: "ok"; row: EmailCode } | { kind: "invalid" };
 
 /**
@@ -2592,6 +2662,43 @@ export async function completeSignup(row: EmailCode): Promise<{ kind: "created";
 }
 ```
 (`runEmailCheck` runs before the transaction so settings reads never hold a connection while the transaction does.)
+
+- [ ] **Step 3b: The local-only mailer switch (failing test first, then code)**
+
+Create `artifacts/api-server/src/__tests__/emailDryRun.test.ts`:
+```ts
+import { describe, it, expect, afterEach, vi } from "vitest";
+import { sendEmail } from "../lib/email.js";
+
+afterEach(() => { vi.unstubAllEnvs(); vi.unstubAllGlobals(); });
+
+describe("sendEmail: EMAIL_DRY_RUN is a local-only switch", () => {
+  it("with EMAIL_DRY_RUN=1 outside production it succeeds without a key and without calling Resend", async () => {
+    const fetchSpy = vi.fn(); vi.stubGlobal("fetch", fetchSpy);
+    vi.stubEnv("RESEND_API_KEY", ""); vi.stubEnv("EMAIL_DRY_RUN", "1"); vi.stubEnv("NODE_ENV", "development");
+    await expect(sendEmail("a@example.edu", "s", "<p>x</p>")).resolves.toBeUndefined();
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
+  it("IN PRODUCTION the switch is ignored: no key still throws (it can never silence real mail)", async () => {
+    vi.stubEnv("RESEND_API_KEY", ""); vi.stubEnv("EMAIL_DRY_RUN", "1"); vi.stubEnv("NODE_ENV", "production");
+    await expect(sendEmail("a@example.edu", "s", "<p>x</p>")).rejects.toThrow("RESEND_API_KEY is not set");
+  });
+  it("without the switch and without a key it throws, as before", async () => {
+    vi.stubEnv("RESEND_API_KEY", ""); vi.stubEnv("EMAIL_DRY_RUN", ""); vi.stubEnv("NODE_ENV", "development");
+    await expect(sendEmail("a@example.edu", "s", "<p>x</p>")).rejects.toThrow("RESEND_API_KEY is not set");
+  });
+});
+```
+Run: FAIL (the first case throws `RESEND_API_KEY is not set`). Then in `lib/email.ts`, as the first lines of `sendEmail`:
+```ts
+  // Local-only (dev machines, the e2e gate): lets sign-up run without a Resend key. Ignored in production, so it can
+  // never silence real mail. Logs no recipient.
+  if (process.env.EMAIL_DRY_RUN === "1" && process.env.NODE_ENV !== "production") {
+    logger.info({ dryRun: true }, "email not sent (EMAIL_DRY_RUN)");
+    return;
+  }
+```
+Run: 3 PASS. (`emailTransport.test.ts` is unaffected: it does not set the switch.)
 
 - [ ] **Step 4: OpenAPI, then regenerate**
 
@@ -2644,6 +2751,12 @@ Replace the `/auth/register` responses block (`'201'` goes; `'202'` arrives) and
             application/json:
               schema:
                 $ref: '#/components/schemas/RateLimitedEnvelope'
+        '503':
+          description: The code email could not be sent (the mailer failed or is not configured). No cookie is set and no pending row is kept; the same request can be retried.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EmailUnavailableError'
   /auth/register/confirm:
     post:
       tags: [Auth]
@@ -2706,6 +2819,11 @@ and add
       required: [error]
       properties:
         error: { type: string, enum: [code_invalid] }
+    EmailUnavailableError:
+      type: object
+      required: [error]
+      properties:
+        error: { type: string, enum: [email_unavailable] }
     RateLimitedEnvelope:
       type: object
       required: [error]
@@ -2769,15 +2887,20 @@ router.post("/auth/register", async (req: Request, res: Response) => {
     res.status(429).json({ error: "A code was already sent. Check your email, or try again shortly.", retryAfterSec: issued.retryAfterSec });
     return;
   }
-  res.cookie(NOS_CODE_COOKIE, issued.nonce, codeCookieOptions());
-  // A failed send is invisible to the student (the same trade-off forgot-password accepts): it goes to the logs and Sentry,
-  // and the student can ask again (3 sends an hour).
+  // Spec §3.1: NEVER answer 202 unless a send succeeded. A throwing mailer (including RESEND_API_KEY unset) removes the row this
+  // attempt wrote (so it is not charged as a send and no older code stays half-valid), sets no cookie, and tells the client to retry.
   try { await sendEmail(email, codeEmailSubject, codeEmailHtml(issued.code, "signup")); }
-  catch (err) { logger.error({ err }, "sign-up code email failed"); Sentry.captureException(err); }
+  catch (err) {
+    logger.error({ err }, "sign-up code email failed"); Sentry.captureException(err);
+    await discardCode(issued.id);
+    res.status(503).json({ error: "email_unavailable" });
+    return;
+  }
+  res.cookie(NOS_CODE_COOKIE, issued.nonce, codeCookieOptions());
   res.status(202).json(RegisterUserResponse.parse({ pending: true }));
 });
 ```
-(`RegisterUserResponse` is the generated 202 schema; add the imports `clientKey`, `runEmailCheck`, `issueCode`, `registerIpLimiter`, `NOS_CODE_COOKIE`, `codeCookieOptions`, `codeEmailHtml`, `codeEmailSubject`; drop the now-unused `CURRENT_TERMS_VERSION` import only if the compiler says so, it is still used by login.) In `routes/emailCodes.ts` add before `export default`:
+(`RegisterUserResponse` is the generated 202 schema; add the imports `clientKey`, `runEmailCheck`, `issueCode`, `discardCode`, `registerIpLimiter`, `NOS_CODE_COOKIE`, `codeCookieOptions`, `codeEmailHtml`, `codeEmailSubject`; drop the now-unused `CURRENT_TERMS_VERSION` import only if the compiler says so, it is still used by login.) In `routes/emailCodes.ts` add before `export default`:
 ```ts
 router.post("/auth/register/confirm", async (req: Request, res: Response) => {
   if (confirmIpLimiter.check(clientKey(req.ip ?? "unknown"))) { res.status(429).json({ error: "Too many attempts, try again shortly", retryAfterSec: 60 }); return; }
@@ -2799,7 +2922,7 @@ router.post("/auth/register/confirm", async (req: Request, res: Response) => {
   }
 });
 ```
-with the matching imports (`ConfirmRegistrationBody`, `ConfirmRegistrationResponse`, `checkCode`, `completeSignup`, `confirmIpLimiter`, `NOS_CODE_COOKIE`, `setSessionCookie`, `toAuthUser`, `posthog`, `type Request, Response` already there). Run `emailCodes.test.ts`: expect all PASS (about 26 tests). Falsify two before trusting: change `lt(...tries, MAX_TRIES)` to `lt(..., MAX_TRIES + 5)` (the fifth-try test must fail), and drop the `hashNonce(cookieNonce) !== row.browserHash` clause (the wrong-browser test must fail); revert both.
+with the matching imports (`ConfirmRegistrationBody`, `ConfirmRegistrationResponse`, `checkCode`, `completeSignup`, `confirmIpLimiter`, `NOS_CODE_COOKIE`, `setSessionCookie`, `toAuthUser`, `posthog`, `type Request, Response` already there). Run `emailCodes.test.ts`: expect all PASS (about 30 tests). Falsify three before trusting: remove the `await discardCode(issued.id)` line (the 503 case's `row` assertion and the retry case's `sends = 1` assertion must fail), and change `lt(...tries, MAX_TRIES)` to `lt(..., MAX_TRIES + 5)` (the fifth-try test must fail), and drop the `hashNonce(cookieNonce) !== row.browserHash` clause (the wrong-browser test must fail); revert both.
 
 - [ ] **Step 6: Make the helpers finish the flow (consumers need no edit)**
 
@@ -2813,6 +2936,9 @@ import { hashCode, resetCodeLimitersForTests } from "../../services/emailCodes.j
 
 export interface RegisterBody { email: string; password: string; acceptTerms?: boolean; [extra: string]: unknown }
 const KNOWN_CODE = "123456";
+// Register answers 503 when the mailer throws (spec §3.1), and these suites have no Resend key. The switch is local-only
+// (ignored in production) and a suite that mocks `../lib/email.js` is unaffected; a suite that asserts on the mailer sets its own mock.
+process.env.EMAIL_DRY_RUN ??= "1";
 
 /**
  * Creates an account the way a student does: register (202), then confirm with the code. The code is planted by the
@@ -2833,22 +2959,15 @@ export async function registerAccount(body: RegisterBody) {
 ```
 `artifacts/studio/e2e/helpers/emailCodeDb.ts` (psql, same pattern as `termsDb.ts`; the studio package gains no DB driver):
 ```ts
-import { execFileSync } from "node:child_process";
 import { createHmac } from "node:crypto";
+import { psqlLocal as psql } from "./psqlLocal";
 
 /**
- * Local e2e gate only (DATABASE_URL required): plants a KNOWN code on the pending sign-up row so a spec never reads a
- * mailbox. The hash is computed exactly like the server (HMAC-SHA256 of `${id}:${code}` with SESSION_SECRET; the local
- * dev default is the repo's published one).
+ * Local e2e gate only (DATABASE_URL required, localhost only: see psqlLocal.ts): plants a KNOWN code on the pending sign-up row
+ * so a spec never reads a mailbox. The hash is computed exactly like the server (HMAC-SHA256 of `${id}:${code}` with
+ * SESSION_SECRET; the local dev default is the repo's published one).
  */
 export const KNOWN_CODE = "123456";
-function psql(sql: string, vars: Record<string, string>): string {
-  const url = process.env.DATABASE_URL;
-  if (!url) throw new Error("DATABASE_URL is required (local e2e gate only)");
-  const args = [url, "-X", "-q", "-At", "-v", "ON_ERROR_STOP=1"];
-  for (const [k, v] of Object.entries(vars)) args.push("-v", `${k}=${v}`);
-  return execFileSync("psql", args, { input: sql, encoding: "utf8", timeout: 15_000 }).trim().split("\n")[0] ?? "";
-}
 export function plantCode(email: string, purpose: "signup" | "instructor_request" = "signup", code = KNOWN_CODE): void {
   const id = psql("SELECT id FROM email_codes WHERE email = :'email' AND purpose = :'purpose';\n", { email, purpose });
   if (!id) throw new Error(`no pending ${purpose} row for ${email}`);
@@ -2870,7 +2989,72 @@ export async function registerAccount(request: APIRequestContext, opts: { data: 
   return request.post("/api/auth/register/confirm", { data: { email, code: KNOWN_CODE } }); // the nos_code cookie rides in the request context's jar
 }
 ```
-For the seven standalone scripts: each file's local `registerAccount` keeps its signature and gains the same two moves (POST register; if 202, plant the code with `psql`, POST confirm with the cookie from the register response, return the confirm response). The node-side plant is the 12-line `plantCode` above (copy it into each `.mjs`/`.ts` script; they cannot import a test helper); Python's `register_account` does the same with `hmac`, `hashlib` and `subprocess.run(["psql", url, "-X", "-q", "-At", "-v", "ON_ERROR_STOP=1", ...], input=sql, text=True)`. These scripts now need `DATABASE_URL` and run against a local database only, like the e2e helpers; say so in each script's header comment.
+For the seven standalone scripts: each file's local `registerAccount` keeps its signature and gains the same two moves (POST register; if 202, plant the code with `psql`, POST confirm with the cookie from the register response, return the confirm response). The node-side plant is the 12-line `plantCode` above (copy it into each `.mjs`/`.ts` script; they cannot import a test helper); Python's `register_account` does the same with `hmac`, `hashlib` and `subprocess.run(["psql", url, "-X", "-q", "-At", "-v", "ON_ERROR_STOP=1", ...], input=sql, text=True)`. These scripts now need `DATABASE_URL` and run against a local database only, like the e2e helpers (each script's plant function opens with the same host check: parse `DATABASE_URL`, and exit with a clear message unless the hostname is `localhost`, `127.0.0.1` or `::1`), and the API they target must run with `EMAIL_DRY_RUN=1` (no Resend key locally, and register answers 503 when the send fails); say both in each script's header comment.
+
+- [ ] **Step 6b: Every Playwright database helper goes through ONE guarded `psqlLocal` (failing test first)**
+
+The helpers plant codes and tokens, age cohorts, change roles and delete settings through `psql` against whatever `DATABASE_URL` holds; pointed at production that is a write path. The repo already has the answer: `assertPurgeableDatabase` in `scripts/src/purge-test-users.ts` (host allowlist `localhost`, `127.0.0.1`, `::1`; the per-invocation opt-in `PURGE_ALLOW_HOST=<host>` names a disposable CI database). Reuse it, do not re-derive it. Create `scripts/src/__tests__/e2eDbGuard.test.ts`:
+```ts
+import { describe, it, expect, afterEach, vi } from "vitest";
+import { readFileSync, readdirSync } from "node:fs";
+import { psqlLocal } from "../../../artifacts/studio/e2e/helpers/psqlLocal";
+
+const HELPERS = new URL("../../../artifacts/studio/e2e/helpers/", import.meta.url);
+afterEach(() => vi.unstubAllEnvs());
+
+describe("the Playwright psql helper refuses a non-local database before it starts any process", () => {
+  it.each([
+    "postgresql://u:p@dpg-abc123-a.oregon-postgres.render.com/db",
+    "postgresql://u:p@db.example.test:5432/nos",
+    "postgresql://u:p@10.0.0.5:5432/nos",
+  ])("throws for %s", (url) => {
+    vi.stubEnv("DATABASE_URL", url); vi.stubEnv("PURGE_ALLOW_HOST", "");
+    expect(() => psqlLocal("select 1;\n", {})).toThrow(/Refusing to purge: database host/);
+  });
+  it("an unset DATABASE_URL is the clear prerequisite error", () => {
+    vi.stubEnv("DATABASE_URL", "");
+    expect(() => psqlLocal("select 1;\n", {})).toThrow(/DATABASE_URL is required/);
+  });
+  it("PURGE_ALLOW_HOST opts ONE named throwaway host in: the guard passes (psql then fails to connect, which is not the guard)", () => {
+    vi.stubEnv("DATABASE_URL", "postgresql://u:p@ci-db.example.test:5432/nos"); vi.stubEnv("PURGE_ALLOW_HOST", "ci-db.example.test");
+    let message = "";
+    try { psqlLocal("select 1;\n", {}); } catch (e) { message = e instanceof Error ? e.message : String(e); }
+    expect(message).not.toMatch(/Refusing to purge/);
+  });
+});
+
+describe("no e2e helper can bypass the guard", () => {
+  const files = readdirSync(HELPERS).filter((f) => f.endsWith(".ts"));
+  it("only psqlLocal.ts spawns psql; every other helper that touches the database imports it", () => {
+    const users = files.filter((f) => /\bpsql(Local)?\b/.test(readFileSync(new URL(f, HELPERS), "utf8")) && f !== "psqlLocal.ts");
+    expect(users.length, "non-vacuous: the scan found the helpers that use it").toBeGreaterThanOrEqual(3);   // adminDb, termsDb, emailCodeDb (IPD1.14 adds instructorDb: raise to 4)
+    for (const f of users) {
+      const src = readFileSync(new URL(f, HELPERS), "utf8");
+      expect(src, f).toMatch(/from "\.\/psqlLocal"/);
+      expect(src, f).not.toMatch(/execFileSync\(\s*"psql"/);
+    }
+    expect(readFileSync(new URL("psqlLocal.ts", HELPERS), "utf8")).toMatch(/assertPurgeableDatabase\([^)]*\)[\s\S]*execFileSync/);   // the guard runs BEFORE the spawn
+  });
+});
+```
+Run: FAIL (`psqlLocal` does not exist). Then: (1) create `scripts/src/lib/assertLocalDatabase.ts` containing `ALLOWED_HOSTS` and `assertPurgeableDatabase` moved VERBATIM from `purge-test-users.ts:75-97` together with the explanatory comment above them (no imports), and in `purge-test-users.ts` replace the two definitions with `import { ALLOWED_HOSTS, assertPurgeableDatabase } from "./lib/assertLocalDatabase.js"; export { ALLOWED_HOSTS, assertPurgeableDatabase };` so `purgeTestUsers.test.ts` and the CLI are unchanged; (2) create `artifacts/studio/e2e/helpers/psqlLocal.ts`:
+```ts
+import { execFileSync } from "node:child_process";
+// The SAME guard the unattended purge uses (localhost only unless PURGE_ALLOW_HOST names a throwaway host for this invocation).
+// The relative path crosses a package boundary on purpose: one guard, one definition. Verify `pnpm --filter studio run typecheck:e2e` accepts it.
+import { assertPurgeableDatabase } from "../../../../scripts/src/lib/assertLocalDatabase";
+
+/** Every value is bound by psql itself (`:'name'` on stdin). Local e2e gate only. */
+export function psqlLocal(sql: string, vars: Record<string, string>): string {
+  const url = process.env.DATABASE_URL;
+  if (!url) throw new Error("DATABASE_URL is required (local e2e gate only)");
+  assertPurgeableDatabase(url);   // throws BEFORE a psql process exists
+  const args = [url, "-X", "-q", "-At", "-v", "ON_ERROR_STOP=1"];
+  for (const [k, v] of Object.entries(vars)) args.push("-v", `${k}=${v}`);
+  return execFileSync("psql", args, { input: sql, encoding: "utf8", timeout: 15_000 }).trim().split("\n")[0] ?? "";
+}
+```
+(3) in `adminDb.ts` and `termsDb.ts` delete the local `psql` function and its `execFileSync` import and add `import { psqlLocal as psql } from "./psqlLocal";` (no other line changes). Run `pnpm --filter @workspace/scripts test` (the new file and `purgeTestUsers.test.ts` PASS) and `pnpm --filter studio run typecheck:e2e`. Falsify once: delete the `assertPurgeableDatabase(url)` line; the three throwing cases must fail; revert. Add `PURGE_ALLOW_HOST` to `artifacts/studio/e2e/CLAUDE.md`'s recipe in one sentence (disposable CI databases only, per invocation, never exported in a shell profile).
 
 - [ ] **Step 7: Rewrite the three mocked/real-DB test files whose subject is register**
 
@@ -2975,8 +3159,13 @@ Update `SignIn.test.tsx`: (a) the mock gains `useConfirmRegistration: () => ({ m
     expect(mockNavigate).toHaveBeenCalledWith("/", { replace: true });
   });
 
-  it("a student's register body is still exactly email, password and acceptTerms", async () => {
-    // the existing "submits email, password and acceptTerms: true" case keeps passing unchanged
+  it("a 503 email_unavailable from register stays on the form and shows a retry sentence, never a code step or a raw message", async () => {
+    registerState = { isPending: false, isError: true, error: Object.assign(new Error("HTTP 503 Service Unavailable"), { status: 503, data: { error: "email_unavailable" } }) };
+    render(<SignIn initialMode="register" />);
+    expect(screen.queryByTestId("code-step")).toBeNull();
+    const alert = screen.getByTestId("alert-register-error");
+    expect(alert).toHaveTextContent("We could not send the code email right now. Please try again in a few minutes.");
+    expect(alert.textContent).not.toMatch(/HTTP|503/);
   });
 
   it("choosing Instructor shows the name and faculty-page fields, runs the server check on the email, and blocks a stop with the server's sentence and a way back", async () => {
@@ -3010,7 +3199,7 @@ Update `SignIn.test.tsx`: (a) the mock gains `useConfirmRegistration: () => ({ m
       expect.anything());
   });
 ```
-(delete the empty placeholder test above; it is only a reminder that the existing student case stays untouched.) Run them: FAIL (`CodeStep` missing, `signup-role-*` testids missing).
+The existing "submits email, password and acceptTerms: true" student case is unchanged and keeps passing. Run them: FAIL (`CodeStep` missing, `signup-role-*` testids missing).
 
 - [ ] **Step 9: Edit `SignIn.tsx`**
 
@@ -3040,17 +3229,17 @@ Render: when `step === "code"` return `<CoverShell><CodeStep email={email} confi
   </p>
 )}
 ```
-The submit button is also disabled when `blockedByCheck` or (instructor and any of first name, last name, faculty URL is empty). `buildRegisterBody()` returns the student or instructor body above. Keep every existing testid and the hint text untouched. Run `SignIn.test.tsx` and `CodeStep.test.tsx`: all PASS; run `App.test.tsx` (unchanged).
+The submit button is also disabled when `blockedByCheck` or (instructor and any of first name, last name, faculty URL is empty). `buildRegisterBody()` returns the student or instructor body above. The derived `errorMessage` maps a register error whose `data.error === "email_unavailable"` to "We could not send the code email right now. Please try again in a few minutes." in the existing `alert-register-error` (the check goes before the `describeWriteError` call, which would otherwise print the machine code), and every other failure keeps going through `describeWriteError`. Keep every existing testid and the hint text untouched. Run `SignIn.test.tsx` and `CodeStep.test.tsx`: all PASS; run `App.test.tsx` (unchanged).
 
 - [ ] **Step 10: Sibling e2e specs that drive the sign-up UI (qa-sdet)**
 
-Run the sweep: `rg -n "button-register|mode-register|alert-register-error|/register" artifacts/studio/e2e --glob '*.spec.ts'`. Every spec that fills the sign-up form and expects to land signed in (expected hits: `terms-consent.spec.ts`, `bundle4-auth-landing.spec.ts`, `cover-sign-in.spec.ts`, `home-cover.spec.ts`, `sentry-capture.spec.ts`, `posthog-analytics.spec.ts`) must now: fill the form, click `button-register`, `await expect(page.getByTestId("code-step")).toBeVisible()`, call `plantCode(email)` from `./helpers/emailCodeDb`, type `KNOWN_CODE` into `input-code`, click `button-confirm-code`, and then proceed. Specs that only assert the form's static content are unchanged. Update `artifacts/studio/e2e/CLAUDE.md`'s two-server recipe: add `SESSION_SECRET` unset (the helper uses the repo default) or set identically on both sides, `CODE_IP_LIMIT_PER_MIN=1000` on the api-server command, and `DATABASE_URL` on the Playwright command; one sentence on why.
+Run the sweep: `rg -n "button-register|mode-register|alert-register-error|/register" artifacts/studio/e2e --glob '*.spec.ts'`. Every spec that fills the sign-up form and expects to land signed in (expected hits: `terms-consent.spec.ts`, `bundle4-auth-landing.spec.ts`, `cover-sign-in.spec.ts`, `home-cover.spec.ts`, `sentry-capture.spec.ts`, `posthog-analytics.spec.ts`) must now: fill the form, click `button-register`, `await expect(page.getByTestId("code-step")).toBeVisible()`, call `plantCode(email)` from `./helpers/emailCodeDb`, type `KNOWN_CODE` into `input-code`, click `button-confirm-code`, and then proceed. Specs that only assert the form's static content are unchanged. Update `artifacts/studio/e2e/CLAUDE.md`'s two-server recipe: add `SESSION_SECRET` unset (the helper uses the repo default) or set identically on both sides, `CODE_IP_LIMIT_PER_MIN=1000` and `EMAIL_DRY_RUN=1` on the api-server command (register answers 503 when the send fails, and a local run has no Resend key), and `DATABASE_URL` on the Playwright command; one sentence on why each.
 
 - [ ] **Step 11: Run everything, gate, changelog, commit**
 
-Run: `DATABASE_URL=... pnpm --filter api-server test; echo "exit=$?"` (the `registerCallSites` guard still passes: the helper files and allow-list are the only holders of the literal), `pnpm --filter studio test`, `pnpm run typecheck && pnpm --filter studio run typecheck:e2e`, then with local servers up (`CODE_IP_LIMIT_PER_MIN=1000` on the API): `E2E_BASE_URL=http://localhost:<studio-port> DATABASE_URL=... pnpm --filter studio exec playwright test e2e/terms-consent.spec.ts e2e/bundle4-auth-landing.spec.ts e2e/feedback.spec.ts e2e/watbot.spec.ts` and `python3 artifacts/api-server/src/solver/tests/e2e_journey.py http://localhost:3001 auth`. Then `pnpm gate`. Changelog `### IPD1.7: sign-up behind an emailed code` (the three findings, test counts, "production: `email_codes` must exist before deploy (IPD1.16)"). Commit `[IPD1.7] require an emailed code to create an account`.
+Run: `DATABASE_URL=... pnpm --filter api-server test; echo "exit=$?"` (the `registerCallSites` guard still passes: the helper files and allow-list are the only holders of the literal), `pnpm --filter studio test`, `pnpm run typecheck && pnpm --filter studio run typecheck:e2e`, then with local servers up (`CODE_IP_LIMIT_PER_MIN=1000 EMAIL_DRY_RUN=1` on the API): `E2E_BASE_URL=http://localhost:<studio-port> DATABASE_URL=... pnpm --filter studio exec playwright test e2e/terms-consent.spec.ts e2e/bundle4-auth-landing.spec.ts e2e/feedback.spec.ts e2e/watbot.spec.ts` and `python3 artifacts/api-server/src/solver/tests/e2e_journey.py http://localhost:3001 auth`. Then `pnpm gate`. Changelog `### IPD1.7: sign-up behind an emailed code` (the three findings, test counts, "production: `email_codes` must exist before deploy (IPD1.16)"). Commit `[IPD1.7] require an emailed code to create an account`.
 
-**Definition of Done:** the 26-case real-Postgres suite green and falsified twice; register answers 202 and creates no `users` row; every one of the ~90 callers still passes through its helper (guard green); sign-up UI test and the four e2e specs green; Orval regenerated with the spec; `pnpm gate` green; changelog appended.
+**Definition of Done:** the real-Postgres suite (about 30 cases, including the 503 path, the cookie parity test and the dry-run switch) green and falsified three times; register answers 202 and creates no `users` row; every one of the ~90 callers still passes through its helper (guard green); sign-up UI test and the four e2e specs green; Orval regenerated with the spec; `pnpm gate` green; changelog appended.
 
 ## Task IPD1.8: Instructor requests and admin approvals
 
@@ -3124,6 +3313,19 @@ describe("an existing student asks for instructor access (E3)", () => {
     const [r] = await db.select().from(instructorRequestsTable).where(eq(instructorRequestsTable.userId, a.id));
     expect(r).toMatchObject({ status: "waiting", checkResult: "pass", facultyUrl: URL1, flagReason: null });
     expect((await db.select().from(emailCodesTable).where(eq(emailCodesTable.userId, a.id))).length).toBe(0);
+  });
+
+  it("a failed send answers 503 email_unavailable: no cookie, no pending row, and the retry works (never a 202 without a send)", async () => {
+    const a = await acct();
+    sendEmail.mockRejectedValueOnce(new Error("RESEND_API_KEY is not set"));
+    const res = await request(app).post("/api/instructor-requests/start").set("Cookie", a.cookie).send({ facultyUrl: URL1 });
+    expect(res.status).toBe(503);
+    expect(res.body).toEqual({ error: "email_unavailable" });
+    expect(codeCookie(res)).toBeUndefined();
+    expect((await db.select().from(emailCodesTable).where(eq(emailCodesTable.userId, a.id))).length).toBe(0);
+    const retry = await request(app).post("/api/instructor-requests/start").set("Cookie", a.cookie).send({ facultyUrl: URL1 });
+    expect(retry.status).toBe(202);
+    expect((await db.select().from(emailCodesTable).where(eq(emailCodesTable.userId, a.id)))[0]!.sends).toBe(1);
   });
 
   it("a stop address answers 422 with the message and sends no code", async () => {
@@ -3215,6 +3417,30 @@ describe("the admin decides (spec §3.3)", () => {
     expect(res.body).toEqual({ error: "has_cohorts" });
     expect(await role(a.id)).toBe("instructor");
     expect((await db.select().from(instructorRequestsTable).where(eq(instructorRequestsTable.id, id)))[0]!.status).toBe("approved");
+  });
+
+  it("undo and a cohort being created serialise on the user row (two real connections): undo WAITS for the creator, then sees the cohort and refuses", async () => {
+    const { a, admin, id } = await waitingRequest();
+    await decide(admin, id, "approve");
+    const creator = await pool.connect();      // a cohort creator mid-flight: it has read the role FOR SHARE and not yet inserted
+    try {
+      await creator.query("BEGIN");
+      await creator.query("SELECT role FROM users WHERE id = $1 FOR SHARE", [a.id]);
+      let settled = false;
+      const undo = decide(admin, id, "undo").then((r) => { settled = true; return r; });
+      await new Promise((r) => setTimeout(r, 500));
+      expect(settled, "undo must block on the user row, not race past the creator").toBe(false);
+      await creator.query("INSERT INTO cohorts (instructor_id, name, link_code) VALUES ($1, 'Race', $2)", [a.id, `ipd18-race-${Date.now()}-${Math.random()}`]);
+      await creator.query("COMMIT");
+      const res = await undo;
+      expect(res.status).toBe(409);
+      expect(res.body).toEqual({ error: "has_cohorts" });
+    } finally {
+      await creator.query("ROLLBACK").catch(() => undefined);
+      creator.release();
+    }
+    expect(await role(a.id)).toBe("instructor");   // never a student who owns a cohort
+    expect((await pool.query("select count(*)::int as n from cohorts where instructor_id = $1", [a.id])).rows[0].n).toBe(1);
   });
 
   it("approve never demotes an admin, and decline then undo returns a request to waiting", async () => {
@@ -3384,7 +3610,7 @@ import { runEmailCheck } from "./emailCheck.js";
 export const FACULTY_URL = /^https?:\/\//i;
 
 export type StartOutcome =
-  | { kind: "issued"; code: string; nonce: string } | { kind: "limited"; retryAfterSec: number }
+  | { kind: "issued"; id: string; code: string; nonce: string } | { kind: "limited"; retryAfterSec: number }
   | { kind: "stop"; message: string } | { kind: "waiting" } | { kind: "not_student" };
 
 export async function startInstructorRequest(user: User, facultyUrl: string, cookieNonce: string | undefined): Promise<StartOutcome> {
@@ -3396,7 +3622,7 @@ export async function startInstructorRequest(user: User, facultyUrl: string, coo
   const check = await runEmailCheck(email);
   if (check.result === "stop") return { kind: "stop", message: check.reason };
   const out = await issueCode({ purpose: "instructor_request", email, userId: user.id, payload: { facultyUrl } }, cookieNonce);
-  return out.kind === "limited" ? out : { kind: "issued", code: out.code, nonce: out.nonce };
+  return out.kind === "limited" ? out : { kind: "issued", id: out.id, code: out.code, nonce: out.nonce };
 }
 
 export type ConfirmOutcome = { kind: "filed" } | { kind: "invalid" } | { kind: "waiting" };
@@ -3454,6 +3680,10 @@ export async function decideRequest(id: number, decision: "approve" | "decline" 
         .where(and(eq(instructorRequestsTable.userId, r.userId), eq(instructorRequestsTable.status, "waiting")));
       if (other) return { ok: false, status: 409, error: "Another request from this person is already waiting." } as const;
       if (r.status === "approved") {
+        // Spec §3.3: lock the user row BEFORE looking for cohorts. Cohort creation does `SELECT role ... FOR SHARE` on the same row
+        // (IPD1.9), so the two serialise: either the cohort committed first (seen below: has_cohorts) or this commits first (creation
+        // then reads 'student' and answers 404). Lock order everywhere: request row, then user row.
+        await tx.select({ id: usersTable.id }).from(usersTable).where(eq(usersTable.id, r.userId)).for("update");
         const [owns] = await tx.select({ id: cohortsTable.id }).from(cohortsTable).where(eq(cohortsTable.instructorId, r.userId)).limit(1);
         if (owns) return { ok: false, status: 409, error: "has_cohorts" } as const;
         await tx.update(usersTable).set({ role: "student" }).where(and(eq(usersTable.id, r.userId), eq(usersTable.role, "instructor")));
@@ -3491,9 +3721,15 @@ router.post("/instructor-requests/start", requireAuth, async (req: Request, res:
     if (out.kind === "waiting") { res.status(409).json({ error: "Your request is waiting for approval." }); return; }
     if (out.kind === "stop") { res.status(422).json({ error: out.message }); return; }
     if (out.kind === "limited") { res.status(429).json({ error: "A code was already sent. Check your email, or try again shortly.", retryAfterSec: out.retryAfterSec }); return; }
-    res.cookie(NOS_CODE_COOKIE, out.nonce, codeCookieOptions());
+    // Spec §3.1/§3.3: never 202 without a send. A throwing mailer removes the row this attempt wrote and asks the client to retry.
     try { await sendEmail(user.email!, codeEmailSubject, codeEmailHtml(out.code, "instructor_request")); }
-    catch (err) { logger.error({ err }, "instructor request code email failed"); Sentry.captureException(err); }
+    catch (err) {
+      logger.error({ err }, "instructor request code email failed"); Sentry.captureException(err);
+      await discardCode(out.id);
+      res.status(503).json({ error: "email_unavailable" });
+      return;
+    }
+    res.cookie(NOS_CODE_COOKIE, out.nonce, codeCookieOptions());
     res.status(202).json({ pending: true });
   } catch {
     logger.error({ step: "instructor-request-start" }, "instructor request start failed");
@@ -3519,7 +3755,7 @@ router.post("/instructor-requests/confirm", requireAuth, async (req: Request, re
   }
 });
 ```
-(imports: `requireAuth` from `../middlewares/auth.js`, `findUserById`, `sendEmail`, `Sentry`, the generated bodies and the service functions.) In `routes/admin.ts`:
+(imports: `requireAuth` from `../middlewares/auth.js`, `findUserById`, `sendEmail`, `Sentry`, `discardCode` from `../services/emailCodes.js`, the generated bodies and the service functions. OpenAPI: `startInstructorRequest` gains a `'503'` response with the `EmailUnavailableError` schema added in IPD1.7.) In `routes/admin.ts`:
 ```ts
 admin.get("/instructor-requests", async (_req, res) => {
   try { res.json(GetAdminInstructorRequestsResponse.parse(await listAdminRequests())); }
@@ -3537,7 +3773,7 @@ admin.post("/instructor-requests/:id/decision", async (req, res) => {
   } catch { logger.error({ step: "admin-instructor-decision" }, "instructor decision failed"); res.status(500).json({ error: "Could not save the decision." }); }
 });
 ```
-Run `instructorRequests.test.ts` plus `adminRouteGuards.test.ts` and `adminGate.test.ts`: all PASS. Falsify: remove the `eq(usersTable.role, "student")` clause on approve; the "never demotes an admin" case (approve branch demotion is actually a promotion of an admin to instructor) must fail; revert.
+Run `instructorRequests.test.ts` plus `adminRouteGuards.test.ts` and `adminGate.test.ts`: all PASS. Falsify two: remove the `eq(usersTable.role, "student")` clause on approve (the "never demotes an admin" case, which is really a promotion of an admin to instructor, must fail); remove the `.for("update")` user-row lock in the undo branch (the two-connection race case must fail on `settled`); revert both.
 
 - [ ] **Step 5: Studio: failing tests**
 
@@ -3640,7 +3876,7 @@ Run both: FAIL (modules missing).
 
 Run both new studio tests (3 + 3 PASS), `AppShell.test.tsx`, `App.test.tsx`, `AdminDashboard.test.tsx` (add the new hooks to their `@workspace/api-client-react` mocks only if a failure names a missing export). `rg -n "AccountLinks|isAdmin=" artifacts/studio/src` to confirm both AppShell call sites. `DATABASE_URL=... pnpm gate`. Changelog `### IPD1.8: instructor requests and approvals`. Commit `[IPD1.8] add instructor access requests and admin decisions`.
 
-**Definition of Done:** request, confirm, decision, undo and has_cohorts all proven against Postgres; flag reason proven absent from every requester response; admin 404 proven for students and instructors; Orval regenerated with the spec; dialog and tab tests green; `pnpm gate` green; changelog appended.
+**Definition of Done:** request, confirm, decision, undo (including the two-connection undo-versus-cohort-creation race) and has_cohorts all proven against Postgres; a failed send is a retryable 503, proven for the request flow too; flag reason proven absent from every requester response; admin 404 proven for students and instructors; Orval regenerated with the spec; dialog and tab tests green; `pnpm gate` green; changelog appended.
 
 ## Task IPD1.9: The instructor gate, cohorts and the panel shell
 
@@ -3650,7 +3886,7 @@ Run both new studio tests (3 + 3 PASS), `AppShell.test.tsx`, `App.test.tsx`, `Ad
 - Modify: `artifacts/api-server/src/middlewares/auth.ts` (add `requireInstructor` after `requireAdmin` `:93-105`)
 - Create: `artifacts/api-server/src/services/cohorts.ts`, `artifacts/api-server/src/routes/instructor.ts`
 - Modify: `artifacts/api-server/src/routes/index.ts` (mount `instructorRouter` right after `adminRouter`), `artifacts/api-server/src/services/deleteAccount.ts`, `artifacts/api-server/src/routes/auth.ts` (the 409 mapping at `:325-328`)
-- Modify: `scripts/src/purge-test-users.ts` (delete the purged users' cohorts first; `:257` deletes users and `cohorts.instructor_id` is RESTRICT), `scripts/src/__tests__/purgeTestUsers.test.ts`, `artifacts/api-server/src/migrations/deleteAccount.ts` (the CLI reports the new `has_cohorts` outcome, exit code 21)
+- Modify: `scripts/src/purge-test-users.ts` (delete the purged users' cohorts first; `:257` deletes users and `cohorts.instructor_id` is RESTRICT; add the exact `ipd-`/`example.edu` pair and the `onlyIds` scope, Step 5c), `scripts/src/__tests__/purgeTestUsers.test.ts`, `artifacts/api-server/src/migrations/deleteAccount.ts` (the CLI reports the new `has_cohorts` outcome, exit code 21)
 - Modify: `lib/api-spec/openapi.yaml` + Orval regen
 - Create: `artifacts/studio/src/pages/instructor/{InstructorPanel,NewCohortDialog,CohortSettingsDialog}.tsx`
 - Modify: `artifacts/studio/src/App.tsx` (`:57-58`, `:93`), `artifacts/studio/src/components/AppShell.tsx`, `artifacts/studio/src/components/DeleteAccountDialog.tsx`
@@ -3658,7 +3894,7 @@ Run both new studio tests (3 + 3 PASS), `AppShell.test.tsx`, `App.test.tsx`, `Ad
 
 **Interfaces:**
 - Produces (`middlewares/auth.ts`): `requireInstructor(req, res, next)` (404 on every failure, exact role `'instructor'`, sets `req.userId`).
-- Produces (`services/cohorts.ts`): `generateLinkCode(): string` (16 random bytes, base64url), `loadOwnedCohort(req, res): Promise<Cohort | null>` (the ONLY query that reaches a cohort by id; 404 on a miss and returns `null`), `withTouch<T>(cohortId, fn): Promise<T>` (runs `fn` in a transaction and sets `touched_at = now()` in the same transaction), `deleteCohortTx(tx, cohortId)`, `cohortJson(row, joinedCount)`.
+- Produces (`services/cohorts.ts`): `generateLinkCode(): string` (16 random bytes, base64url), `createCohortFor(instructorId, values): Promise<Cohort | null>` (one transaction: `SELECT role FROM users WHERE id = $1 FOR SHARE`, `null` unless it is still `instructor`, then the insert), `loadOwnedCohort(req, res): Promise<Cohort | null>` (the ONLY query that reaches a cohort by id; 404 on a miss and returns `null`), `withTouch<T>(cohortId, fn): Promise<T>` (runs `fn` in a transaction and sets `touched_at = now()` in the same transaction), `deleteCohortTx(tx, cohortId)`, `cohortJson(row, joinedCount)`.
 - Produces (`routes/instructor.ts`): default export `instructorRouter`; `instructorRoutesForTests`.
 - Produces (OpenAPI/hooks): `useListCohorts`, `useCreateCohort`, `useGetCohort`, `useUpdateCohort`, `useDeleteCohort`; schema `Cohort { id, name, term, studentDomain, joinedCount, createdAt }`.
 - `deleteAccountData` outcome type becomes `"deleted" | "busy" | "has_cohorts"`.
@@ -3767,6 +4003,29 @@ describe("cohort CRUD", () => {
     expect(ok.status).toBe(204);
     expect((await db.select().from(cohortsTable).where(eq(cohortsTable.id, c.id))).length).toBe(0);
     expect((await db.select().from(cohortMembersTable).where(eq(cohortMembersTable.cohortId, c.id))).length).toBe(0);
+  });
+});
+
+describe("creation and an approval undo serialise on the user row (spec §3.3), two real connections", () => {
+  it("a creator that arrives while an undo holds the user row WAITS, then reads 'student' and answers 404; no cohort is written", async () => {
+    const a = await acct();                    // an instructor
+    const demoter = await pool.connect();      // an undo mid-flight: the demotion is written, the transaction not yet committed
+    try {
+      await demoter.query("BEGIN");
+      await demoter.query("UPDATE users SET role = 'student' WHERE id = $1", [a.id]);
+      let settled = false;
+      const creating = create(a, { name: "Raced" }).then((r) => { settled = true; return r; }); // the gate still reads the committed 'instructor'
+      await new Promise((r) => setTimeout(r, 500));
+      expect(settled, "creation must block on the user row, not insert past the undo").toBe(false);
+      await demoter.query("COMMIT");
+      const res = await creating;
+      expect(res.status).toBe(404);
+      expect(res.body).toEqual({ error: "Not found" });
+    } finally {
+      await demoter.query("ROLLBACK").catch(() => undefined);
+      demoter.release();
+    }
+    expect((await pool.query("select count(*)::int as n from cohorts where instructor_id = $1", [a.id])).rows[0].n).toBe(0);
   });
 });
 
@@ -3904,7 +4163,7 @@ Create `services/cohorts.ts`:
 import { randomBytes } from "node:crypto";
 import type { Request, Response } from "express";
 import { and, count, eq, isNotNull, isNull, sql } from "drizzle-orm";
-import { db, cohortsTable, cohortMembersTable, type Cohort } from "@workspace/db";
+import { db, cohortsTable, cohortMembersTable, usersTable, type Cohort } from "@workspace/db";
 import { logger } from "../lib/logger.js";
 
 export const generateLinkCode = () => randomBytes(16).toString("base64url");
@@ -3930,6 +4189,24 @@ export async function loadOwnedCohort(req: Request, res: Response): Promise<Coho
     res.status(500).json({ error: "Could not load the cohort." });
     return null;
   }
+}
+
+/**
+ * Spec §3.3/§4.1: creation locks the creator's user row FOR SHARE and requires role 'instructor' IN THE SAME TRANSACTION as the
+ * insert. An approval undo locks that row FOR UPDATE before it checks for cohorts and demotes, so the two serialise: either the
+ * cohort commits first (undo then answers has_cohorts) or the undo commits first (this then sees 'student' and returns null,
+ * which the route answers 404 exactly like the gate). A student can never end up owning a cohort.
+ */
+export async function createCohortFor(
+  instructorId: string,
+  v: { name: string; term: string | null; studentDomain: string | null },
+): Promise<Cohort | null> {
+  return db.transaction(async (tx) => {
+    const [u] = await tx.select({ role: usersTable.role }).from(usersTable).where(eq(usersTable.id, instructorId)).for("share");
+    if (!u || u.role !== "instructor") return null;
+    const [row] = await tx.insert(cohortsTable).values({ instructorId, ...v, linkCode: generateLinkCode() }).returning();
+    return row!;
+  });
 }
 
 /** Every instructor write runs through here: the write and `touched_at = now()` commit together (spec §4.6). */
@@ -3969,7 +4246,7 @@ import {
 } from "@workspace/api-zod";
 import { requireInstructor } from "../middlewares/auth.js";
 import { logger } from "../lib/logger.js";
-import { DOMAIN, cohortJson, deleteCohortTx, generateLinkCode, joinedCount, loadOwnedCohort, withTouch } from "../services/cohorts.js";
+import { DOMAIN, cohortJson, createCohortFor, deleteCohortTx, joinedCount, loadOwnedCohort, withTouch } from "../services/cohorts.js";
 
 // Every instructor endpoint lives on `instructor`, reachable ONLY through the gated mount below (same shape as routes/admin.ts).
 // A cohort-scoped handler calls loadOwnedCohort FIRST (instructorOwnership.test.ts scans for it).
@@ -4004,11 +4281,9 @@ instructor.post("/cohorts", async (req, res) => {
   const bad = fieldError(body.data);
   if (bad) { res.status(422).json({ error: bad }); return; }
   try {
-    const [row] = await db.insert(cohortsTable).values({
-      instructorId: req.userId!, name: body.data.name.trim(), term: clean(body.data.term), studentDomain: clean(body.data.studentDomain)?.toLowerCase() ?? null,
-      linkCode: generateLinkCode(),
-    }).returning();
-    res.status(201).json(CreateCohortResponse.parse(cohortJson(row!, 0)));
+    const row = await createCohortFor(req.userId!, { name: body.data.name.trim(), term: clean(body.data.term), studentDomain: clean(body.data.studentDomain)?.toLowerCase() ?? null });
+    if (!row) { res.status(404).json({ error: "Not found" }); return; }   // demoted between the gate and the insert: same answer as the gate
+    res.status(201).json(CreateCohortResponse.parse(cohortJson(row, 0)));
   } catch { logger.error({ step: "cohort-create" }, "cohort create failed"); res.status(500).json({ error: "Could not create the cohort." }); }
 });
 
@@ -4231,7 +4506,69 @@ Run the test: 3 PASS; also `deleteAccountIntegration.test.ts` and `deleteAccount
 
 - [ ] **Step 5b: The two scripts that delete users must learn about cohorts (found in the code, not the spec)**
 
-`scripts/src/purge-test-users.ts` is the Playwright run's teardown (`e2e/global.teardown.ts` calls it with `--execute`) and deletes users in FK order. After this task an instructor test account owns a cohort, `cohorts.instructor_id` is RESTRICT, so the unchanged purge would fail its transaction and leave every instructor account behind. First extend `scripts/src/__tests__/purgeTestUsers.test.ts` with a case that creates a test-domain instructor with a cohort and a member and asserts the purge removes the user, the cohort and the member (run it: FAIL on a `23503` foreign-key violation). Then in `purge-test-users.ts` import `cohortsTable` and, inside the existing transaction and BEFORE `tx.delete(usersTable)` at `:257`, add `await tx.delete(cohortsTable).where(inArray(cohortsTable.instructorId, fresh.userIds));` (members cascade) and mention it in the "Deletes in FK order" comment at `:174`. In `migrations/deleteAccount.ts` widen the `status` union at `:15` to include `"has_cohorts"` and add `else if (r.status === "has_cohorts") { code = 21; console.log("HAS COHORTS: this instructor owns a cohort. Nothing deleted. Delete the cohorts first."); }` next to the `busy` branch at `:59`; update the exit-code line at `:5`. Run `pnpm --filter @workspace/scripts test` and `pnpm --filter api-server exec vitest run src/__tests__/deleteAccountIntegration.test.ts`: PASS.
+`scripts/src/purge-test-users.ts` is the Playwright run's teardown (`e2e/global.teardown.ts` calls it with `--execute`) and deletes users in FK order. After this task an instructor test account owns a cohort, `cohorts.instructor_id` is RESTRICT, so the unchanged purge would fail its transaction and leave every instructor account behind. First extend `scripts/src/__tests__/purgeTestUsers.test.ts` with a case that creates a test-domain instructor with a cohort and a member and asserts the purge removes the user, the cohort and the member, calling `purgeTestUsers(db, { onlyIds: [<its own fixture ids>] })` (the scoped form Step 5c introduces; never the unscoped function against the shared `nos_dev`) (run it: FAIL on a `23503` foreign-key violation). Then in `purge-test-users.ts` import `cohortsTable` and, inside the existing transaction and BEFORE `tx.delete(usersTable)` at `:257`, add `await tx.delete(cohortsTable).where(inArray(cohortsTable.instructorId, fresh.userIds));` (members cascade) and mention it in the "Deletes in FK order" comment at `:174`. In `migrations/deleteAccount.ts` widen the `status` union at `:15` to include `"has_cohorts"` and add `else if (r.status === "has_cohorts") { code = 21; console.log("HAS COHORTS: this instructor owns a cohort. Nothing deleted. Delete the cohorts first."); }` next to the `busy` branch at `:59`; update the exit-code line at `:5`. Run `pnpm --filter @workspace/scripts test` and `pnpm --filter api-server exec vitest run src/__tests__/deleteAccountIntegration.test.ts`: PASS.
+
+**Step 5c: the purge learns IPD1.14's e2e actors, precisely (spec for the test-user rule; found in the code).** `TEST_DOMAINS` does not contain `example.edu` and `TEST_LOCAL_PREFIXES` does not contain `ipd-`, so every Playwright actor `ipd-<name>-<stamp>@example.edu` that IPD1.14 creates would survive the teardown purge (which treats its own failure as non-fatal), and the leaked instructors would also keep cohorts alive. Adding `example.edu` to `TEST_DOMAINS` would pair EVERY test prefix with it, which is broader than needed, so add one exact pair instead. In `purge-test-users.ts`:
+```ts
+/**
+ * Exact (prefix, domain) pairs that are test residue although the domain is not in TEST_DOMAINS. IPD1.14's Playwright actors are
+ * `ipd-<name>-<stamp>@example.edu`. A pair matches ONLY its own prefix on its own domain: `diag-x@example.edu` and
+ * `ipd-x@realschool.edu` are both left alone. Do not "simplify" this into TEST_LOCAL_PREFIXES x TEST_DOMAINS.
+ */
+export const TEST_ADDRESS_PAIRS: ReadonlyArray<{ prefix: string; domain: string }> = [{ prefix: "ipd-", domain: "example.edu" }];
+```
+and in `countTestUsers` compose the predicate as `or(and(matchesPrefix, matchesDomain), ...TEST_ADDRESS_PAIRS.map((p) => and(sql`${lowerEmail} LIKE ${`${esc(p.prefix)}%`}`, sql`${lowerEmail} LIKE ${`%@${esc(p.domain)}`}`)))` (same `lower()` folding and `_`/`%` escaping as the existing predicates; the protected-address guard still wraps the whole). Also give the DESTRUCTIVE function an optional id scope, per the root Gotcha that a test must never be able to run an unscoped destructive function against the shared `nos_dev`: `purgeTestUsers(database: Db = db, opts: { onlyIds?: readonly string[] } = {})` intersects `fresh.userIds` with `opts.onlyIds` when it is given (the CLI and the teardown pass nothing, so their behaviour is unchanged; tests pass only their own fixture ids). Append to `scripts/src/__tests__/purgeTestUsers.test.ts` (it already imports `describe, it, expect, afterEach`, `inArray, like`, `db, pool, usersTable`, and has `insertUsers`; add `import { readFileSync } from "node:fs";` and `purgeTestUsers, TEST_ADDRESS_PAIRS` to the existing import from `../purge-test-users.js`):
+```ts
+describe("IPD1.14 e2e actors: every one, and every cohort they own, is collected (and nothing broader)", () => {
+  const SPEC = new URL("../../../artifacts/studio/e2e/instructor-panel.spec.ts", import.meta.url);
+  const ACTORS = ["ipd-admin", "ipd-signup", "ipd-instr", "ipd-teach", "ipd-s1", "ipd-s2", "ipd-set", "ipd-exp", "ipd-nf", "ipd-nf2"];
+  const actor = (n: string) => ({ id: `pt-${n}`, email: `${n}-1767225600000-a1b2c3@example.edu` });
+  const KEEP = [
+    { id: "pt-keep-domain", email: "ipd-keep@realschool.edu" },   // the prefix on another domain
+    { id: "pt-keep-prefix", email: "person@example.edu" },        // the domain with no test prefix
+    { id: "pt-keep-other", email: "diag-keep@example.edu" },      // a listed prefix on example.edu: example.edu is NOT a general test domain
+  ];
+  afterEach(async () => {
+    await pool.query("delete from cohorts where instructor_id like 'pt-%'");   // RESTRICT: cohorts first, or a failed assertion leaks users
+    await db.delete(usersTable).where(like(usersTable.id, "pt-%"));
+  });
+
+  it("the spec's actor names are all in the purge namespace (a new actor that forgets the prefix fails here)", () => {
+    const src = readFileSync(SPEC, "utf8");
+    const named = [...src.matchAll(/actor\(browser, "(?:student|instructor|admin)", "([a-z0-9-]+)"\)/g)].map((m) => m[1]!);
+    const direct = [...src.matchAll(/`([a-z0-9-]+)-\$\{stamp\(\)\}@example\.edu`/g)].map((m) => m[1]!);
+    expect(named.length + direct.length, "non-vacuous: the scan found the spec's actors").toBeGreaterThanOrEqual(8);
+    for (const local of [...named, ...direct]) expect(TEST_ADDRESS_PAIRS.some((p) => local.startsWith(p.prefix) && p.domain === "example.edu"), local).toBe(true);
+    for (const m of src.matchAll(/`([^`]*)@example\.edu`/g)) expect(m[1]!.startsWith("${local}") || m[1]!.startsWith("ipd-"), m[1]).toBe(true);
+  });
+
+  it("removes each actor, the cohorts the instructors own, their members, requests and pending codes, and leaves the look-alikes", async () => {
+    const actors = ACTORS.map(actor);
+    await insertUsers([...actors, ...KEEP]);
+    const id = (n: string) => `pt-${n}`;
+    await pool.query("insert into cohorts (instructor_id, name, link_code) values ($1, 'E2E class', 'pt-lc-1'), ($2, 'Idle class', 'pt-lc-2')", [id("ipd-teach"), id("ipd-exp")]);
+    await pool.query("insert into cohort_members (cohort_id, user_id, email, joined_at) select c.id, $1, 'a@example.edu', now() from cohorts c where c.link_code = 'pt-lc-1'", [id("ipd-s1")]);
+    await pool.query("insert into cohort_members (cohort_id, email, invite_sent_at) select c.id, 'b@example.edu', now() from cohorts c where c.link_code = 'pt-lc-1'");
+    await pool.query("insert into instructor_requests (user_id, faculty_url, check_result) values ($1, 'https://faculty.example.edu/a', 'pass')", [id("ipd-signup")]);
+    await pool.query("insert into email_codes (purpose, email, user_id, payload, code_hash, browser_hash, code_ends_at) values ('instructor_request', 'n@example.edu', $1, '{}', 'x', 'y', now())", [id("ipd-nf")]);
+    expect((await pool.query("select count(*)::int as n from cohorts where link_code like 'pt-lc-%'")).rows[0].n).toBe(2); // non-vacuous
+
+    const counted = (await countTestUsers()).userIds;
+    for (const a of actors) expect(counted, a.email).toContain(a.id);
+    for (const k of KEEP) expect(counted, k.email).not.toContain(k.id);
+
+    const result = await purgeTestUsers(db, { onlyIds: [...actors, ...KEEP].map((u) => u.id) });
+    expect(result.userCount).toBe(actors.length);
+    const left = (await db.select({ id: usersTable.id }).from(usersTable).where(like(usersTable.id, "pt-%"))).map((r) => r.id).sort();
+    expect(left).toEqual(KEEP.map((k) => k.id).sort());
+    expect((await pool.query("select count(*)::int as n from cohorts where link_code like 'pt-lc-%'")).rows[0].n).toBe(0);
+    expect((await pool.query("select count(*)::int as n from cohort_members where email in ('a@example.edu','b@example.edu')")).rows[0].n).toBe(0);
+    expect((await pool.query("select count(*)::int as n from instructor_requests where user_id = $1", [id("ipd-signup")])).rows[0].n).toBe(0);
+    expect((await pool.query("select count(*)::int as n from email_codes where email = 'n@example.edu'")).rows[0].n).toBe(0);
+  });
+});
+```
+Run it BEFORE the predicate change (the first case passes only once the pair exists; the second fails: `ipd-*` actors are not counted) and again after (PASS). Falsify once: change the pair's domain to `example.com`; the first case must fail.
 
 - [ ] **Step 6: Studio: failing tests**
 
@@ -4297,7 +4634,160 @@ describe("InstructorPanel", () => {
   });
 });
 ```
-`CohortSettingsDialog.test.tsx`: renders the dialog with a cohort `{ id: 1, name: "Logistics 101", ... }`; asserts (1) saving sends only the changed fields `{ name }`; (2) the delete button `button-confirm-delete-cohort` is disabled until the typed text equals the name exactly after trim, then calls `deleteCohort.mutate({ id: 1, data: { confirmName: "Logistics 101" } }, ...)`; (3) a 422 error sentence from the server shows in `alert-cohort-error`. Add to `App.test.tsx`: `/instructor` as `{ role: "instructor" }` renders the stubbed `InstructorPanel` (add `vi.mock("@/pages/instructor/InstructorPanel", ...)`), as `student` renders NotFound, signed out redirects to `/login`; the `renderAt` helper's user type gains `role?: string`. Add to `AppShell.test.tsx`: `isInstructor` shows `link-instructor` (href `/instructor`) and a student does not; on `/instructor` the link reads "Back to Labs". Add to `DeleteAccountDialog.test.tsx`: an error `{ status: 409, data: { error: "Delete your cohorts first.", code: "has_cohorts" } }` shows `alert-delete-error` with the sentence and a link `link-delete-cohorts-first` to `/instructor`. Run all: FAIL.
+`CohortSettingsDialog.test.tsx` (props `{ cohort, open, onOpenChange, onDeleted }`; testids `input-settings-name`, `input-settings-term`, `input-settings-domain`, `button-save-cohort`, `input-confirm-cohort-name`, `button-confirm-delete-cohort`, `alert-cohort-error`):
+```tsx
+import { describe, it, expect, vi, beforeEach } from "vitest";
+import { render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+
+const updateMutate = vi.fn(); const deleteMutate = vi.fn(); const invalidate = vi.fn();
+vi.mock("@tanstack/react-query", () => ({ useQueryClient: () => ({ invalidateQueries: invalidate }) }));
+vi.mock("@workspace/api-client-react", () => ({
+  useUpdateCohort: () => ({ mutate: updateMutate, isPending: false, reset: vi.fn() }),
+  useDeleteCohort: () => ({ mutate: deleteMutate, isPending: false, reset: vi.fn() }),
+  getListCohortsQueryKey: () => ["cohorts"],
+}));
+import { CohortSettingsDialog } from "@/pages/instructor/CohortSettingsDialog";
+
+const cohort = { id: 1, name: "Logistics 101", term: "Spring 2027", studentDomain: "example.edu", joinedCount: 3, createdAt: "2027-01-02T00:00:00.000Z" };
+const onOpenChange = vi.fn(); const onDeleted = vi.fn();
+const open = () => render(<CohortSettingsDialog cohort={cohort as never} open onOpenChange={onOpenChange} onDeleted={onDeleted} />);
+beforeEach(() => vi.clearAllMocks());
+
+describe("CohortSettingsDialog: edit", () => {
+  it("prefills name, term and domain, and Save is disabled until something changes", async () => {
+    open();
+    expect(screen.getByTestId("input-settings-name")).toHaveValue("Logistics 101");
+    expect(screen.getByTestId("input-settings-term")).toHaveValue("Spring 2027");
+    expect(screen.getByTestId("input-settings-domain")).toHaveValue("example.edu");
+    expect(screen.getByTestId("button-save-cohort")).toBeDisabled();
+  });
+  it("saving sends ONLY the changed fields", async () => {
+    open();
+    await userEvent.clear(screen.getByTestId("input-settings-name"));
+    await userEvent.type(screen.getByTestId("input-settings-name"), "Renamed");
+    await userEvent.click(screen.getByTestId("button-save-cohort"));
+    expect(updateMutate).toHaveBeenCalledTimes(1);
+    expect(updateMutate).toHaveBeenCalledWith({ id: 1, data: { name: "Renamed" } }, expect.anything());
+  });
+  it("clearing the term sends term: null (not an empty string)", async () => {
+    open();
+    await userEvent.clear(screen.getByTestId("input-settings-term"));
+    await userEvent.click(screen.getByTestId("button-save-cohort"));
+    expect(updateMutate).toHaveBeenCalledWith({ id: 1, data: { term: null } }, expect.anything());
+  });
+  it("a server sentence (422) shows in alert-cohort-error, never a raw HTTP message", async () => {
+    updateMutate.mockImplementation((_v, { onError }) => onError(Object.assign(new Error("HTTP 422 Unprocessable Entity"), { status: 422, data: { error: "The student email domain looks like example.edu." } })));
+    open();
+    await userEvent.clear(screen.getByTestId("input-settings-domain"));
+    await userEvent.type(screen.getByTestId("input-settings-domain"), "not a domain");
+    await userEvent.click(screen.getByTestId("button-save-cohort"));
+    const alert = screen.getByTestId("alert-cohort-error");
+    expect(alert).toHaveTextContent("The student email domain looks like example.edu.");
+    expect(alert.textContent).not.toMatch(/HTTP/);
+  });
+});
+
+describe("CohortSettingsDialog: delete needs the exact name", () => {
+  it("the delete button is disabled until the typed text equals the name after trimming (case-sensitive)", async () => {
+    open();
+    const del = screen.getByTestId("button-confirm-delete-cohort");
+    expect(del).toBeDisabled();
+    await userEvent.type(screen.getByTestId("input-confirm-cohort-name"), "logistics 101");
+    expect(del).toBeDisabled();
+    await userEvent.clear(screen.getByTestId("input-confirm-cohort-name"));
+    await userEvent.type(screen.getByTestId("input-confirm-cohort-name"), "  Logistics 101 ");
+    expect(del).toBeEnabled();
+  });
+  it("sends the trimmed name, then closes and tells the panel", async () => {
+    deleteMutate.mockImplementation((_v, { onSuccess }) => onSuccess());
+    open();
+    await userEvent.type(screen.getByTestId("input-confirm-cohort-name"), "  Logistics 101 ");
+    await userEvent.click(screen.getByTestId("button-confirm-delete-cohort"));
+    expect(deleteMutate).toHaveBeenCalledWith({ id: 1, data: { confirmName: "Logistics 101" } }, expect.anything());
+    expect(onDeleted).toHaveBeenCalled();
+    expect(onOpenChange).toHaveBeenCalledWith(false);
+    expect(invalidate).toHaveBeenCalled();
+  });
+  it("a failed delete keeps the dialog open and shows the sentence", async () => {
+    deleteMutate.mockImplementation((_v, { onError }) => onError(Object.assign(new Error("x"), { status: 500, data: { error: "Could not delete the cohort." } })));
+    open();
+    await userEvent.type(screen.getByTestId("input-confirm-cohort-name"), "Logistics 101");
+    await userEvent.click(screen.getByTestId("button-confirm-delete-cohort"));
+    expect(screen.getByTestId("alert-cohort-error")).toHaveTextContent("Could not delete the cohort.");
+    expect(onDeleted).not.toHaveBeenCalled();
+  });
+});
+```
+`App.test.tsx` additions (the file's `renderAt` user type becomes `{ email: string; id?: string; role?: string; labsOff?: string[] }`; add the stub next to the others: `vi.mock("@/pages/instructor/InstructorPanel", () => ({ InstructorPanel: () => <div>InstructorPanelPage</div> }));` and `vi.mock("@/pages/admin/AdminDashboard", ...)` only if the file does not already stub it):
+```tsx
+describe("Gate routing: /instructor (IPD1.9)", () => {
+  it("renders the panel for an instructor, inside AppShell", () => {
+    renderAt("/instructor", { email: "teacher@example.edu", role: "instructor" });
+    expect(screen.getByText("InstructorPanelPage")).toBeInTheDocument();
+    expect(screen.getByTestId("app-shell")).toBeInTheDocument();
+  });
+  it.each(["student", "admin"])("a %s gets NotFound, never the panel (admins do not get it)", (role) => {
+    renderAt("/instructor", { email: "x@example.edu", role });
+    expect(screen.queryByText("InstructorPanelPage")).not.toBeInTheDocument();
+    expect(screen.getByText("fallback-wordmark")).toBeInTheDocument();           // NotFound renders under the small wordmark, as in the existing unknown-path case
+  });
+  it("a signed-out visitor is redirected to /login", () => {
+    const { history } = renderAt("/instructor", null);
+    expect(screen.getByText("SignInPage:login")).toBeInTheDocument();
+    expect(screen.queryByText("InstructorPanelPage")).not.toBeInTheDocument();
+    expect(history.at(-1)).toBe("/login");
+  });
+});
+```
+(The `AppShell` stub in `App.test.tsx` also records the props the Gate passes, so one more case pins the wiring: extend the stub to render `data-instructor={String(isInstructor)}` and `data-student={String(isStudent)}`, and assert `renderAt("/", { role: "instructor" })` gives `data-instructor="true"` and `renderAt("/", { role: "student" })` gives `data-student="true"`.)
+`AppShell.test.tsx` additions (change the file's wouter mock to `vi.mock("wouter", () => ({ useLocation: () => ["/", mockNavigate], useRoute: (p: string) => [p === routeOn], Link: ({ children, href, ...rest }: { children: React.ReactNode; href?: string } & Record<string, unknown>) => <a href={href} {...rest}>{children}</a> }));` with `let routeOn = "";` reset to `""` in the existing `beforeEach`; the current mock exports no `Link`, which only worked because nothing rendered one):
+```tsx
+describe("AppShell: the Instructor panel link (IPD1.9)", () => {
+  it.each([["default header", {}], ["hero header", { hero: true, heroTitle: "Network Design Labs" }]] as const)("an instructor sees link-instructor pointing at /instructor in the %s", (_n, extra) => {
+    renderShell(<AppShell userEmail="t@example.edu" isInstructor {...extra}><div>c</div></AppShell>);
+    expect(screen.getByTestId("link-instructor")).toHaveAttribute("href", "/instructor");
+    expect(screen.getByTestId("link-instructor")).toHaveTextContent("Instructor panel");
+  });
+  it("a student (or anyone without isInstructor) sees no link", () => {
+    renderShell(<AppShell userEmail="s@example.edu" isStudent><div>c</div></AppShell>);
+    expect(screen.queryByTestId("link-instructor")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("link-back-to-labs-instructor")).not.toBeInTheDocument();
+  });
+  it("on /instructor the link becomes Back to Labs, pointing home", () => {
+    routeOn = "/instructor";
+    renderShell(<AppShell userEmail="t@example.edu" isInstructor><div>c</div></AppShell>);
+    expect(screen.queryByTestId("link-instructor")).not.toBeInTheDocument();
+    const back = screen.getByTestId("link-back-to-labs-instructor");
+    expect(back).toHaveAttribute("href", "/");
+    expect(back).toHaveTextContent("Back to Labs");
+  });
+  it("an admin sees the Admin link and not the instructor link (the two roles are exclusive)", () => {
+    renderShell(<AppShell userEmail="a@example.edu" isAdmin><div>c</div></AppShell>);
+    expect(screen.getByTestId("link-admin")).toBeInTheDocument();
+    expect(screen.queryByTestId("link-instructor")).not.toBeInTheDocument();
+  });
+});
+```
+`DeleteAccountDialog.test.tsx` addition (the file's wouter mock gains `Link`: `vi.mock("wouter", () => ({ useLocation: () => ["/", mockNavigate], Link: ({ children, href, ...rest }: { children: React.ReactNode; href?: string } & Record<string, unknown>) => <a href={href} {...rest}>{children}</a> }));`):
+```tsx
+  it("has_cohorts shows the server's sentence and a link to the Instructor panel that also closes the dialog", async () => {
+    state = { isPending: false, isError: true, error: Object.assign(new Error("HTTP 409 Conflict"), { status: 409, data: { error: "Delete your cohorts first.", code: "has_cohorts" } }) };
+    const onOpenChange = vi.fn();
+    render(<DeleteAccountDialog open onOpenChange={onOpenChange} />);
+    expect(screen.getByTestId("alert-delete-error")).toHaveTextContent("Delete your cohorts first.");
+    const link = screen.getByTestId("link-delete-cohorts-first");
+    expect(link).toHaveAttribute("href", "/instructor");
+    await userEvent.click(link);
+    expect(onOpenChange).toHaveBeenCalledWith(false);
+  });
+  it("any other 409 shows no cohort link", () => {
+    state = { isPending: false, isError: true, error: Object.assign(new Error("x"), { status: 409, data: { error: "A solve is still queued or running for your account. Wait for it to finish, then try again." } }) };
+    render(<DeleteAccountDialog open onOpenChange={() => {}} />);
+    expect(screen.queryByTestId("link-delete-cohorts-first")).not.toBeInTheDocument();
+  });
+```
+Components stay behaviour-specified (props, testids and copy above); these tests pin that behaviour in full. Run all: FAIL.
 
 - [ ] **Step 7: Studio implementation**
 
@@ -4369,7 +4859,7 @@ export function InstructorPanel() {
   );
 }
 ```
-`NewCohortDialog.tsx` (Dialog, three inputs with the testids used in the test, `useCreateCohort`, on success invalidate `getListCohortsQueryKey()`, call `onCreated(created)`, close; error through `describeWriteError` into `alert-cohort-error`; Create disabled with a blank name) and `CohortSettingsDialog.tsx` (Dialog with name, term and domain inputs prefilled, Save sending only changed fields through `useUpdateCohort`; a "Delete this cohort" section: an input `input-confirm-cohort-name`, button `button-confirm-delete-cohort` disabled until `typed.trim() === cohort.name`, `useDeleteCohort` with `{ id, data: { confirmName: typed.trim() } }`, then `onDeleted()`; the same `alert-cohort-error`). Follow `DeleteAccountDialog.tsx` for the Dialog markup.
+`NewCohortDialog.tsx` (Dialog, three inputs with the testids used in the test, `useCreateCohort`, on success invalidate `getListCohortsQueryKey()`, call `onCreated(created)`, close; error through `describeWriteError` into `alert-cohort-error`; Create disabled with a blank name) and `CohortSettingsDialog.tsx` (Dialog with name, term and domain inputs prefilled (`input-settings-name`, `input-settings-term`, `input-settings-domain`), `button-save-cohort` disabled until a field differs, Save sending only changed fields through `useUpdateCohort` (a cleared term or domain is `null`); a "Delete this cohort" section: an input `input-confirm-cohort-name`, button `button-confirm-delete-cohort` disabled until `typed.trim() === cohort.name`, `useDeleteCohort` with `{ id, data: { confirmName: typed.trim() } }`, then `onDeleted()`; the same `alert-cohort-error`). Follow `DeleteAccountDialog.tsx` for the Dialog markup.
 
 - [ ] **Step 8: Run, sweep, gate, changelog, commit**
 
@@ -4460,7 +4950,7 @@ Create `__tests__/cohortJoin.test.ts`:
 import { describe, it, expect, afterAll, beforeEach, vi } from "vitest";
 import request from "supertest";
 import { eq } from "drizzle-orm";
-import { db, pool, cohortsTable, cohortMembersTable, emailCodesTable } from "@workspace/db";
+import { db, pool, cohortsTable, cohortMembersTable, emailCodesTable, usersTable } from "@workspace/db";
 const sendEmail = vi.hoisted(() => vi.fn());
 vi.mock("../lib/email.js", () => ({ sendEmail }));
 import app from "../app.js";
@@ -4569,6 +5059,64 @@ describe("sign-up with a class link code (spec §3.1, §4.2)", () => {
     created.push(conf.body.user.id);
     expect(await open(conf.body.user.id)).toEqual([{ cohort_id: c.id }]);
     expect((await request(app).post("/api/auth/register").send({ email: `x-${Date.now()}@example.edu`, password: PW, acceptTerms: true, joinLinkCode: "nope" })).status).toBe(404);
+  });
+
+  // Register validated the code and the domain; confirm must validate them AGAIN, inside its transaction (spec §3.1 item 2).
+  async function pendingJoin(cohort: { id: number; code: string }, tag: string) {
+    const email = `ipd110-${tag}-${Date.now()}@example.edu`;
+    const reg = await request(app).post("/api/auth/register").send({ email, password: PW, acceptTerms: true, joinLinkCode: cohort.code });
+    expect(reg.status).toBe(202);
+    const code = /\b(\d{6})\b/.exec(sendEmail.mock.calls.at(-1)![2] as string)![1]!;
+    const cookie = (reg.headers["set-cookie"] as unknown as string[]).find((x) => x.startsWith("nos_code="))!.split(";")[0]!;
+    return { email, code, cookie };
+  }
+  const confirmJoin = (p: { email: string; code: string; cookie: string }) => request(app).post("/api/auth/register/confirm").set("Cookie", p.cookie).send({ email: p.email, code: p.code });
+  async function expectRolledBack(p: { email: string }, res: request.Response) {
+    expect(res.status).toBe(409);
+    expect(res.body).toEqual({ error: "join_unavailable" });
+    expect(((res.headers["set-cookie"] as unknown as string[]) ?? []).some((c) => c.startsWith("nos_session="))).toBe(false);   // not signed in
+    expect((await db.select().from(usersTable).where(eq(usersTable.email, p.email))).length).toBe(0);                          // NO user
+    expect((await db.select().from(emailCodesTable).where(eq(emailCodesTable.email, p.email))).length).toBe(0);                // pending row deleted
+  }
+  it("the link turned OFF between register and confirm: 409 join_unavailable, no user, no session, pending row deleted", async () => {
+    const i = await acct("instructor"); const c = await cohortFor(i);
+    const p = await pendingJoin(c, "off");
+    await request(app).patch(`/api/instructor/cohorts/${c.id}/link`).set("Cookie", i.cookie).send({ on: false }).expect(200);
+    await expectRolledBack(p, await confirmJoin(p));
+  });
+  it("the class domain CHANGED between register and confirm so the pending address is now outside: same rollback", async () => {
+    const i = await acct("instructor"); const c = await cohortFor(i, { name: "Dom", studentDomain: "example.edu" });
+    const p = await pendingJoin(c, "dom");
+    await request(app).patch(`/api/instructor/cohorts/${c.id}`).set("Cookie", i.cookie).send({ studentDomain: "other.edu" }).expect(200);
+    await expectRolledBack(p, await confirmJoin(p));
+  });
+  it("the link REPLACED between register and confirm (the old code no longer exists): same rollback", async () => {
+    const i = await acct("instructor"); const c = await cohortFor(i);
+    const p = await pendingJoin(c, "rep");
+    await request(app).post(`/api/instructor/cohorts/${c.id}/link/replace`).set("Cookie", i.cookie).send().expect(200);
+    await expectRolledBack(p, await confirmJoin(p));
+  });
+  it("the cohort DELETED between register and confirm: same rollback", async () => {
+    const i = await acct("instructor"); const c = await cohortFor(i);
+    const p = await pendingJoin(c, "del");
+    await request(app).delete(`/api/instructor/cohorts/${c.id}`).set("Cookie", i.cookie).send({ confirmName: "Logistics 101" }).expect(204);
+    await expectRolledBack(p, await confirmJoin(p));
+  });
+  it("after the rollback the address is free: a fresh sign-up WITHOUT the class link succeeds", async () => {
+    const i = await acct("instructor"); const c = await cohortFor(i);
+    const p = await pendingJoin(c, "free");
+    await request(app).patch(`/api/instructor/cohorts/${c.id}/link`).set("Cookie", i.cookie).send({ on: false }).expect(200);
+    await expectRolledBack(p, await confirmJoin(p));
+    const again = await request(app).post("/api/auth/register").send({ email: p.email, password: PW, acceptTerms: true });
+    expect(again.status).toBe(202);
+  });
+  it("control: the link still on and the domain unchanged joins (the rollback tests are not vacuous)", async () => {
+    const i = await acct("instructor"); const c = await cohortFor(i, { name: "Dom", studentDomain: "example.edu" });
+    const p = await pendingJoin(c, "ok");
+    const res = await confirmJoin(p);
+    expect(res.status).toBe(201);
+    created.push(res.body.user.id);
+    expect(await open(res.body.user.id)).toEqual([{ cohort_id: c.id }]);
   });
 });
 ```
@@ -4947,7 +5495,60 @@ instructor.post("/cohorts/:id/members/:memberId/remove", async (req, res) => {
     res.json({ status: "removed" });
   } catch { logger.error({ step: "cohort-member-remove" }, "member remove failed"); res.status(500).json({ error: "Could not remove the student." }); }
 });
-A member is ALWAYS selected `WHERE id = $memberId AND cohort_id = cohort.id`, never by id alone (the ownership walk and the explicit cross-instructor case pin it). `cohortJson` gains `linkUrl: \`${process.env.APP_BASE_URL ?? "https://app.networkdesignbook.com"}/join/${c.linkCode}\`` and `linkOn: c.linkOn`. In `routes/auth.ts` register: after the existence check, `if (parsed.data.joinLinkCode)` call `loadJoinableCohort` and the domain rule: unknown or off → 404 `{ error: "Not found" }`; outside → 403 `{ error: "domain" }`; both before any write or email; store `joinLinkCode` in the payload. In `completeSignup`, after the user insert and the instructor-request insert, if `p.joinLinkCode`: `await joinTx(tx, { cohortId, userId: user.id, email: row.email, viaLink: true })` where `cohortId` is looked up from the code inside the same transaction (a vanished cohort simply skips the join: the account is still created).
+A member is ALWAYS selected `WHERE id = $memberId AND cohort_id = cohort.id`, never by id alone (the ownership walk and the explicit cross-instructor case pin it). `cohortJson` gains `linkUrl: \`${process.env.APP_BASE_URL ?? "https://app.networkdesignbook.com"}/join/${c.linkCode}\`` and `linkOn: c.linkOn`. In `routes/auth.ts` register: after the existence check, `if (parsed.data.joinLinkCode)` call `loadJoinableCohort` and the domain rule: unknown or off → 404 `{ error: "Not found" }`; outside → 403 `{ error: "domain" }`; both before any write or email; store `joinLinkCode` in the payload. `completeSignup` (IPD1.7's function, now with the join) re-validates the link INSIDE the confirm transaction (spec §3.1 item 2): register checked the code and the domain, but the instructor can turn the link off, replace it or change the domain before the student confirms, so the check at register proves nothing at confirm. Replace the function body with:
+```ts
+import { and, eq, sql } from "drizzle-orm";
+import { cohortsTable } from "@workspace/db";
+import { joinTx } from "./cohortJoin.js";
+import { domainAllowed } from "./emailCheck.js";
+
+export type SignupOutcome = { kind: "created"; user: User } | { kind: "taken" } | { kind: "join_unavailable" };
+
+/** One transaction (spec §3.1 item 2): the user, the instructor request, the class membership, and the pending row's deletion. */
+export async function completeSignup(row: EmailCode): Promise<SignupOutcome> {
+  const p = row.payload as SignupPayload;
+  const check = p.wantsInstructor ? await runEmailCheck(row.email) : null;
+  let unavailable = false;            // a flag, not a caught error: drizzle errors carry params (api-server/CLAUDE.md), so nothing here binds one
+  try {
+    const out = await db.transaction(async (tx) => {
+      const [dup] = await tx.select({ id: usersTable.id }).from(usersTable).where(sql`lower(${usersTable.email}) = ${row.email}`);
+      const [user] = dup ? [] : await tx.insert(usersTable).values({
+        email: row.email, passwordHash: p.passwordHash, firstName: p.firstName ?? null, lastName: p.lastName ?? null, role: "student",
+        termsVersion: CURRENT_TERMS_VERSION, termsAcceptedAt: sql`now()`,
+      }).onConflictDoNothing({ target: usersTable.email }).returning();
+      if (!user) {
+        await tx.delete(emailCodesTable).where(eq(emailCodesTable.id, row.id));
+        return { kind: "taken" } as const;
+      }
+      if (p.wantsInstructor && p.facultyUrl) {
+        await tx.insert(instructorRequestsTable).values({
+          userId: user.id, facultyUrl: p.facultyUrl, checkResult: check?.result === "pass" ? "pass" : "flag",
+          flagReason: check?.result === "pass" ? null : check?.reason || "check result changed before confirmation",
+        });
+      }
+      if (p.joinLinkCode) {
+        // FOR SHARE: a concurrent link-off, replace or delete takes the row FOR UPDATE and so is serialised with this check.
+        const [cohort] = await tx.select().from(cohortsTable)
+          .where(and(eq(cohortsTable.linkCode, p.joinLinkCode), eq(cohortsTable.linkOn, true))).for("share");
+        if (!cohort || (cohort.studentDomain && domainAllowed(row.email, cohort.studentDomain) !== "ok")) {
+          unavailable = true;
+          throw new Error("join unavailable");   // rolls back EVERYTHING above: no user, no request, no membership
+        }
+        await joinTx(tx, { cohortId: cohort.id, userId: user.id, email: row.email, viaLink: true });
+      }
+      await tx.delete(emailCodesTable).where(eq(emailCodesTable.id, row.id));
+      return { kind: "created", user } as const;
+    });
+    return out;
+  } catch {
+    if (!unavailable) throw new Error("sign-up could not be completed");
+  }
+  // The pending sign-up is spent either way: the address is free again and the student starts over (spec §3.1).
+  await db.delete(emailCodesTable).where(eq(emailCodesTable.id, row.id));
+  return { kind: "join_unavailable" };
+}
+```
+In `routes/emailCodes.ts` (the confirm route) add, right after the `taken` branch: `if (out.kind === "join_unavailable") { res.status(409).json({ error: "join_unavailable" }); return; }` (the `clearCookie` already ran above it). OpenAPI: the confirm operation's `'409'` description becomes "The address was registered while the code was pending (`ErrorEnvelope`), or the class link the sign-up carried is no longer available (`{ error: join_unavailable }`); either way the pending row is deleted and no account exists." (keep the one `ErrorEnvelope` schema: `error` is a free string, and the studio keys on the exact string `join_unavailable`).
 
 - [ ] **Step 5: OpenAPI, regenerate, run**
 
@@ -4955,15 +5556,507 @@ Add the operations `setCohortLink` (PATCH `/instructor/cohorts/{id}/link`, body 
 
 - [ ] **Step 6: Studio: failing tests, then components**
 
-Tests (write first, each failing for the missing module):
-- `PrivacyNoticeNote.test.tsx`: renders `COHORT_PRIVACY_NOTICE` verbatim in `privacy-notice-cohort`, with the text containing "groups as small as 2" and a link to `/privacy`.
-- `JoinPage.test.tsx`: unknown code shows `join-inactive` ("This class link is not active."); a signed-in student sees the cohort and instructor name, the notice, and `button-join-class`; clicking calls `join.mutate({ code }, ...)` and on success navigates to `/`; errors map `domain` to "This class link is only for school email addresses. Use the one your school gave you.", `needs_invite` to "You left this class earlier. Ask your instructor to invite you again.", `not_student` to "Only student accounts can join a class."; signed out shows `link-join-login` (href `/login?next=/join/<code>`) and `link-join-register` (href `/register?join=<code>`) and no join button.
-- `InvitePage.test.tsx`: reads `#token=` and strips it from the URL (history `replaceState`), calls `preview.mutate({ data: { token } })`; invalid token shows `invite-inactive`; signed in with the invited address shows `button-accept-invite`; signed in with another address shows `invite-wrong-email` and no accept button; signed out shows the locked email (`input-invite-email` disabled), a password field, the terms box and the notice, and Create account posts `{ token, password, acceptTerms: true }` to `useRegisterWithInvite`, writes the auth cache and goes home.
-- `StudentsTab.test.tsx`: the roster renders one row per member with a status chip; "Add students" posts the parsed emails (comma, space or newline separated) and shows the `{ added, invalid, alreadyInClass, sent }` summary; `limited: true` shows "Daily invitation limit reached. The rest are saved as Not sent."; Resend, Cancel and Remove call the matching mutation with `{ id, memberId }`; Cancel is offered only for not-joined rows and Remove only for joined rows.
-- `PrepareForClass.test.tsx`: shows `linkUrl` in a read-only input, a Copy button writing to `navigator.clipboard`, Replace link (with a confirm sentence that the old link stops working) and an On/Off switch calling `useSetCohortLink`; shows the 4-step "Prepare for class" list (create cohort, share the link or send invites, check Students, turn off labs you are not teaching).
-- `SignIn.test.tsx` additions: with `?join=abc` in the URL a register submit sends `joinLinkCode: "abc"` and shows `privacy-notice-cohort`; with `?next=/join/abc` a successful LOGIN navigates to `/join/abc`, and `?next=https://evil.example` is ignored (navigates to `/`).
-- `App.test.tsx`: `/join/abc` and `/invite` render their (stubbed) pages for signed-in AND signed-out visitors (no redirect).
-Components: `PrivacyNoticeNote.tsx` exports `COHORT_PRIVACY_NOTICE` (placeholder copy pending the owner's Privacy Notice update, spec §15 and Open Question 2: "Your instructor sees counts of how many students in the class were active, solved a lab or got stuck. Groups as small as 2 can be identifiable. Your instructor cannot see your name next to any of it, and cannot read your messages.") and a `PrivacyNoticeNote` component rendering it with a `/privacy` link. `JoinPage.tsx`, `InvitePage.tsx` per the tests, using `useGetCurrentAuthUser` for the session, `useGetJoinLinkInfo(code)` (a 404 is the inactive state, not an error toast), `describeWriteError` for any other failure. `InvitePage` stores the token in `sessionStorage` key `nos_invite_token` before the login detour and reads it back when the fragment is empty. `SignIn.tsx`: read `new URLSearchParams(window.location.search)` once for `join` and `next`; `next` is honoured only when it matches `/^\/(join\/[A-Za-z0-9_-]+|invite)$/`; the register body adds `joinLinkCode` only when `join` is present; the notice shows when `join` is present. Testids the components MUST expose (IPD1.14's Playwright spec drives them): PrepareForClass `input-class-link` (read-only input holding `linkUrl`), `button-copy-link`, `button-replace-link`, `switch-link-on` (role switch); StudentsTab `input-invite-emails` (textarea), `button-send-invites`, `text-invite-summary`, per row `member-row-<id>`, `member-status-<id>`, `button-resend-<id>`, `button-cancel-<id>`, `button-remove-<id>`. `App.tsx`: `<Route path="/join/:code">` and `<Route path="/invite">`, both rendering their page whatever `user` is (the page owns the signed-out branch). `PrepareForClass.tsx` and `StudentsTab.tsx` per the tests; `InstructorPanel.tsx`: `ThisWeek` renders `<PrepareForClass cohort={cohort} />` above the joined line, and `TABS` gains `["students", "Students", StudentsTab]`.
+Tests (write first, each failing for the missing module). **The five pages and tabs below stay behaviour-specified (props, hooks, testids and copy are fixed by these tests); the tests are written out in full and pin that behaviour completely, so an implementer who satisfies them has satisfied the plan.** Shared mock shapes: `wouter` mocked as `{ useLocation: () => ["/", mockNavigate], Link: ({ children, href, ...rest }) => <a href={href} {...rest}>{children}</a> }`, `@tanstack/react-query` as `{ useQueryClient: () => ({ setQueryData, invalidateQueries }) }`, and `@/components/auth/CoverShell` as `{ CoverShell: ({ children }) => <div>{children}</div>, NewTabMark: () => null }` where a page renders inside the cover.
+
+`PrivacyNoticeNote.test.tsx`:
+```tsx
+import { describe, it, expect } from "vitest";
+import { render, screen } from "@testing-library/react";
+import { PrivacyNoticeNote, COHORT_PRIVACY_NOTICE } from "@/components/PrivacyNoticeNote";
+
+describe("PrivacyNoticeNote", () => {
+  it("renders the notice constant verbatim, and the constant says groups as small as 2 can be identifiable", () => {
+    render(<PrivacyNoticeNote />);
+    expect(screen.getByTestId("privacy-notice-cohort")).toHaveTextContent(COHORT_PRIVACY_NOTICE);
+    expect(COHORT_PRIVACY_NOTICE).toMatch(/groups as small as 2/i);
+  });
+  it("links the full Privacy Notice in a new tab", () => {
+    render(<PrivacyNoticeNote />);
+    const a = screen.getByTestId("link-privacy-notice");
+    expect(a.getAttribute("href")).toMatch(/\/privacy$/);
+    expect(a).toHaveAttribute("target", "_blank");
+    expect(a).toHaveAttribute("rel", "noopener noreferrer");
+  });
+});
+```
+`JoinPage.test.tsx` (`JoinPage({ code }: { code: string })`; hooks `useGetJoinLinkInfo(code, { query: { retry: false } })`, `useGetCurrentAuthUser()`, `useJoinCohortByLink()` called as `mutate({ code }, ...)`):
+```tsx
+import { describe, it, expect, vi, beforeEach } from "vitest";
+import { render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+
+const mockNavigate = vi.fn(); const invalidate = vi.fn(); const joinMutate = vi.fn();
+vi.mock("wouter", () => ({
+  useLocation: () => ["/", mockNavigate],
+  Link: ({ children, href, ...rest }: { children: React.ReactNode; href?: string } & Record<string, unknown>) => <a href={href} {...rest}>{children}</a>,
+}));
+vi.mock("@tanstack/react-query", () => ({ useQueryClient: () => ({ invalidateQueries: invalidate }) }));
+vi.mock("@/components/auth/CoverShell", () => ({ CoverShell: ({ children }: { children: React.ReactNode }) => <div>{children}</div>, NewTabMark: () => null }));
+let info: { data?: unknown; isError?: boolean; isLoading?: boolean };
+let me: { data?: { user: unknown } };
+vi.mock("@workspace/api-client-react", () => ({
+  useGetJoinLinkInfo: () => info,
+  useGetCurrentAuthUser: () => me,
+  useJoinCohortByLink: () => ({ mutate: joinMutate, isPending: false }),
+  getGetCurrentAuthUserQueryKey: () => ["getCurrentAuthUser"],
+}));
+import { JoinPage } from "@/pages/auth/JoinPage";
+
+const INFO = { cohortName: "Logistics 101", instructorName: "Ada Example", domainRequired: true };
+beforeEach(() => { vi.clearAllMocks(); info = { data: INFO }; me = { data: { user: { id: "u1", email: "s@example.edu", role: "student" } } }; });
+
+describe("JoinPage", () => {
+  it("an unknown or switched-off link is the inactive state, not an error toast", () => {
+    info = { isError: true };
+    render(<JoinPage code="nope" />);
+    expect(screen.getByTestId("join-inactive")).toHaveTextContent("This class link is not active.");
+    expect(screen.queryByTestId("button-join-class")).toBeNull();
+  });
+  it("shows a loading line while the link is looked up", () => {
+    info = { isLoading: true };
+    render(<JoinPage code="abc" />);
+    expect(screen.getByText("Loading…")).toBeInTheDocument();
+  });
+  it("a signed-in student sees the class, the instructor and the notice, and Join posts the code", async () => {
+    render(<JoinPage code="abc" />);
+    expect(screen.getByTestId("text-join-class")).toHaveTextContent("Logistics 101");
+    expect(screen.getByTestId("text-join-instructor")).toHaveTextContent("Ada Example");
+    expect(screen.getByTestId("privacy-notice-cohort")).toBeInTheDocument();
+    await userEvent.click(screen.getByTestId("button-join-class"));
+    expect(joinMutate).toHaveBeenCalledWith({ code: "abc" }, expect.anything());
+  });
+  it("on success it refreshes the auth user (labsOff and cohort change) and goes home", async () => {
+    joinMutate.mockImplementation((_v, { onSuccess }) => onSuccess({ cohort: { id: 1, name: "Logistics 101" } }));
+    render(<JoinPage code="abc" />);
+    await userEvent.click(screen.getByTestId("button-join-class"));
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: ["getCurrentAuthUser"] });
+    expect(mockNavigate).toHaveBeenCalledWith("/", { replace: true });
+  });
+  it.each([
+    ["domain", 403, "This class link is only for school email addresses. Use the one your school gave you."],
+    ["needs_invite", 409, "You left this class earlier. Ask your instructor to invite you again."],
+    ["not_student", 403, "Only student accounts can join a class."],
+  ])("maps the server code %s to one plain sentence in alert-join-error", async (code, status, sentence) => {
+    joinMutate.mockImplementation((_v, { onError }) => onError(Object.assign(new Error(`HTTP ${status}`), { status, data: { error: code } })));
+    render(<JoinPage code="abc" />);
+    await userEvent.click(screen.getByTestId("button-join-class"));
+    const alert = screen.getByTestId("alert-join-error");
+    expect(alert).toHaveTextContent(sentence);
+    expect(alert.textContent).not.toMatch(/HTTP|needs_invite|not_student/);
+  });
+  it("signed out: offers log in (back to this page) and sign up (carrying the code), and no join button", () => {
+    me = { data: { user: null } };
+    render(<JoinPage code="abc" />);
+    expect(screen.getByTestId("link-join-login")).toHaveAttribute("href", "/login?next=/join/abc");
+    expect(screen.getByTestId("link-join-register")).toHaveAttribute("href", "/register?join=abc");
+    expect(screen.queryByTestId("button-join-class")).toBeNull();
+    expect(screen.getByTestId("privacy-notice-cohort")).toBeInTheDocument();
+  });
+  it("says a domain is required when the class has one", () => {
+    render(<JoinPage code="abc" />);
+    expect(screen.getByTestId("text-join-domain")).toHaveTextContent(/school email/i);
+  });
+  it("says nothing about a domain when the class has none", () => {
+    info = { data: { ...INFO, domainRequired: false } };
+    render(<JoinPage code="abc" />);
+    expect(screen.queryByTestId("text-join-domain")).toBeNull();
+  });
+});
+```
+`InvitePage.test.tsx` (`InvitePage()`; the token comes from `window.location.hash` or, after a login detour, `sessionStorage` key `nos_invite_token`; hooks `usePreviewInvite()` (`mutate({ data: { token } }, ...)`), `useAcceptInvite()`, `useRegisterWithInvite()` (`mutate({ data: { token, password, acceptTerms: true } }, ...)`), `useGetCurrentAuthUser()`):
+```tsx
+import { describe, it, expect, vi, beforeEach } from "vitest";
+import { render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+
+const mockNavigate = vi.fn(); const setQueryData = vi.fn(); const invalidate = vi.fn();
+const previewMutate = vi.fn(); const acceptMutate = vi.fn(); const registerMutate = vi.fn();
+vi.mock("wouter", () => ({
+  useLocation: () => ["/invite", mockNavigate],
+  Link: ({ children, href, ...rest }: { children: React.ReactNode; href?: string } & Record<string, unknown>) => <a href={href} {...rest}>{children}</a>,
+}));
+vi.mock("@tanstack/react-query", () => ({ useQueryClient: () => ({ setQueryData, invalidateQueries: invalidate }) }));
+vi.mock("@/components/auth/CoverShell", () => ({ CoverShell: ({ children }: { children: React.ReactNode }) => <div>{children}</div>, NewTabMark: () => null }));
+let me: { data?: { user: unknown } };
+vi.mock("@workspace/api-client-react", () => ({
+  useGetCurrentAuthUser: () => me,
+  usePreviewInvite: () => ({ mutate: previewMutate, isPending: false }),
+  useAcceptInvite: () => ({ mutate: acceptMutate, isPending: false }),
+  useRegisterWithInvite: () => ({ mutate: registerMutate, isPending: false }),
+  getGetCurrentAuthUserQueryKey: () => ["getCurrentAuthUser"],
+}));
+import { InvitePage } from "@/pages/auth/InvitePage";
+
+const PREVIEW = { email: "ada.s@example.edu", cohortName: "Logistics 101", instructorName: "Ada Example" };
+const TOKEN = "t".repeat(43);
+const valid = () => previewMutate.mockImplementation((_v, { onSuccess }) => onSuccess(PREVIEW));
+beforeEach(() => {
+  vi.clearAllMocks(); sessionStorage.clear();
+  window.history.replaceState(null, "", `/invite#token=${TOKEN}`);
+  me = { data: { user: null } };
+});
+
+describe("InvitePage: the token", () => {
+  it("reads the fragment token, strips it from the address bar, and previews it", () => {
+    valid();
+    render(<InvitePage />);
+    expect(previewMutate).toHaveBeenCalledWith({ data: { token: TOKEN } }, expect.anything());
+    expect(window.location.hash).toBe("");
+    expect(window.location.pathname).toBe("/invite");
+  });
+  it("after a login detour (no fragment) it reads the token back from sessionStorage", () => {
+    window.history.replaceState(null, "", "/invite");
+    sessionStorage.setItem("nos_invite_token", TOKEN);
+    valid();
+    render(<InvitePage />);
+    expect(previewMutate).toHaveBeenCalledWith({ data: { token: TOKEN } }, expect.anything());
+  });
+  it("no token at all (nothing in the fragment or in sessionStorage) is the inactive state, with no preview call", () => {
+    window.history.replaceState(null, "", "/invite");
+    render(<InvitePage />);
+    expect(screen.getByTestId("invite-inactive")).toBeInTheDocument();
+    expect(previewMutate).not.toHaveBeenCalled();
+  });
+  it("a rejected token (expired, cancelled, used) is the inactive state with a way to ask again", () => {
+    previewMutate.mockImplementation((_v, { onError }) => onError({ status: 404, data: { error: "Not found" } }));
+    render(<InvitePage />);
+    expect(screen.getByTestId("invite-inactive")).toHaveTextContent(/no longer valid|ask your instructor/i);
+  });
+});
+
+describe("InvitePage: signed in", () => {
+  it("as the invited address (case-insensitive) it offers Accept, and accepting refreshes the user and goes home", async () => {
+    valid(); me = { data: { user: { id: "u1", email: "Ada.S@Example.edu", role: "student" } } };
+    acceptMutate.mockImplementation((_v, { onSuccess }) => onSuccess({ joined: true }));
+    render(<InvitePage />);
+    expect(screen.getByTestId("text-invite-class")).toHaveTextContent("Logistics 101");
+    await userEvent.click(screen.getByTestId("button-accept-invite"));
+    expect(acceptMutate).toHaveBeenCalledWith({ data: { token: TOKEN } }, expect.anything());
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: ["getCurrentAuthUser"] });
+    expect(mockNavigate).toHaveBeenCalledWith("/", { replace: true });
+    expect(sessionStorage.getItem("nos_invite_token")).toBeNull();
+  });
+  it("as another address it says so and offers no accept button", () => {
+    valid(); me = { data: { user: { id: "u2", email: "someone.else@example.edu", role: "student" } } };
+    render(<InvitePage />);
+    expect(screen.getByTestId("invite-wrong-email")).toHaveTextContent("ada.s@example.edu");
+    expect(screen.queryByTestId("button-accept-invite")).toBeNull();
+  });
+});
+
+describe("InvitePage: signed out", () => {
+  it("shows the invited address locked, a password, the terms box and the notice; Create is disabled until both are valid", async () => {
+    valid();
+    render(<InvitePage />);
+    expect(screen.getByTestId("input-invite-email")).toHaveValue("ada.s@example.edu");
+    expect(screen.getByTestId("input-invite-email")).toBeDisabled();
+    expect(screen.getByTestId("privacy-notice-cohort")).toBeInTheDocument();
+    const create = screen.getByTestId("button-create-invite-account");
+    expect(create).toBeDisabled();
+    await userEvent.type(screen.getByTestId("input-invite-password"), "short");
+    await userEvent.click(screen.getByTestId("checkbox-accept-terms"));
+    expect(create).toBeDisabled();                       // under 8 characters
+    await userEvent.clear(screen.getByTestId("input-invite-password"));
+    await userEvent.type(screen.getByTestId("input-invite-password"), "correcthorse");
+    expect(create).toBeEnabled();
+  });
+  it("Create posts token, password and acceptTerms, writes the auth cache and goes home", async () => {
+    valid();
+    const envelope = { user: { id: "u9", email: "ada.s@example.edu", role: "student" } };
+    registerMutate.mockImplementation((_v, { onSuccess }) => onSuccess(envelope));
+    render(<InvitePage />);
+    await userEvent.type(screen.getByTestId("input-invite-password"), "correcthorse");
+    await userEvent.click(screen.getByTestId("checkbox-accept-terms"));
+    await userEvent.click(screen.getByTestId("button-create-invite-account"));
+    expect(registerMutate).toHaveBeenCalledWith({ data: { token: TOKEN, password: "correcthorse", acceptTerms: true } }, expect.anything());
+    expect(setQueryData).toHaveBeenCalledWith(["getCurrentAuthUser"], envelope);
+    expect(mockNavigate).toHaveBeenCalledWith("/", { replace: true });
+    expect(sessionStorage.getItem("nos_invite_token")).toBeNull();
+  });
+  it("an account that already exists is told to log in, and the log-in link keeps the token for the detour", async () => {
+    valid();
+    registerMutate.mockImplementation((_v, { onError }) => onError(Object.assign(new Error("HTTP 409"), { status: 409, data: { error: "An account with this email already exists" } })));
+    render(<InvitePage />);
+    await userEvent.type(screen.getByTestId("input-invite-password"), "correcthorse");
+    await userEvent.click(screen.getByTestId("checkbox-accept-terms"));
+    await userEvent.click(screen.getByTestId("button-create-invite-account"));
+    expect(screen.getByTestId("alert-invite-error")).toHaveTextContent(/already exists/i);
+    const login = screen.getByTestId("link-invite-login");
+    expect(login).toHaveAttribute("href", "/login?next=/invite");
+    await userEvent.click(login);
+    expect(sessionStorage.getItem("nos_invite_token")).toBe(TOKEN);
+  });
+});
+```
+`StudentsTab.test.tsx` (`StudentsTab({ cohort })`; hooks `useListCohortMembers(cohort.id)`, `useAddCohortInvites()` (`mutate({ id, data: { emails } }, ...)`), `useSendCohortInvite()`, `useCancelCohortMember()`, `useRemoveCohortMember()` (each `mutate({ id, memberId }, ...)`); the summary sentence is `<added> added, <sent> sent` then `, <n> already in the class`, `, <n> not valid: <list>`, `, <n> could not be sent` only when non-zero):
+```tsx
+import { describe, it, expect, vi, beforeEach } from "vitest";
+import { render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+
+const invalidate = vi.fn();
+const addMutate = vi.fn(); const sendMutate = vi.fn(); const cancelMutate = vi.fn(); const removeMutate = vi.fn();
+let list: { data?: unknown; isError?: boolean; refetch?: () => void };
+vi.mock("@tanstack/react-query", () => ({ useQueryClient: () => ({ invalidateQueries: invalidate }) }));
+vi.mock("@workspace/api-client-react", () => ({
+  useListCohortMembers: () => ({ refetch: vi.fn(), ...list }),
+  useAddCohortInvites: () => ({ mutate: addMutate, isPending: false }),
+  useSendCohortInvite: () => ({ mutate: sendMutate, isPending: false }),
+  useCancelCohortMember: () => ({ mutate: cancelMutate, isPending: false }),
+  useRemoveCohortMember: () => ({ mutate: removeMutate, isPending: false }),
+  getListCohortMembersQueryKey: (id: number) => ["members", id],
+}));
+import { StudentsTab } from "@/pages/instructor/StudentsTab";
+
+const cohort = { id: 7, name: "Logistics 101" } as never;
+const m = (id: number, status: string) => ({ id, email: `s${id}@example.edu`, status, inviteSentAt: null, inviteEndsAt: null, joinedAt: null, leftAt: null });
+beforeEach(() => {
+  vi.clearAllMocks();
+  list = { data: { items: [m(1, "joined"), m(2, "invited"), m(3, "not_sent"), m(4, "link_ended"), m(5, "left")], counts: { joined: 1, invited: 1, not_sent: 1, link_ended: 1, left: 1 } } };
+});
+
+describe("StudentsTab: the roster", () => {
+  it("one row per member, each with a status chip in plain words", () => {
+    render(<StudentsTab cohort={cohort} />);
+    for (const [id, label] of [[1, "Joined"], [2, "Invited"], [3, "Not sent"], [4, "Link ended"], [5, "Left"]] as const) {
+      const row = screen.getByTestId(`member-row-${id}`);
+      expect(row).toHaveTextContent(`s${id}@example.edu`);
+      expect(screen.getByTestId(`member-status-${id}`)).toHaveTextContent(label);
+      expect(within(row).getByText(`s${id}@example.edu`)).toBeInTheDocument();
+    }
+  });
+  it("actions follow the status: Remove only for joined, Cancel and Resend only for not-joined rows, nothing for left", () => {
+    render(<StudentsTab cohort={cohort} />);
+    const has = (kind: string, id: number) => screen.queryByTestId(`button-${kind}-${id}`) !== null;
+    expect([has("remove", 1), has("cancel", 1), has("resend", 1)]).toEqual([true, false, false]);
+    for (const id of [2, 3, 4]) expect([has("remove", id), has("cancel", id), has("resend", id)], `row ${id}`).toEqual([false, true, true]);
+    expect([has("remove", 5), has("cancel", 5), has("resend", 5)]).toEqual([false, false, false]);
+  });
+  it("Resend, Cancel and Remove call the matching mutation with the cohort id and the member id", async () => {
+    render(<StudentsTab cohort={cohort} />);
+    await userEvent.click(screen.getByTestId("button-resend-2"));
+    expect(sendMutate).toHaveBeenCalledWith({ id: 7, memberId: 2 }, expect.anything());
+    await userEvent.click(screen.getByTestId("button-cancel-3"));
+    expect(cancelMutate).toHaveBeenCalledWith({ id: 7, memberId: 3 }, expect.anything());
+    await userEvent.click(screen.getByTestId("button-remove-1"));
+    expect(removeMutate).toHaveBeenCalledWith({ id: 7, memberId: 1 }, expect.anything());
+  });
+  it("a successful action refreshes the roster", async () => {
+    removeMutate.mockImplementation((_v, { onSuccess }) => onSuccess({ status: "removed" }));
+    render(<StudentsTab cohort={cohort} />);
+    await userEvent.click(screen.getByTestId("button-remove-1"));
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: ["members", 7] });
+  });
+  it("a failed load shows a retry; an empty class says so", () => {
+    list = { isError: true };
+    const { unmount } = render(<StudentsTab cohort={cohort} />);
+    expect(screen.getByRole("button", { name: /retry/i })).toBeInTheDocument();
+    unmount();
+    list = { data: { items: [], counts: { joined: 0, invited: 0, not_sent: 0, link_ended: 0, left: 0 } } };
+    render(<StudentsTab cohort={cohort} />);
+    expect(screen.getByTestId("text-no-members")).toBeInTheDocument();
+  });
+});
+
+describe("StudentsTab: adding students", () => {
+  it("Send is disabled with no text; the emails are split on commas, spaces and newlines", async () => {
+    render(<StudentsTab cohort={cohort} />);
+    expect(screen.getByTestId("button-send-invites")).toBeDisabled();
+    await userEvent.type(screen.getByTestId("input-invite-emails"), "a@example.edu, b@example.edu{enter}c@example.edu   d@example.edu");
+    await userEvent.click(screen.getByTestId("button-send-invites"));
+    expect(addMutate).toHaveBeenCalledWith({ id: 7, data: { emails: ["a@example.edu", "b@example.edu", "c@example.edu", "d@example.edu"] } }, expect.anything());
+  });
+  it("shows the summary sentence the server's counts produce, and clears the box", async () => {
+    addMutate.mockImplementation((_v, { onSuccess }) => onSuccess({ added: 3, invalid: ["nope"], alreadyInClass: 1, sent: 3, failed: 0, limited: false }));
+    render(<StudentsTab cohort={cohort} />);
+    await userEvent.type(screen.getByTestId("input-invite-emails"), "a@example.edu b@example.edu c@example.edu");
+    await userEvent.click(screen.getByTestId("button-send-invites"));
+    expect(screen.getByTestId("text-invite-summary")).toHaveTextContent("3 added, 3 sent, 1 already in the class, 1 not valid: nope");
+    expect(screen.getByTestId("input-invite-emails")).toHaveValue("");
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: ["members", 7] });
+  });
+  it("names failures, and says what the daily limit did when it was reached", async () => {
+    addMutate.mockImplementation((_v, { onSuccess }) => onSuccess({ added: 5, invalid: [], alreadyInClass: 0, sent: 2, failed: 1, limited: true }));
+    render(<StudentsTab cohort={cohort} />);
+    await userEvent.type(screen.getByTestId("input-invite-emails"), "a@example.edu");
+    await userEvent.click(screen.getByTestId("button-send-invites"));
+    const summary = screen.getByTestId("text-invite-summary");
+    expect(summary).toHaveTextContent("5 added, 2 sent, 1 could not be sent");
+    expect(summary).toHaveTextContent("Daily invitation limit reached. The rest are saved as Not sent.");
+  });
+  it("more than 200 addresses is refused in the page with the server's own sentence, without a call", async () => {
+    render(<StudentsTab cohort={cohort} />);
+    const many = Array.from({ length: 201 }, (_, i) => `s${i}@example.edu`).join(" ");
+    await userEvent.click(screen.getByTestId("input-invite-emails"));
+    await userEvent.paste(many);
+    await userEvent.click(screen.getByTestId("button-send-invites"));
+    expect(addMutate).not.toHaveBeenCalled();
+    expect(screen.getByTestId("alert-students-error")).toHaveTextContent("At most 200 addresses at a time.");
+  });
+  it("a server error shows its sentence in alert-students-error, never a raw message", async () => {
+    addMutate.mockImplementation((_v, { onError }) => onError(Object.assign(new Error("HTTP 500 Internal Server Error"), { status: 500, data: { error: "Could not add the invitations." } })));
+    render(<StudentsTab cohort={cohort} />);
+    await userEvent.type(screen.getByTestId("input-invite-emails"), "a@example.edu");
+    await userEvent.click(screen.getByTestId("button-send-invites"));
+    const alert = screen.getByTestId("alert-students-error");
+    expect(alert).toHaveTextContent("Could not add the invitations.");
+    expect(alert.textContent).not.toMatch(/HTTP/);
+  });
+});
+```
+`PrepareForClass.test.tsx` (`PrepareForClass({ cohort })`, cohort carries `id`, `linkUrl`, `linkOn`; hooks `useSetCohortLink()` (`mutate({ id, data: { on } }, ...)`) and `useReplaceCohortLink()` (`mutate({ id }, ...)`)):
+```tsx
+import { describe, it, expect, vi, beforeEach } from "vitest";
+import { render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+
+const invalidate = vi.fn(); const setLink = vi.fn(); const replaceLink = vi.fn();
+vi.mock("@tanstack/react-query", () => ({ useQueryClient: () => ({ invalidateQueries: invalidate }) }));
+vi.mock("@workspace/api-client-react", () => ({
+  useSetCohortLink: () => ({ mutate: setLink, isPending: false }),
+  useReplaceCohortLink: () => ({ mutate: replaceLink, isPending: false }),
+  getListCohortsQueryKey: () => ["cohorts"],
+}));
+import { PrepareForClass } from "@/pages/instructor/PrepareForClass";
+
+const URL1 = "https://app.example.test/join/AbCdEfGhIjKlMnOpQrStUv";
+const cohort = (o: object = {}) => ({ id: 7, name: "Logistics 101", linkUrl: URL1, linkOn: true, ...o }) as never;
+beforeEach(() => vi.clearAllMocks());
+
+describe("PrepareForClass", () => {
+  it("lists the four preparation steps in order", () => {
+    render(<PrepareForClass cohort={cohort()} />);
+    const items = screen.getByTestId("prepare-steps").querySelectorAll("li");
+    expect([...items].map((li) => li.textContent)).toEqual([
+      "Create your cohort",
+      "Share the class link or send invitations",
+      "Check the Students tab",
+      "Turn off the labs you are not teaching",
+    ]);
+  });
+  it("shows the class link in a read-only field", () => {
+    render(<PrepareForClass cohort={cohort()} />);
+    const input = screen.getByTestId("input-class-link");
+    expect(input).toHaveValue(URL1);
+    expect(input).toHaveAttribute("readonly");
+  });
+  it("Copy writes the link to the clipboard and says so", async () => {
+    const user = userEvent.setup();
+    const spy = vi.spyOn(navigator.clipboard, "writeText");
+    render(<PrepareForClass cohort={cohort()} />);
+    await user.click(screen.getByTestId("button-copy-link"));
+    expect(spy).toHaveBeenCalledWith(URL1);
+    expect(screen.getByTestId("text-copied")).toHaveTextContent("Copied");
+  });
+  it("Replace asks first, says the old link stops working, and only then replaces", async () => {
+    render(<PrepareForClass cohort={cohort()} />);
+    await userEvent.click(screen.getByTestId("button-replace-link"));
+    expect(screen.getByTestId("text-replace-warning")).toHaveTextContent("The old link stops working immediately.");
+    expect(replaceLink).not.toHaveBeenCalled();
+    await userEvent.click(screen.getByTestId("button-cancel-replace-link"));
+    expect(replaceLink).not.toHaveBeenCalled();
+    expect(screen.queryByTestId("text-replace-warning")).toBeNull();
+    await userEvent.click(screen.getByTestId("button-replace-link"));
+    await userEvent.click(screen.getByTestId("button-confirm-replace-link"));
+    expect(replaceLink).toHaveBeenCalledWith({ id: 7 }, expect.anything());
+  });
+  it("the On/Off switch reflects linkOn and sends the opposite", async () => {
+    render(<PrepareForClass cohort={cohort()} />);
+    const sw = screen.getByTestId("switch-link-on");
+    expect(sw).toHaveAttribute("role", "switch");
+    expect(sw).toHaveAttribute("aria-checked", "true");
+    await userEvent.click(sw);
+    expect(setLink).toHaveBeenCalledWith({ id: 7, data: { on: false } }, expect.anything());
+  });
+  it("when the link is off it says students cannot join with it", () => {
+    render(<PrepareForClass cohort={cohort({ linkOn: false })} />);
+    expect(screen.getByTestId("switch-link-on")).toHaveAttribute("aria-checked", "false");
+    expect(screen.getByTestId("text-link-off")).toHaveTextContent("The class link is off. Students cannot join with it.");
+  });
+  it("a successful change refreshes the cohort list; a failure shows its sentence", async () => {
+    setLink.mockImplementationOnce((_v, { onSuccess }) => onSuccess({}));
+    render(<PrepareForClass cohort={cohort()} />);
+    await userEvent.click(screen.getByTestId("switch-link-on"));
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: ["cohorts"] });
+    setLink.mockImplementationOnce((_v, { onError }) => onError(Object.assign(new Error("x"), { status: 500, data: { error: "Could not save the link." } })));
+    await userEvent.click(screen.getByTestId("switch-link-on"));
+    expect(screen.getByTestId("alert-link-error")).toHaveTextContent("Could not save the link.");
+  });
+});
+```
+`SignIn.test.tsx` additions (the IPD1.7 `@workspace/api-client-react` mock's `useConfirmRegistration` now spreads a `confirmState` variable, default `{ isPending: false, isError: false }`, reset in `beforeEach`; `window.history.replaceState(null, "", "/")` in `beforeEach` so a previous case's query string cannot leak):
+```tsx
+describe("SignIn: class link and invite hand-offs (IPD1.10)", () => {
+  async function fillAndRegister() {
+    await userEvent.type(screen.getByTestId("input-email"), "student@example.edu");
+    await userEvent.type(screen.getByTestId("input-password"), "correcthorse");
+    await userEvent.click(screen.getByTestId("checkbox-accept-terms"));
+    await userEvent.click(screen.getByTestId("button-register"));
+  }
+  it("with ?join=abc the register body carries joinLinkCode and the cohort notice is shown", async () => {
+    window.history.replaceState(null, "", "/register?join=abc");
+    render(<SignIn initialMode="register" />);
+    expect(screen.getByTestId("privacy-notice-cohort")).toBeInTheDocument();
+    await fillAndRegister();
+    expect(mockRegisterMutate).toHaveBeenCalledWith({ data: { email: "student@example.edu", password: "correcthorse", acceptTerms: true, joinLinkCode: "abc" } }, expect.anything());
+  });
+  it("without ?join the body has no joinLinkCode and there is no cohort notice", async () => {
+    render(<SignIn initialMode="register" />);
+    expect(screen.queryByTestId("privacy-notice-cohort")).toBeNull();
+    await fillAndRegister();
+    const body = mockRegisterMutate.mock.calls[0]![0].data;
+    expect(body).toEqual({ email: "student@example.edu", password: "correcthorse", acceptTerms: true });
+    expect("joinLinkCode" in body).toBe(false);
+  });
+  it.each(["/join/abc", "/invite"])("a successful LOGIN with ?next=%s navigates there", async (next) => {
+    window.history.replaceState(null, "", `/login?next=${next}`);
+    mockLoginMutate.mockImplementation((_b, { onSuccess }) => onSuccess({ user: { id: "u1", email: "s@example.edu", role: "student" } }));
+    render(<SignIn initialMode="login" />);
+    await userEvent.type(screen.getByTestId("input-email"), "s@example.edu");
+    await userEvent.type(screen.getByTestId("input-password"), "correcthorse");
+    await userEvent.click(screen.getByTestId("checkbox-accept-terms"));
+    await userEvent.click(screen.getByTestId("button-login"));
+    expect(mockNavigate).toHaveBeenCalledWith(next, { replace: true });
+  });
+  it.each(["https://evil.example", "//evil.example", "/admin", "/join/a/../../admin", "/join/", "/invite/extra", "javascript:alert(1)"])("a ?next=%s is ignored: login goes to /", async (next) => {
+    window.history.replaceState(null, "", `/login?next=${encodeURIComponent(next)}`);
+    mockLoginMutate.mockImplementation((_b, { onSuccess }) => onSuccess({ user: { id: "u1", email: "s@example.edu", role: "student" } }));
+    render(<SignIn initialMode="login" />);
+    await userEvent.type(screen.getByTestId("input-email"), "s@example.edu");
+    await userEvent.type(screen.getByTestId("input-password"), "correcthorse");
+    await userEvent.click(screen.getByTestId("checkbox-accept-terms"));
+    await userEvent.click(screen.getByTestId("button-login"));
+    expect(mockNavigate).toHaveBeenCalledWith("/", { replace: true });
+  });
+  it("a confirm answered 409 join_unavailable says the link is gone and that no account was made", async () => {
+    window.history.replaceState(null, "", "/register?join=abc");
+    mockRegisterMutate.mockImplementation((_b, { onSuccess }) => onSuccess({ pending: true }));
+    confirmState = { isPending: false, isError: true, error: Object.assign(new Error("HTTP 409"), { status: 409, data: { error: "join_unavailable" } }) };
+    render(<SignIn initialMode="register" />);
+    await fillAndRegister();
+    const alert = await screen.findByTestId("alert-code-error");
+    expect(alert).toHaveTextContent("This class link is no longer available, so your account was not created. Ask your instructor for a new link.");
+    expect(alert.textContent).not.toMatch(/join_unavailable|HTTP/);
+  });
+});
+```
+`App.test.tsx` additions (stubs next to the others: `vi.mock("@/pages/auth/JoinPage", () => ({ JoinPage: ({ code }: { code: string }) => <div>JoinPage:{code}</div> }));` and `vi.mock("@/pages/auth/InvitePage", () => ({ InvitePage: () => <div>InvitePage</div> }));`):
+```tsx
+describe("Gate routing: /join/:code and /invite are reachable signed in AND signed out (IPD1.10)", () => {
+  it.each([[null], [{ email: "s@example.edu", role: "student" }]])("/join/abc renders the join page with its code, with no redirect (user %j)", (user) => {
+    const { history } = renderAt("/join/abc", user);
+    expect(screen.getByText("JoinPage:abc")).toBeInTheDocument();
+    expect(screen.queryByText("SignInPage:login")).not.toBeInTheDocument();
+    expect(history).not.toContain("/login");
+  });
+  it.each([[null], [{ email: "s@example.edu", role: "student" }]])("/invite renders the invite page with no redirect (user %j)", (user) => {
+    const { history } = renderAt("/invite", user);
+    expect(screen.getByText("InvitePage")).toBeInTheDocument();
+    expect(history).not.toContain("/login");
+  });
+});
+```
+Components: `PrivacyNoticeNote.tsx` exports `COHORT_PRIVACY_NOTICE` (placeholder copy pending the owner's Privacy Notice update, spec §15 and Open Question 2; the line above the constant carries the exact marker comment `// PLACEHOLDER-COPY: owner supplies the final text before the PR merge (IPD1.16 Step 10)`, which IPD1.16 greps for and refuses to merge over: "Your instructor sees counts of how many students in the class were active, solved a lab or got stuck. Groups as small as 2 can be identifiable. Your instructor cannot see your name next to any of it, and cannot read your messages.") and a `PrivacyNoticeNote` component rendering it in `privacy-notice-cohort` with a plain `<a target="_blank" rel="noopener noreferrer" data-testid="link-privacy-notice">` to `/privacy` (the same new-tab pattern as `TermsConsent`). `JoinPage({ code })` testids: `text-join-class`, `text-join-instructor`, `text-join-domain`, `join-inactive`, `button-join-class`, `alert-join-error`, `link-join-login`, `link-join-register`. `InvitePage()` testids: `invite-inactive`, `text-invite-class`, `invite-wrong-email`, `button-accept-invite`, `input-invite-email`, `input-invite-password`, `button-create-invite-account`, `alert-invite-error`, `link-invite-login` (it writes the token to `sessionStorage` on click, then goes to `/login?next=/invite`); both reuse `TermsConsent` (`checkbox-accept-terms`) and `PrivacyNoticeNote`. StudentsTab also exposes `text-no-members` and `alert-students-error`; PrepareForClass also exposes `prepare-steps`, `text-copied`, `text-replace-warning`, `button-confirm-replace-link`, `button-cancel-replace-link`, `text-link-off`, `alert-link-error`. `JoinPage.tsx`, `InvitePage.tsx` per the tests, using `useGetCurrentAuthUser` for the session, `useGetJoinLinkInfo(code)` (a 404 is the inactive state, not an error toast), `describeWriteError` for any other failure. `InvitePage` stores the token in `sessionStorage` key `nos_invite_token` before the login detour and reads it back when the fragment is empty. `SignIn.tsx` (the confirm error mapping also turns `data.error === "join_unavailable"` into "This class link is no longer available, so your account was not created. Ask your instructor for a new link.", shown by `CodeStep` in `alert-code-error`): read `new URLSearchParams(window.location.search)` once for `join` and `next`; `next` is honoured only when it matches `/^\/(join\/[A-Za-z0-9_-]+|invite)$/`; the register body adds `joinLinkCode` only when `join` is present; the notice shows when `join` is present. Testids the components MUST expose (IPD1.14's Playwright spec drives them): PrepareForClass `input-class-link` (read-only input holding `linkUrl`), `button-copy-link`, `button-replace-link`, `switch-link-on` (role switch); StudentsTab `input-invite-emails` (textarea), `button-send-invites`, `text-invite-summary`, per row `member-row-<id>`, `member-status-<id>`, `button-resend-<id>`, `button-cancel-<id>`, `button-remove-<id>`. `App.tsx`: `<Route path="/join/:code">` and `<Route path="/invite">`, both rendering their page whatever `user` is (the page owns the signed-out branch). `PrepareForClass.tsx` and `StudentsTab.tsx` per the tests; `InstructorPanel.tsx`: `ThisWeek` renders `<PrepareForClass cohort={cohort} />` above the joined line, and `TABS` gains `["students", "Students", StudentsTab]`.
 
 - [ ] **Step 7: Run, sweep, gate, changelog, commit**
 
@@ -5212,7 +6305,227 @@ export const lockReason = (c: Chapter, labsOff: readonly string[] = []): "site" 
   c.locked === true ? "site" : labsOff.includes(c.modelId) ? "instructor" : null;
 export const LOCK_COPY = { site: "This chapter is locked.", instructor: "Your instructor has turned this lab off" } as const;
 ```
-Tests (write first): `chapterLock.test.ts` (site lock wins and reads "site"; instructor-off reads "instructor"; neither is null; `labsOff` defaults to `[]`); `Landing.lockedRendering.test.tsx` addition (render `<Landing labsOff={["fixture-open-model"]} />` against the file's existing mocked chapters: the open fixture's card gets `data-locked="true"`, a `Locked` chip, is NOT a link, its `title` is "Your instructor has turned this lab off", and its Recent-Solves row is inert with the same title; the file's other cases are unchanged); `App.test.tsx` addition (a chapter route for a model in `user.labsOff` redirects to `/` exactly like a locked chapter; one not in it renders the Workspace stub); `ModelsTab.test.tsx` (one switch per non-hidden, non-site-locked chapter, checked when on; flipping one calls `setModels.mutate({ id: 7, data: { modelsOff: [...] } }, ...)` with the full new array; a lab already off shows unchecked; copy "Saved scenarios are untouched. New labs start on."); `CohortPrivacyBanner.test.tsx` (shows `COHORT_PRIVACY_NOTICE` once per cohort id, remembered in `localStorage` key `nos_cohort_notice_<id>`; dismiss writes it; with a throwing `localStorage` it shows every time and never throws; renders nothing for a user with `cohort: null`). Implementation: `Landing` takes `labsOff?: string[]` (default `[]`) and replaces its two `c.locked === true` / `chapterForModelId(...)?.locked === true` tests with `isChapterLocked(...)`, using `LOCK_COPY[lockReason(...)]` for the `title`; `App.tsx` passes `labsOff={user.labsOff ?? []}` to `<Landing />` and uses `isChapterLocked(c, user?.labsOff ?? [])` in the chapter `Route` (a locked chapter's route STAYS registered, per the file's own rule). `ModelsTab.tsx` lists `CHAPTERS.filter((c) => !c.hiddenFromLanding && !c.locked)` with a `Switch` (`@/components/ui/switch`) per lab, `data-testid={`lab-switch-${c.modelId}`}`; `InstructorPanel.TABS` gains `["models", "Models", ModelsTab]`. `CohortPrivacyBanner.tsx` uses `useGetCurrentAuthUser()` and is rendered once at the top of `WatBotPanel.tsx`'s body; add `useGetCurrentAuthUser: () => ({ data: { user: null } })` to the `@workspace/api-client-react` mock in `WatBotPanel`'s existing test file(s) if a failure names it (`rg -l "WatBotPanel" artifacts/studio/src/__tests__`).
+Tests (write first). **`ModelsTab` and `CohortPrivacyBanner` stay behaviour-specified; the tests below are written out in full and pin them completely.**
+
+`chapterLock.test.ts`:
+```ts
+import { describe, it, expect } from "vitest";
+import type { Chapter } from "@/lib/chapters";
+import { isChapterLocked, lockReason, LOCK_COPY } from "@/lib/chapterLock";
+
+// `as unknown as Chapter`: the fixtures sit OUTSIDE the closed StudioModelType union on purpose (see Landing.lockedRendering.test.tsx).
+const open = { path: "/c-open", modelId: "fixture-open-model" } as unknown as Chapter;
+const site = { path: "/c-site", modelId: "fixture-site-model", locked: true } as unknown as Chapter;
+
+describe("chapterLock", () => {
+  it("an unlocked chapter with no class locks is open", () => {
+    expect(isChapterLocked(open)).toBe(false);
+    expect(lockReason(open)).toBeNull();
+  });
+  it("labsOff defaults to [] (a caller with no class)", () => {
+    expect(isChapterLocked(open, undefined)).toBe(false);
+    expect(lockReason(open, undefined)).toBeNull();
+  });
+  it("a lab the instructor turned off is locked, with the instructor reason", () => {
+    expect(isChapterLocked(open, ["fixture-open-model"])).toBe(true);
+    expect(lockReason(open, ["fixture-open-model"])).toBe("instructor");
+  });
+  it("another lab in labsOff does not lock this one", () => {
+    expect(isChapterLocked(open, ["some-other-model"])).toBe(false);
+  });
+  it("the site lock wins, and reads 'site' even when the instructor also turned the lab off", () => {
+    expect(isChapterLocked(site)).toBe(true);
+    expect(lockReason(site)).toBe("site");
+    expect(lockReason(site, ["fixture-site-model"])).toBe("site");
+  });
+  it("the two copies are the contract strings", () => {
+    expect(LOCK_COPY).toEqual({ site: "This chapter is locked.", instructor: "Your instructor has turned this lab off" });
+  });
+});
+```
+`Landing.lockedRendering.test.tsx` addition (change the file's `renderLanding()` to `renderLanding(props: { labsOff?: string[] } = {})` rendering `<Landing {...props} />`, then append):
+```tsx
+describe("Landing: a lab the instructor turned off (labsOff)", () => {
+  const OFF = "Your instructor has turned this lab off";
+  const offProps = { labsOff: [OPEN_CHAPTER.modelId] };
+
+  it("the card renders but is inert, greyed and labelled Locked, with the instructor copy as its title", () => {
+    renderLanding(offProps);
+    expect(screen.getByText(/Fixture Open Lab/)).toBeInTheDocument();
+    expect(screen.queryByTestId(`link-${OPEN_CHAPTER.path}`)).not.toBeInTheDocument();
+    expect(screen.getByTestId(`locked-${OPEN_CHAPTER.path}`)).toHaveAttribute("title", OFF);
+    expect(screen.getByTestId(`landing-card-${OPEN_CHAPTER.modelId}`)).toHaveAttribute("data-locked", "true");
+    expect(screen.getByTestId(`landing-card-locked-${OPEN_CHAPTER.modelId}`)).toHaveTextContent("Locked");
+  });
+  it("a Recent-Solves row for that lab is inert with the same title (the lock holds on both entry points)", () => {
+    mockUseGetSolveHistory.mockReturnValue({ data: [historyRow(30, 9, OPEN_CHAPTER.modelId, "Open Base")] });
+    renderLanding(offProps);
+    expect(screen.getByText("Open Base")).toBeInTheDocument();
+    expect(screen.queryByTestId("link-solve-history-30")).not.toBeInTheDocument();
+    expect(screen.getByTestId("locked-solve-history-30")).toHaveAttribute("title", OFF);
+  });
+  it("the site-locked chapter keeps its own lock copy, not the instructor's", () => {
+    renderLanding(offProps);
+    expect(screen.getByTestId(`locked-${LOCKED_CHAPTER.path}`)).not.toHaveAttribute("title", OFF);
+  });
+  it("with no labsOff (or an unrelated id) the open chapter is untouched", () => {
+    renderLanding({ labsOff: ["some-other-model"] });
+    expect(screen.getByTestId(`link-${OPEN_CHAPTER.path}`)).toHaveAttribute("href", OPEN_CHAPTER.path);
+    expect(screen.getByTestId(`landing-card-${OPEN_CHAPTER.modelId}`)).not.toHaveAttribute("data-locked");
+  });
+});
+```
+`App.test.tsx` addition (the file's `renderAt` user type already carries `role?: string` from IPD1.9; add `labsOff?: string[]`; the real `CHAPTERS` are used, `/chapter-3` is `p-median-us` and `/chapter-4` is `max-coverage-us`):
+```tsx
+describe("Gate routing: a lab the instructor turned off (IPD1.11)", () => {
+  it("sends a student home from the chapter route, like a site-locked chapter", () => {
+    const { history } = renderAt("/chapter-3", { email: "s@example.edu", role: "student", labsOff: ["p-median-us"] });
+    expect(screen.getByText("LandingPage")).toBeInTheDocument();
+    expect(screen.queryByText("WorkspacePage")).not.toBeInTheDocument();
+    expect(history.at(-1)).toBe("/");
+  });
+  it("another lab in labsOff does not affect this chapter", () => {
+    renderAt("/chapter-3", { email: "s@example.edu", role: "student", labsOff: ["max-coverage-us"] });
+    expect(screen.getByText("WorkspacePage")).toBeInTheDocument();
+  });
+  it("a user with no labsOff field at all (an older payload) still reaches the chapter", () => {
+    renderAt("/chapter-3", { email: "s@example.edu", role: "student" });
+    expect(screen.getByText("WorkspacePage")).toBeInTheDocument();
+  });
+  it("a signed-out visitor still goes to /login first (the lock never reveals that the route exists)", () => {
+    renderAt("/chapter-3", null);
+    expect(screen.getByText("SignInPage:login")).toBeInTheDocument();
+  });
+});
+```
+(The file's Landing stub receives the props; extend it to `Landing: ({ labsOff }: { labsOff?: string[] }) => <div data-testid="landing-stub" data-labs-off={(labsOff ?? []).join(",")}>LandingPage</div>` and add one case: `renderAt("/", { email: "s@example.edu", role: "student", labsOff: ["p-median-us"] })` gives `data-labs-off="p-median-us"`.)
+
+`ModelsTab.test.tsx` (`ModelsTab({ cohort })`; the cohort carries `id` and `modelsOff`; hook `useSetCohortModels()` called as `mutate({ id, data: { modelsOff } }, ...)`):
+```tsx
+import { describe, it, expect, vi, beforeEach } from "vitest";
+import { render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import type { Chapter } from "@/lib/chapters";
+
+const { CH } = vi.hoisted(() => ({
+  CH: [
+    { path: "/c-a", modelId: "fixture-a", chapter: "Chapter 90", title: "Lab A" },
+    { path: "/c-b", modelId: "fixture-b", chapter: "Chapter 91", title: "Lab B" },
+    { path: "/c-h", modelId: "fixture-hidden", chapter: "Chapter 92", title: "Hidden Lab", hiddenFromLanding: true },
+    { path: "/c-s", modelId: "fixture-site", chapter: "Chapter 93", title: "Site Locked Lab", locked: true },
+  ] as unknown as Chapter[],
+}));
+vi.mock("@/lib/chapters", () => ({ CHAPTERS: CH }));
+const invalidate = vi.fn(); const setModels = vi.fn();
+vi.mock("@tanstack/react-query", () => ({ useQueryClient: () => ({ invalidateQueries: invalidate }) }));
+vi.mock("@workspace/api-client-react", () => ({
+  useSetCohortModels: () => ({ mutate: setModels, isPending: false }),
+  getListCohortsQueryKey: () => ["cohorts"],
+}));
+import { ModelsTab } from "@/pages/instructor/ModelsTab";
+
+const cohort = (modelsOff: string[] = []) => ({ id: 7, name: "Logistics 101", modelsOff }) as never;
+beforeEach(() => vi.clearAllMocks());
+
+describe("ModelsTab", () => {
+  it("one switch per lab the instructor can control: hidden and site-locked chapters are not offered", () => {
+    render(<ModelsTab cohort={cohort()} />);
+    expect(screen.getByTestId("lab-switch-fixture-a")).toBeInTheDocument();
+    expect(screen.getByTestId("lab-switch-fixture-b")).toBeInTheDocument();
+    expect(screen.queryByTestId("lab-switch-fixture-hidden")).toBeNull();
+    expect(screen.queryByTestId("lab-switch-fixture-site")).toBeNull();
+  });
+  it("a lab is ON (checked) unless it is in modelsOff, so a new lab starts on", () => {
+    render(<ModelsTab cohort={cohort(["fixture-b"])} />);
+    expect(screen.getByTestId("lab-switch-fixture-a")).toHaveAttribute("aria-checked", "true");
+    expect(screen.getByTestId("lab-switch-fixture-b")).toHaveAttribute("aria-checked", "false");
+  });
+  it("turning a lab off sends the FULL new array", async () => {
+    render(<ModelsTab cohort={cohort()} />);
+    await userEvent.click(screen.getByTestId("lab-switch-fixture-a"));
+    expect(setModels).toHaveBeenCalledWith({ id: 7, data: { modelsOff: ["fixture-a"] } }, expect.anything());
+  });
+  it("turning a second lab off keeps the first; turning one back on removes only it", async () => {
+    const { unmount } = render(<ModelsTab cohort={cohort(["fixture-b"])} />);
+    await userEvent.click(screen.getByTestId("lab-switch-fixture-a"));
+    expect(setModels).toHaveBeenLastCalledWith({ id: 7, data: { modelsOff: ["fixture-b", "fixture-a"] } }, expect.anything());
+    unmount();
+    render(<ModelsTab cohort={cohort(["fixture-b", "fixture-a"])} />);
+    await userEvent.click(screen.getByTestId("lab-switch-fixture-b"));
+    expect(setModels).toHaveBeenLastCalledWith({ id: 7, data: { modelsOff: ["fixture-a"] } }, expect.anything());
+  });
+  it("says saved scenarios are untouched and new labs start on", () => {
+    render(<ModelsTab cohort={cohort()} />);
+    expect(screen.getByTestId("text-models-note")).toHaveTextContent("Saved scenarios are untouched. New labs start on.");
+  });
+  it("a successful save refreshes the cohort list; a failure shows its sentence, never a raw message", async () => {
+    setModels.mockImplementationOnce((_v, { onSuccess }) => onSuccess({}));
+    render(<ModelsTab cohort={cohort()} />);
+    await userEvent.click(screen.getByTestId("lab-switch-fixture-a"));
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: ["cohorts"] });
+    setModels.mockImplementationOnce((_v, { onError }) => onError(Object.assign(new Error("HTTP 422 Unprocessable Entity"), { status: 422, data: { error: "Unknown lab: fixture-a." } })));
+    await userEvent.click(screen.getByTestId("lab-switch-fixture-a"));
+    const alert = screen.getByTestId("alert-models-error");
+    expect(alert).toHaveTextContent("Unknown lab: fixture-a.");
+    expect(alert.textContent).not.toMatch(/HTTP/);
+  });
+});
+```
+`CohortPrivacyBanner.test.tsx` (`CohortPrivacyBanner()` takes no props; it reads `useGetCurrentAuthUser().data.user.cohort`, remembers a dismissal under `localStorage["nos_cohort_notice_<cohortId>"]`, and renders `PrivacyNoticeNote` in `cohort-privacy-banner` with a `button-dismiss-cohort-notice`):
+```tsx
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+
+let me: { data?: { user: unknown } };
+vi.mock("@workspace/api-client-react", () => ({ useGetCurrentAuthUser: () => me }));
+import { CohortPrivacyBanner } from "@/components/workspace/watbot/CohortPrivacyBanner";
+import { COHORT_PRIVACY_NOTICE } from "@/components/PrivacyNoticeNote";
+
+const member = (cohortId: number) => ({ data: { user: { id: "u1", email: "s@example.edu", role: "student", labsOff: [], cohort: { id: cohortId, name: "Logistics 101" } } } });
+beforeEach(() => { localStorage.clear(); me = member(4); });
+afterEach(() => vi.restoreAllMocks());
+
+describe("CohortPrivacyBanner", () => {
+  it("renders nothing for a user with no cohort, and for a signed-out visitor", () => {
+    me = { data: { user: { id: "u1", email: "s@example.edu", role: "student", labsOff: [], cohort: null } } };
+    const { unmount } = render(<CohortPrivacyBanner />);
+    expect(screen.queryByTestId("cohort-privacy-banner")).toBeNull();
+    unmount();
+    me = { data: { user: null } };
+    render(<CohortPrivacyBanner />);
+    expect(screen.queryByTestId("cohort-privacy-banner")).toBeNull();
+  });
+  it("shows the notice to a class member on first open", () => {
+    render(<CohortPrivacyBanner />);
+    expect(screen.getByTestId("cohort-privacy-banner")).toHaveTextContent(COHORT_PRIVACY_NOTICE);
+  });
+  it("Dismiss hides it and remembers it for THIS cohort only", async () => {
+    const { unmount } = render(<CohortPrivacyBanner />);
+    await userEvent.click(screen.getByTestId("button-dismiss-cohort-notice"));
+    expect(screen.queryByTestId("cohort-privacy-banner")).toBeNull();
+    expect(localStorage.getItem("nos_cohort_notice_4")).not.toBeNull();
+    unmount();
+    const reopened = render(<CohortPrivacyBanner />);                 // reopened: remembered
+    expect(screen.queryByTestId("cohort-privacy-banner")).toBeNull();
+    reopened.unmount();
+    me = member(5);                                                   // a different cohort: shown again
+    render(<CohortPrivacyBanner />);
+    expect(screen.getByTestId("cohort-privacy-banner")).toBeInTheDocument();
+  });
+  it("with storage that throws it shows every time, never throws, and still hides after Dismiss in this session", async () => {
+    vi.spyOn(Storage.prototype, "getItem").mockImplementation(() => { throw new Error("denied"); });
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => { throw new Error("denied"); });
+    const { unmount } = render(<CohortPrivacyBanner />);
+    expect(screen.getByTestId("cohort-privacy-banner")).toBeInTheDocument();
+    await userEvent.click(screen.getByTestId("button-dismiss-cohort-notice"));
+    expect(screen.queryByTestId("cohort-privacy-banner")).toBeNull();
+    unmount();
+    render(<CohortPrivacyBanner />);                                  // a new open: shown again (it never fails closed)
+    expect(screen.getByTestId("cohort-privacy-banner")).toBeInTheDocument();
+  });
+});
+``` Implementation: `Landing` takes `labsOff?: string[]` (default `[]`) and replaces its two `c.locked === true` / `chapterForModelId(...)?.locked === true` tests with `isChapterLocked(...)`, using `LOCK_COPY[lockReason(...)]` for the `title`; `App.tsx` passes `labsOff={user.labsOff ?? []}` to `<Landing />` and uses `isChapterLocked(c, user?.labsOff ?? [])` in the chapter `Route` (a locked chapter's route STAYS registered, per the file's own rule). `ModelsTab.tsx` lists `CHAPTERS.filter((c) => !c.hiddenFromLanding && !c.locked)` with a `Switch` (`@/components/ui/switch`) per lab, `data-testid={`lab-switch-${c.modelId}`}`, a `text-models-note` paragraph ("Saved scenarios are untouched. New labs start on."), `alert-models-error` for a failed save (`describeWriteError`), and a successful save invalidates `getListCohortsQueryKey()`; `InstructorPanel.TABS` gains `["models", "Models", ModelsTab]`. `CohortPrivacyBanner.tsx` uses `useGetCurrentAuthUser()`, renders `PrivacyNoticeNote` inside `cohort-privacy-banner` with `button-dismiss-cohort-notice`, wraps every `localStorage` call in try/catch (a throw means "not remembered", held in component state for the session), and is rendered once at the top of `WatBotPanel.tsx`'s body; add `useGetCurrentAuthUser: () => ({ data: { user: null } })` to the `@workspace/api-client-react` mock in `WatBotPanel`'s existing test file(s) if a failure names it (`rg -l "WatBotPanel" artifacts/studio/src/__tests__`).
 
 - [ ] **Step 6: Sweep, gate, changelog, commit**
 
@@ -5450,12 +6763,12 @@ describe("ActivityCard", () => {
 - Test: `artifacts/api-server/src/__tests__/{cohortExpiry,nightlyJob}.test.ts` (real Postgres, two real connections), studio `ExpiryBanner.test.tsx`
 
 **Interfaces:**
-- Produces (`services/cohortExpiry.ts`): `WARN_AFTER_DAYS = 83`, `DELETE_AFTER_DAYS = 90`, `WARN_LEAD_DAYS = 7`; `cohortActivityTimes(ids?: number[]): Promise<Map<number, Date>>`; `deletesOnFor(activity: Date, warnedAt: Date | null): Date | null`; `runExpiry(now?: Date): Promise<{ warned: number; deleted: number; failed: number }>`; `deleteOldEmailCodes(now?: Date): Promise<number>`.
+- Produces (`services/cohortExpiry.ts`): `WARN_AFTER_DAYS = 83`, `DELETE_AFTER_DAYS = 90`, `WARN_LEAD_DAYS = 7`; `cohortActivityTimes(ids?: number[], conn?: Pick<typeof db, "execute">): Promise<Map<number, Date>>` (`conn` defaults to the pool and is the delete transaction's own handle there); `deleteIfStillExpired(cohortId: number, now?: Date): Promise<boolean>`; `deletesOnFor(activity: Date, warnedAt: Date | null): Date | null`; `runExpiry(now?: Date): Promise<{ warned: number; deleted: number; failed: number }>`; `deleteOldEmailCodes(now?: Date): Promise<number>`.
 - Produces (`jobs/nightly.ts`): `NIGHTLY_LOCK_KEY = 7_204_003`, `chicagoParts(now): { date: string; hour: number }`, `nightlyTick(now?: Date): Promise<"skipped_early" | "already_ran" | "no_lock" | "ran">`, `startNightly()`, `stopNightly(): Promise<void>`, `setNightlyLockKeyForTests(k: number | null)`, `resetNightlyForTests()`.
 - Produces (`services/cohorts.ts`): `cohortView(c: Cohort): Promise<CohortJson>`, `cohortViews(rows: Cohort[]): Promise<CohortJson[]>` (both add `deletesOn: string | null`).
 - Produces (OpenAPI/hooks): `Cohort.deletesOn` (date-time, nullable), `useKeepCohort`.
 
-**Rules (spec §4.6, restated because every one is tested):** activity is the LATEST of `touched_at`, the newest `joined_at` among the cohort's member rows, and the newest student `watbot_messages.created_at` and `solve_jobs.queued_at` attributed to the cohort under the membership window; it is computed by one query and never stored. Warn when activity is at least 83 days old and `expiry_warned_at` is null or not newer than the activity; `expiry_warned_at` is set only after `sendEmail` succeeds. Delete when activity is at least 90 days old AND `expiry_warned_at` is newer than that activity AND `expiry_warned_at` is at least 7 days old. `deletesOn = greatest(expiry_warned_at + 7 days, activity + 90 days)` while a fresh warning exists, else null. Log `cohort_expired` with the cohort id only.
+**Rules (spec §4.6, restated because every one is tested):** activity is the LATEST of `touched_at`, the newest `joined_at` among the cohort's member rows, and the newest student `watbot_messages.created_at` and `solve_jobs.queued_at` attributed to the cohort under the membership window; it is computed by one query and never stored. Warn when activity is at least 83 days old and `expiry_warned_at` is null or not newer than the activity; `expiry_warned_at` is set only after `sendEmail` succeeds. Delete when activity is at least 90 days old AND `expiry_warned_at` is newer than that activity AND `expiry_warned_at` is at least 7 days old. `deletesOn = greatest(expiry_warned_at + 7 days, activity + 90 days)` while a fresh warning exists, else null. Log `cohort_expired` with the cohort id only. **Concurrency (spec §4.6):** the delete runs in ONE transaction that locks the cohort row `FOR UPDATE` and then its `cohort_members` rows `FOR UPDATE` (serialising instructor writes, joins, removals and re-joins), recomputes activity and re-reads `expiry_warned_at` on that same connection, and deletes only if all three conditions still hold. Documented ceiling: a student message or solve committed in the same instant touches neither table, so it is not blocked and is not guaranteed to save a cohort that has already had 90 idle days and a delivered 7-day warning; activity committed BEFORE the transaction starts always cancels the delete.
 
 - [ ] **Step 1: Failing expiry tests (real Postgres, injected `now`)**
 
@@ -5471,7 +6784,7 @@ import app from "../app.js";
 import { logger } from "../lib/logger.js";
 import { acct, cohortFor, cleanup } from "./fixtures/cohortFixtures.js";
 import { resetLoginRateLimiterForTests } from "../routes/auth.js";
-import { runExpiry, cohortActivityTimes, deleteOldEmailCodes } from "../services/cohortExpiry.js";
+import { runExpiry, cohortActivityTimes, deleteIfStillExpired, deleteOldEmailCodes } from "../services/cohortExpiry.js";
 
 const DAY = 86_400_000;
 beforeEach(() => { sendEmail.mockReset(); sendEmail.mockResolvedValue(undefined); resetLoginRateLimiterForTests(); });
@@ -5570,6 +6883,73 @@ describe("the deletion matrix (needs age >= 90 AND a fresher warning AND warning
     expect(JSON.stringify(entry)).toContain(String(id));
     expect(JSON.stringify(entry)).not.toMatch(/@|Expiring/);
     log.mockRestore();
+  });
+});
+
+describe("the delete transaction rechecks under locks (spec §4.6 concurrency)", () => {
+  async function eligible() {
+    const c = await agedCohort(100);
+    await db.update(cohortsTable).set({ expiryWarnedAt: daysAgo(10) }).where(eq(cohortsTable.id, c.id));
+    return c;
+  }
+  it("control: an unchanged eligible cohort IS deleted by deleteIfStillExpired (the cancel cases below are not vacuous)", async () => {
+    const { id } = await eligible();
+    expect(await deleteIfStillExpired(id)).toBe(true);
+    expect(await row(id)).toBeUndefined();
+  });
+  it("an instructor write committed before the transaction starts cancels it (the nightly run's candidate list was stale)", async () => {
+    const { id } = await eligible();
+    await db.update(cohortsTable).set({ touchedAt: new Date() }).where(eq(cohortsTable.id, id));
+    expect(await deleteIfStillExpired(id)).toBe(false);
+    expect(await row(id)).toBeDefined();
+  });
+  it("a student solve committed before the transaction starts cancels it (activity is recomputed ON the delete's own connection)", async () => {
+    const { id, code } = await eligible(); const s = await acct();
+    await request(app).post(`/api/join/${code}`).set("Cookie", s.cookie).send().expect(200);
+    await db.update(cohortsTable).set({ touchedAt: daysAgo(100) }).where(eq(cohortsTable.id, id));
+    await pool.query("update cohort_members set joined_at = $1 where cohort_id = $2", [daysAgo(100), id]);
+    await pool.query("insert into solve_jobs (user_id, model_id, status, inputs_hash) values ($1,'p-median-us','succeeded','h')", [s.id]); // queued_at = now
+    expect(await deleteIfStillExpired(id)).toBe(false);
+    expect(await row(id)).toBeDefined();
+  });
+  it("a re-join in flight (two real connections): the delete WAITS on the member row, then sees the new activity and keeps the cohort", async () => {
+    const { id, code } = await eligible(); const s = await acct();
+    await request(app).post(`/api/join/${code}`).set("Cookie", s.cookie).send().expect(200);
+    await db.update(cohortsTable).set({ touchedAt: daysAgo(100) }).where(eq(cohortsTable.id, id));
+    await pool.query("update cohort_members set joined_at = $1 where cohort_id = $2", [daysAgo(100), id]);
+    const joiner = await pool.connect();
+    try {
+      await joiner.query("BEGIN");
+      await joiner.query("UPDATE cohort_members SET joined_at = now() WHERE cohort_id = $1", [id]);   // row locked, uncommitted
+      let settled = false;
+      const del = deleteIfStillExpired(id).then((r) => { settled = true; return r; });
+      await new Promise((r) => setTimeout(r, 500));
+      expect(settled, "the delete must wait for the member row, not race past it").toBe(false);
+      await joiner.query("COMMIT");
+      expect(await del).toBe(false);
+    } finally {
+      await joiner.query("ROLLBACK").catch(() => undefined);
+      joiner.release();
+    }
+    expect(await row(id)).toBeDefined();
+  });
+  it("an instructor write in flight (two real connections): the delete WAITS on the cohort row, then sees the new touch and keeps the cohort", async () => {
+    const { id } = await eligible();
+    const writer = await pool.connect();
+    try {
+      await writer.query("BEGIN");
+      await writer.query("UPDATE cohorts SET touched_at = now() WHERE id = $1", [id]);                 // what withTouch does, uncommitted
+      let settled = false;
+      const del = deleteIfStillExpired(id).then((r) => { settled = true; return r; });
+      await new Promise((r) => setTimeout(r, 500));
+      expect(settled, "the delete must wait for the cohort row, not race past it").toBe(false);
+      await writer.query("COMMIT");
+      expect(await del).toBe(false);
+    } finally {
+      await writer.query("ROLLBACK").catch(() => undefined);
+      writer.release();
+    }
+    expect(await row(id)).toBeDefined();
   });
 });
 
@@ -5729,8 +7109,8 @@ export function expiryEmailHtml(p: { instructorName: string; cohortName: string;
 ```
 `services/cohortExpiry.ts`:
 ```ts
-import { and, eq, lt, sql } from "drizzle-orm";
-import { db, cohortsTable, usersTable, emailCodesTable } from "@workspace/db";
+import { eq, lt, sql } from "drizzle-orm";
+import { db, cohortsTable, cohortMembersTable, usersTable, emailCodesTable } from "@workspace/db";
 import { logger } from "../lib/logger.js";
 import { sendEmail } from "../lib/email.js";
 import { expiryEmailHtml, expiryEmailSubject } from "../lib/cohortEmail.js";
@@ -5740,8 +7120,8 @@ export const WARN_AFTER_DAYS = 83, DELETE_AFTER_DAYS = 90, WARN_LEAD_DAYS = 7;
 const DAY = 86_400_000;
 
 /** One query: the latest of touched_at, the newest join, and the newest student message and solve inside a membership window. Never stored. */
-export async function cohortActivityTimes(ids?: number[]): Promise<Map<number, Date>> {
-  const { rows } = await db.execute(sql`
+export async function cohortActivityTimes(ids?: number[], conn: Pick<typeof db, "execute"> = db): Promise<Map<number, Date>> {
+  const { rows } = await conn.execute(sql`
     SELECT c.id, GREATEST(
       c.touched_at,
       (SELECT max(m.joined_at) FROM cohort_members m WHERE m.cohort_id = c.id),
@@ -5761,6 +7141,32 @@ export function deletesOnFor(activity: Date, warnedAt: Date | null): Date | null
   return new Date(Math.max(warnedAt.getTime() + WARN_LEAD_DAYS * DAY, activity.getTime() + DELETE_AFTER_DAYS * DAY));
 }
 
+/**
+ * Spec §4.6. ONE transaction: lock the cohort row FOR UPDATE, then its member rows FOR UPDATE (this serialises instructor writes,
+ * joins, removals and re-joins against the delete), recompute activity and re-read the warning ON THIS CONNECTION (never the pool),
+ * and delete only if all three conditions still hold. Returns whether it deleted.
+ *
+ * ponytail: documented CEILING, not an oversight. A student message or solve job commits without touching the cohort or its member
+ * rows, so one committed in the same instant as this delete is not blocked and is not guaranteed to save a cohort that already had
+ * 90 idle days plus a delivered 7-day warning. Locking watbot_messages and solve_jobs to close a one-statement window on a cohort
+ * nobody has used for three months was rejected as disproportionate (spec §4.6). Activity committed BEFORE this starts always wins.
+ */
+export async function deleteIfStillExpired(cohortId: number, now: Date = new Date()): Promise<boolean> {
+  return db.transaction(async (tx) => {
+    const [row] = await tx.select({ warnedAt: cohortsTable.expiryWarnedAt }).from(cohortsTable).where(eq(cohortsTable.id, cohortId)).for("update");
+    if (!row?.warnedAt) return false;
+    await tx.select({ id: cohortMembersTable.id }).from(cohortMembersTable).where(eq(cohortMembersTable.cohortId, cohortId)).for("update");
+    const latest = (await cohortActivityTimes([cohortId], tx)).get(cohortId);
+    if (!latest) return false;
+    const idleLongEnough = now.getTime() - latest.getTime() >= DELETE_AFTER_DAYS * DAY;
+    const warningIsFresh = row.warnedAt > latest;
+    const warnedLongEnough = now.getTime() - row.warnedAt.getTime() >= WARN_LEAD_DAYS * DAY;
+    if (!(idleLongEnough && warningIsFresh && warnedLongEnough)) return false;
+    await deleteCohortTx(tx, cohortId);
+    return true;
+  });
+}
+
 const chicagoDate = (d: Date) => new Intl.DateTimeFormat("en-US", { timeZone: "America/Chicago", year: "numeric", month: "long", day: "numeric" }).format(d);
 
 export async function runExpiry(now: Date = new Date()): Promise<{ warned: number; deleted: number; failed: number }> {
@@ -5776,15 +7182,8 @@ export async function runExpiry(now: Date = new Date()): Promise<{ warned: numbe
     const fresh = !!c.warnedAt && c.warnedAt > a;
     if (ageDays >= DELETE_AFTER_DAYS && fresh && now.getTime() - c.warnedAt!.getTime() >= WARN_LEAD_DAYS * DAY) {
       try {
-        // Re-check under a row lock: an instructor write in the meantime holds the same row.
-        const gone = await db.transaction(async (tx) => {
-          const [row] = await tx.select({ w: cohortsTable.expiryWarnedAt }).from(cohortsTable).where(eq(cohortsTable.id, c.id)).for("update");
-          if (!row || !row.w || row.w.getTime() !== c.warnedAt!.getTime()) return false;
-          const latest = (await cohortActivityTimes([c.id])).get(c.id);
-          if (!latest || latest >= row.w) return false;
-          await deleteCohortTx(tx, c.id);
-          return true;
-        });
+        // The list above is only a candidate list; the transaction re-decides under locks (see deleteIfStillExpired).
+        const gone = await deleteIfStillExpired(c.id, now);
         if (gone) { out.deleted += 1; logger.info({ event: "cohort_expired", cohortId: c.id }, "cohort_expired"); }
       } catch { out.failed += 1; logger.error({ step: "cohort-expiry-delete", cohortId: c.id }, "cohort expiry delete failed"); }
     } else if (ageDays >= WARN_AFTER_DAYS && !fresh) {
@@ -5805,7 +7204,7 @@ export async function deleteOldEmailCodes(now: Date = new Date()): Promise<numbe
   return gone.length;
 }
 ```
-(`and` import unused: remove it.) A send failure logs the cohort id only, never the address.
+A send failure logs the cohort id only, never the address.
 
 - [ ] **Step 4: The job and its start**
 
@@ -5893,7 +7292,7 @@ instructor.post("/cohorts/:id/keep", async (req, res) => {
   } catch { logger.error({ step: "cohort-keep" }, "keep failed"); res.status(500).json({ error: "Could not keep the cohort." }); }
 });
 ```
-(`withTouch` sets `touched_at = now()`; clearing `expiry_warned_at` in the same transaction is exactly spec §4.6's Keep.) OpenAPI: `Cohort` gains required `deletesOn: { type: string, format: date-time, nullable: true }`; new operation `keepCohort` `POST /instructor/cohorts/{id}/keep` (200 `Cohort`, 404 `ErrorEnvelope`). Run codegen; confirm `KeepCohortResponse` and `useKeepCohort`. Run `cohortExpiry.test.ts`, `nightlyJob.test.ts`, `instructorOwnership.test.ts` (the walk covers `/keep`): all PASS. Falsify two: set `expiryWarnedAt` BEFORE `sendEmail` (the failed-send test must fail); change `>= WARN_LEAD_DAYS * DAY` to `>= 0` (the "warned only 6 days ago: kept" case must fail); revert.
+(`withTouch` sets `touched_at = now()`; clearing `expiry_warned_at` in the same transaction is exactly spec §4.6's Keep.) OpenAPI: `Cohort` gains required `deletesOn: { type: string, format: date-time, nullable: true }`; new operation `keepCohort` `POST /instructor/cohorts/{id}/keep` (200 `Cohort`, 404 `ErrorEnvelope`). Run codegen; confirm `KeepCohortResponse` and `useKeepCohort`. Run `cohortExpiry.test.ts`, `nightlyJob.test.ts`, `instructorOwnership.test.ts` (the walk covers `/keep`): all PASS. Falsify four: set `expiryWarnedAt` BEFORE `sendEmail` (the failed-send test must fail); change `>= WARN_LEAD_DAYS * DAY` to `>= 0` (the "warned only 6 days ago: kept" case must fail); delete the member-row `.for("update")` select in `deleteIfStillExpired` (the re-join-in-flight case must fail on `settled`); compute activity with the pool instead of `tx` (`cohortActivityTimes([cohortId])`, the in-flight cases must fail); revert all.
 
 - [ ] **Step 6: Studio: failing test, then the banner**
 
@@ -5924,9 +7323,9 @@ describe("ExpiryBanner", () => {
 
 - [ ] **Step 7: Gate, changelog, commit**
 
-`DATABASE_URL=... pnpm gate`. Confirm no test starts the timer: `rg -n "startNightly" artifacts/api-server/src` shows only `index.ts` and the job file. Changelog `### IPD1.13: nightly housekeeping and cohort expiry` (the race note: a student event between the row-locked recheck and the delete is not blocked by the cohort row lock, but the recheck reads activity under the same transaction, so the window is the length of one query; "production: no new table, `cohorts.touched_at` and `expiry_warned_at` ship with IPD1.2's push"). Commit `[IPD1.13] expire idle cohorts after 90 days with a 7-day warning`.
+`DATABASE_URL=... pnpm gate`. Confirm no test starts the timer: `rg -n "startNightly" artifacts/api-server/src` shows only `index.ts` and the job file. Changelog `### IPD1.13: nightly housekeeping and cohort expiry` (the documented ceiling: instructor writes, joins and removals are serialised by the cohort and member row locks and activity is recomputed on the delete's own connection, but a student message or solve committed in the same instant is not blocked and is not guaranteed to save a cohort that already had 90 idle days and a delivered warning; "production: no new table, `cohorts.touched_at` and `expiry_warned_at` ship with IPD1.2's push"). Commit `[IPD1.13] expire idle cohorts after 90 days with a 7-day warning`.
 
-**Definition of Done:** the whole spec §12 expiry list proven against Postgres (83-day warning once, failed send retried, cancel by write, join, message and solve, Keep, deletion matrix, reads never touch), two falsified; the lock proven with two real connections, released on success and on failure; DST-safe Chicago clock tested; banner test green; Orval regenerated with the spec; `pnpm gate` green; changelog appended.
+**Definition of Done:** the whole spec §12 expiry list proven against Postgres (83-day warning once, failed send retried, cancel by write, join, message and solve, Keep, deletion matrix, reads never touch, and the delete transaction's recheck under two real connections), four falsified; the student-message ceiling is documented in the code and the spec, not hidden; the lock proven with two real connections, released on success and on failure; DST-safe Chicago clock tested; banner test green; Orval regenerated with the spec; `pnpm gate` green; changelog appended.
 
 ## Task IPD1.14: Real-browser QA (Playwright) and the sibling-spec sweep
 
@@ -5934,38 +7333,34 @@ describe("ExpiryBanner", () => {
 
 **Files:**
 - Create: `artifacts/studio/e2e/instructor-panel.spec.ts`, `artifacts/studio/e2e/helpers/instructorDb.ts`
+- Modify: `scripts/src/__tests__/e2eDbGuard.test.ts` (raise the helper-count floor to 4)
 - Modify (only as the sweep demands): sibling `artifacts/studio/e2e/*.spec.ts`, `artifacts/studio/e2e/CLAUDE.md`, `docs/superpowers/flake-registry.md` (new sightings only)
 
 **Interfaces:**
-- Consumes: `registerAccount` and `plantCode`/`KNOWN_CODE` (IPD1.7), `setRole` (`helpers/adminDb.ts`), the testids named in IPD1.7 to IPD1.13 (`code-step`, `input-code`, `button-confirm-code`, `signup-role-instructor`, `input-first-name`, `input-last-name`, `input-faculty-url`, `link-instructor`, `button-new-cohort`, `input-cohort-name`, `button-create-cohort`, `cohort-title`, `input-class-link`, `button-join-class`, `input-invite-emails`, `button-send-invites`, `member-row-<id>`, `lab-switch-<modelId>`, `landing-card-locked-<modelId>`, `requests-waiting`, `request-<id>`, `setting-row-<key>`, `expiry-banner`, `button-keep-cohort`).
-- Produces: `helpers/instructorDb.ts` (psql, `DATABASE_URL`, local gate only).
+- Consumes: `registerAccount` and `plantCode`/`KNOWN_CODE` (IPD1.7), `psqlLocal` (IPD1.7 Step 6b), `setRole` (`helpers/adminDb.ts`), the testids named in IPD1.7 to IPD1.13 (`code-step`, `input-code`, `button-confirm-code`, `signup-role-instructor`, `input-first-name`, `input-last-name`, `input-faculty-url`, `link-instructor`, `button-new-cohort`, `input-cohort-name`, `button-create-cohort`, `cohort-title`, `input-class-link`, `button-join-class`, `input-invite-emails`, `button-send-invites`, `member-row-<id>`, `lab-switch-<modelId>`, `landing-card-locked-<modelId>`, `requests-waiting`, `request-<id>`, `setting-row-<key>`, `expiry-banner`, `button-keep-cohort`).
+- Produces: `helpers/instructorDb.ts` (through the guarded `psqlLocal` from IPD1.7 Step 6b: localhost only, `PURGE_ALLOW_HOST` for a disposable CI database).
 
 - [ ] **Step 1: Bring up the two local servers (recipe in `artifacts/studio/e2e/CLAUDE.md`)**
 
 ```bash
 cd /Users/shubhamkr/network-optimization-studio
 export DATABASE_URL="postgresql://shubhamkr@localhost:5432/nos_dev"
-DATABASE_URL=$DATABASE_URL PORT=3001 CODE_IP_LIMIT_PER_MIN=1000 pnpm --filter api-server run dev        # shell 1
+DATABASE_URL=$DATABASE_URL PORT=3001 CODE_IP_LIMIT_PER_MIN=1000 EMAIL_DRY_RUN=1 pnpm --filter api-server run dev        # shell 1
 PORT=5174 BASE_PATH=/ API_PROXY_TARGET=http://localhost:3001 VITE_POSTHOG_KEY=phc_local_dummy_key VITE_SENTRY_DSN=https://x@o.ingest.sentry.io/1 pnpm --filter studio run dev   # shell 2
 curl -s localhost:3001/api/healthz && curl -s -o /dev/null -w "%{http_code}\n" localhost:5174/
 ```
-Expected: `{"status":"ok","db":"ok"}` (or the repo's health shape) and `200`. `RESEND_API_KEY` stays unset: the route logs the failed send and still answers 202, and the specs plant the code.
+Expected: `{"status":"ok","db":"ok"}` (or the repo's health shape) and `200`. `RESEND_API_KEY` stays unset and the API runs with `EMAIL_DRY_RUN=1` (register answers 503 `email_unavailable` when a send fails, so the local-only dry-run switch is what lets a local run sign up); the specs plant the code. `DATABASE_URL` must be the LOCAL database the API uses: the helpers refuse any other host (Step 2).
 
 - [ ] **Step 2: The psql helper**
 
 Create `artifacts/studio/e2e/helpers/instructorDb.ts`:
 ```ts
-import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
+import { psqlLocal as psql } from "./psqlLocal";
 
-// IPD1.14 -- local e2e gate only (DATABASE_URL). Every value is bound by psql (`:'name'` on stdin), same pattern as termsDb.ts.
-function psql(sql: string, vars: Record<string, string>): string {
-  const url = process.env.DATABASE_URL;
-  if (!url) throw new Error("DATABASE_URL is required (local e2e gate only)");
-  const args = [url, "-X", "-q", "-At", "-v", "ON_ERROR_STOP=1"];
-  for (const [k, v] of Object.entries(vars)) args.push("-v", `${k}=${v}`);
-  return execFileSync("psql", args, { input: sql, encoding: "utf8", timeout: 15_000 }).trim().split("\n")[0] ?? "";
-}
+// IPD1.14 -- local e2e gate only. This helper plants invite hashes, ages cohorts and deletes settings, so it goes through the
+// SAME guarded psqlLocal as every other helper (IPD1.7 Step 6b): it throws on any non-local DATABASE_URL before a process starts.
+// Every value is bound by psql (`:'name'` on stdin).
 
 export const cohortIdByName = (name: string): number => {
   const id = psql("SELECT id FROM cohorts WHERE name = :'name' ORDER BY id DESC LIMIT 1;\n", { name });
@@ -6001,8 +7396,16 @@ import { registerAccount } from "./helpers/registerAccount";
 import { KNOWN_CODE, plantCode } from "./helpers/emailCodeDb";
 import { setRole } from "./helpers/adminDb";
 import { ageAndWarn, cohortIdByName, plantInviteToken, resetSetting, warnedAt } from "./helpers/instructorDb";
+import { psqlLocal } from "./helpers/psqlLocal";
 
-test.skip(!process.env.DATABASE_URL, "needs DATABASE_URL (local e2e gate only)");
+// NO skip call here: a run that cannot reach the local database must FAIL loudly, never report a green skip of the whole journey.
+// The prerequisite is checked once, before any test, and psqlLocal also refuses a non-local host (so a mis-set DATABASE_URL cannot write to a real database).
+test.beforeAll(() => {
+  if (!process.env.DATABASE_URL) {
+    throw new Error("instructor-panel.spec.ts needs DATABASE_URL pointing at the LOCAL database the api-server uses (for example postgresql://shubhamkr@localhost:5432/nos_dev): it plants codes and invite tokens through psql. Set it inline on the playwright command.");
+  }
+  psqlLocal("SELECT 1;\n", {});   // throws on a non-local host or an unreachable database, with the helper's own sentence
+});
 test.use({ storageState: undefined });
 const PW = "correcthorse1";
 const T = { timeout: 15_000 };
@@ -6182,7 +7585,7 @@ Notes the executor must keep: every `click` that follows a draft field uses an e
 - [ ] **Step 4: Run it, root-cause every failure (no `test.skip`, no `@flaky`, no retry bump)**
 
 Run: `E2E_BASE_URL=http://localhost:5174 DATABASE_URL=$DATABASE_URL pnpm --filter studio exec playwright test e2e/instructor-panel.spec.ts --workers=1 --retries=0`
-Expected: 6 passed. A failure is either a product defect (report it to the owning task's role with the trace and fix on the branch as a new commit labelled `[IPD1.14-fix]` after the lead's approval) or a spec defect (fix the spec). Re-run twice in isolation before concluding anything; check `docs/superpowers/flake-registry.md` first and record a new sighting there only if it is a load flake.
+Expected: 6 passed. Also run it once with `DATABASE_URL` unset and once with a non-local URL (for example `postgresql://u:p@db.example.test/x`): both must FAIL in `beforeAll` with the prerequisite or refusal sentence (6 failed, not 6 skipped), proving the guard is not decorative. A failure is either a product defect (report it to the owning task's role with the trace and fix on the branch as a new commit labelled `[IPD1.14-fix]` after the lead's approval) or a spec defect (fix the spec). Re-run twice in isolation before concluding anything; check `docs/superpowers/flake-registry.md` first and record a new sighting there only if it is a load flake.
 
 - [ ] **Step 5: The sibling sweep (root Gotcha: a UI-changing bundle breaks prior specs that are still in `e2e:gate`)**
 
@@ -6199,7 +7602,7 @@ For each spec whose subject the bundle changed (sign-up UI: `terms-consent`, `bu
 
 Append `### IPD1.14: instructor panel e2e and the sibling sweep` (counts, the list of sibling specs touched, any flake sightings). Commit `[IPD1.14] add the instructor panel e2e spec and sweep sibling specs` (path list: the spec, the helper, each sibling spec touched, `e2e/CLAUDE.md`, the changelog). Dispatch the `fable` reviewer agent against the diff and fold its findings in a follow-up commit if any (`[IPD1.14] address review`).
 
-**Definition of Done:** the six-test spec green twice in a row against local servers; the full `e2e:gate` green with counts recorded; no sibling spec references a testid or string this bundle changed without having been rewritten; no `test.skip`, `@flaky` or retry bump added; `fable` review verdict recorded in the changelog.
+**Definition of Done:** the six-test spec green twice in a row against local servers and FAILING (never skipping) with `DATABASE_URL` unset or non-local; `scripts/src/__tests__/e2eDbGuard.test.ts`'s helper-count floor raised from 3 to 4 (it now sees `instructorDb.ts`); every `ipd-` actor and its cohorts removed by the teardown purge (checked once by hand: `select count(*) from users where email like 'ipd-%@example.edu'` is 0 after a full run); the full `e2e:gate` green with counts recorded; no sibling spec references a testid or string this bundle changed without having been rewritten; no `test.skip`, `@flaky` or retry bump added; `fable` review verdict recorded in the changelog.
 
 ---
 
@@ -6230,14 +7633,15 @@ Then, with zero concurrent vitest: `DATABASE_URL=... pnpm gate`, `python3 artifa
 2. **Gate:** `requireInstructor` is never reachable by an admin; `instructorRouter` precedes every `requireAuth` router; `routes/emailCodes.ts` and `routes/cohortJoin.ts` mount `requireAuth` per route, never router-wide.
 3. **Secrets:** no code, token, hash or password in any log line, error, URL query string or response: grep `logger.` and `res.json` in the new files; the `nos_code` nonce only in the signed cookie; `flag_reason` only in the admin list.
 4. **Drizzle error leaks:** every new `catch` around a query that carries an email, a hash or user text has NO error binding (or binds only to read a SQLSTATE and never rethrows or logs it); `rawSqlOrGuard.test.ts` green.
-5. **Race and atomicity:** the confirm transaction (user, request, delete pending row), the join transaction (close the old open row, upsert the new), `withTouch`, the expiry delete under a row lock, `deleteAccountData` lock order unchanged (scenarios, then the user, then the cohort check).
+5. **Race and atomicity:** the confirm transaction (user, request, link re-validation `FOR SHARE`, membership, delete pending row; a failed re-validation rolls the whole thing back and answers 409 `join_unavailable`), the join transaction (close the old open row, upsert the new), `withTouch`, the expiry delete (cohort row and member rows `FOR UPDATE`, activity recomputed on the delete's own connection; the student-message ceiling is documented, not a finding), the approval-undo versus cohort-creation lock order (request row, then user row; creation takes the user row `FOR SHARE`), `deleteAccountData` lock order unchanged (scenarios, then the user, then the cohort check).
 6. **Fail closed:** `lockedFor` throws (500) on a database error rather than answering "not locked"; the lock check still precedes every write (`lockedModelGuards.test.ts`).
 7. **Contract:** `openapi.yaml` and the routes agree on status codes and shapes (read each new operation against its handler); `AuthUser.labsOff` and `cohort` are always sent by the server although optional in the schema.
 8. **Deploy blast radius:** the schema diff is additive except `solve_jobs.scenario_id` (drop NOT NULL, FK re-added `ON DELETE SET NULL`) and the new nullable column; old code running against the new schema keeps working (it never writes NULL); new code against the OLD schema fails every `solve_jobs` read: the schema push must come first (close-out step 11).
 9. **Old-code compatibility of the deploy order:** between the schema push and the deploy, the old API's register still answers 201 and creates accounts; the old `deleteAccountData` has no cohort check, but no cohort can exist before the new code ships.
 10. **Ponytail pass:** one line per finding, location, what to cut. Candidates to look at: the `cohortViews` double query on the list route, the `Row` cast in `services/instructorRequests.ts` raw-SQL readers (replace with typed selects if they read cleanly), duplicated `isUnique` helpers (one in `emailCodes.ts`, one in `cohortJoin.ts`: lift into `lib/pgErrors.ts` if a reviewer agrees).
 11. **Studio:** no `err.message` rendered (`rawErrorMessageSurface.test.ts`), every mutation has `onError`, no new `localStorage` access that can throw uncaught, density floors (12 px text, 24 x 24 px controls) at 1440 and 768 to 1180 px (look at the panel in a real browser at both widths; there is no phone target).
-12. **Tests:** every new table has a test through its real writer (`email_codes`: register route; `app_settings`: PUT route; `instructor_requests`: confirm and the admin decision; `cohorts` and `cohort_members`: the instructor and join routes; `solve_jobs.changed_inputs`: `enqueueScenarioSolve`); no hand-built fixture is the only witness for a row shape; every falsification noted in the changelog entries actually appears there.
+12. **Delivery and copy gates:** register and `POST /instructor-requests/start` answer 503 `email_unavailable` on a mailer failure and never 202 (`emailCodes.test.ts` and `instructorRequests.test.ts` witness it); `EMAIL_DRY_RUN` is honoured only when `NODE_ENV !== "production"` (`emailDryRun.test.ts`); `rg "PLACEHOLDER-COPY" artifacts/studio/src` is reported (it must be empty before the PR merge, IPD1.16 Step 10b).
+13. **Tests:** every new table has a test through its real writer (`email_codes`: register route; `app_settings`: PUT route; `instructor_requests`: confirm and the admin decision; `cohorts` and `cohort_members`: the instructor and join routes; `solve_jobs.changed_inputs`: `enqueueScenarioSolve`); no hand-built fixture is the only witness for a row shape; every falsification noted in the changelog entries actually appears there.
 
 - [ ] **Step 3: Record**
 
@@ -6257,8 +7661,9 @@ Write the verdict (findings by severity, each resolved or deferred with the owne
 - [ ] **Step 6: Whole-branch review on the merged state** (task IPD1.15). Report findings to the owner.
 - [ ] **Step 7: Findings: switch back before fixing.** `git switch ipd-phase1`, assert the branch name, fix as new commits (`[IPD1.n] ...` naming the task they correct, or `[IPD1-REVIEW] ...`), re-gate, then re-merge to `main` (Step 5) and re-review the delta. The fixes are NEW commits and rule 1 applies: never commit them on `main`.
 - [ ] **Step 8: Push the branch and open the PR.** The range contains code, so it goes through a PR (owner rule 2026-12-28): `git push -u origin ipd-phase1`, `gh pr create --base main --title "Instructor Panel Phase 1" --body "..."` (body ends with the `🤖 Generated with [Claude Code](https://claude.com/claude-code)` line), then wait for CI and read the result (`gh pr checks`). A red run is reported, not merged over.
-- [ ] **Step 9: Deploy facts for the approval request.** Run `pnpm deploy:preflight -- <deployed-sha>..HEAD` and paste its checklist (deploy surface, schema, migrations, new env vars; gate `docs/superpowers/gates/deploy_config.md`). Run `git diff --stat <deployed-sha>..HEAD -- lib/db/src/schema/` (non-empty: the push below is mandatory). List any code in `<live-sha>..HEAD` NOT yet deployed (the PR merge ships it too). Check, by NAME only (never print a value), that `nos-api` has `RESEND_API_KEY`, `EMAIL_FROM` and `APP_BASE_URL` set and that `CODE_IP_LIMIT_PER_MIN` is NOT set (use `mcp__render__list_environment_variables` read-only, per the `render-ops` skill). **If `RESEND_API_KEY` is unset, STOP and tell the owner: after this deploy nobody could create an account** (the send failure is swallowed, as forgot-password's is). Say that the API restart resets in-memory state (the WatBot monthly-cap flag, the in-process rate limiters).
-- [ ] **Step 10: STOP 2: owner actions and approvals that must precede any production write.** Ask for, in one message: (a) the owner registers the production smoke account NOW, through the sign-up that is still the old single-step one, then keeps `SMOKE_EMAIL` and `SMOKE_PASSWORD` in their own shell (Open Question 1; this is the owner's production write, never an agent step); (b) explicit approval to apply the production schema change in Step 11; (c) the Privacy Notice and Terms decision (Open Question 2: ship the placeholder `COHORT_PRIVACY_NOTICE`, or hold the deploy for the owner's copy; whether `CURRENT_TERMS_VERSION` is bumped, which signs every user out once). No production command runs before (b) is a yes.
+- [ ] **Step 9: Deploy facts for the approval request.** Run `pnpm deploy:preflight -- <deployed-sha>..HEAD` and paste its checklist (deploy surface, schema, migrations, new env vars; gate `docs/superpowers/gates/deploy_config.md`). Run `git diff --stat <deployed-sha>..HEAD -- lib/db/src/schema/` (non-empty: the push below is mandatory). List any code in `<live-sha>..HEAD` NOT yet deployed (the PR merge ships it too). Check, by NAME only (never print a value), that `nos-api` has `RESEND_API_KEY`, `EMAIL_FROM` and `APP_BASE_URL` set and that `CODE_IP_LIMIT_PER_MIN` and `EMAIL_DRY_RUN` are NOT set (use `mcp__render__list_environment_variables` read-only, per the `render-ops` skill; `pnpm deploy:preflight` only diffs the commit range and cannot read Render's environment, so THIS step is the check and its result is a line in the checklist you paste: `RESEND_API_KEY set on nos-api: yes | NO`). **A `NO` FAILS the checklist: do not request deploy approval and do not proceed to Step 12.** Tell the owner: after this deploy every sign-up and every instructor request would answer 503 `email_unavailable` and nobody could create an account. The API is deliberately NOT made unhealthy at boot over this (an API that refuses to start over a missing email key turns a degraded feature into an outage); this checklist line is the control, so it is never skipped or marked "assumed". Say that the API restart resets in-memory state (the WatBot monthly-cap flag, the in-process rate limiters).
+- [ ] **Step 10: STOP 2: owner actions and approvals that must precede any production write.** Ask for, in one message: (a) the owner registers the production smoke account NOW, through the sign-up that is still the old single-step one, then keeps `SMOKE_EMAIL` and `SMOKE_PASSWORD` in their own shell (Open Question 1; this is the owner's production write, never an agent step); (b) explicit approval to apply the production schema change in Step 11; (c) **a hard STOP on the privacy copy and the terms version (Open Question 2): the owner supplies the FINAL cohort privacy-notice text (it replaces the placeholder `COHORT_PRIVACY_NOTICE`) and decides whether `CURRENT_TERMS_VERSION` is bumped (a bump signs every existing user out once, so before asking, measure the impact: `select count(*) from users` read-only on production through the runbook path, and say the number).** The merge does not proceed with the placeholder. No production command runs before (b) is a yes, and Step 12 does not run before (c) is answered and Step 10b is done.
+- [ ] **Step 10b: Land the owner's decisions on the branch (a new commit, never on `main`).** `git switch ipd-phase1` (assert the name), replace the text of `COHORT_PRIVACY_NOTICE` with the owner's copy and delete its `// PLACEHOLDER-COPY` marker line; update `PrivacyNoticeNote.test.tsx` only if it pinned the old words (it pins the "groups as small as 2" claim: if the owner's copy drops it, STOP and ask, because spec §13 requires the notice to say it). If the owner chose a terms bump: change `CURRENT_TERMS_VERSION` and the legal-page text together with every test that pins the constant (`rg -n "CURRENT_TERMS_VERSION" artifacts`), and note in the commit body that this signs every user out once. Gate: `rg -n "PLACEHOLDER-COPY" artifacts/studio/src` must print NOTHING (a non-empty result blocks the merge); then `pnpm gate`, re-merge to `main` per Step 7, push the branch, and wait for CI green on the PR.
 - [ ] **Step 11: Production schema push, BEFORE the PR merge (which deploys).** This is NOT part of any task and follows `docs/ops/schema-push-before-deploy.md` exactly. The change is five new tables PLUS `solve_jobs` (drop NOT NULL, drop and re-add the FK `ON DELETE SET NULL`, add the nullable `changed_inputs`): the runbook's step 2 says anything beyond adding a nullable column needs its own runbook written first, so write `docs/ops/ipd1-schema-push.md` (docs-only commit through a reviewed PR) containing the DDL below. Dump the five new tables' DDL from the push-built local database (`pg_dump "<local>" --schema-only --no-owner --no-privileges -t email_codes -t app_settings -t instructor_requests -t cohorts -t cohort_members`), prove `pnpm --filter @workspace/db push` against local reports "No changes detected" first, strip `\restrict`/`\unrestrict`/`SET transaction_timeout`, and wrap everything in one transaction:
   ```sql
   BEGIN;
@@ -6272,11 +7677,11 @@ Write the verdict (findings by severity, each resolved or deferred with the owne
   ```
   Before applying: take a snapshot (the runbook's step 2 for non-additive changes), run read-only counts (`select count(*) from solve_jobs` so the FK re-validation scan cost is a measured number, active jobs 0 via `select count(*) from solve_jobs where status in ('queued','running')`), dry-run the file on a scratch database, allowlist the operator IP and remove it afterwards. Apply with `render psql <db id> -o text --confirm -c "$(cat schema.sql)"`. **Verify by querying, never by trusting the output:** `information_schema.columns` for `solve_jobs.scenario_id` (`is_nullable = YES`) and `changed_inputs`; `pg_constraint` for the FK's `confdeltype = 'n'`; `select count(*) from information_schema.tables where table_name in ('email_codes','app_settings','instructor_requests','cohorts','cohort_members')` equals 5; index and constraint counts equal local's. The old API keeps working against the new schema (it never writes NULL), so there is no window of breakage. Root rule: never `DROP` or `REASSIGN` the Render role pair.
 - [ ] **Step 12: STOP 3: the PR merge is the deploy; it needs its own explicit approval naming the deploy.** Re-fetch first (memory: Render builds the `origin/main` tip, not your SHA; another session may have pushed). On the yes: merge the PR on GitHub with a merge commit, never squash. Immediately check `mcp__render__list_deploys` for BOTH services (the commit webhook can fire for one and not the other); trigger `nos-studio` only if its webhook did not fire and the owner has said so.
-- [ ] **Step 13: Post-deploy verification (read-only, then the smoke).** `curl` the health endpoint and the studio root; `SMOKE_EMAIL=... SMOKE_PASSWORD=... pnpm smoke --env production` (the three credentialed checks pass); confirm a student gets 404 on `/api/instructor/cohorts` and `/api/admin/settings`; ask the owner to complete one real sign-up with a real mailbox end to end (the code email arrives from the app address and lands in the inbox, not spam: a new sender domain has hit Gmail spam before) and to approve one instructor request; tail `list_logs` for `email-code-issue`, `register-confirm` and `nightly-tick` errors. The first nightly tick is the next 02:00 Chicago: check the logs the next morning for `nightly-tick` failures (none expected) and that `cohort_expired` never appears for a cohort younger than 90 days.
+- [ ] **Step 13: Post-deploy verification (read-only, then the smoke).** `curl` the health endpoint and the studio root; **if `CURRENT_TERMS_VERSION` was bumped in Step 10b, run the re-login smoke FIRST: sign in with the provisioned smoke account in a fresh browser profile, confirm the app routes it through the terms-acceptance step (not a login failure and not a blank page), accept, and confirm the landing page loads; then check `list_logs` for a spike of 401 or terms errors in the first ten minutes;** `SMOKE_EMAIL=... SMOKE_PASSWORD=... pnpm smoke --env production` (the three credentialed checks pass); confirm a student gets 404 on `/api/instructor/cohorts` and `/api/admin/settings`; ask the owner to complete one real sign-up with a real mailbox end to end (the code email arrives from the app address and lands in the inbox, not spam: a new sender domain has hit Gmail spam before) and to approve one instructor request; tail `list_logs` for `email-code-issue`, `register-confirm` and `nightly-tick` errors. The first nightly tick is the next 02:00 Chicago: check the logs the next morning for `nightly-tick` failures (none expected) and that `cohort_expired` never appears for a cohort younger than 90 days.
 - [ ] **Step 14: Records.** In a docs-only change (reviewed PR, or a direct docs-only push with the owner's approval) append the deploy record to `docs/CHANGELOG-implementation.md` (`### IPD1 deploy record`: SHAs, measured counts, the schema push verification numbers, smoke results; NO emails, IPs, resource ids or secrets, which go to the private `ShubhamKr07/nos-ops-private` repo with a one-line stub here).
 - [ ] **Step 15: `/harness-retro IPD1`** (a branch is not finished until it has run): records the metrics row, logs each gate failure by cause, fires the second-occurrence gate rule. Then, with the owner's explicit approval and the read-only proof the root file requires (`git cherry main ipd-phase1`, clean status, exact path, no agent owning the branch), remove the per-task worktrees (`git worktree remove <exact path>`, never `rm -rf`) and retire `ipd-phase1`; never `git branch -D` without the second approval citing the cherry proof.
 
-**Definition of Done:** the branch is merged by PR with CI green; the production schema matches local (counts and `\d` compared); the smoke passes against production; the deploy record, the retro and the cleanup are done; every STOP above had an explicit yes from the owner.
+**Definition of Done:** the branch is merged by PR with CI green and `rg "PLACEHOLDER-COPY" artifacts/studio/src` empty; the checklist line `RESEND_API_KEY set on nos-api: yes` was recorded before the deploy approval; the production schema matches local (counts and `\d` compared); the smoke passes against production; the deploy record, the retro and the cleanup are done; every STOP above had an explicit yes from the owner.
 
 ---
 
@@ -6286,17 +7691,17 @@ Write the verdict (findings by severity, each resolved or deferred with the owne
 |---|---|
 | §2.1 `email_codes`, `app_settings`, `instructor_requests`, `cohorts`, `cohort_members` | IPD1.2 |
 | §2.1 `solve_jobs` change, §4.5 scenario delete, readers, claim guard, `changed_inputs` | IPD1.3 |
-| §3.1 email codes, register 202, confirm, limits, cookie, email | IPD1.7 |
-| §3.1 item 4 invite sign-up (as `/auth/register/invite`) | IPD1.10 |
-| §3.2 email check, 26 + 11 prototype cases | IPD1.5 |
-| §3.3 instructor requests, admin decisions, undo | IPD1.8 (new sign-up as instructor: IPD1.7) |
+| §3.1 email codes, register 202 or 503, confirm, limits, cookie (session-cookie attributes), email | IPD1.7 |
+| §3.1 item 2 join re-validation at confirm (`join_unavailable`), item 4 invite sign-up (as `/auth/register/invite`) | IPD1.10 |
+| §3.2 email check, every email-check case in the prototype's self-test (38: 26 `checkEmail` + 1 rule + 11 `linkEmail`) | IPD1.5 |
+| §3.3 instructor requests, admin decisions, undo (user-row lock; creation side in IPD1.9) | IPD1.8 (new sign-up as instructor: IPD1.7) |
 | §3.4 gate, `requireInstructor`, `loadOwnedCohort`, source scan | IPD1.9 |
-| §4.1 cohorts CRUD, delete, X1 account deletion | IPD1.9 |
+| §4.1 cohorts CRUD (creation locks the user row), delete, X1 account deletion | IPD1.9 |
 | §4.2 class link, join, domain rule, left-before, one open class | IPD1.10 |
 | §4.3 invites, token scheme, 14 days, 500 a day | IPD1.10 |
 | §4.4 labs on or off, `lockedFor`, `labsOff` | IPD1.11 |
-| §4.5 Activity view, membership attribution | IPD1.12 |
-| §4.6 expiry, warning, banner, Keep, deletion | IPD1.13 |
+| §4.5 Activity view, membership attribution (the `'dispatch'` claim guard is IPD1.3) | IPD1.12 |
+| §4.6 expiry, warning, banner, Keep, deletion (locked recheck and the documented ceiling) | IPD1.13 |
 | §5 privacy notice (join, invite, sign-up, WatBot first open) | IPD1.10 (component, pages), IPD1.11 (WatBot banner) |
 | §6.3 scheduler lock, tick, housekeeping, expiry (Phase-1 slice) | IPD1.13 |
 | §8 WatBot cap and daily limit from settings | IPD1.4 |
@@ -6304,7 +7709,7 @@ Write the verdict (findings by severity, each resolved or deferred with the owne
 | §10 Phase-1 keys | IPD1.4 |
 | §11 privacy and security | every task's rules; reviewed in IPD1.15 |
 | §12 Phase-1 tests and the e2e spec | each task's own tests; IPD1.14 |
-| §13 Phase 1 rollout | IPD1.16 |
+| §13 Phase 1 rollout (RESEND check, privacy copy and terms STOP) | IPD1.16 |
 
 **Not in Phase 1 (spec sections intentionally absent):** §2.2, §2.3, §6.1, §6.2, §6.4 to §6.6, §7, `nightly.*` and `classFiles.*` settings keys, FR-44 (no prompt or tool change in Phase 1), the Teaching style tab.
 

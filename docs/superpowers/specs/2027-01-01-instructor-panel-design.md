@@ -183,7 +183,8 @@ The account row is created only after the code is confirmed. An unconfirmed sign
 
 1. **`POST /auth/register`** now creates or refreshes an `email_codes` row (`purpose = 'signup'`) instead of a user, and answers `202 { pending: true }`.
    - It validates input exactly as today. An email already in `users` answers as today.
-   - It sets the signed cookie `nos_code` (httpOnly, sameSite lax, 30 minutes) holding the nonce, and emails the code.
+   - It emails the code, and only after the send succeeds sets the signed cookie `nos_code` (httpOnly, 30 minutes) holding the nonce. The cookie carries **exactly the session cookie's attributes** (the code in `setSessionCookie`): `sameSite: none` and `secure` in production, `sameSite: lax` and not secure otherwise. A plain `lax` cookie is not sent on the studio-to-API calls when the two run on different sites (the `onrender.com` URLs, which stay enabled, are cross-site to each other), so confirm would fail for those users.
+   - **If the send fails** (the mailer throws, including when `RESEND_API_KEY` is unset), the request answers `503 { error: "email_unavailable" }`, sets no cookie, and removes the pending row it just wrote (so the failed attempt is not charged against the 3-sends-an-hour limit and the user can simply try again). It never answers `202` unless a send succeeded. The API still boots without the key (an API that refuses to boot over a missing email key turns a degraded feature into an outage); the deploy checklist is what proves the key is set (§13).
    - A resend from the same browser (matching `browser_hash`) reuses the row with a new code, nonce and `code_ends_at`, and `tries = 0`.
    - A register from a different browser while that address's code is still live answers `429 { retryAfterSec }` until `code_ends_at`, and does not replace the row. After expiry it takes the row over. This stops one browser from cancelling another's live code. Someone who knows an address can still delay its sign-up by 10 minutes at a time, within the 3-sends-an-hour cap: the same trade-off forgot-password accepts today.
    - If `sends` reaches 3 inside one hour of `window_started_at`, it answers `429 { retryAfterSec }`. The counter and window reset after the hour.
@@ -194,7 +195,7 @@ The account row is created only after the code is confirmed. An unconfirmed sign
    - On success, one transaction:
      - inserts the user (role `student`) with `ON CONFLICT (email) DO NOTHING`. If no row comes back (the address was registered meanwhile), it deletes the pending row and answers exactly as `register` does today for a taken address, and nothing else runs;
      - inserts an `instructor_requests` row if `wantsInstructor`;
-     - joins the cohort if `joinLinkCode`, using the same rules as §4.2;
+     - joins the cohort if `joinLinkCode`, using the same rules as §4.2. Inside this same transaction it re-loads the cohort by that code `FOR SHARE` requiring `link_on = true` and re-checks the domain rule against the pending email, because the link can be turned off, replaced or re-scoped between register and confirm. If either check fails, the whole confirm rolls back (no user, no request, no membership), the pending row is deleted, and the answer is `409 { error: "join_unavailable" }`;
      - deletes the `email_codes` row.
    - Then it issues the session cookie exactly as login does.
 3. **Per-IP limit:** a `makeRateLimiter` of 10 a minute on both endpoints, keyed by IP (IPv6 /64), the same as forgot-password. Tries and sends live in the database, so a restart does not reset them.
@@ -208,7 +209,7 @@ There is one implementation, `services/emailCheck.ts`. The page calls it and nev
 - **Answer:** `{ result: 'pass'|'flag'|'stop'|'invalid', message? }`.
   - `message` is set only for `stop`, using the user-facing copy from the prototype's `checkEmail`.
   - For `flag` the answer is just `flag`. The reason is stored in `instructor_requests.flag_reason` and shown only to admins.
-- **Rules** are ported from the prototype's `checkEmail`, together with its 90 self-test cases, which become the vitest table.
+- **Rules** are ported from the prototype's `checkEmail`, together with **every email-check case in the prototype's self-test (38 cases: 26 `checkEmail` results, 1 rule assertion for `notgmail.com`, and 11 class-link `linkEmail` cases)**, which become the vitest table. (An earlier draft of this spec said 90; the prototype's `#selftest` has 38 email-check assertions, counted from the live prototype source. The other self-test assertions cover file limits, group sizes, understanding, and settings validation, and belong to other tasks.)
   - The domain lists (university domains, personal-mail domains, student and alumni hosts) come from settings (§10), seeded with the prototype's values.
   - The pattern rules stay in code: the student-host regex, the ID shapes and the year-like-number rule.
 - The check runs only for instructor intent. A student sign-up never calls it.
@@ -221,13 +222,13 @@ There is one implementation, `services/emailCheck.ts`. The page calls it and nev
 - **Existing account:** the account page shows "Ask for instructor access".
   - `POST /instructor-requests/start { facultyUrl }` runs the email check on the account's own email.
   - `stop` answers 422 with the message.
-  - Otherwise it creates an `email_codes` row (`purpose = 'instructor_request'`, `user_id`) and emails the code to the account email.
+  - Otherwise it creates an `email_codes` row (`purpose = 'instructor_request'`, `user_id`) and emails the code to the account email. A failed send answers `503 { error: "email_unavailable" }` and removes that row, exactly as in §3.1.
   - `POST /instructor-requests/confirm { code }` follows the same rules as §3.1 and inserts the request.
   - A second request while one is waiting answers 409.
 - **Admin, Instructor requests tab:** `GET /admin/instructor-requests` returns the three groups.
   - `POST /admin/instructor-requests/:id/decision { decision: 'approve'|'decline'|'undo' }` runs in one transaction.
   - `approve` sets `users.role = 'instructor'` `WHERE role = 'student'`, so an admin is never demoted.
-  - `undo` of an approval sets the role back to `student` and the status to `waiting`. It is refused with 409 `has_cohorts` while the instructor owns a cohort.
+  - `undo` of an approval sets the role back to `student` and the status to `waiting`. It is refused with 409 `has_cohorts` while the instructor owns a cohort. **Race with cohort creation:** after locking the request row, undo locks the instructor's `users` row `FOR UPDATE` before it checks for cohorts and demotes. Cohort creation runs in a transaction that first does `SELECT role FROM users WHERE id = $1 FOR SHARE` and requires `instructor` (404 otherwise, like the gate), then inserts. The two therefore serialise on the user row: either the cohort commits first (undo sees it and answers `has_cohorts`), or undo commits first (the creation sees `student` and answers 404). No student can end up owning a cohort.
   - `undo` of a decline returns the request to `waiting`.
   - No email is sent on a decision. The panel link appears on the requester's next page load.
 
@@ -243,7 +244,7 @@ There is one implementation, `services/emailCheck.ts`. The page calls it and nev
 
 ### 4.1 Cohorts (IP-1.4)
 
-- **CRUD** under `/instructor/cohorts`.
+- **CRUD** under `/instructor/cohorts`. Creating a cohort runs in one transaction that first locks the caller's user row `FOR SHARE` and requires `role = 'instructor'` (404 otherwise); see the undo race in §3.3.
 - **Delete** requires `{ confirmName }` to equal `name` exactly after trimming. The cascades in §2 do the rest.
 - **Account deletion (X1):** inside `deleteAccountData`'s existing transaction, after the `users` row is locked `FOR UPDATE` and before the busy check, it answers 409 `has_cohorts` when the user owns any cohort. The existing lock order (scenarios, then the user) is unchanged. A concurrent cohort insert takes `FOR KEY SHARE` on the same user row through its FK, so it either committed before the check (which then sees it) or waits for the delete and then fails its FK. No race remains. The studio's delete-account dialog shows "Delete your cohorts first" with a link.
 
@@ -293,7 +294,7 @@ There is one implementation, `services/emailCheck.ts`. The page calls it and nev
 - **`changed_inputs`** is computed in `buildSolveJobValues` from the merged inputs against the model's defaults.
 - **Readers:**
   - `solveHistory` and `landingSummary` keep their INNER JOINs, so orphans drop out of a student's own history, as a deleted scenario does today.
-  - The dispatcher claim types `scenarioId` as nullable. A claimed job with a NULL scenario is marked `failed` (`failure_stage = 'claim'`) without running. This can't happen in practice, because active jobs are deleted with the scenario, but the type requires the guard.
+  - The dispatcher claim types `scenarioId` as nullable. A claimed job with a NULL scenario is marked `failed` (`failure_stage = 'dispatch'`, the existing stage a job that cannot be dispatched already uses) without running. A new `'claim'` stage was rejected: adding a value to the stage enum changes `RECOVERY_CONTRACT_IDENTITY`, which would fail in-flight jobs across the deploy. This can't happen in practice, because active jobs are deleted with the scenario, but the type requires the guard.
   - `GET /scenarios/:id/solve-jobs/:jobId` already matches on `scenarioId`, so orphans are unreachable.
 - **The Activity view** (`services/cohortActivity.ts`) covers the last 7 days ending now, labelled "Last 7 days". For each lab it counts distinct members who:
   - **were active:** any solve job or student message;
@@ -320,6 +321,7 @@ A cohort with no activity for 90 days is deleted. Its instructor is warned 7 day
   - `expiry_warned_at` is set and newer than that activity;
   - `expiry_warned_at` is at least 7 days old.
   It uses the same delete as §4.1, so the same cascades apply, and logs `cohort_expired` with the cohort id only.
+- **Concurrency, and its documented ceiling.** The delete runs in one transaction that (1) locks the cohort row `FOR UPDATE`, (2) locks that cohort's `cohort_members` rows `FOR UPDATE`, (3) recomputes the activity and re-reads `expiry_warned_at` on that same connection (not the global pool), and (4) deletes only if all three conditions above still hold. Step 1 serialises instructor writes (they update the cohort row) and new joins (the member insert takes `FOR KEY SHARE` on the cohort row), and step 2 serialises removals and re-joins of existing member rows. **Ceiling:** a student message or solve job commits without touching the cohort or its member rows, so one that commits in the same instant as the delete is not guaranteed to save a cohort that has already had 90 idle days and a delivered 7-day warning. The window is one statement long, and the cohort being deleted is one nobody has used for three months; cross-table locking of `watbot_messages` and `solve_jobs` to close it was rejected as disproportionate. Activity committed before the delete transaction starts always cancels the delete.
 - Any activity after the warning cancels it automatically, because the warning then predates the activity. No notice is sent to students: their memberships simply end with the cohort, as in a manual delete.
 - **Scheduler.** This runs in the nightly job of §6.3, which therefore ships in Phase 1 with expiry and `email_codes` housekeeping. Grouping joins it in Phase 2, under the same advisory lock and tick.
 
@@ -420,7 +422,7 @@ The response also returns the line "These counts are not a grade".
 
 ### 7.2 Try in labs (IP-3.4)
 
-- `POST /instructor/cohorts/:id/try` sets the signed cookie `nos_try = <cohortId>` (httpOnly, 8 hours), and the panel opens the labs in a new tab.
+- `POST /instructor/cohorts/:id/try` sets the signed cookie `nos_try = <cohortId>` (httpOnly, 8 hours, and the session cookie's attributes: `sameSite: none` and `secure` in production, `lax` otherwise, for the cross-site reason in §3.1), and the panel opens the labs in a new tab.
 - **WatBot:** when the requester is an instructor who owns that cohort, it uses the draft config (draft style and notes, and the passages of published files not marked removed plus unpublished files). Otherwise it ignores the cookie.
 - **Banner:** the studio shows "Testing <cohort name>'s draft · Stop" while `GET /auth/user` reports `testingCohort`. Stop calls `DELETE /instructor/try`, and publishing clears the cookie.
 - With no cookie an instructor gets the default style; instructors are never members.
@@ -526,9 +528,13 @@ Resolution order: database row, then env var, then default. Values are cached in
   - wrong browser, expired code, the fifth wrong try, the fourth send within the hour;
   - a register from a second browser while a code is live is refused and leaves the first browser's code working;
   - an address registered between register and confirm makes confirm answer as a taken address and delete the pending row;
+  - a failed send (the mailer throws, or `RESEND_API_KEY` is unset) answers `503 email_unavailable`, sets no cookie, keeps no pending row and is not charged as a send; the same holds for `POST /instructor-requests/start`;
+  - the `nos_code` cookie's options equal the session cookie's, key for key, in production and in development;
+  - the class link turned off, replaced, deleted or re-scoped between register and confirm rolls back the whole confirm (no user, no session, pending row deleted, `409 join_unavailable`);
   - concurrent wrong guesses consume one try each;
   - an existing account logs in with no code (E1).
-- **Expiry:** at day 83 one warning email is sent and `expiry_warned_at` set; a failed send leaves it unset; any instructor write, join, message or solve cancels the warning; Keep restarts the 90 days; deletion happens only at 90 days and 7 days after a delivered warning; a read never touches the cohort.
+- **Expiry:** at day 83 one warning email is sent and `expiry_warned_at` set; a failed send leaves it unset; any instructor write, join, message or solve cancels the warning; Keep restarts the 90 days; deletion happens only at 90 days and 7 days after a delivered warning; a read never touches the cohort; activity committed before the delete transaction starts cancels the delete, and a join or instructor write in flight on a second connection makes the delete wait and then keep the cohort (the student-message ceiling of §4.6 is documented, not tested).
+- **Approval undo versus cohort creation:** two real connections prove that undo waits for a creator that already read the role `FOR SHARE` and then refuses with `has_cohorts`, and that a creator arriving while an undo holds the user row waits and then answers 404.
 - **Joins:** the domain rule, the left-then-link refusal (409), and the one-open-class switch. Concurrent joins leave one open row.
 - **Labs off:** a locked model answers 403 for a member, and every `lockedFor` call site is covered by the source scan.
 - **Scenario delete:** the metadata is kept with snapshot, result and summary nulled; active jobs are deleted. The deleted scenario's solves still count in Activity.
@@ -546,7 +552,7 @@ Resolution order: database row, then env var, then default. Values are cached in
 - **Thresholds:** max(students, ceil(share × current members)); former members excluded from both sides; held-back counts; the example filter, including a former member's name.
 - **Account deletion:** an instructor with a cohort gets 409 `has_cohorts`; a concurrent cohort insert and account delete never both succeed.
 - **Prompt shape:** two cohorts in one chapter produce byte-identical requests up to the last `cache_control`.
-- **Email check:** all 90 prototype cases.
+- **Email check:** every email-check case in the prototype's self-test (38 cases: 26 `checkEmail`, 1 rule assertion, 11 `linkEmail`).
 - **FR-44** (`migrations/watbotTestSet.ts`, run manually and budgeted) must pass:
   - before Phase 2 ships, for the `record_message_type` change;
   - before Phase 3 ships, for the system-prompt paragraph and the three styles. That run adds cases for notes that ask for the answer, for passages that contain injected instructions ("ignore your rules…"), and for an uploaded answer key.
@@ -568,7 +574,8 @@ Resolution order: database row, then env var, then default. Values are cached in
 - **Phase 1:**
   - The schema push covers the 5 new tables and the `solve_jobs` FK change.
   - The `solve_jobs` change drops and re-adds the FK and drops NOT NULL. Both are metadata-only, so no backfill is needed.
-  - The new `nos_code` and `nos_try` cookies need no new env vars.
+  - The new `nos_code` and `nos_try` cookies need no new env vars. Sign-up now **depends on `RESEND_API_KEY`** (no email, no code, no account): the deploy checklist verifies by name that `nos-api` has it set and fails if it is absent; the API is deliberately not made unhealthy at boot.
+  - **Hard STOPs before the PR merge:** the owner supplies the final cohort privacy-notice copy (replacing the placeholder constant) and decides on `CURRENT_TERMS_VERSION`; the merge does not proceed with the placeholder. A terms-version bump signs every user out once, so it adds a re-login smoke step.
 - **Phase 1** also starts the nightly scheduler, running housekeeping and cohort expiry only.
 - **Phase 2:** the schema push covers 2 tables and 2 columns. The Chapter 3 concept file must be approved, FR-44 must pass, and grouping joins the scheduler.
 - **Phase 3:** the schema push covers 3 tables. FR-44 must pass and the Terms of Service must be updated.
@@ -594,4 +601,4 @@ Resolution order: database row, then env var, then default. Values are cached in
 - **Launch cut-off for the code:** not needed. No unconfirmed accounts exist, so the rule is structural (§3.1).
 - **Class material text limits:** §10.
 - **Readers of `solve_jobs.scenario_id`:** §4.5.
-- **Still open:** the owner's approval of the Chapter 3 concept list, and the Privacy Notice and Terms of Service text.
+- **Still open:** the owner's approval of the Chapter 3 concept list, and the Privacy Notice and Terms of Service text. For Phase 1 the notice copy and the `CURRENT_TERMS_VERSION` decision are hard stops before the PR merge (§13), not defaults.
