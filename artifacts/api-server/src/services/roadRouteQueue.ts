@@ -30,18 +30,18 @@ export interface EnqueueResult { queued: number; cached: number; skipped: number
 export async function enqueueRoadRoutes(o: { modelId: string; inputs: object; edges: LaneEdge[] }, ex: QueueExecutor = db): Promise<EnqueueResult> {
   const none: EnqueueResult = { queued: 0, cached: 0, skipped: 0, budgetFull: false };
   if (!roadRoutesEnabled()) return none;
-  const lanes = laneKeys(o.modelId, o.inputs, o.edges);
+  const lanes = laneKeys(o.modelId, o.inputs, o.edges).filter((l) => !l.zero);   // RT-16
   const keys = [...new Set(lanes.map((l) => l.key))];
   if (!keys.length) return none;
   const cached = new Set<string>();
   for (let i = 0; i < keys.length; i += CHUNK)
     for (const r of await ex.select({ k: roadRouteCacheTable.pairKey }).from(roadRouteCacheTable).where(inArray(roadRouteCacheTable.pairKey, keys.slice(i, i + CHUNK)))) cached.add(r.k);
-  const matrix = await lookupRoad(keys.filter((k) => !cached.has(k)), ex);
+  const matrix = await lookupRoad(lanes.filter((l) => !cached.has(l.key)).map((l) => l.matrixKey), ex);
   let skipped = 0;
   const todo = new Map<string, (typeof lanes)[number]>();
   for (const l of lanes) {
     if (cached.has(l.key) || todo.has(l.key)) continue;
-    if (matrix.get(l.key)?.miles === null) { skipped++; continue; }   // RT-3: the matrix says no route; a Directions request cannot do better
+    if (matrix.get(l.matrixKey)?.miles === null) { skipped++; continue; }   // RT-3: the matrix says no route; a Directions request cannot do better
     todo.set(l.key, l);
   }
   if ((await routeCacheBytes(ex)) > ROUTE_CACHE_BUDGET_BYTES) return { queued: 0, cached: cached.size, skipped, budgetFull: true };

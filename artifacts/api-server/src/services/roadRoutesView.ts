@@ -38,7 +38,9 @@ export async function buildRoadRoutes(scenario: Scenario, q: { jobId?: number; f
   if (!result || !edges.length || !hasDrawablePlan(result as { status?: string; solutionStatus?: string | null }) || !isRoadResult(result, job)) return none;
 
   const lanes = laneKeys(scenario.modelId, scenario.inputs as object, edges);   // CURRENT inputs (RT-6)
-  const keys = [...new Set(lanes.map((l) => l.key))];
+  const drawn = lanes.filter((l) => !l.zero);                                    // RT-16: a zero-length lane is its own point, neither pending nor straight
+  const keys = [...new Set(drawn.map((l) => l.key))];
+  const matrixKeyOf = new Map(drawn.map((l) => [l.key, l.matrixKey]));
   const unknown = new Set(edges.map(laneKey)).size - lanes.length;               // edges of entities the inputs no longer hold
   const shape = new Map<string, string | null>();
   const pending = new Map<string, number>();
@@ -49,8 +51,8 @@ export async function buildRoadRoutes(scenario: Scenario, q: { jobId?: number; f
   }
   const uncached = keys.filter((k) => !shape.has(k));
   // Lanes the Matrix cache records as unroutable have no Directions route either: straight, never queued.
-  const matrix = await lookupRoad(uncached.filter((k) => !pending.has(k)));
-  const healable = uncached.filter((k) => !pending.has(k) && matrix.get(k)?.miles !== null);
+  const matrix = await lookupRoad(uncached.filter((k) => !pending.has(k)).map((k) => matrixKeyOf.get(k)!));
+  const healable = uncached.filter((k) => !pending.has(k) && matrix.get(matrixKeyOf.get(k)!)?.miles !== null);
   let enabled = roadRoutesEnabled();
   // An auth halt (ORS rejected the key) holds the worker until next_attempt_at: nothing will arrive, so report disabled and
   // nothing pending (the studio then stops polling and shows the straight-lanes note). Quota pauses resume, so they stay enabled.
@@ -71,6 +73,6 @@ export async function buildRoadRoutes(scenario: Scenario, q: { jobId?: number; f
 
   const fingerprint = lanesFingerprint(keys);
   const same = q.fingerprint === fingerprint && q.cached === cached;
-  const routes = same ? null : lanes.filter((l) => shape.get(l.key)).map((l) => ({ fromId: l.edge.fromId, toId: l.edge.toId, ...(l.edge.leg ? { leg: l.edge.leg } : {}), polyline: shape.get(l.key)! }));
+  const routes = same ? null : drawn.filter((l) => shape.get(l.key)).map((l) => ({ fromId: l.edge.fromId, toId: l.edge.toId, ...(l.edge.leg ? { leg: l.edge.leg } : {}), polyline: shape.get(l.key)! }));
   return { applicable: true, enabled, disabledReason, fingerprint, cached, pending: pendingCount, straight, routes };
 }

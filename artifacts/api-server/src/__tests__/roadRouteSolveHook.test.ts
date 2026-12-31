@@ -7,7 +7,7 @@ import { setLockedModelsForTests } from "../middlewares/lockedModel.js";
 import { enqueueScenarioSolve, enqueueRoutesForPublished } from "../solver/jobRunner.js";
 import * as queue from "../services/roadRouteQueue.js";
 import { enumerateRoadPairs } from "../services/distanceMethod.js";
-import { pairKey } from "../services/roadPairKey.js";
+import { pairKey, routeKey } from "../services/roadPairKey.js";
 import { storeRoad } from "../services/roadCache.js";
 import { superNet } from "./fixtures/superRoadNet.js";
 import { registerUser, deleteRoadKeys } from "./fixtures/roadTest.js";
@@ -20,9 +20,11 @@ const pending = async (ks: string[]) => (await db.select().from(roadRoutePending
 async function net(over: Record<string, unknown> = {}) {
   const v = superNet(over);
   const rows = enumerateRoadPairs(MODEL, v).map((p, i) => ({ key: pairKey(p.from, p.to), miles: 400 + i * 37 }));
-  rows.forEach((r) => { matrix.add(r.key); lanes.add(r.key); });
+  rows.forEach((r) => matrix.add(r.key));
+  const keys = enumerateRoadPairs(MODEL, v).map((p) => routeKey(p.from, p.to));
+  keys.forEach((k) => lanes.add(k));
   await storeRoad(rows, new Date("2026-12-10T09:00:00Z"));
-  return { v, keys: rows.map((r) => r.key).sort() };
+  return { v, keys: keys.sort() };
 }
 async function scenario(inputs: object) {
   const [s] = await db.insert(scenariosTable).values({ name: "rrt-1-hook", userId: uid, modelId: MODEL, inputs: inputs as Record<string, unknown> }).returning();

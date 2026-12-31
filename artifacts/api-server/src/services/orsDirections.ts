@@ -21,13 +21,14 @@ export type RouteOutcome =
 const Geo = z.object({ features: z.array(z.object({ geometry: z.object({ coordinates: z.array(z.tuple([z.number().finite(), z.number().finite()]).rest(z.number())) }) })).min(1) });
 const PERMANENT = new Set([2009, 2010, 2004]);
 
+// RT-15: radiuses -1 = unlimited snap distance (ORS default is ~350 m; a farther off-road point returns 2010, which would cache as no_route forever).
 export async function fetchRoute(o: { apiKey: string; from: Coord; to: Coord; fetchImpl?: typeof fetch; timeoutMs?: number }): Promise<RouteOutcome> {
   let res: Response;
   try {
     res = await (o.fetchImpl ?? orsFetch())(orsDirectionsUrl(), {
       method: "POST",
       headers: { Authorization: o.apiKey, "Content-Type": "application/json", Accept: "application/geo+json, application/json" },
-      body: JSON.stringify({ coordinates: [[o.from.lng, o.from.lat], [o.to.lng, o.to.lat]], instructions: false }),
+      body: JSON.stringify({ coordinates: [[o.from.lng, o.from.lat], [o.to.lng, o.to.lat]], instructions: false, radiuses: [-1, -1] }),
       signal: AbortSignal.timeout(o.timeoutMs ?? ROUTE_REQUEST_TIMEOUT_MS),
     });
   } catch { return { kind: "failed" }; }                  // no binding: nothing from the request can leak

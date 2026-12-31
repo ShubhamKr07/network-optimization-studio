@@ -12,7 +12,7 @@ import { storeRoad } from "../services/roadCache.js";
 import { laneIndex, setRouteCacheBytesForTests } from "../services/roadRouteQueue.js";
 import { ROUTE_CACHE_BUDGET_BYTES } from "../services/roadRouteConfig.js";
 import { getRouteState } from "../services/roadRouteState.js";
-import { pairKey } from "../services/roadPairKey.js";
+import { pairKey, routeKey } from "../services/roadPairKey.js";
 import { superNet } from "./fixtures/superRoadNet.js";
 import { registerUser, deleteRoadKeys, lockRoadRouteState } from "./fixtures/roadTest.js";
 
@@ -29,9 +29,11 @@ function net() {
   const j = jitter();
   const wh = { id: "XW1", lat: j, lng: -100 + j / 100 };
   const cu = [1, 2, 3].map((i) => ({ id: `XC${i}`, lat: j + i / 10, lng: -99 - i / 10 }));
-  const keys = cu.map((c) => pairKey(wh, c));
-  keys.forEach((k) => { matrix.add(k); shapes.add(k); queued.add(k); });
-  return { inputs: { addedWarehouses: [wh], addedCustomers: cu }, keys, edges: cu.map((c) => ({ fromId: "XW1", toId: c.id, distance: 10 })) };
+  const keys = cu.map((c) => routeKey(wh, c));                 // shape/pending keys (RT-17)
+  const mkeys = cu.map((c) => pairKey(wh, c));                 // Matrix keys
+  keys.forEach((k) => { shapes.add(k); queued.add(k); });
+  mkeys.forEach((k) => matrix.add(k));
+  return { inputs: { addedWarehouses: [wh], addedCustomers: cu }, keys, mkeys, edges: cu.map((c) => ({ fromId: "XW1", toId: c.id, distance: 10 })) };
 }
 async function scenario(who: number, modelId: string, inputs: object, result: object | null, resultRunId?: number) {
   const [s] = await db.insert(scenariosTable).values({ name: "rrt-2", userId: users[who]!.id, modelId, inputs: inputs as Record<string, unknown>, result: result as never, resultRunId }).returning();
@@ -103,7 +105,7 @@ describe("applicability and counts", () => {
 
   it("1 cached, 1 matrix-unroutable, 1 uncached: counts, the heal queued the uncached lane, and the validator round-trip (CX-T3)", async () => {
     const n = net();
-    await storeRoad([{ key: n.keys[1]!, miles: null }], new Date("2026-12-01T00:00:00Z"));
+    await storeRoad([{ key: n.mkeys[1]!, miles: null }], new Date("2026-12-01T00:00:00Z"));
     await shape(n.keys[0]!, "_p~iF~ps|U_ulLnnqC_mqNvxq`@");
     const id = await scenario(0, "p-median-us", n.inputs, road(n.edges));
     const first = GetRoadRoutesResponse.parse((await get(0, id).expect(200)).body);
@@ -141,6 +143,15 @@ describe("applicability and counts", () => {
     expect(GetRoadRoutesResponse.parse((await get(0, id).expect(200)).body)).toMatchObject({ cached: 0, pending: 0, straight: 1 });
   });
 
+  it("a zero-length lane is neither pending nor straight and is never queued (RT-16)", async () => {
+    const n = net();
+    const wh = n.inputs.addedWarehouses[0]!;
+    const inputs = { ...n.inputs, addedCustomers: [...n.inputs.addedCustomers, { id: "XCZ", lat: wh.lat, lng: wh.lng }] };
+    const id = await scenario(0, "p-median-us", inputs, road([...n.edges, { fromId: "XW1", toId: "XCZ", distance: 0 }]));
+    expect(GetRoadRoutesResponse.parse((await get(0, id).expect(200)).body)).toMatchObject({ cached: 0, pending: 3, straight: 0 });
+    expect(await pendingKeys([...n.keys, routeKey(wh, wh)])).toEqual([...n.keys].sort());
+  });
+
   it("a lane of a vanished entity counts as straight", async () => {
     const n = net();
     const id = await scenario(0, "p-median-us", n.inputs, road([...n.edges.slice(0, 1), { fromId: "XW1", toId: "GONE", distance: 1 }]));
@@ -152,13 +163,13 @@ describe("Super (CX-T1, lead decision 1): never stamped, decided from the job's 
   async function superCase(method: "road" | "textbook") {
     const v = superNet();
     const idx = [...laneIndex("super-model", v).entries()];
-    idx.forEach(([, p]) => { const k = pairKey(p.from, p.to); matrix.add(k); shapes.add(k); queued.add(k); });
+    idx.forEach(([, p]) => { matrix.add(pairKey(p.from, p.to)); shapes.add(routeKey(p.from, p.to)); queued.add(routeKey(p.from, p.to)); });
     const edges = idx.map(([, p]) => ({ fromId: p.from.id, toId: p.to.id, leg: p.leg, distance: 5 }));
     const id = await scenario(0, "super-model", v, { edges, details: {} });
     const jobId = await job(0, id, { inputSnapshot: { modelId: "super-model", inputs: v, resolved: { method } } });
     await db.update(scenariosTable).set({ resultRunId: jobId }).where(inArray(scenariosTable.id, [id]));
     const [first] = idx;
-    await shape(pairKey(first![1].from, first![1].to), "_p~iF~ps|U");
+    await shape(routeKey(first![1].from, first![1].to), "_p~iF~ps|U");
     return { id, count: edges.length };
   }
   it("resolved road: lanes of both legs resolve, are counted and healed", async () => {
