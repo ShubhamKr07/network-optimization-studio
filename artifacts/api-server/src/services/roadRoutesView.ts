@@ -5,6 +5,7 @@ import { db, roadRouteCacheTable, roadRoutePendingTable, solveJobsTable, scenari
 import { lookupRoad } from "./roadCache.js";
 import { enqueueRoadRoutes, laneKeys, laneKey, lanesFingerprint, roadRoutesEnabled, type LaneEdge } from "./roadRouteQueue.js";
 import { ROUTE_MAX_ATTEMPTS } from "./roadRouteConfig.js";
+import { getRouteState } from "./roadRouteState.js";
 import type { PairLeg } from "./distanceMethod.js";
 
 export interface RoadRoutesView {
@@ -51,6 +52,11 @@ export async function buildRoadRoutes(scenario: Scenario, q: { jobId?: number; f
   const matrix = await lookupRoad(uncached.filter((k) => !pending.has(k)));
   const healable = uncached.filter((k) => !pending.has(k) && matrix.get(k)?.miles !== null);
   let enabled = roadRoutesEnabled();
+  // An auth halt (ORS rejected the key) holds the worker until next_attempt_at: nothing will arrive, so report disabled and
+  // nothing pending (the studio then stops polling and shows the straight-lanes note). Quota pauses resume, so they stay enabled.
+  const st = enabled ? await getRouteState() : null;
+  const halted = st?.haltReason === "auth" && !!st.nextAttemptAt && st.nextAttemptAt.getTime() > Date.now();
+  if (halted) enabled = false;
   let queuedNow = 0;
   if (enabled && healable.length) {
     const r = await enqueueRoadRoutes({ modelId: scenario.modelId, inputs: scenario.inputs as object, edges });
@@ -58,7 +64,7 @@ export async function buildRoadRoutes(scenario: Scenario, q: { jobId?: number; f
     if (r.budgetFull) enabled = false;
   }
   const waiting = uncached.filter((k) => (pending.get(k) ?? ROUTE_MAX_ATTEMPTS) < ROUTE_MAX_ATTEMPTS).length;   // queued, not parked
-  const pendingCount = waiting + queuedNow;
+  const pendingCount = halted ? 0 : waiting + queuedNow;
   const cached = keys.filter((k) => shape.get(k)).length;
   const straight = unknown + keys.length - cached - pendingCount;                // no route, parked, not queueable, unknown
 

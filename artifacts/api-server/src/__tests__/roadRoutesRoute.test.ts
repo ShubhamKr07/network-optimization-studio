@@ -2,8 +2,8 @@
 // shared). The hosted ORS is never called: the injected fetch throws if anything reaches it.
 import { describe, it, expect, beforeAll, afterAll, afterEach, vi } from "vitest";
 import request from "supertest";
-import { inArray } from "drizzle-orm";
-import { db, usersTable, scenariosTable, solveJobsTable, roadRouteCacheTable, roadRoutePendingTable } from "@workspace/db";
+import { eq, inArray } from "drizzle-orm";
+import { db, roadRouteStateTable, usersTable, scenariosTable, solveJobsTable, roadRouteCacheTable, roadRoutePendingTable } from "@workspace/db";
 import { GetRoadRoutesResponse } from "@workspace/api-zod";
 import app from "../app.js";
 import { setLockedModelsForTests } from "../middlewares/lockedModel.js";
@@ -11,6 +11,7 @@ import { setOrsFetchForTests } from "../services/orsClient.js";
 import { storeRoad } from "../services/roadCache.js";
 import { laneIndex, setRouteCacheBytesForTests } from "../services/roadRouteQueue.js";
 import { ROUTE_CACHE_BUDGET_BYTES } from "../services/roadRouteConfig.js";
+import { getRouteState } from "../services/roadRouteState.js";
 import { pairKey } from "../services/roadPairKey.js";
 import { superNet } from "./fixtures/superRoadNet.js";
 import { registerUser, deleteRoadKeys } from "./fixtures/roadTest.js";
@@ -174,5 +175,32 @@ describe("switches", () => {
     setRouteCacheBytesForTests(ROUTE_CACHE_BUDGET_BYTES + 1);
     expect(GetRoadRoutesResponse.parse((await get(0, id).expect(200)).body)).toMatchObject({ enabled: false, pending: 0, straight: 3 });
     expect(await pendingKeys(n.keys)).toEqual([]);
+  });
+});
+
+describe("worker state (RRT-2b)", () => {
+  const setState = async (p: { haltReason: string | null; nextAttemptAt: Date | null }) => { await getRouteState(); await db.update(roadRouteStateTable).set(p).where(eq(roadRouteStateTable.id, 1)); };
+  async function withPendingLane() {
+    const n = net();
+    await db.insert(roadRoutePendingTable).values({ pairKey: n.keys[0]!, fromLat: 1, fromLng: 1, toLat: 2, toLng: 2 });
+    return scenario(0, "p-median-us", n.inputs, road(n.edges.slice(0, 1)));
+  }
+  // road_route_state is one shared row; restore it whatever a test did.
+  afterEach(() => setState({ haltReason: null, nextAttemptAt: null }));
+
+  it("an auth halt in the future: enabled false, nothing pending (the lane is straight), so the studio stops polling", async () => {
+    const id = await withPendingLane();
+    await setState({ haltReason: "auth", nextAttemptAt: new Date(Date.now() + 3_600_000) });
+    expect(GetRoadRoutesResponse.parse((await get(0, id).expect(200)).body)).toMatchObject({ applicable: true, enabled: false, pending: 0, straight: 1 });
+  });
+  it("an expired auth halt is not a halt (the worker probes again): enabled, lane pending", async () => {
+    const id = await withPendingLane();
+    await setState({ haltReason: "auth", nextAttemptAt: new Date(Date.now() - 1000) });
+    expect(GetRoadRoutesResponse.parse((await get(0, id).expect(200)).body)).toMatchObject({ enabled: true, pending: 1, straight: 0 });
+  });
+  it("a quota pause stays enabled: the lane is still pending and resumes", async () => {
+    const id = await withPendingLane();
+    await setState({ haltReason: null, nextAttemptAt: new Date(Date.now() + 900_000) });
+    expect(GetRoadRoutesResponse.parse((await get(0, id).expect(200)).body)).toMatchObject({ enabled: true, pending: 1, straight: 0 });
   });
 });
