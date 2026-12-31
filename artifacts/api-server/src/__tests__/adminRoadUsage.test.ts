@@ -72,12 +72,12 @@ describe("GET /api/admin/road/usage", () => {
     expect(res.status).toBe(200);
     expect(res.body.dailyLimit).toBe(500);
     expect(res.body.reviewThreshold).toBe(250);
-    expect(res.body.days).toEqual([
+    expect(res.body.days).toMatchObject([
       { date: "2026-01-10", requests: 5, fetches: 2, pairs: 100, unroutable: 1, quota: 0, failed: 1, cooldown: 1, busy: 1 },
       { date: "2026-01-11", requests: 250, fetches: 2, pairs: 5, unroutable: 0, quota: 1, failed: 0, cooldown: 0, busy: 0 },
       { date: "2026-01-12", requests: 500, fetches: 1, pairs: 1, unroutable: 0, quota: 0, failed: 0, cooldown: 0, busy: 0 },
     ]);
-    expect(res.body.totals).toEqual({ requests: 755, fetches: 5, pairs: 106, unroutable: 1, quota: 1, failed: 1, cooldown: 1, busy: 1, peakDayRequests: 500 });
+    expect(res.body.totals).toMatchObject({ requests: 755, fetches: 5, pairs: 106, unroutable: 1, quota: 1, failed: 1, cooldown: 1, busy: 1, peakDayRequests: 500 });
     const zero = await get("?from=2026-01-05&to=2026-01-06");
     expect(zero.body.days.map((d: { requests: number }) => d.requests)).toEqual([0, 0]);
     expect(zero.body.topStudents).toEqual([]);
@@ -97,7 +97,7 @@ describe("GET /api/admin/road/usage", () => {
 
   it("carries no ids or account fields anywhere, and validates against the generated response schema", async () => {
     const { body } = await get(Q + "&includeAdmins=true");
-    expect(Object.keys(body).sort()).toEqual(["dailyLimit", "days", "reviewThreshold", "topStudents", "totals"]);
+    expect(Object.keys(body).sort()).toEqual(["dailyLimit", "days", "directionsDailyLimit", "queue", "reviewThreshold", "routeCache", "topStudents", "totals", "worker"]);
     for (const s of body.topStudents) { expect(Object.keys(s).sort()).toEqual(["fetches", "label", "pairs", "requests", "unroutable"]); expect(s.label).toMatch(/^Student \d+$/); }
     const text = JSON.stringify(body);
     for (const id of userIds) expect(text).not.toContain(id);

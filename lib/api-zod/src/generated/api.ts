@@ -1485,6 +1485,7 @@ export const getAdminRoadUsageResponseDaysItemDateRegExp = new RegExp('^\\d{4}-\
 
 export const GetAdminRoadUsageResponse = zod.object({
   "dailyLimit": zod.number(),
+  "directionsDailyLimit": zod.number().describe('Verified Directions requests per day (a reference line'),
   "reviewThreshold": zod.number(),
   "days": zod.array(zod.object({
   "date": zod.string().regex(getAdminRoadUsageResponseDaysItemDateRegExp),
@@ -1495,7 +1496,12 @@ export const GetAdminRoadUsageResponse = zod.object({
   "quota": zod.number(),
   "failed": zod.number(),
   "cooldown": zod.number(),
-  "busy": zod.number()
+  "busy": zod.number(),
+  "directionsRequests": zod.number(),
+  "directionsOk": zod.number(),
+  "directionsNoRoute": zod.number(),
+  "directionsQuota": zod.number(),
+  "directionsFailed": zod.number()
 })),
   "totals": zod.object({
   "requests": zod.number(),
@@ -1506,7 +1512,13 @@ export const GetAdminRoadUsageResponse = zod.object({
   "failed": zod.number(),
   "cooldown": zod.number(),
   "busy": zod.number(),
-  "peakDayRequests": zod.number()
+  "peakDayRequests": zod.number(),
+  "peakDayDirectionsRequests": zod.number(),
+  "directionsRequests": zod.number(),
+  "directionsOk": zod.number(),
+  "directionsNoRoute": zod.number(),
+  "directionsQuota": zod.number(),
+  "directionsFailed": zod.number()
 }),
   "topStudents": zod.array(zod.object({
   "label": zod.string(),
@@ -1514,7 +1526,21 @@ export const GetAdminRoadUsageResponse = zod.object({
   "requests": zod.number(),
   "pairs": zod.number(),
   "unroutable": zod.number()
-}))
+})),
+  "routeCache": zod.object({
+  "rows": zod.number(),
+  "bytes": zod.number(),
+  "budgetBytes": zod.number()
+}),
+  "queue": zod.object({
+  "pending": zod.number(),
+  "parked": zod.number().describe('Lanes retried 5 times and given up on.')
+}),
+  "worker": zod.object({
+  "mode": zod.enum(['off', 'verify', 'on']),
+  "haltReason": zod.string().nullable(),
+  "nextAttemptAt": zod.coerce.date().nullable().describe('Set only while the worker is paused.')
+})
 })
 
 

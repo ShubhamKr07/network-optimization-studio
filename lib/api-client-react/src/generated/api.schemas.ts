@@ -298,6 +298,11 @@ export type AdminRoadUsageDaysItem = {
   failed: number;
   cooldown: number;
   busy: number;
+  directionsRequests: number;
+  directionsOk: number;
+  directionsNoRoute: number;
+  directionsQuota: number;
+  directionsFailed: number;
 };
 
 export type AdminRoadUsageTotals = {
@@ -310,6 +315,12 @@ export type AdminRoadUsageTotals = {
   cooldown: number;
   busy: number;
   peakDayRequests: number;
+  peakDayDirectionsRequests: number;
+  directionsRequests: number;
+  directionsOk: number;
+  directionsNoRoute: number;
+  directionsQuota: number;
+  directionsFailed: number;
 };
 
 export type AdminRoadUsageTopStudentsItem = {
@@ -320,12 +331,45 @@ export type AdminRoadUsageTopStudentsItem = {
   unroutable: number;
 };
 
+export type AdminRoadUsageRouteCache = {
+  rows: number;
+  bytes: number;
+  budgetBytes: number;
+};
+
+export type AdminRoadUsageQueue = {
+  pending: number;
+  /** Lanes retried 5 times and given up on. */
+  parked: number;
+};
+
+export type AdminRoadUsageWorkerMode = typeof AdminRoadUsageWorkerMode[keyof typeof AdminRoadUsageWorkerMode];
+
+
+export const AdminRoadUsageWorkerMode = {
+  off: 'off',
+  verify: 'verify',
+  on: 'on',
+} as const;
+
+export type AdminRoadUsageWorker = {
+  mode: AdminRoadUsageWorkerMode;
+  haltReason: string | null;
+  /** Set only while the worker is paused. */
+  nextAttemptAt: string | null;
+};
+
 export interface AdminRoadUsage {
   dailyLimit: number;
+  /** Verified Directions requests per day (a reference line */
+  directionsDailyLimit: number;
   reviewThreshold: number;
   days: AdminRoadUsageDaysItem[];
   totals: AdminRoadUsageTotals;
   topStudents: AdminRoadUsageTopStudentsItem[];
+  routeCache: AdminRoadUsageRouteCache;
+  queue: AdminRoadUsageQueue;
+  worker: AdminRoadUsageWorker;
 }
 
 export type AdminWatBotMetricsDaysItem = {

@@ -16,4 +16,10 @@ export type AdminRoadUsageTotals = {
   cooldown: number;
   busy: number;
   peakDayRequests: number;
+  peakDayDirectionsRequests: number;
+  directionsRequests: number;
+  directionsOk: number;
+  directionsNoRoute: number;
+  directionsQuota: number;
+  directionsFailed: number;
 };

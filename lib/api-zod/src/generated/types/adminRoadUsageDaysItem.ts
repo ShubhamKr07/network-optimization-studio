@@ -17,4 +17,9 @@ export type AdminRoadUsageDaysItem = {
   failed: number;
   cooldown: number;
   busy: number;
+  directionsRequests: number;
+  directionsOk: number;
+  directionsNoRoute: number;
+  directionsQuota: number;
+  directionsFailed: number;
 };

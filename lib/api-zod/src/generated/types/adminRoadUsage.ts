@@ -6,13 +6,21 @@
  * OpenAPI spec version: 0.1.0
  */
 import type { AdminRoadUsageDaysItem } from './adminRoadUsageDaysItem';
+import type { AdminRoadUsageQueue } from './adminRoadUsageQueue';
+import type { AdminRoadUsageRouteCache } from './adminRoadUsageRouteCache';
 import type { AdminRoadUsageTopStudentsItem } from './adminRoadUsageTopStudentsItem';
 import type { AdminRoadUsageTotals } from './adminRoadUsageTotals';
+import type { AdminRoadUsageWorker } from './adminRoadUsageWorker';
 
 export interface AdminRoadUsage {
   dailyLimit: number;
+  /** Verified Directions requests per day (a reference line */
+  directionsDailyLimit: number;
   reviewThreshold: number;
   days: AdminRoadUsageDaysItem[];
   totals: AdminRoadUsageTotals;
   topStudents: AdminRoadUsageTopStudentsItem[];
+  routeCache: AdminRoadUsageRouteCache;
+  queue: AdminRoadUsageQueue;
+  worker: AdminRoadUsageWorker;
 }

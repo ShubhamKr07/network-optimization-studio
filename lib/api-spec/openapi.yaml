@@ -2044,15 +2044,16 @@ components:
           const: true
     AdminRoadUsage:
       type: object
-      required: [dailyLimit, reviewThreshold, days, totals, topStudents]
+      required: [dailyLimit, reviewThreshold, days, totals, topStudents, directionsDailyLimit, routeCache, queue, worker]
       properties:
         dailyLimit: { type: integer }
+        directionsDailyLimit: { type: integer, description: Verified Directions requests per day (a reference line, not a cap). }
         reviewThreshold: { type: integer }
         days:
           type: array
           items:
             type: object
-            required: [date, requests, fetches, pairs, unroutable, quota, failed, cooldown, busy]
+            required: [date, requests, fetches, pairs, unroutable, quota, failed, cooldown, busy, directionsRequests, directionsOk, directionsNoRoute, directionsQuota, directionsFailed]
             properties:
               date: { type: string, pattern: '^\d{4}-\d{2}-\d{2}$' }
               requests: { type: integer }
@@ -2063,9 +2064,14 @@ components:
               failed: { type: integer }
               cooldown: { type: integer }
               busy: { type: integer }
+              directionsRequests: { type: integer }
+              directionsOk: { type: integer }
+              directionsNoRoute: { type: integer }
+              directionsQuota: { type: integer }
+              directionsFailed: { type: integer }
         totals:
           type: object
-          required: [requests, fetches, pairs, unroutable, quota, failed, cooldown, busy, peakDayRequests]
+          required: [requests, fetches, pairs, unroutable, quota, failed, cooldown, busy, peakDayRequests, peakDayDirectionsRequests, directionsRequests, directionsOk, directionsNoRoute, directionsQuota, directionsFailed]
           properties:
             requests: { type: integer }
             fetches: { type: integer }
@@ -2076,6 +2082,12 @@ components:
             cooldown: { type: integer }
             busy: { type: integer }
             peakDayRequests: { type: integer }
+            peakDayDirectionsRequests: { type: integer }
+            directionsRequests: { type: integer }
+            directionsOk: { type: integer }
+            directionsNoRoute: { type: integer }
+            directionsQuota: { type: integer }
+            directionsFailed: { type: integer }
         topStudents:
           type: array
           items:
@@ -2087,6 +2099,26 @@ components:
               requests: { type: integer }
               pairs: { type: integer }
               unroutable: { type: integer }
+        routeCache:
+          type: object
+          required: [rows, bytes, budgetBytes]
+          properties:
+            rows: { type: integer }
+            bytes: { type: integer }
+            budgetBytes: { type: integer }
+        queue:
+          type: object
+          required: [pending, parked]
+          properties:
+            pending: { type: integer }
+            parked: { type: integer, description: Lanes retried 5 times and given up on. }
+        worker:
+          type: object
+          required: [mode, haltReason, nextAttemptAt]
+          properties:
+            mode: { type: string, enum: [off, verify, 'on'] }
+            haltReason: { type: string, nullable: true }
+            nextAttemptAt: { type: string, nullable: true, format: date-time, description: Set only while the worker is paused. }
     AdminWatBotMetrics:
       type: object
       required: [days, matrix, period, prior, monthToDate, sessionsByWeek]
