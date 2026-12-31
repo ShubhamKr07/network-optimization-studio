@@ -3,7 +3,7 @@
 import crypto from "crypto";
 import { enumerateRoadPairs, type PairLeg, type Pt } from "./distanceMethod.js";
 import type { RoadPair } from "./activeNetwork.js";
-import { pairKey, routingPt, type Coord } from "./roadPairKey.js";
+import { pairKey, routeKey, isZeroLength, routingPt, type Coord } from "./roadPairKey.js";
 
 export type { RoadPair };
 export interface LaneEdge { fromId: string; toId: string; leg?: PairLeg }
@@ -38,17 +38,17 @@ export function laneIndex(modelId: string, inputs: object): Map<string, RoadPair
   return new Map(pairs.map((p) => [laneKey({ fromId: p.from.id, toId: p.to.id, leg: p.leg }), p]));
 }
 
-/** One entry per distinct lane of `edges` that resolves under `inputs` (an edge of a vanished entity is dropped). The one edge-to-key mapper. */
-export function laneKeys(modelId: string, inputs: object, edges: LaneEdge[]): { edge: LaneEdge; key: string; from: Coord; to: Coord }[] {
+/** `key` is the shape-cache/pending key (versioned, RT-17); `matrixKey` the Matrix pair_key; `zero` lanes are never fetched (RT-16). One entry per distinct lane of `edges` that resolves under `inputs` (an edge of a vanished entity is dropped). The one edge-to-key mapper. */
+export function laneKeys(modelId: string, inputs: object, edges: LaneEdge[]): { edge: LaneEdge; key: string; matrixKey: string; zero: boolean; from: Coord; to: Coord }[] {
   const index = laneIndex(modelId, inputs);
   const seen = new Set<string>();
-  const out: { edge: LaneEdge; key: string; from: Coord; to: Coord }[] = [];
+  const out: { edge: LaneEdge; key: string; matrixKey: string; zero: boolean; from: Coord; to: Coord }[] = [];
   for (const edge of edges) {
     const lk = laneKey(edge);
     if (seen.has(lk)) continue;
     seen.add(lk);
     const p = index.get(lk);
-    if (p) out.push({ edge, key: pairKey(p.from, p.to), from: { lat: p.from.lat, lng: p.from.lng }, to: { lat: p.to.lat, lng: p.to.lng } });
+    if (p) out.push({ edge, key: routeKey(p.from, p.to), matrixKey: pairKey(p.from, p.to), zero: isZeroLength(p.from, p.to), from: { lat: p.from.lat, lng: p.from.lng }, to: { lat: p.to.lat, lng: p.to.lng } });
   }
   return out;
 }

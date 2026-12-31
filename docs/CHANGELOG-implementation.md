@@ -6728,3 +6728,10 @@ Road distances (PR #66, merge `1d189df2`) and the routing-points follow-up (PR #
 - **L5** `jobId` min 1 / max 2147483647 and `fingerprint` pattern in openapi.yaml, Orval regenerated, route keeps only the array and fraction checks the coercing Zod cannot see. **L7** `useRoadRoutes` stops polling on error and counts pending as straight. **L8** `road-qa-lib.mjs` aborts if the first Road fetch did not move the stand-in's matrix counter.
 - Ponytail: `GET /road-routes` reads state with `readRouteState()` (plain select, no lazy INSERT).
 - **Deferred:** the `RoadRoutesSync` refactor, the Super lane-enumeration dedup, L6 (payload size/compression).
+
+### RRT-F1 - road shapes: wide snap radius, skip zero-length lanes, versioned shape key (branch `road-routes-f1`, 2026-12-31)
+- Found in the owner-approved production pre-warm: 19 lanes cached with a NULL polyline although the Matrix API routed the same pairs (all lanes touching the gold refinery at Cunnamulla QLD, plus two US lanes), and zero-length lanes (warehouse and customer in one city) rejected by ORS, parked after 5 failures, and tripping the fail-streak pause.
+- **Defect 1 (RT-15)** `orsDirections.ts` sends `radiuses: [-1, -1]` (documented unlimited; 5000 m rejected because a hosted max snapping radius below it would make every lane a 400 `failed`). 2010 already mapped to `no_route`, pinned by a new test. Not live-verified (hosted ORS never called).
+- **Defect 2 (RT-16)** `laneKeys` flags lanes with equal from/to (`zero`); `enqueueRoadRoutes` (solve hook and self-heal share it) and the endpoint drop them: never queued, counted neither pending nor straight.
+- **Versioned key (RT-17)** `ROUTE_KEY_VERSION = 2`, `routeKey` in `roadPairKey.ts` builds the `road_route_cache`/`road_route_pending` key (`v2|<pair_key>`); `laneKeys` returns `key` and `matrixKey`, so Matrix lookups are unchanged. Old rows (about 0.5 MB) stay unreferenced. No schema change.
+- Tests: roadRoute* and orsDirections suites updated to the two keys; new tests for radiuses, 2010, zero-length (queue and endpoint), key versioning.

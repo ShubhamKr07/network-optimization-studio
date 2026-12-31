@@ -4,7 +4,7 @@ import { describe, it, expect, beforeAll, afterAll, afterEach } from "vitest";
 import { eq, inArray } from "drizzle-orm";
 import { db, pool, usersTable, scenariosTable, solveJobsTable, resultCacheTable, roadRouteCacheTable, roadRoutePendingTable } from "@workspace/db";
 import { enumerateRoadPairs, legsFor } from "../services/distanceMethod.js";
-import { pairKey } from "../services/roadPairKey.js";
+import { pairKey, ROUTE_KEY_VERSION } from "../services/roadPairKey.js";
 import { storeRoad } from "../services/roadCache.js";
 import {
   enqueueRoadRoutes, laneIndex, laneKey, laneKeys, lanesFingerprint, roadRouteMode, roadRoutesEnabled, setRouteCacheBytesForTests, type LaneEdge,
@@ -24,15 +24,18 @@ const users: string[] = [], scenarioIds: number[] = [], hashes = new Set<string>
 const jitter = () => 30 + Math.random() * 10;
 const f = (x: number) => { const s = x.toFixed(5); return s === "-0.00000" ? "0.00000" : s; };   // independent of roadPairKey.ts
 const key = (a: { lat: number; lng: number }, b: { lat: number; lng: number }) => `driving-hgv|${f(a.lat)},${f(a.lng)}|${f(b.lat)},${f(b.lng)}`;
+const rkey = (a: { lat: number; lng: number }, b: { lat: number; lng: number }) => `v${ROUTE_KEY_VERSION}|${key(a, b)}`;   // shape key (RT-17)
 const pendingRows = async (ks: string[]) => ks.length ? await db.select().from(roadRoutePendingTable).where(inArray(roadRoutePendingTable.pairKey, ks)) : [];
 /** a call-unique p-median-us network: 1 added warehouse, 3 added customers, so no shared key is touched */
 const uniqueNet = () => {
   const j = jitter();
   const inputs = { addedWarehouses: [{ id: "XW1", lat: j, lng: -100 + j / 100 }], addedCustomers: [1, 2, 3].map((i) => ({ id: `XC${i}`, lat: j + i / 10, lng: -99 - i / 10 })) };
   const edges: LaneEdge[] = [1, 2, 3].map((i) => ({ fromId: "XW1", toId: `XC${i}` }));
-  const keys = [1, 2, 3].map((i) => key(inputs.addedWarehouses[0]!, inputs.addedCustomers[i - 1]!));
-  keys.forEach((k) => { pend.add(k); cache.add(k); matrix.add(k); });
-  return { inputs, edges, keys };
+  const mkeys = [1, 2, 3].map((i) => key(inputs.addedWarehouses[0]!, inputs.addedCustomers[i - 1]!));
+  const keys = [1, 2, 3].map((i) => rkey(inputs.addedWarehouses[0]!, inputs.addedCustomers[i - 1]!));
+  keys.forEach((k) => { pend.add(k); cache.add(k); });
+  mkeys.forEach((k) => matrix.add(k));
+  return { inputs, edges, keys, mkeys };
 };
 
 beforeAll(async () => { process.env.ORS_API_KEY = "dummy-not-a-key"; process.env.ROAD_ROUTES_ENABLED = "1"; setLockedModelsForTests([]); });
@@ -68,7 +71,8 @@ describe("laneKeys equal the independently computed pair keys, per model", () =>
     const edges = sample.map((p) => ({ fromId: p.from.id, toId: p.to.id, ...(p.leg ? { leg: p.leg } : {}) }));
     const got = laneKeys(m, {}, edges);
     expect(got).toHaveLength(sample.length);
-    expect(new Set(got.map((g) => g.key))).toEqual(new Set(sample.map((p) => key(p.from, p.to))));
+    expect(new Set(got.map((g) => g.key))).toEqual(new Set(sample.map((p) => rkey(p.from, p.to))));
+    expect(new Set(got.map((g) => g.matrixKey))).toEqual(new Set(sample.map((p) => key(p.from, p.to))));   // the Matrix key is unversioned
     expect(legsFor(m, {}).length).toBeGreaterThan(0);
   });
   it("an edge of an unknown entity resolves to nothing", () => { expect(laneKeys("p-median-us", {}, [{ fromId: "nope", toId: "nada" }])).toEqual([]); });
@@ -91,19 +95,35 @@ describe("routing points (R-14)", () => {
     const mine = TRANSPORT_COAL_WAREHOUSES.find((w) => f(w.lat) === "41.56000" && f(w.lng) === "-110.27000")!;
     const to = enumerateRoadPairs("transport-coal", {}).find((p) => p.from.id === mine.id)!;
     const [l] = laneKeys("transport-coal", {}, [{ fromId: mine.id, toId: to.to.id }]);
-    expect(l!.key.startsWith("driving-hgv|41.58750,-109.20290|")).toBe(true);
+    expect(l!.matrixKey.startsWith("driving-hgv|41.58750,-109.20290|")).toBe(true);
   });
 });
 
 describe("enqueueRoadRoutes", () => {
   it("queues uncached lanes, skips matrix-unroutable and already-cached ones, and is idempotent", async () => {
     const n = uniqueNet();
-    await storeRoad([{ key: n.keys[0]!, miles: null }], new Date("2026-12-01T00:00:00Z"));          // matrix: no route
+    await storeRoad([{ key: n.mkeys[0]!, miles: null }], new Date("2026-12-01T00:00:00Z"));          // matrix: no route
     await db.insert(roadRouteCacheTable).values({ pairKey: n.keys[1]!, polyline: "abc" });          // shape already stored
     const first = await enqueueRoadRoutes({ modelId: "p-median-us", inputs: n.inputs, edges: n.edges });
     expect(first).toEqual({ queued: 1, cached: 1, skipped: 1, budgetFull: false });                  // key[2] has NO matrix row: queued
     expect((await pendingRows(n.keys)).map((r) => r.pairKey)).toEqual([n.keys[2]]);
     expect(await enqueueRoadRoutes({ modelId: "p-median-us", inputs: n.inputs, edges: n.edges })).toMatchObject({ queued: 0 });
+  });
+  it("a zero-length lane (from == to) is flagged by laneKeys and never queued (RT-16)", async () => {
+    const n = uniqueNet();
+    const same = { id: "XCZ", lat: n.inputs.addedWarehouses[0]!.lat, lng: n.inputs.addedWarehouses[0]!.lng };   // a customer in the warehouse's city
+    const inputs = { ...n.inputs, addedCustomers: [...n.inputs.addedCustomers, same] };
+    const edges = [...n.edges, { fromId: "XW1", toId: "XCZ" }];
+    const lanes = laneKeys("p-median-us", inputs, edges);
+    expect(lanes.map((l) => l.zero)).toEqual([false, false, false, true]);
+    pend.add(lanes[3]!.key);
+    expect((await enqueueRoadRoutes({ modelId: "p-median-us", inputs, edges })).queued).toBe(3);
+    expect(await pendingRows([lanes[3]!.key])).toEqual([]);
+  });
+  it("the shape key is versioned and distinct from the Matrix key (RT-17)", () => {
+    const [l] = laneKeys("p-median-us", uniqueNet().inputs, [{ fromId: "XW1", toId: "XC1" }]);
+    expect(l!.key).toBe(`v${ROUTE_KEY_VERSION}|${l!.matrixKey}`);
+    expect(l!.key).not.toBe(l!.matrixKey);
   });
   it("duplicate (per-product) edges give one lane and one row", async () => {
     const n = uniqueNet();

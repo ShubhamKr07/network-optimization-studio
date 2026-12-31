@@ -5,7 +5,7 @@ import { readFileSync } from "node:fs";
 import { laneKeys, type LaneEdge } from "../services/roadRouteLanes.js";
 
 export function roadRouteKeys(modelId: string, edges: LaneEdge[], inputs: object = {}) {
-  const keys = [...new Set(laneKeys(modelId, inputs, edges).map((l) => l.key))];
+  const keys = [...new Set(laneKeys(modelId, inputs, edges).filter((l) => !l.zero).map((l) => l.key))];
   return { model: modelId, count: keys.length, keys };
 }
 

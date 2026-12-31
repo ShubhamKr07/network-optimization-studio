@@ -30,11 +30,14 @@ describe("fetchRoute", () => {
     let seen: { url: string; init: RequestInit } | undefined;
     const r = await run(async (url, init) => { seen = { url: String(url), init: init! }; return ok(LINE); });
     expect(seen!.url).toMatch(/\/v2\/directions\/driving-hgv\/geojson$/);
-    expect(JSON.parse(String(seen!.init.body))).toEqual({ coordinates: [[-90.5, 41.5], [-91.5, 42.5]], instructions: false });
+    expect(JSON.parse(String(seen!.init.body))).toEqual({ coordinates: [[-90.5, 41.5], [-91.5, 42.5]], instructions: false, radiuses: [-1, -1] });   // RT-15: unlimited snap, one per coordinate
     expect((seen!.init.headers as Record<string, string>).Authorization).toBe(KEY);
     expect(String(seen!.init.body)).not.toContain(KEY);
     expect(seen!.url).not.toContain(KEY);
     expect(r).toEqual({ kind: "shape", polyline: encodePolyline(simplify(LINE as [number, number][], ROUTE_TOLERANCE_DEG, ROUTE_MAX_POINTS).map(([lng, lat]) => [lat, lng])) });
+  });
+  it("2010 (could not find routable point) is a permanent no_route, not a retryable failure", async () => {
+    expect(await run(async () => body(400, { error: { code: 2010, message: "Could not find routable point within a radius of 350.0 meters" } }))).toEqual({ kind: "no_route" });
   });
   it("tolerates an elevation third value", async () => {
     expect((await run(async () => ok([[-90.5, 41.5, 10], [-91.5, 42.5, 12]]))).kind).toBe("shape");

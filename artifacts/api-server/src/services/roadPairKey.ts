@@ -23,6 +23,13 @@ export const pairKey = (from: Coord, to: Coord): string =>
   `${ROAD_PROFILE}|${f5(from.lat)},${f5(from.lng)}|${f5(to.lat)},${f5(to.lng)}`;
 
 
+/** RT-17: bump to refetch every shape (rows are immutable, so a new version just stops referencing the old rows). Matrix keys stay `pairKey`. */
+export const ROUTE_KEY_VERSION = 2;
+/** The ONE key of road_route_cache / road_route_pending rows. */
+export const routeKey = (from: Coord, to: Coord): string => `v${ROUTE_KEY_VERSION}|${pairKey(from, to)}`;
+/** RT-16: from and to are the same point (a warehouse and customer in one city): ORS rejects it, and it is drawn as the point it is. */
+export const isZeroLength = (from: Coord, to: Coord): boolean => f5(from.lat) === f5(to.lat) && f5(from.lng) === f5(to.lng);
+
 /** "fromId|toId" of every row a student authored (no `estimated` flag) — the one definition of a saved pair, shared with the overlay merge. */
 export const nonEstimatedKeys = (rows: { fromId: string; toId: string; estimated?: boolean }[]): Set<string> =>
   new Set(rows.filter((r) => !r.estimated).map((r) => r.fromId + "|" + r.toId));
