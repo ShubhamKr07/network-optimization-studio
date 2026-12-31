@@ -4372,6 +4372,8 @@ export function Workspace({ modelId, userEmail, writeLimitBytes = MAX_IMPORT_BYT
             : dataset;
       return (
         <OutputMapTab
+          scenarioId={currentScenario?.id}
+          resultJobId={resultHistoryState.index >= 0 ? resultHistoryState.items[resultHistoryState.index]?.runId : undefined}
           mapCornerSlot={watbotLauncher}
           stale={hasAnyRun && !hasFreshSolvedRun}
           dataset={outputDataset}

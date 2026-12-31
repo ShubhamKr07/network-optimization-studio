@@ -447,6 +447,50 @@ paths:
         "422":
           description: The model does not offer this distance method
 
+  /scenarios/{scenarioId}/road-routes:
+    get:
+      operationId: getRoadRoutes
+      tags: [scenarios]
+      summary: Road-route shapes for the displayed result's lanes (RRT-2) - read-only apart from queuing missing lanes; never calls ORS
+      description: >-
+        Owner-scoped (a non-owned scenario, or a jobId that is not this scenario's and this user's, is 404, never 403).
+        `jobId` selects a solve-history entry (default: the scenario's current result). `fingerprint` and `cached` are what
+        the client last received for this displayed result; `routes` is null only when both still match. When road routes
+        are enabled this also queues the lanes that are neither cached nor pending (self-heal).
+      parameters:
+        - name: scenarioId
+          in: path
+          required: true
+          schema:
+            type: integer
+        - name: jobId
+          in: query
+          required: false
+          schema:
+            type: integer
+        - name: fingerprint
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: cached
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 0
+      responses:
+        "200":
+          description: Lane shapes and counts
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RoadRoutes"
+        "401":
+          description: Not authenticated
+        "404":
+          description: Not found
+
   /scenarios/{scenarioId}/network/import:
     post:
       operationId: importScenarioNetwork
@@ -2203,6 +2247,49 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/NetworkImportIssue"
+    RoadRouteShape:
+      type: object
+      required: [fromId, toId, polyline]
+      properties:
+        fromId:
+          type: string
+        toId:
+          type: string
+        leg:
+          type: string
+          enum: [plant_to_warehouse, warehouse_to_customer, mine_to_refinery, refinery_to_customer]
+        polyline:
+          type: string
+          description: Google-style encoded polyline, precision 5, from the lane's routing point to its routing point
+    RoadRoutes:
+      type: object
+      required: [applicable, enabled, fingerprint, cached, pending, straight]
+      properties:
+        applicable:
+          type: boolean
+          description: The displayed result was solved with Road distances and has lanes; false means draw straight lines and show no note.
+        enabled:
+          type: boolean
+          description: False when road routes are off, the key is missing, or the storage budget is full.
+        fingerprint:
+          type: string
+          description: Identity of the lane SET (first 16 hex of sha256 over the sorted pair keys); empty when not applicable.
+        cached:
+          type: integer
+          minimum: 0
+        pending:
+          type: integer
+          minimum: 0
+        straight:
+          type: integer
+          minimum: 0
+          description: Lanes that will stay straight (no route, parked, unknown to the current inputs).
+        routes:
+          type: array
+          nullable: true
+          items:
+            $ref: "#/components/schemas/RoadRouteShape"
+          description: Null only when the request's fingerprint and cached both equal the current ones; otherwise the complete set (the client replaces, never merges).
     RoadDistancesErrorCode:
       type: string
       description: Closed set of road-distance failure codes (spec §8). The TS union in services/orsClient.ts mirrors it.

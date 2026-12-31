@@ -11,10 +11,12 @@ import { validateInputsForModel } from "../validation/inputs/index.js";
 import { getManifest } from "../registry/modelRegistry.js";
 import { buildDistanceTable, enumerateRoadPairs, type DistanceMethod } from "../services/distanceMethod.js";
 import { lookupRoadPairs } from "../services/roadCache.js";
+import { buildRoadRoutes } from "../services/roadRoutesView.js";
 import { reserveName } from "../services/uniqueScenarioName.js";
 import { RoadCooldownError, fetchRoadForScenario } from "../services/roadFetch.js";
 import { ROAD_ERROR_STATUS, RoadDistancesError } from "../services/orsClient.js";
 import type { CanonicalUnit } from "@workspace/units";
+import { GetRoadRoutesQueryParams } from "@workspace/api-zod";
 import {
   TEMPLATE_VERSION,
   OUTPUT_TEMPLATE_VERSION,
@@ -668,6 +670,26 @@ router.post("/scenarios/:scenarioId/road-distances", async (req, res) => {
     if (e instanceof RoadCooldownError) res.setHeader("Retry-After", String(e.waitSec));
     res.status(ROAD_ERROR_STATUS[e.code]).json({ error: e.code, message: e.message });
   }
+});
+
+// RRT-2 — road-shaped lanes for the displayed result. Ownership first (scenario and jobId; 404, never 403); no ORS call here,
+// the only write is the self-heal enqueue inside buildRoadRoutes.
+router.get("/scenarios/:scenarioId/road-routes", async (req, res) => {
+  const id = Number(req.params.scenarioId);
+  if (!Number.isInteger(id)) { res.status(404).json({ error: "Not found" }); return; }
+  const [scenario] = await db.select().from(scenariosTable)
+    .where(and(eq(scenariosTable.id, id), eq(scenariosTable.userId, req.userId!)));
+  if (!scenario) { res.status(404).json({ error: "Not found" }); return; }
+  if (isModelLocked(scenario.modelId)) { respondLocked(res); return; }
+  const q = GetRoadRoutesQueryParams.safeParse(req.query);
+  const fp = typeof req.query.fingerprint === "string" ? req.query.fingerprint : undefined;
+  if (!q.success || (q.data.jobId !== undefined && !Number.isInteger(q.data.jobId)) || (q.data.cached !== undefined && !Number.isInteger(q.data.cached)) || (fp !== undefined && !/^[0-9a-f]{16}$/.test(fp))) {
+    res.status(422).json({ error: "Invalid query" });
+    return;
+  }
+  const view = await buildRoadRoutes(scenario, q.data);
+  if (!view) { res.status(404).json({ error: "Not found" }); return; }
+  res.json(view);
 });
 
 router.get("/scenarios/:scenarioId/export", async (req, res) => {

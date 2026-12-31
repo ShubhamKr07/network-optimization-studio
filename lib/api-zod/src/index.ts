@@ -16,3 +16,5 @@ export type { ImportScenarioNetworkBody, ImportScenarioNetworkParams, ExportScen
 // MUX-9: getReferenceDistances (now with a `method` query) and the new
 // getScenarioDistanceTable hit the same Zod-path-params vs TS-query-params collision.
 export type { GetReferenceDistancesParams, GetScenarioDistanceTableParams } from "./generated/types";
+// RRT-2: getRoadRoutes (path param + jobId/fingerprint/cached query) hits the same collision.
+export type { GetRoadRoutesParams } from "./generated/types";

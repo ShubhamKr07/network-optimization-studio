@@ -581,6 +581,48 @@ export const GetScenarioDistanceTableResponse = zod.object({
 
 
 /**
+ * Owner-scoped (a non-owned scenario, or a jobId that is not this scenario's and this user's, is 404, never 403). `jobId` selects a solve-history entry (default: the scenario's current result). `fingerprint` and `cached` are what the client last received for this displayed result; `routes` is null only when both still match. When road routes are enabled this also queues the lanes that are neither cached nor pending (self-heal).
+ * @summary Road-route shapes for the displayed result's lanes (RRT-2) - read-only apart from queuing missing lanes; never calls ORS
+ */
+export const GetRoadRoutesParams = zod.object({
+  "scenarioId": zod.coerce.number()
+})
+
+export const getRoadRoutesQueryCachedMin = 0;
+
+
+
+export const GetRoadRoutesQueryParams = zod.object({
+  "jobId": zod.coerce.number().optional(),
+  "fingerprint": zod.coerce.string().optional(),
+  "cached": zod.coerce.number().min(getRoadRoutesQueryCachedMin).optional()
+})
+
+export const getRoadRoutesResponseCachedMin = 0;
+
+export const getRoadRoutesResponsePendingMin = 0;
+
+export const getRoadRoutesResponseStraightMin = 0;
+
+
+
+export const GetRoadRoutesResponse = zod.object({
+  "applicable": zod.boolean().describe('The displayed result was solved with Road distances and has lanes; false means draw straight lines and show no note.'),
+  "enabled": zod.boolean().describe('False when road routes are off, the key is missing, or the storage budget is full.'),
+  "fingerprint": zod.string().describe('Identity of the lane SET (first 16 hex of sha256 over the sorted pair keys); empty when not applicable.'),
+  "cached": zod.number().min(getRoadRoutesResponseCachedMin),
+  "pending": zod.number().min(getRoadRoutesResponsePendingMin),
+  "straight": zod.number().min(getRoadRoutesResponseStraightMin).describe('Lanes that will stay straight (no route, parked, unknown to the current inputs).'),
+  "routes": zod.array(zod.object({
+  "fromId": zod.string(),
+  "toId": zod.string(),
+  "leg": zod.enum(['plant_to_warehouse', 'warehouse_to_customer', 'mine_to_refinery', 'refinery_to_customer']).optional(),
+  "polyline": zod.string().describe('Google-style encoded polyline, precision 5, from the lane\'s routing point to its routing point')
+})).nullish().describe('Null only when the request\'s fingerprint and cached both equal the current ones; otherwise the complete set (the client replaces, never merges).')
+})
+
+
+/**
  * Super-model only. The body IS the network document (every key of the super inputs optional; unknown keys rejected). mode=replace resets absent keys to defaults; mode=merge upserts table rows by id/pair key and never deletes. The result is validated as a whole; any bad row writes nothing. A scenario that is not the caller's, or is not a super-model, is 404.
  * @summary Import a super-model network document (replace or merge) in one atomic write
  */

@@ -40,6 +40,8 @@ vi.mock("wouter", () => ({
 const mockQueryClient = { invalidateQueries: vi.fn(), setQueryData: vi.fn(), fetchQuery: vi.fn(() => Promise.resolve({ ok: true, errors: [] })) };
 vi.mock("@tanstack/react-query", () => ({
   useQueryClient: vi.fn(() => mockQueryClient),
+  // RRT-2: a Super result always asks the road-routes endpoint (never stamped); this suite has no such endpoint.
+  useQuery: vi.fn(() => ({ data: undefined, isError: false })),
 }));
 
 

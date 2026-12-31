@@ -46,6 +46,7 @@ import type {
   GetAdminWatBotQuestionsParams,
   GetDatasetParams,
   GetReferenceDistancesParams,
+  GetRoadRoutesParams,
   GetScenarioDistanceTableParams,
   GetSolveHistoryParams,
   HealthStatus,
@@ -74,6 +75,7 @@ import type {
   ResetPasswordRequest,
   RoadDistancesError,
   RoadFetchResult,
+  RoadRoutes,
   Scenario,
   ScenarioInput,
   ScenarioUpdate,
@@ -1356,6 +1358,96 @@ export function useGetScenarioDistanceTable<TData = Awaited<ReturnType<typeof ge
  ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
 
   const queryOptions = getGetScenarioDistanceTableQueryOptions(scenarioId,params,options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+
+
+
+
+
+
+export const getGetRoadRoutesUrl = (scenarioId: number,
+    params?: GetRoadRoutesParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : value.toString())
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/scenarios/${scenarioId}/road-routes?${stringifiedParams}` : `/api/scenarios/${scenarioId}/road-routes`
+}
+
+/**
+ * Owner-scoped (a non-owned scenario, or a jobId that is not this scenario's and this user's, is 404, never 403). `jobId` selects a solve-history entry (default: the scenario's current result). `fingerprint` and `cached` are what the client last received for this displayed result; `routes` is null only when both still match. When road routes are enabled this also queues the lanes that are neither cached nor pending (self-heal).
+ * @summary Road-route shapes for the displayed result's lanes (RRT-2) - read-only apart from queuing missing lanes; never calls ORS
+ */
+export const getRoadRoutes = async (scenarioId: number,
+    params?: GetRoadRoutesParams, options?: RequestInit): Promise<RoadRoutes> => {
+
+  return customFetch<RoadRoutes>(getGetRoadRoutesUrl(scenarioId,params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetRoadRoutesQueryKey = (scenarioId: number,
+    params?: GetRoadRoutesParams,) => {
+    return [
+    `/api/scenarios/${scenarioId}/road-routes`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getGetRoadRoutesQueryOptions = <TData = Awaited<ReturnType<typeof getRoadRoutes>>, TError = ErrorType<void>>(scenarioId: number,
+    params?: GetRoadRoutesParams, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getRoadRoutes>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetRoadRoutesQueryKey(scenarioId,params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getRoadRoutes>>> = ({ signal }) => getRoadRoutes(scenarioId,params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: !!(scenarioId), ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getRoadRoutes>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type GetRoadRoutesQueryResult = NonNullable<Awaited<ReturnType<typeof getRoadRoutes>>>
+export type GetRoadRoutesQueryError = ErrorType<void>
+
+
+/**
+ * @summary Road-route shapes for the displayed result's lanes (RRT-2) - read-only apart from queuing missing lanes; never calls ORS
+ */
+
+export function useGetRoadRoutes<TData = Awaited<ReturnType<typeof getRoadRoutes>>, TError = ErrorType<void>>(
+ scenarioId: number,
+    params?: GetRoadRoutesParams, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getRoadRoutes>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getGetRoadRoutesQueryOptions(scenarioId,params,options)
 
   const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
 

@@ -530,6 +530,44 @@ export interface NetworkImportRejection {
   issues: NetworkImportIssue[];
 }
 
+export type RoadRouteShapeLeg = typeof RoadRouteShapeLeg[keyof typeof RoadRouteShapeLeg];
+
+
+export const RoadRouteShapeLeg = {
+  plant_to_warehouse: 'plant_to_warehouse',
+  warehouse_to_customer: 'warehouse_to_customer',
+  mine_to_refinery: 'mine_to_refinery',
+  refinery_to_customer: 'refinery_to_customer',
+} as const;
+
+export interface RoadRouteShape {
+  fromId: string;
+  toId: string;
+  leg?: RoadRouteShapeLeg;
+  /** Google-style encoded polyline, precision 5, from the lane's routing point to its routing point */
+  polyline: string;
+}
+
+export interface RoadRoutes {
+  /** The displayed result was solved with Road distances and has lanes; false means draw straight lines and show no note. */
+  applicable: boolean;
+  /** False when road routes are off, the key is missing, or the storage budget is full. */
+  enabled: boolean;
+  /** Identity of the lane SET (first 16 hex of sha256 over the sorted pair keys); empty when not applicable. */
+  fingerprint: string;
+  /** @minimum 0 */
+  cached: number;
+  /** @minimum 0 */
+  pending: number;
+  /**
+     * Lanes that will stay straight (no route, parked, unknown to the current inputs).
+     * @minimum 0
+     */
+  straight: number;
+  /** Null only when the request's fingerprint and cached both equal the current ones; otherwise the complete set (the client replaces, never merges). */
+  routes?: RoadRouteShape[] | null;
+}
+
 /**
  * Closed set of road-distance failure codes (spec §8). The TS union in services/orsClient.ts mirrors it.
  */
@@ -2158,6 +2196,15 @@ export const GetScenarioDistanceTableMethod = {
   haversine: 'haversine',
   road: 'road',
 } as const;
+
+export type GetRoadRoutesParams = {
+jobId?: number;
+fingerprint?: string;
+/**
+ * @minimum 0
+ */
+cached?: number;
+};
 
 export type ImportScenarioNetworkParams = {
 mode: ImportScenarioNetworkMode;
