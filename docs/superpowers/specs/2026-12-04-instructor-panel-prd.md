@@ -1,5 +1,7 @@
 # PRD — WatBot Instructor Panel: Cohorts, Insights and Pedagogy
 
+> **Superseded by v2 (2027-01-01).** Build from `docs/superpowers/specs/2027-01-01-instructor-panel-prd-v2.md` (source: https://claude.ai/artifact/1AUqsWieUBWberMFCtuCLH). v2 drops the B1–B4 decision step and starter ordering, the C2 concept overlay, D1/D3/D6/D7, the E2–E5 pedagogy controls, F3 BKT readiness and A7 co-instructors; see v2's "Changes from v1" for the full list. This file is kept for history only.
+
 > **Repo copy.** Exported 2026-12-24 from the claude.ai doc https://claude.ai/artifact/6LWbPhL5ndTLXfqMR9ZdYa (revision 24, unchanged since 2026-12-04). The doc is the editable source; re-export this file if it changes. The export dropped one embedded phasing diagram; its text summary in §9 is kept. This PRD is Spec 2 of the admin-dashboard work, revived 2026-12-24 as the Instructor Panel (`docs/superpowers/specs/2026-11-27-admin-dashboard-design.md`).
 
 Dec 4, 2026 · @Shubham
