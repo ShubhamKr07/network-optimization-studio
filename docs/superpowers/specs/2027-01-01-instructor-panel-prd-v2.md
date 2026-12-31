@@ -124,7 +124,7 @@ Every product question raised in the prototype and the data map is decided. Requ
 **IP-2.4 Class understanding.** For each concept, the page counts students as Not yet, Practicing or Got it. It is worked out on each load and never stored.
 
 - **Practicing:** the student tried the concept with WatBot, or changed a related input and solved a lab (D1).
-- **Got it:** the student explained it correctly to WatBot twice, without getting stuck in between.
+- **Got it:** the student explained it correctly to WatBot at least once.
 - The page says the counts are not a grade.
 
 **IP-2.5 Mistakes.**
