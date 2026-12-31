@@ -8,6 +8,7 @@ import {
   drainForShutdown,
   parsePositiveIntEnv,
 } from "./solver/jobRunner.js";
+import { startRoadRouteWorker, stopRoadRouteWorker } from "./services/roadRouteWorker.js";
 import { posthog } from "./lib/posthog.js";
 import { warnOnMissingEmailConfig } from "./lib/email.js";
 
@@ -68,6 +69,7 @@ const server = app.listen(port, (err) => {
   }
 
   logger.info({ port }, "Server listening");
+  startRoadRouteWorker();   // RRT: a no-op unless ROAD_ROUTES_ENABLED is verify/1 and ORS_API_KEY is set
 });
 
 // A2 — SIGTERM/SIGINT drain (replaces the old immediate process.exit(0),
@@ -94,7 +96,10 @@ async function shutdown(source: "sigterm" | "sigint"): Promise<void> {
   // Stop claiming new work + stop the recurring scan, wait for in-flight
   // solves to finish naturally (their own owner-heartbeat loops keep
   // renewing the lease throughout) or force-cancel via A3's supervisor.
-  await drainForShutdown(source, { graceMs: DRAIN_GRACE_MS, forceGraceMs: FORCE_DRAIN_GRACE_MS });
+  await Promise.all([
+    drainForShutdown(source, { graceMs: DRAIN_GRACE_MS, forceGraceMs: FORCE_DRAIN_GRACE_MS }),
+    stopRoadRouteWorker(),   // at most one in-flight Directions request (20 s); it releases the leader lock
+  ]);
 
   // Flush any queued PostHog events and Sentry errors before the process
   // exits so they are not lost.

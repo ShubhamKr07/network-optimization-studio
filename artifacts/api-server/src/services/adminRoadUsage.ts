@@ -11,7 +11,7 @@ const SUMS = ["requests", "fetches", "pairs", "unroutable", "quota", "failed", "
 
 /** R-12. Day totals count every role (and deleted accounts); topStudents follows the role switch and carries rank labels only. */
 export async function getAdminRoadUsage(r: AdminRange) {
-  const inRange = sql`l.started_at >= ${chicagoStart(r.from)} AND l.started_at < ${chicagoEnd(r.to)}`;
+  const inRange = sql`l.started_at >= ${chicagoStart(r.from)} AND l.started_at < ${chicagoEnd(r.to)} AND l.kind IS DISTINCT FROM 'directions'`;   // RRT: Directions rows never move a Matrix number
   const [dayRes, topRes] = await Promise.all([
     db.execute(sql`
       WITH d AS (SELECT generate_series(${r.from}::date, ${r.to}::date, interval '1 day')::date AS date)
