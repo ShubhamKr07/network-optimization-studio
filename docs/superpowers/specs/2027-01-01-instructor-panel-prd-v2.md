@@ -179,7 +179,7 @@ Seven new tables, new columns on three existing tables, and no change to the oth
 | `solve_jobs` | 1 | Changed | `scenario_id` becomes nullable, with `ON DELETE SET NULL`. New `changed_inputs` |
 | `watbot_messages` | 2 | New columns | `concept` (named live) and `cohort_label_id` (set by the nightly run). Student messages only |
 
-**Unchanged:** `sessions`, `feedback`, `scenarios`, `result_cache`, `course_passages`, `watbot_conversations`, `watbot_reports`, `watbot_feedback`, and the seven `road_*` tables. The `watbot_sessions` view is unchanged too.
+**Unchanged:** `sessions`, `feedback`, `scenarios`, `result_cache`, `course_passages`, `watbot_conversations`, `watbot_reports`, `watbot_feedback`, and the six `road_*` tables. The `watbot_sessions` view is unchanged too.
 
 **Kept outside the database on purpose:** the list of labs stays in each `manifest.json`; the concept lists live as one approved file per chapter in the repo; class understanding and membership status are worked out on read; the class a solve or chat belongs to comes from the member's join and leave dates.
 
