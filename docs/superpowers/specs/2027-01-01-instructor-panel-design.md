@@ -83,6 +83,8 @@ Ten new tables and two changed ones; the other 15 tables are unchanged, `users` 
 - `mistake_min_students smallint NOT NULL default 2 CHECK >= 2`
 - `topic_min_share smallint NOT NULL default 25 CHECK BETWEEN 1 AND 100`
 - `topic_min_students smallint NOT NULL default 2 CHECK >= 2`
+- `touched_at timestamptz NOT NULL default now()`: the last instructor change or Keep (§4.6).
+- `expiry_warned_at timestamptz NULL`: when the 7-day deletion warning was sent (§4.6).
 - `created_at`
 - Index `(instructor_id)`.
 
@@ -299,6 +301,28 @@ There is one implementation, `services/emailCheck.ts`. The page calls it and nev
   - **were stuck or asked for the answer:** `message_type = 'stuck_or_wants_answer'`.
 - **Membership attribution:** a row counts for a cohort only when its `created_at` (`queued_at` for jobs) falls in `[joined_at, coalesce(left_at, 'infinity'))` of one of that cohort's member rows.
 
+### 4.6 Deletion after 90 days without activity
+
+A cohort with no activity for 90 days is deleted. Its instructor is warned 7 days before and can keep it.
+
+- **Activity** is the latest of:
+  - `cohorts.touched_at`, set to `now()` in the same transaction by every instructor write under `/instructor/cohorts/:id/**`. That covers settings, labs, invites, removals, labels, style, notes, files, publish and Keep. Reads, such as opening the panel, never set it;
+  - the newest `joined_at` among the cohort's member rows;
+  - the newest student `watbot_messages.created_at` and `solve_jobs.queued_at` attributed to the cohort under §4.5's membership window.
+- The value is computed by one query in the nightly job and never stored. Only `touched_at` is a column.
+- **Warning.** When activity is 83 or more days old and `expiry_warned_at` is null or older than the latest activity, the job:
+  - emails the instructor (subject "Your cohort <name> will be deleted on <date>"), naming the deletion date and linking to the cohort in the panel. The link is a plain panel URL that needs the usual sign-in, never a one-click action token;
+  - sets `expiry_warned_at = now()` only after `sendEmail` succeeds. A failed send is retried the next night, so deletion never comes less than 7 days after a delivered warning.
+- **Banner.** While `expiry_warned_at` is set and newer than the latest activity, `GET /instructor/cohorts/:id` returns `deletesOn = greatest(expiry_warned_at + 7 days, activity + 90 days)`. The panel then shows "This cohort will be deleted on <date> because it has had no activity for 90 days", with a **Keep this cohort** button.
+- **Keep:** `POST /instructor/cohorts/:id/keep` sets `touched_at = now()` and `expiry_warned_at = NULL`, which restarts the 90 days.
+- **Deletion.** The job deletes a cohort when all three hold:
+  - its activity is at least 90 days old;
+  - `expiry_warned_at` is set and newer than that activity;
+  - `expiry_warned_at` is at least 7 days old.
+  It uses the same delete as §4.1, so the same cascades apply, and logs `cohort_expired` with the cohort id only.
+- Any activity after the warning cancels it automatically, because the warning then predates the activity. No notice is sent to students: their memberships simply end with the cohort, as in a manual delete.
+- **Scheduler.** This runs in the nightly job of §6.3, which therefore ships in Phase 1 with expiry and `email_codes` housekeeping. Grouping joins it in Phase 2, under the same advisory lock and tick.
+
 ## 5. Privacy notice (IP-1.7)
 
 - The join page, the invite page and the sign-up step that carries a join or invite show the notice text. The owner supplies the final copy with the Privacy Notice update; the prototype's text is the placeholder.
@@ -324,7 +348,7 @@ There is one implementation, `services/emailCheck.ts`. The page calls it and nev
 
 ### 6.3 Nightly grouping (IP-2.3, IP-2.6, D3)
 
-- **Scheduler** (`jobs/nightly.ts`, started from `app.ts` outside tests):
+- **Scheduler** (`jobs/nightly.ts`, started from `app.ts` outside tests; shipped in Phase 1 for §4.6, with grouping added here):
   - Every 15 minutes, `setInterval` checks whether America/Chicago local time is ≥ 02:00.
   - If so, it checks one client out of the pool, takes `pg_try_advisory_lock(7_204_003)` on it, and holds that same client for the whole tick. It processes every eligible pair that has no `succeeded` or `failed` row for today, then calls `pg_advisory_unlock` and releases the client in a `finally`. If the lock isn't granted, the tick does nothing.
   - **Abandoned runs:** a `running` row whose `started_at` is more than 30 minutes old was left by a crash. The tick that holds the lock resets it to `running` with a new `started_at` and reprocesses it. The lock means no live run can own that row.
@@ -348,7 +372,7 @@ There is one implementation, `services/emailCheck.ts`. The page calls it and nev
      - An existing label's `name` is never changed.
   6. **Backfill:** for each instructor label with `backfilled_at IS NULL`, send that kind's earlier messages that are unassigned or assigned to nightly labels, with only that one label offered plus "keep". Messages it claims move to it. Then set `backfilled_at`.
   7. Set `status = 'succeeded'`, `messages`, `cost_usd` and `finished_at`. Any exception sets `failed` with `error` truncated to 500 characters. That pair's messages are picked up by the next night's run, because `through_at` only advances from `succeeded` runs.
-- **Housekeeping:** the same job deletes `email_codes` rows older than 24 hours.
+- **Housekeeping:** the same job deletes `email_codes` rows older than 24 hours and runs cohort expiry (§4.6).
 - **Display:** This week shows "Grouped through <finished_at of the latest succeeded run>". After a `failed` or `skipped_cap` run it shows "Last night's grouping didn't run", with the reason "spending cap reached" or "error".
 
 ### 6.4 Understanding (IP-2.4, D1)
@@ -504,6 +528,7 @@ Resolution order: database row, then env var, then default. Values are cached in
   - an address registered between register and confirm makes confirm answer as a taken address and delete the pending row;
   - concurrent wrong guesses consume one try each;
   - an existing account logs in with no code (E1).
+- **Expiry:** at day 83 one warning email is sent and `expiry_warned_at` set; a failed send leaves it unset; any instructor write, join, message or solve cancels the warning; Keep restarts the 90 days; deletion happens only at 90 days and 7 days after a delivered warning; a read never touches the cohort.
 - **Joins:** the domain rule, the left-then-link refusal (409), and the one-open-class switch. Concurrent joins leave one open row.
 - **Labs off:** a locked model answers 403 for a member, and every `lockedFor` call site is covered by the source scan.
 - **Scenario delete:** the metadata is kept with snapshot, result and summary nulled; active jobs are deleted. The deleted scenario's solves still count in Activity.
@@ -544,7 +569,8 @@ Resolution order: database row, then env var, then default. Values are cached in
   - The schema push covers the 5 new tables and the `solve_jobs` FK change.
   - The `solve_jobs` change drops and re-adds the FK and drops NOT NULL. Both are metadata-only, so no backfill is needed.
   - The new `nos_code` and `nos_try` cookies need no new env vars.
-- **Phase 2:** the schema push covers 2 tables and 2 columns. The Chapter 3 concept file must be approved, FR-44 must pass, and the scheduler starts with the deploy.
+- **Phase 1** also starts the nightly scheduler, running housekeeping and cohort expiry only.
+- **Phase 2:** the schema push covers 2 tables and 2 columns. The Chapter 3 concept file must be approved, FR-44 must pass, and grouping joins the scheduler.
 - **Phase 3:** the schema push covers 3 tables. FR-44 must pass and the Terms of Service must be updated.
 - **Privacy Notice:** the updated notice ships with Phase 1, covering what instructors see and that groups as small as 2 can be identifiable. It is extended in Phase 3 for class material.
 
@@ -561,6 +587,7 @@ Resolution order: database row, then env var, then default. Values are cached in
 9. **Admin-editable values:** the WatBot monthly cap, the student daily limit (formerly a code constant) and the email-check domain lists.
 10. **"This week" means the last 7 days.** Understanding counts the whole membership.
 11. **An approval can be undone only** while the instructor has no cohorts.
+12. **Cohorts are deleted after 90 days without activity.** The instructor is warned by email and banner 7 days before and can keep the cohort (§4.6). This adds two columns to `cohorts` and moves the nightly scheduler into Phase 1.
 
 ## 15. Open items this spec closes
 
