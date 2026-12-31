@@ -93,7 +93,7 @@ if (which === "stub404") {
   await page.route("**/road-routes**", (r) => r.fulfill({ status: 404, contentType: "application/json", body: JSON.stringify({ error: "Not found" }) }));
   await L.openMap(page, "transport-coal", id); await L.expandDetails(page);
   await page.waitForTimeout(8000);
-  out.stub404 = { shaped: await shapedCount(page), note: await L.noteInfo(page), toasts: await page.locator("[data-radix-toast-viewport] li").count(), roadReqs: page.roadReqs.length, errors: page.errors };
+  out.stub404 = { shaped: await shapedCount(page), note: await L.noteInfo(page), toasts: await page.locator("li[role=status][data-state]").count(), roadReqs: page.roadReqs.length, errors: page.errors };
   await L.shot(page, "stub404");
 }
 if (which === "compare") {

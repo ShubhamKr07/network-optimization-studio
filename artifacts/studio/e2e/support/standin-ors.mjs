@@ -8,6 +8,7 @@
 //   POST /v2/directions/driving-hgv/geojson        -> GeoJSON FeatureCollection, a bent road-like LineString [lng, lat]
 // Control (any HTTP client):
 //   POST /__mode   { mode, limited?, failNext?, delayMs?, points?, noRouteNear?, matrixNullNear? }
+//        retryAfter: seconds, sent as a Retry-After header on 429 responses (omitted when unset)
 //        mode: ok | 429 | quota403 | auth401 | auth403 | noroute | 500
 //        limited:true + failNext:N: apply `mode` to the next N Directions requests only, then answer ok (429 once, then recovery)
 //        points: points per route (default 40); rough:true adds +-0.01 deg noise per point (worst-case storage run: points 3000)
@@ -65,7 +66,7 @@ http.createServer(async (req, res) => {
       let mode = cfg.mode;
       if (cfg.limited) { if (cfg.failNext > 0) cfg.failNext--; else mode = "ok"; }   // `limited`: `mode` applies to the next failNext requests only
       if (near(cfg.noRouteNear, [from[1], from[0]]) || near(cfg.noRouteNear, [to[1], to[0]])) mode = "noroute";
-      if (mode === "429") return send(res, 429, { error: "rate limit" });
+      if (mode === "429") return send(res, 429, { error: "rate limit" }, cfg.retryAfter != null ? { "Retry-After": String(cfg.retryAfter) } : {});
       if (mode === "quota403") return send(res, 403, { error: { message: "Quota exceeded" } });
       if (mode === "auth401") return send(res, 401, { error: "unauthorised" });
       if (mode === "auth403") return send(res, 403, { error: "Access to this API has been disallowed" });

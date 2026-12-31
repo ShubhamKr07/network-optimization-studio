@@ -24,9 +24,8 @@ const pairs = [...plants.flatMap((a) => warehouses.map((b) => [a, b])), ...wareh
 const keys = [], miles = [];
 for (const [a, b] of pairs) { keys.push(key(a, b)); miles.push(hav(a, b).toFixed(4)); }
 {
-  const { execFileSync } = await import("node:child_process");
   const body = "create temp table t(k text, m double precision);\n\\copy t from stdin csv\n" + keys.map((k, n) => `"${k}",${miles[n]}`).join("\n") + "\n\\.\ninsert into road_distance_cache(pair_key, miles) select k, m from t on conflict do nothing;\n";
-  execFileSync("psql", [process.env.DATABASE_URL, "-X", "-q", "-v", "ON_ERROR_STOP=1"], { input: body, encoding: "utf8", maxBuffer: 1 << 28 });
+  L.psqlRaw(body, { maxBuffer: 1 << 28 });
 }
 const cr = await main.api.post("/api/scenarios", { data: { name: "RRT6 super caps", modelId: "super-model", inputs: L.MODELS["super-model"].inputs } });
 const id = (await cr.json()).id;
@@ -49,7 +48,6 @@ out.realFetched = real;
 const rows = L.psql("select pair_key||'~'||from_lat||'~'||from_lng||'~'||to_lat||'~'||to_lng from road_route_pending").split("\n").filter(Boolean).map((l) => l.split("~"));
 const sample = L.psql("select polyline from road_route_cache limit 1");
 {
-  const { execFileSync } = await import("node:child_process");
   let sql = "begin;\n";
   for (const [k, a, b, c, d] of rows) {
     const [la1, lo1, la2, lo2] = [a, b, c, d].map(Number); const pts = [];
@@ -58,7 +56,7 @@ const sample = L.psql("select polyline from road_route_cache limit 1");
     sql += `insert into road_route_cache(pair_key, polyline) values (${q(k)}, ${q(L.encodePolyline(pts))}) on conflict do nothing; delete from road_route_pending where pair_key = ${q(k)};\n`;
   }
   sql += "commit;\n";
-  execFileSync("psql", [process.env.DATABASE_URL, "-X", "-q", "-v", "ON_ERROR_STOP=1"], { input: sql, encoding: "utf8", maxBuffer: 1 << 28, timeout: 300000 });
+  L.psqlRaw(sql, { maxBuffer: 1 << 28, timeout: 300000 });
 }
 out.final = L.psql("select count(*) as rows, pg_total_relation_size('road_route_cache') as bytes, avg(length(polyline))::int as avg_len, max(length(polyline)) as max_len from road_route_cache");
 const ep = await L.roadRoutes(main.api, id); out.endpointBytes = JSON.stringify(ep).length; delete ep.routes; out.endpoint = ep;

@@ -1,28 +1,54 @@
-// RRT-6 QA harness helpers (standalone; not a Playwright spec). Needs E2E_BASE_URL (studio) and DATABASE_URL (scratch DB).
+// RRT-6 QA harness helpers (standalone; not a Playwright spec).
+//
+// Required setup (the harness refuses to run otherwise):
+//   1. A LOCAL scratch Postgres database whose name contains "nos_rrt6_qa"; DATABASE_URL must point at it (host localhost/127.0.0.1).
+//   2. The stand-in ORS running:   node standin-ors.mjs 18999
+//   3. The API started against the SAME scratch DB with ORS_BASE_URL=http://127.0.0.1:18999 (never the hosted ORS) and
+//      ROAD_ROUTES_ENABLED set as the scenario needs (unset | verify | 1); ORS_API_KEY may be any dummy value.
+//   4. The studio served locally; E2E_BASE_URL must be loopback, e.g. http://localhost:5601 (the API is proxied from it).
+// Optional: RRT6_DIR (scratch dir for shots/accounts/state, default <os.tmpdir()>/rrt6).
 import { chromium, request } from "@playwright/test";
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 export const BASE = process.env.E2E_BASE_URL;
 if (!BASE) throw new Error("E2E_BASE_URL is required");
+if (!/^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/.test(BASE)) throw new Error("E2E_BASE_URL must be a loopback http URL (this harness creates accounts and scenarios)");
 export const STANDIN = "http://127.0.0.1:18999";
-export const SHOTS = process.env.SHOTS || "/private/tmp/claude-501/rrt6/shots";
+export const SDIR = process.env.RRT6_DIR || path.join(os.tmpdir(), "rrt6");
+export const SHOTS = process.env.SHOTS || path.join(SDIR, "shots");
+fs.mkdirSync(SHOTS, { recursive: true });
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-export function psql(sql, vars = {}) {
+function scratchUrl() {
   const url = process.env.DATABASE_URL;
-  if (!url || !/nos_rrt6_qa/.test(url)) throw new Error("DATABASE_URL must be the scratch DB");
-  const args = [url, "-X", "-q", "-At", "-v", "ON_ERROR_STOP=1"];
+  let u;
+  try { u = new URL(url ?? ""); } catch { throw new Error("DATABASE_URL must be set to the local scratch DB"); }
+  if (!["localhost", "127.0.0.1"].includes(u.hostname) || !/nos_rrt6_qa/.test(u.pathname)) {
+    throw new Error("DATABASE_URL must be a LOCAL scratch DB (host localhost/127.0.0.1, database name containing nos_rrt6_qa)");
+  }
+  return url;
+}
+scratchUrl();   // fail at import, before any scenario is created
+// Every psql call in the harness goes through here so the scratch-DB guard cannot be bypassed.
+export function psqlRaw(input, { args = [], maxBuffer, timeout = 60_000 } = {}) {
+  return execFileSync("psql", [scratchUrl(), "-X", "-q", "-v", "ON_ERROR_STOP=1", ...args], { input, encoding: "utf8", timeout, ...(maxBuffer ? { maxBuffer } : {}) });
+}
+export function psql(sql, vars = {}) {
+  const args = ["-At"];
   for (const [k, v] of Object.entries(vars)) args.push("-v", `${k}=${v}`);
-  return execFileSync("psql", args, { input: sql, encoding: "utf8", timeout: 60_000 }).trim();
+  return psqlRaw(sql, { args }).trim();
 }
 export async function standin(path_, body) {
   const r = await fetch(STANDIN + path_, { method: body === undefined ? "GET" : "POST", headers: { "Content-Type": "application/json" }, body: body === undefined ? undefined : JSON.stringify(body) });
   return r.json();
 }
+
+try { await fetch(STANDIN + "/__stats"); } catch { throw new Error("stand-in ORS is not reachable at " + STANDIN + " (start: node standin-ors.mjs 18999, and point the API's ORS_BASE_URL at it)"); }
 
 export const MODELS = {
   "p-median-us": { path: "/chapter-3", inputs: { p: 3, distanceBands: [200, 400, 800, 1600], capacityMode: "none", uniformCapacity: null, warehouseOverrides: [], customerOverrides: [], gap: 0, timeLimitSec: 120 } },
@@ -107,7 +133,7 @@ export const note = async (page) => { const l = page.getByTestId("road-shapes-no
 export const shot = (page, name) => page.screenshot({ path: path.join(SHOTS, name + ".png") });
 
 // ---- session persistence (credentials never printed) ----
-const SDIR = "/private/tmp/claude-501/rrt6";
+fs.mkdirSync(SDIR, { recursive: true });
 export async function loginAs(name) {
   const creds = JSON.parse(fs.readFileSync(`${SDIR}/acct-${name}.json`, "utf8"));
   const api = await request.newContext({ baseURL: BASE });

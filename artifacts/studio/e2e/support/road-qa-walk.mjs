@@ -71,5 +71,5 @@ await L.shot(p2, `${modelId}-1024`);
 await p2.context().close();
 await b.close();
 res.totalS = Math.round((Date.now() - t0) / 1000);
-fs.appendFileSync("/private/tmp/claude-501/rrt6/results.jsonl", JSON.stringify(res) + "\n");
+fs.appendFileSync(`${L.SDIR}/results.jsonl`, JSON.stringify(res) + "\n");
 console.log(JSON.stringify(res, null, 1));
