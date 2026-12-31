@@ -207,6 +207,7 @@ export * from './roadDistancesErrorCode';
 export * from './roadFetchResult';
 export * from './roadPairRef';
 export * from './roadRoutes';
+export * from './roadRoutesDisabledReason';
 export * from './roadRouteShape';
 export * from './roadRouteShapeLeg';
 export * from './scenario';

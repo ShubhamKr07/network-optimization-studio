@@ -4,7 +4,7 @@ import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
 import { eq, inArray } from "drizzle-orm";
 import { db, usersTable, scenariosTable, solveJobsTable, resultCacheTable, roadRoutePendingTable } from "@workspace/db";
 import { setLockedModelsForTests } from "../middlewares/lockedModel.js";
-import { enqueueScenarioSolve } from "../solver/jobRunner.js";
+import { enqueueScenarioSolve, enqueueRoutesForPublished } from "../solver/jobRunner.js";
 import * as queue from "../services/roadRouteQueue.js";
 import { enumerateRoadPairs } from "../services/distanceMethod.js";
 import { pairKey } from "../services/roadPairKey.js";
@@ -71,6 +71,18 @@ describe("post-publish enqueue", () => {
     expect(again.status).toBe("succeeded");
     expect(await pending(keys)).toEqual([...new Set(lanesOfResult)].sort());
   }, 180_000);
+
+  it("a Road result with no plan enqueues nothing; one with a plan does (RRT-6b)", async () => {
+    const spy = vi.spyOn(queue, "enqueueRoadRoutes").mockResolvedValue({ queued: 0, cached: 0, skipped: 0, budgetFull: false });
+    const input = { resolved: { method: "road" }, modelId: MODEL, inputs: {} } as never;
+    try {
+      for (const r of [{ solutionStatus: "no_solution" }, { solutionStatus: "infeasible" }, { solutionStatus: null, status: "error" }])
+        await enqueueRoutesForPublished(input, { edges: [], status: "infeasible", ...r } as never);
+      expect(spy).not.toHaveBeenCalled();
+      await enqueueRoutesForPublished(input, { edges: [], status: "optimal", solutionStatus: "optimal" } as never);   // non-vacuous
+      expect(spy).toHaveBeenCalledTimes(1);
+    } finally { spy.mockRestore(); }
+  });
 
   it("a non-Road solve leaves none", async () => {
     const { v, keys } = await net();

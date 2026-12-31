@@ -22,7 +22,7 @@ import { captureSolveFailure } from "../lib/sentry.js";
 import { validateInputsForModel } from "../validation/inputs/index.js";
 import { runNetworkEditsPrecheckForModel } from "../services/precheck.js";
 import type { PrecheckResult } from "../services/precheck.js";
-import { enqueueRoadRoutes } from "../services/roadRouteQueue.js";
+import { enqueueRoadRoutes, hasDrawablePlan } from "../services/roadRouteQueue.js";
 import { computeRecoveryContractIdentity } from "./recoveryContractIdentity.js";
 import { computeSolverContractIdentity } from "./solverContractIdentity.js";
 import { isV2WriteEnabled } from "../config/featureFlags.js";
@@ -1743,8 +1743,8 @@ function clampTimeLimit(input: ResolvedSolveInput): ResolvedSolveInput {
 // RRT — after a Road result is PUBLISHED (never inside the publish), queue its lanes' route shapes. Strictly best-effort:
 // a queue failure must not fail or delay a solve, so the error is dropped without a binding (it can carry parameter values).
 // Gated on the RESOLVED method, not `details.distanceMethod`: super-model has no `distanceMethods` capability, so its results are never stamped.
-async function enqueueRoutesForPublished(input: ResolvedSolveInput, result: { edges: ResultEnvelope["edges"] }): Promise<void> {
-  if (input.resolved?.method !== "road") return;
+export async function enqueueRoutesForPublished(input: ResolvedSolveInput, result: Pick<ResultEnvelope, "edges" | "status" | "solutionStatus">): Promise<void> {
+  if (input.resolved?.method !== "road" || !hasDrawablePlan(result)) return;
   await enqueueRoadRoutes({ modelId: input.modelId, inputs: input.inputs, edges: result.edges }).catch(() => logger.error("road route enqueue failed"));
 }
 

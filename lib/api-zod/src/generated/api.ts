@@ -608,7 +608,8 @@ export const getRoadRoutesResponseStraightMin = 0;
 
 export const GetRoadRoutesResponse = zod.object({
   "applicable": zod.boolean().describe('The displayed result was solved with Road distances and has lanes; false means draw straight lines and show no note.'),
-  "enabled": zod.boolean().describe('False when road routes are off, the key is missing, or the storage budget is full.'),
+  "enabled": zod.boolean().describe('False when road routes are off, the key is missing, the worker is halted for auth, or the storage budget is full.'),
+  "disabledReason": zod.enum(['off', 'auth', 'budget']).nullish().describe('Why `enabled` is false (null when enabled). `off` = the feature is switched off (no note in the studio); `auth` and `budget` mean the feature is on but lanes cannot be shaped.'),
   "fingerprint": zod.string().describe('Identity of the lane SET (first 16 hex of sha256 over the sorted pair keys); empty when not applicable.'),
   "cached": zod.number().min(getRoadRoutesResponseCachedMin),
   "pending": zod.number().min(getRoadRoutesResponsePendingMin),

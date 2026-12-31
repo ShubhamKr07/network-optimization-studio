@@ -101,7 +101,7 @@ describe("applicability and counts", () => {
     await shape(n.keys[0]!, "_p~iF~ps|U_ulLnnqC_mqNvxq`@");
     const id = await scenario(0, "p-median-us", n.inputs, road(n.edges));
     const first = GetRoadRoutesResponse.parse((await get(0, id).expect(200)).body);
-    expect(first).toMatchObject({ applicable: true, enabled: true, cached: 1, straight: 1, pending: 1 });
+    expect(first).toMatchObject({ applicable: true, enabled: true, disabledReason: null, cached: 1, straight: 1, pending: 1 });
     expect(first.routes).toEqual([{ fromId: "XW1", toId: "XC1", polyline: "_p~iF~ps|U_ulLnnqC_mqNvxq`@" }]);
     expect(await pendingKeys(n.keys)).toEqual([n.keys[2]]);                       // the heal
 
@@ -115,6 +115,17 @@ describe("applicability and counts", () => {
     expect(other.cached).toBe(first.cached);
     expect(other.fingerprint).not.toBe(first.fingerprint);
     expect(other.routes).toHaveLength(1);
+  });
+
+  it("a result with no plan is not applicable and is not healed (RRT-6b)", async () => {
+    const n = net();
+    for (const r of [{ solutionStatus: "no_solution" }, { solutionStatus: "infeasible" }, { status: "infeasible" }]) {
+      const id = await scenario(0, "p-median-us", n.inputs, { ...road(n.edges), ...r });
+      expect(GetRoadRoutesResponse.parse((await get(0, id).expect(200)).body)).toMatchObject({ applicable: false, pending: 0, straight: 0 });
+    }
+    expect(await pendingKeys(n.keys)).toEqual([]);
+    const ok = await scenario(0, "p-median-us", n.inputs, { ...road(n.edges), solutionStatus: "feasible" });   // non-vacuous: a plan IS healed
+    expect(GetRoadRoutesResponse.parse((await get(0, ok).expect(200)).body)).toMatchObject({ applicable: true, pending: 3 });
   });
 
   it("a parked row (attempts = 5) counts as straight and is not re-queued", async () => {
@@ -164,7 +175,7 @@ describe("switches", () => {
     process.env.ROAD_ROUTES_ENABLED = "off";
     try {
       const r = GetRoadRoutesResponse.parse((await get(0, id).expect(200)).body);
-      expect(r).toMatchObject({ applicable: true, enabled: false, cached: 1, pending: 0, straight: 2 });
+      expect(r).toMatchObject({ applicable: true, enabled: false, disabledReason: "off", cached: 1, pending: 0, straight: 2 });
       expect(r.routes).toHaveLength(1);
     } finally { process.env.ROAD_ROUTES_ENABLED = "1"; }
     expect(await pendingKeys(n.keys)).toEqual([]);
@@ -173,7 +184,7 @@ describe("switches", () => {
     const n = net();
     const id = await scenario(0, "p-median-us", n.inputs, road(n.edges));
     setRouteCacheBytesForTests(ROUTE_CACHE_BUDGET_BYTES + 1);
-    expect(GetRoadRoutesResponse.parse((await get(0, id).expect(200)).body)).toMatchObject({ enabled: false, pending: 0, straight: 3 });
+    expect(GetRoadRoutesResponse.parse((await get(0, id).expect(200)).body)).toMatchObject({ enabled: false, disabledReason: "budget", pending: 0, straight: 3 });
     expect(await pendingKeys(n.keys)).toEqual([]);
   });
 });
@@ -191,7 +202,7 @@ describe("worker state (RRT-2b)", () => {
   it("an auth halt in the future: enabled false, nothing pending (the lane is straight), so the studio stops polling", async () => {
     const id = await withPendingLane();
     await setState({ haltReason: "auth", nextAttemptAt: new Date(Date.now() + 3_600_000) });
-    expect(GetRoadRoutesResponse.parse((await get(0, id).expect(200)).body)).toMatchObject({ applicable: true, enabled: false, pending: 0, straight: 1 });
+    expect(GetRoadRoutesResponse.parse((await get(0, id).expect(200)).body)).toMatchObject({ applicable: true, enabled: false, disabledReason: "auth", pending: 0, straight: 1 });
   });
   it("an expired auth halt is not a halt (the worker probes again): enabled, lane pending", async () => {
     const id = await withPendingLane();

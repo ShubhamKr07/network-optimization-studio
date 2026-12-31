@@ -43,12 +43,16 @@ export function useRoadRoutes(scenarioId: number | undefined, jobId: number | un
     },
   });
   const d = enabled ? q.data : undefined;
+  // T-12: no note while road shapes are switched off (lanes are simply straight). Defect 2: at the end of the polling window the
+  // lanes still pending are treated as straight, so the note can say so.
+  const off = d?.disabledReason === "off";
+  const gaveUp = !!d?.expired;
   return {
     applicable: !!d?.applicable,
     fingerprint: d?.fingerprint ?? null,
     shapes: d?.applicable ? d.shapes : NO_SHAPES,
-    pending: d?.applicable ? d.pending : 0,
-    straight: d?.applicable ? d.straight : 0,
+    pending: d?.applicable && !gaveUp ? d.pending : 0,
+    straight: d?.applicable && !off ? d.straight + (gaveUp ? d.pending : 0) : 0,
     polling: !!d && d.applicable && d.pending > 0 && !d.expired,
     failed: enabled && q.isError,
   };

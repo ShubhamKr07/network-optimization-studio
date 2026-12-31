@@ -49,6 +49,14 @@ describe("OutputMapTab road-shapes note (T-4)", () => {
     expect(n.className).toMatch(/\btext-(xs|sm|base)\b/);                           // text-xs is 12 px; nothing smaller is used
     expect(n.className).not.toMatch(/text-\[(\d|1[01])px\]/);
   });
+  it("T-11: the chip is on the map with Solver Details collapsed, outside that panel", () => {
+    reported = { applicable: true, polling: false, pending: 0, straight: 2 };
+    const { getByTestId } = render(tab("road"));
+    expect(getByTestId("solver-details")).toHaveAttribute("hidden");                // Solver Details is collapsed
+    const n = getByTestId("road-shapes-note");
+    expect(n.closest("#solver-details")).toBeNull();
+    expect(n.closest("div.absolute")).not.toBeNull();                               // inside the floating top-left stack
+  });
   it("nothing for Textbook, for applicable: false, or when every lane has a shape", () => {
     reported = { applicable: true, polling: false, pending: 0, straight: 2 };
     expect(render(tab("textbook")).queryByTestId("road-shapes-note")).toBeNull();

@@ -17,6 +17,11 @@ export function roadRouteMode(): RouteMode {
 }
 export const roadRoutesEnabled = (): boolean => roadRouteMode() !== "off";
 
+/** The map's own "has a drawable plan" rule (studio `hasIncumbent(classifyResultOutcome(r))`): optimal/feasible, or a legacy row
+ *  (no solutionStatus) that is not infeasible/error. A result without one draws no lanes, so nothing is queued for it. */
+export const hasDrawablePlan = (r: { status?: string | null; solutionStatus?: string | null }): boolean =>
+  r.solutionStatus != null ? r.solutionStatus === "optimal" || r.solutionStatus === "feasible" : r.status !== "infeasible" && r.status !== "error";
+
 export const laneKey = (e: LaneEdge): string => `${e.leg ?? ""}|${e.fromId}|${e.toId}`;
 
 /** Lane key -> the pair (routing points applied). Six models: `enumerateRoadPairs` as is. Super: `enumerateRoadPairs` emits no

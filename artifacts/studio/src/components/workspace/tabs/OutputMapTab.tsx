@@ -446,12 +446,6 @@ export function OutputMapTab({
         )}
       </div>
     ) : null}
-    {roadRoutes.applicable && (roadRoutes.polling || roadRoutes.straight > 0) && (
-      // RRT-2 (T-4): the loading text is transient (left out of the PNG); the straight-lane caption is true of the picture, so it stays.
-      <div data-testid="road-shapes-note" className="text-xs text-muted-foreground" {...(roadRoutes.polling ? { "data-export-exclude": "" } : {})}>
-        {roadRoutes.polling ? `Loading road shapes… ${roadRoutes.pending} left` : "Some lanes shown straight: road shapes unavailable"}
-      </div>
-    )}
     {result && (
       <>
         {/* MUX-4: the overall average sits in Solver details. */}
@@ -609,6 +603,12 @@ export function OutputMapTab({
             askQuestion="Why did the solver choose these sites?"
             stale={stale}
           />
+        )}
+        {roadRoutes.applicable && (roadRoutes.polling || roadRoutes.straight > 0) && (
+          // RRT-6b (T-11): a chip under the objective box, visible with Solver Details collapsed. The loading text is transient (left out of the PNG); the straight-lane caption is true of the picture, so it stays.
+          <div data-testid="road-shapes-note" className="pointer-events-auto rounded-md border border-border bg-card/95 px-2 py-1 text-xs text-muted-foreground shadow" {...(roadRoutes.polling ? { "data-export-exclude": "" } : {})}>
+            {roadRoutes.polling ? `Loading road shapes… ${roadRoutes.pending} left` : "Some lanes shown straight: road shapes unavailable"}
+          </div>
         )}
         </div>
         <div className="absolute inset-0">

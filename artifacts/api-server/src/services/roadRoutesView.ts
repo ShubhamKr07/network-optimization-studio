@@ -3,13 +3,13 @@
 import { and, eq, inArray } from "drizzle-orm";
 import { db, roadRouteCacheTable, roadRoutePendingTable, solveJobsTable, scenariosTable } from "@workspace/db";
 import { lookupRoad } from "./roadCache.js";
-import { enqueueRoadRoutes, laneKeys, laneKey, lanesFingerprint, roadRoutesEnabled, type LaneEdge } from "./roadRouteQueue.js";
+import { enqueueRoadRoutes, laneKeys, laneKey, lanesFingerprint, roadRoutesEnabled, hasDrawablePlan, type LaneEdge } from "./roadRouteQueue.js";
 import { ROUTE_MAX_ATTEMPTS } from "./roadRouteConfig.js";
 import { getRouteState } from "./roadRouteState.js";
 import type { PairLeg } from "./distanceMethod.js";
 
 export interface RoadRoutesView {
-  applicable: boolean; enabled: boolean; fingerprint: string; cached: number; pending: number; straight: number;
+  applicable: boolean; enabled: boolean; disabledReason: "off" | "auth" | "budget" | null; fingerprint: string; cached: number; pending: number; straight: number;
   routes: { fromId: string; toId: string; leg?: PairLeg; polyline: string }[] | null;
 }
 type Scenario = typeof scenariosTable.$inferSelect;
@@ -33,9 +33,9 @@ export async function buildRoadRoutes(scenario: Scenario, q: { jobId?: number; f
   }
   // The entry that produced the scenario's current result reads the row (a pre-Part-F job has no stored result).
   const result = (q.jobId !== undefined && q.jobId !== scenario.resultRunId ? job?.result : scenario.result) as Record<string, unknown> | null | undefined;
-  const none: RoadRoutesView = { applicable: false, enabled: roadRoutesEnabled(), fingerprint: "", cached: 0, pending: 0, straight: 0, routes: [] };
+  const none: RoadRoutesView = { applicable: false, enabled: roadRoutesEnabled(), disabledReason: roadRoutesEnabled() ? null : "off", fingerprint: "", cached: 0, pending: 0, straight: 0, routes: [] };
   const edges = ((result?.edges ?? []) as LaneEdge[]).filter((e) => typeof e?.fromId === "string" && typeof e?.toId === "string");
-  if (!result || !edges.length || !isRoadResult(result, job)) return none;
+  if (!result || !edges.length || !hasDrawablePlan(result as { status?: string; solutionStatus?: string | null }) || !isRoadResult(result, job)) return none;
 
   const lanes = laneKeys(scenario.modelId, scenario.inputs as object, edges);   // CURRENT inputs (RT-6)
   const keys = [...new Set(lanes.map((l) => l.key))];
@@ -56,20 +56,21 @@ export async function buildRoadRoutes(scenario: Scenario, q: { jobId?: number; f
   // nothing pending (the studio then stops polling and shows the straight-lanes note). Quota pauses resume, so they stay enabled.
   const st = enabled ? await getRouteState() : null;
   const halted = st?.haltReason === "auth" && !!st.nextAttemptAt && st.nextAttemptAt.getTime() > Date.now();
-  if (halted) enabled = false;
+  let disabledReason: RoadRoutesView["disabledReason"] = enabled ? null : "off";
+  if (halted) { enabled = false; disabledReason = "auth"; }
   let queuedNow = 0;
   if (enabled && healable.length) {
     const r = await enqueueRoadRoutes({ modelId: scenario.modelId, inputs: scenario.inputs as object, edges });
     queuedNow = r.queued;
-    if (r.budgetFull) enabled = false;
+    if (r.budgetFull) { enabled = false; disabledReason = "budget"; }
   }
   const waiting = uncached.filter((k) => (pending.get(k) ?? ROUTE_MAX_ATTEMPTS) < ROUTE_MAX_ATTEMPTS).length;   // queued, not parked
-  const pendingCount = halted ? 0 : waiting + queuedNow;
+  const pendingCount = halted || disabledReason === "off" ? 0 : waiting + queuedNow;
   const cached = keys.filter((k) => shape.get(k)).length;
   const straight = unknown + keys.length - cached - pendingCount;                // no route, parked, not queueable, unknown
 
   const fingerprint = lanesFingerprint(keys);
   const same = q.fingerprint === fingerprint && q.cached === cached;
   const routes = same ? null : lanes.filter((l) => shape.get(l.key)).map((l) => ({ fromId: l.edge.fromId, toId: l.edge.toId, ...(l.edge.leg ? { leg: l.edge.leg } : {}), polyline: shape.get(l.key)! }));
-  return { applicable: true, enabled, fingerprint, cached, pending: pendingCount, straight, routes };
+  return { applicable: true, enabled, disabledReason, fingerprint, cached, pending: pendingCount, straight, routes };
 }

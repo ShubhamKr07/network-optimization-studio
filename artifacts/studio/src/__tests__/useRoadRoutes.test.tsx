@@ -99,4 +99,24 @@ describe("useRoadRoutes", () => {
     expect(getRoadRoutes).toHaveBeenCalledTimes(1);
     expect(result.current.shapes.size).toBe(0);
   });
+
+  it("at the end of the 20-minute window the lanes still pending count as straight (RRT-6b)", async () => {
+    getRoadRoutes.mockResolvedValue(resp({ pending: 3, straight: 1, cached: 0, routes: null }));
+    const { result } = setup({ scenarioId: 1, jobId: undefined, enabled: true });
+    await waitFor(() => expect(result.current.polling).toBe(true));
+    expect(result.current).toMatchObject({ pending: 3, straight: 1 });
+    await tick(21 * 60_000);
+    await waitFor(() => expect(result.current.polling).toBe(false));
+    expect(result.current).toMatchObject({ pending: 0, straight: 4 });
+  });
+
+  it("disabledReason off reports no straight lanes; auth and budget keep them (T-12)", async () => {
+    for (const [reason, straight] of [["off", 0], ["auth", 2], ["budget", 2]] as const) {
+      getRoadRoutes.mockResolvedValue(resp({ enabled: false, disabledReason: reason, straight: 2, routes: [] }));
+      const { result, unmount } = setup({ scenarioId: 1, jobId: undefined, enabled: true });
+      await waitFor(() => expect(result.current.applicable).toBe(true));
+      expect(result.current.straight).toBe(straight);
+      unmount();
+    }
+  });
 });

@@ -592,11 +592,25 @@ export interface RoadRouteShape {
   polyline: string;
 }
 
+/**
+ * Why `enabled` is false (null when enabled). `off` = the feature is switched off (no note in the studio); `auth` and `budget` mean the feature is on but lanes cannot be shaped.
+ */
+export type RoadRoutesDisabledReason = typeof RoadRoutesDisabledReason[keyof typeof RoadRoutesDisabledReason] | null;
+
+
+export const RoadRoutesDisabledReason = {
+  off: 'off',
+  auth: 'auth',
+  budget: 'budget',
+} as const;
+
 export interface RoadRoutes {
   /** The displayed result was solved with Road distances and has lanes; false means draw straight lines and show no note. */
   applicable: boolean;
-  /** False when road routes are off, the key is missing, or the storage budget is full. */
+  /** False when road routes are off, the key is missing, the worker is halted for auth, or the storage budget is full. */
   enabled: boolean;
+  /** Why `enabled` is false (null when enabled). `off` = the feature is switched off (no note in the studio); `auth` and `budget` mean the feature is on but lanes cannot be shaped. */
+  disabledReason?: RoadRoutesDisabledReason;
   /** Identity of the lane SET (first 16 hex of sha256 over the sorted pair keys); empty when not applicable. */
   fingerprint: string;
   /** @minimum 0 */
