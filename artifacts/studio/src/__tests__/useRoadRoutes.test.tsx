@@ -100,6 +100,21 @@ describe("useRoadRoutes", () => {
     expect(result.current.shapes.size).toBe(0);
   });
 
+  it("L7: a failed poll stops polling, keeps the shapes, drops the loading state and counts pending as straight", async () => {
+    getRoadRoutes
+      .mockResolvedValueOnce(resp({ pending: 2, cached: 1, straight: 1, routes: [{ fromId: "A", toId: "B", polyline: GOLD }] }))
+      .mockRejectedValue(new Error("boom"));
+    const { result } = setup({ scenarioId: 1, jobId: undefined, enabled: true });
+    await waitFor(() => expect(result.current.polling).toBe(true));
+    await tick(5_000);
+    await waitFor(() => expect(result.current.failed).toBe(true));
+    expect(result.current).toMatchObject({ polling: false, pending: 0, straight: 3 });
+    expect(result.current.shapes.size).toBe(1);
+    const calls = getRoadRoutes.mock.calls.length;
+    await tick(120_000);
+    expect(getRoadRoutes).toHaveBeenCalledTimes(calls);                              // no further polling
+  });
+
   it("at the end of the 20-minute window the lanes still pending count as straight (RRT-6b)", async () => {
     getRoadRoutes.mockResolvedValue(resp({ pending: 3, straight: 1, cached: 0, routes: null }));
     const { result } = setup({ scenarioId: 1, jobId: undefined, enabled: true });

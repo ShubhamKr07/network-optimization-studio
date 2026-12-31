@@ -588,13 +588,16 @@ export const GetRoadRoutesParams = zod.object({
   "scenarioId": zod.coerce.number()
 })
 
+export const getRoadRoutesQueryJobIdMax = 2147483647;
+
+export const getRoadRoutesQueryFingerprintRegExp = new RegExp('^[0-9a-f]{16}$');
 export const getRoadRoutesQueryCachedMin = 0;
 
 
 
 export const GetRoadRoutesQueryParams = zod.object({
-  "jobId": zod.coerce.number().optional(),
-  "fingerprint": zod.coerce.string().optional(),
+  "jobId": zod.coerce.number().min(1).max(getRoadRoutesQueryJobIdMax).optional(),
+  "fingerprint": zod.coerce.string().regex(getRoadRoutesQueryFingerprintRegExp).optional(),
   "cached": zod.coerce.number().min(getRoadRoutesQueryCachedMin).optional()
 })
 

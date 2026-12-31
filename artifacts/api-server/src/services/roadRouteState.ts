@@ -5,10 +5,16 @@ import { db, roadRouteStateTable } from "@workspace/db";
 export type RouteState = typeof roadRouteStateTable.$inferSelect;
 export type VerifyOutcome = "shape" | "no_route" | "rate_limited" | "quota" | "auth" | "failed";
 
-/** The row, inserted lazily (the schema push seeds nothing). */
+/** Read-only (a GET must not write): the row, or the defaults when the worker has not created it yet. */
+export async function readRouteState(): Promise<RouteState> {
+  return (await db.select().from(roadRouteStateTable).where(eq(roadRouteStateTable.id, 1)))[0]
+    ?? { id: 1, nextAttemptAt: null, haltReason: null, consecutiveQuota: 0, verifyRequests: 0, verifyPairKey: null, verifyOutcome: null, updatedAt: new Date(0) };
+}
+
+/** The worker's read: inserts the row lazily (the schema push seeds nothing). */
 export async function getRouteState(): Promise<RouteState> {
   await db.insert(roadRouteStateTable).values({ id: 1 }).onConflictDoNothing();
-  return (await db.select().from(roadRouteStateTable).where(eq(roadRouteStateTable.id, 1)))[0]!;
+  return readRouteState();
 }
 
 export const patchRouteState = async (patch: Partial<Omit<RouteState, "id" | "updatedAt">>, now: number): Promise<void> => {

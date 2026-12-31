@@ -69,6 +69,7 @@ export async function newUser(tag) {
   return { api, email };
 }
 
+let standinVerified = false;
 /** Create a scenario with distanceMethod `method`; for Road, fetch the matrix through the stand-in; solve and wait. */
 export async function makeSolved(api, modelId, method, name, extra = {}) {
   const m = MODELS[modelId];
@@ -84,8 +85,13 @@ export async function makeSolved(api, modelId, method, name, extra = {}) {
     if (pu.status() !== 200) throw new Error("patch " + pu.status() + await pu.text());
   }
   if (method === "road") {
+    const before = standinVerified ? 0 : (await standin("/__stats")).matrix;
     const f = await api.post(`/api/scenarios/${id}/road-distances`);
     if (f.status() !== 200) throw new Error("road-distances " + f.status() + await f.text());
+    if (!standinVerified) {   // the first Road fetch must have reached the stand-in, or the API is talking to something else (hosted ORS)
+      if ((await standin("/__stats")).matrix <= before) throw new Error("API is not using the stand-in ORS (matrix counter did not move): point ORS_BASE_URL at " + STANDIN + " (a warm matrix cache from an earlier run also needs a fresh scratch DB)");
+      standinVerified = true;
+    }
   }
   const job = await solveAndWait(api, id);
   return { id, job };

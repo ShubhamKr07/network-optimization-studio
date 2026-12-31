@@ -468,11 +468,14 @@ paths:
           required: false
           schema:
             type: integer
+            minimum: 1
+            maximum: 2147483647
         - name: fingerprint
           in: query
           required: false
           schema:
             type: string
+            pattern: "^[0-9a-f]{16}$"
         - name: cached
           in: query
           required: false

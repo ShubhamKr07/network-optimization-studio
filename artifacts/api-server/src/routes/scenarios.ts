@@ -682,8 +682,8 @@ router.get("/scenarios/:scenarioId/road-routes", async (req, res) => {
   if (!scenario) { res.status(404).json({ error: "Not found" }); return; }
   if (isModelLocked(scenario.modelId)) { respondLocked(res); return; }
   const q = GetRoadRoutesQueryParams.safeParse(req.query);
-  const fp = typeof req.query.fingerprint === "string" ? req.query.fingerprint : undefined;
-  if (!q.success || (q.data.jobId !== undefined && !Number.isInteger(q.data.jobId)) || (q.data.cached !== undefined && !Number.isInteger(q.data.cached)) || (fp !== undefined && !/^[0-9a-f]{16}$/.test(fp))) {
+  // The generated Zod owns the jobId range and the fingerprint pattern; it coerces, so an array and a fraction need these two checks.
+  if (!q.success || (req.query.fingerprint !== undefined && typeof req.query.fingerprint !== "string") || (q.data.jobId !== undefined && !Number.isInteger(q.data.jobId)) || (q.data.cached !== undefined && !Number.isInteger(q.data.cached))) {
     res.status(422).json({ error: "Invalid query" });
     return;
   }

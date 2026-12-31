@@ -44,3 +44,11 @@ export const deleteRoadKeys = async (keys: Iterable<string>) => {
 };
 export const countRoadKeys = async (keys: string[]) =>
   Number((await pool.query("select count(*)::int c from road_distance_cache where pair_key = any($1)", [keys])).rows[0].c);
+
+/** `road_route_state` is ONE shared row that both roadRoutesRoute.test and roadRouteWorker.test write. Vitest runs files in
+ *  parallel workers, so each holds this advisory lock for its whole run (beforeAll) and releases it in afterAll. */
+export async function lockRoadRouteState(): Promise<() => Promise<void>> {
+  const c = await pool.connect();
+  await c.query("select pg_advisory_lock(7204099)");
+  return async () => { try { await c.query("select pg_advisory_unlock(7204099)"); } finally { c.release(); } };
+}

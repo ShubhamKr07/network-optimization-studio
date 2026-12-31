@@ -14,7 +14,7 @@ import { ROUTE_CACHE_BUDGET_BYTES } from "../services/roadRouteConfig.js";
 import { getRouteState } from "../services/roadRouteState.js";
 import { pairKey } from "../services/roadPairKey.js";
 import { superNet } from "./fixtures/superRoadNet.js";
-import { registerUser, deleteRoadKeys } from "./fixtures/roadTest.js";
+import { registerUser, deleteRoadKeys, lockRoadRouteState } from "./fixtures/roadTest.js";
 
 const env = { k: process.env.ORS_API_KEY, e: process.env.ROAD_ROUTES_ENABLED };
 const users: { id: string; cookie: string }[] = [];
@@ -45,13 +45,16 @@ async function job(who: number, scenarioId: number, over: { result?: object; inp
 const road = (edges: object[]) => ({ edges, details: { distanceMethod: "road" } });
 const shape = (k: string, polyline: string | null) => db.insert(roadRouteCacheTable).values({ pairKey: k, polyline });
 
+let releaseState: () => Promise<void>;
 beforeAll(async () => {
+  releaseState = await lockRoadRouteState();
   process.env.ORS_API_KEY = "dummy-not-a-key"; process.env.ROAD_ROUTES_ENABLED = "1"; setLockedModelsForTests([]);
   setOrsFetchForTests(orsCalls as unknown as typeof fetch);
   for (let i = 0; i < 2; i++) users.push(await registerUser());
 });
 afterEach(() => setRouteCacheBytesForTests(null));
 afterAll(async () => {
+  await releaseState?.();
   setOrsFetchForTests(null);
   if (env.k === undefined) delete process.env.ORS_API_KEY; else process.env.ORS_API_KEY = env.k;
   if (env.e === undefined) delete process.env.ROAD_ROUTES_ENABLED; else process.env.ROAD_ROUTES_ENABLED = env.e;
@@ -83,6 +86,9 @@ describe("ownership", () => {
     expect((await get(1, id, { jobId: mine })).status).toBe(404);
     expect((await get(0, id, { jobId: mine })).status).toBe(200);
     expect((await get(0, id, { fingerprint: "nothex" })).status).toBe(422);
+    // L5: the generated Zod bounds jobId (an out-of-range value is 422, not a 500 from the int4 column); an array is not a fingerprint
+    for (const q of ["jobId=2147483648", "jobId=0", "jobId=1.5", "fingerprint=0123456789abcdef&fingerprint=0123456789abcdef"])
+      expect((await request(app).get(`/api/scenarios/${id}/road-routes?${q}`).set("Cookie", users[0]!.cookie)).status, q).toBe(422);
   });
 });
 

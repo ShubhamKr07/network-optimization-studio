@@ -39,21 +39,21 @@ export function useRoadRoutes(scenarioId: number | undefined, jobId: number | un
     },
     refetchInterval: (query) => {
       const d = query.state.data;
-      return d && d.applicable && d.pending > 0 && !d.expired ? intervalFor(d.elapsed) : false;
+      return query.state.status !== "error" && d && d.applicable && d.pending > 0 && !d.expired ? intervalFor(d.elapsed) : false;
     },
   });
   const d = enabled ? q.data : undefined;
   // T-12: no note while road shapes are switched off (lanes are simply straight). Defect 2: at the end of the polling window the
   // lanes still pending are treated as straight, so the note can say so.
   const off = d?.disabledReason === "off";
-  const gaveUp = !!d?.expired;
+  const gaveUp = !!d?.expired || q.isError;      // a failed poll keeps the last data: stop, and count what was pending as straight
   return {
     applicable: !!d?.applicable,
     fingerprint: d?.fingerprint ?? null,
     shapes: d?.applicable ? d.shapes : NO_SHAPES,
     pending: d?.applicable && !gaveUp ? d.pending : 0,
     straight: d?.applicable && !off ? d.straight + (gaveUp ? d.pending : 0) : 0,
-    polling: !!d && d.applicable && d.pending > 0 && !d.expired,
+    polling: !!d && d.applicable && d.pending > 0 && !d.expired && !q.isError,
     failed: enabled && q.isError,
   };
 }

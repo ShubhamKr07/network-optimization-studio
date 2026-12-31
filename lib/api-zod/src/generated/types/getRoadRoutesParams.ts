@@ -7,7 +7,14 @@
  */
 
 export type GetRoadRoutesParams = {
+/**
+ * @minimum 1
+ * @maximum 2147483647
+ */
 jobId?: number;
+/**
+ * @pattern ^[0-9a-f]{16}$
+ */
 fingerprint?: string;
 /**
  * @minimum 0

@@ -5,7 +5,7 @@ import { db, roadRouteCacheTable, roadRoutePendingTable, solveJobsTable, scenari
 import { lookupRoad } from "./roadCache.js";
 import { enqueueRoadRoutes, laneKeys, laneKey, lanesFingerprint, roadRoutesEnabled, hasDrawablePlan, type LaneEdge } from "./roadRouteQueue.js";
 import { ROUTE_MAX_ATTEMPTS } from "./roadRouteConfig.js";
-import { getRouteState } from "./roadRouteState.js";
+import { readRouteState } from "./roadRouteState.js";
 import type { PairLeg } from "./distanceMethod.js";
 
 export interface RoadRoutesView {
@@ -54,7 +54,7 @@ export async function buildRoadRoutes(scenario: Scenario, q: { jobId?: number; f
   let enabled = roadRoutesEnabled();
   // An auth halt (ORS rejected the key) holds the worker until next_attempt_at: nothing will arrive, so report disabled and
   // nothing pending (the studio then stops polling and shows the straight-lanes note). Quota pauses resume, so they stay enabled.
-  const st = enabled ? await getRouteState() : null;
+  const st = enabled ? await readRouteState() : null;
   const halted = st?.haltReason === "auth" && !!st.nextAttemptAt && st.nextAttemptAt.getTime() > Date.now();
   let disabledReason: RoadRoutesView["disabledReason"] = enabled ? null : "off";
   if (halted) { enabled = false; disabledReason = "auth"; }
