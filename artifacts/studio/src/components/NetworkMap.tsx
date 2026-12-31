@@ -382,6 +382,8 @@ function CustomerPopup({ info, onClose, distanceUnit }: { info: PopupInfo; onClo
 }
 
 interface NetworkMapProps {
+  /** RRT-2 — decoded road shapes keyed "<leg ?? ''>|<fromId>|<toId>"; a lane with one is drawn along it (only `positions` change). */
+  roadShapes?: ReadonlyMap<string, [number, number][]>;
   dataset: Dataset;
   warehouseStatuses: WarehouseStatusEntry[];
   result: SolveResult | null;
@@ -503,7 +505,7 @@ export function NetworkMap({
   showWarehouseMarkers = true, showCustomerMarkers = true,
   hideClosedWarehouses = false, distanceUnit, visibleLegs,
   plants = [], showPlantMarkers = true, modelId, displayIdById = {}, onWarehouseSelectionChange,
-  hiddenBands = NO_HIDDEN_BANDS, onToggleBand, bottomSlot,
+  hiddenBands = NO_HIDDEN_BANDS, onToggleBand, bottomSlot, roadShapes,
 }: NetworkMapProps) {
   const displayUnit = useDisplayUnit();
   const bottomStackRef = useRef<HTMLDivElement>(null);
@@ -877,10 +879,11 @@ export function NetworkMap({
               return (
                 <Polyline
                   key={`route-${edge.leg ?? "none"}-${edge.fromId}-${edge.toId}`}
-                  positions={[
-                    [toEntity.lat, toEntity.lng],
-                    [fromEntity.lat, fromEntity.lng],
-                  ]}
+                  positions={(() => {
+                    // RRT-2 (RT-5): the true endpoints bracket the shape, since a routing point can sit far from its marker.
+                    const shape = roadShapes?.get(`${edge.leg ?? ""}|${edge.fromId}|${edge.toId}`);
+                    return shape ? [[fromEntity.lat, fromEntity.lng], ...shape, [toEntity.lat, toEntity.lng]] : [[toEntity.lat, toEntity.lng], [fromEntity.lat, fromEntity.lng]];
+                  })() as [number, number][]}
                   pathOptions={{
                     color: routeColor,
                     weight: focused && hasCustomerSelection ? 4 : 2,

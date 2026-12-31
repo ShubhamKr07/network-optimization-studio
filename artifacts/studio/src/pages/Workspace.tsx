@@ -4085,7 +4085,7 @@ export function Workspace({ modelId, userEmail, writeLimitBytes = MAX_IMPORT_BYT
           <SuperDistancesTab
             distanceMethod={localInputs.distanceMethod === "circuity" || localInputs.distanceMethod === "road" ? localInputs.distanceMethod : "haversine"}
             onFetchRoad={() => void afterFlush(() => setSuperRoadOpen(true))}
-            unroutable={superUnroutable?.scenarioId === currentScenario?.id ? superUnroutable?.pairs ?? [] : []}
+            unroutable={superUnroutable?.scenarioId === currentScenario?.id ? superUnroutable?.pairs ?? [] : precheck?.roadUnroutable ?? []}   /* RRT-4: a fetch result is fresher; after a reload the precheck list shows */
             circuityFactor={typeof localInputs.circuityFactor === "number" ? localInputs.circuityFactor : 1.17}
             overrides={rowsOf("distanceOverrides")}
             onChange={patch => {
@@ -4372,6 +4372,8 @@ export function Workspace({ modelId, userEmail, writeLimitBytes = MAX_IMPORT_BYT
             : dataset;
       return (
         <OutputMapTab
+          scenarioId={currentScenario?.id}
+          resultJobId={resultHistoryState.index >= 0 ? resultHistoryState.items[resultHistoryState.index]?.runId : undefined}
           mapCornerSlot={watbotLauncher}
           stale={hasAnyRun && !hasFreshSolvedRun}
           dataset={outputDataset}

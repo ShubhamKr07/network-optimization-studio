@@ -11,10 +11,12 @@ import { validateInputsForModel } from "../validation/inputs/index.js";
 import { getManifest } from "../registry/modelRegistry.js";
 import { buildDistanceTable, enumerateRoadPairs, type DistanceMethod } from "../services/distanceMethod.js";
 import { lookupRoadPairs } from "../services/roadCache.js";
+import { buildRoadRoutes } from "../services/roadRoutesView.js";
 import { reserveName } from "../services/uniqueScenarioName.js";
 import { RoadCooldownError, fetchRoadForScenario } from "../services/roadFetch.js";
 import { ROAD_ERROR_STATUS, RoadDistancesError } from "../services/orsClient.js";
 import type { CanonicalUnit } from "@workspace/units";
+import { GetRoadRoutesQueryParams } from "@workspace/api-zod";
 import {
   TEMPLATE_VERSION,
   OUTPUT_TEMPLATE_VERSION,
@@ -618,7 +620,9 @@ router.get("/scenarios/:scenarioId/precheck", async (req, res) => {
   // MUX-R1 (H1): judge the same overlay a solve would send (read-only; the
   // solve path resolves once on its own in enqueueScenarioSolve).
   const { resolved } = await resolveSolveInput({ modelId: scenario.modelId, inputs: validation.data });
-  res.json(runNetworkEditsPrecheck(scenario.modelId, validation.data as Record<string, unknown>, resolved));
+  const result = runNetworkEditsPrecheck(scenario.modelId, validation.data as Record<string, unknown>, resolved);
+  // RRT-4 (T-9): Super's unroutable pairs survive a reload (the six models read them from distance-table).
+  res.json(scenario.modelId === "super-model" && resolved?.method === "road" ? { ...result, roadUnroutable: resolved.unroutable ?? [] } : result);
 });
 
 // MUX-9 — the numbers a distance method gives each pair of THIS scenario
@@ -666,6 +670,26 @@ router.post("/scenarios/:scenarioId/road-distances", async (req, res) => {
     if (e instanceof RoadCooldownError) res.setHeader("Retry-After", String(e.waitSec));
     res.status(ROAD_ERROR_STATUS[e.code]).json({ error: e.code, message: e.message });
   }
+});
+
+// RRT-2 — road-shaped lanes for the displayed result. Ownership first (scenario and jobId; 404, never 403); no ORS call here,
+// the only write is the self-heal enqueue inside buildRoadRoutes.
+router.get("/scenarios/:scenarioId/road-routes", async (req, res) => {
+  const id = Number(req.params.scenarioId);
+  if (!Number.isInteger(id)) { res.status(404).json({ error: "Not found" }); return; }
+  const [scenario] = await db.select().from(scenariosTable)
+    .where(and(eq(scenariosTable.id, id), eq(scenariosTable.userId, req.userId!)));
+  if (!scenario) { res.status(404).json({ error: "Not found" }); return; }
+  if (isModelLocked(scenario.modelId)) { respondLocked(res); return; }
+  const q = GetRoadRoutesQueryParams.safeParse(req.query);
+  // The generated Zod owns the jobId range and the fingerprint pattern; it coerces, so an array and a fraction need these two checks.
+  if (!q.success || (req.query.fingerprint !== undefined && typeof req.query.fingerprint !== "string") || (q.data.jobId !== undefined && !Number.isInteger(q.data.jobId)) || (q.data.cached !== undefined && !Number.isInteger(q.data.cached))) {
+    res.status(422).json({ error: "Invalid query" });
+    return;
+  }
+  const view = await buildRoadRoutes(scenario, q.data);
+  if (!view) { res.status(404).json({ error: "Not found" }); return; }
+  res.json(view);
 });
 
 router.get("/scenarios/:scenarioId/export", async (req, res) => {

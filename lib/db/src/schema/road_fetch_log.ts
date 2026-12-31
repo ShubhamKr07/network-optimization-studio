@@ -14,4 +14,5 @@ export const roadFetchLogTable = pgTable("road_fetch_log", {
   pairs: integer("pairs").notNull(),         // pairs newly stored with a distance
   unroutable: integer("unroutable").notNull(),
   outcome: varchar("outcome").$type<RoadFetchOutcome>().notNull(),
+  kind: varchar("kind").$type<"matrix" | "directions">(),   // RRT: NULL = matrix (every pre-RRT row); directions rows have user_id NULL
 }, (t) => [index("IDX_road_fetch_log_started_at").on(t.startedAt)]);

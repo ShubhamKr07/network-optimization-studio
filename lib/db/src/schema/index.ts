@@ -7,3 +7,6 @@ export * from "./watbot.js";
 export * from "./road_distance_cache.js";
 export * from "./road_fetch_attempt.js";
 export * from "./road_fetch_log.js";
+export * from "./road_route_cache.js";
+export * from "./road_route_pending.js";
+export * from "./road_route_state.js";

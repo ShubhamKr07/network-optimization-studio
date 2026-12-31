@@ -75,7 +75,7 @@ export async function fetchRoadMatrix(o: {
   apiKey: string; batches: OrsBatch[]; fetchImpl?: typeof fetch; requestTimeoutMs?: number; deadlineMs?: number;
   onBatch: (rows: RoadMatrixRow[]) => Promise<void>;
 }): Promise<{ done: boolean }> {
-  const fetchImpl = o.fetchImpl ?? fetch;
+  const fetchImpl = o.fetchImpl ?? orsFetch();
   const url = orsMatrixUrl();
   const deadline = new AbortController();
   const deadlineTimer = setTimeout(() => deadline.abort(), o.deadlineMs ?? ORS_DEADLINE_MS);
@@ -126,4 +126,8 @@ export async function fetchRoadMatrix(o: {
 let fetchForTests: typeof fetch | null = null;
 /** Test-only seam (module variable, not an env var or config flag), same pattern as setLockedModelsForTests. */
 export function setOrsFetchForTests(f: typeof fetch | null): void { fetchForTests = f; }
-export function orsFetch(): typeof fetch { return fetchForTests ?? fetch; }
+export function orsFetch(): typeof fetch {
+  // A test that reaches here without injecting a fetch would call hosted ORS (real quota, real key): refuse instead.
+  if (!fetchForTests && process.env.VITEST) throw new Error("orsFetch: no test fetch injected (setOrsFetchForTests or fetchImpl); tests never reach hosted ORS");
+  return fetchForTests ?? fetch;
+}

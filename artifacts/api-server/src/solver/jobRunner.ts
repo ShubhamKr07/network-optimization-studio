@@ -22,6 +22,7 @@ import { captureSolveFailure } from "../lib/sentry.js";
 import { validateInputsForModel } from "../validation/inputs/index.js";
 import { runNetworkEditsPrecheckForModel } from "../services/precheck.js";
 import type { PrecheckResult } from "../services/precheck.js";
+import { enqueueRoadRoutes, hasDrawablePlan } from "../services/roadRouteQueue.js";
 import { computeRecoveryContractIdentity } from "./recoveryContractIdentity.js";
 import { computeSolverContractIdentity } from "./solverContractIdentity.js";
 import { isV2WriteEnabled } from "../config/featureFlags.js";
@@ -1739,6 +1740,14 @@ function clampTimeLimit(input: ResolvedSolveInput): ResolvedSolveInput {
   return { ...input, inputs: { ...input.inputs, timeLimitSec: Math.min(input.inputs.timeLimitSec, MAX_SOLVE_TIME_LIMIT_SEC) } } as ResolvedSolveInput;
 }
 
+// RRT — after a Road result is PUBLISHED (never inside the publish), queue its lanes' route shapes. Strictly best-effort:
+// a queue failure must not fail or delay a solve, so the error is dropped without a binding (it can carry parameter values).
+// Gated on the RESOLVED method, not `details.distanceMethod`: super-model has no `distanceMethods` capability, so its results are never stamped.
+export async function enqueueRoutesForPublished(input: ResolvedSolveInput, result: Pick<ResultEnvelope, "edges" | "status" | "solutionStatus">): Promise<void> {
+  if (input.resolved?.method !== "road" || !hasDrawablePlan(result)) return;
+  await enqueueRoadRoutes({ modelId: input.modelId, inputs: input.inputs, edges: result.edges }).catch(() => logger.error("road route enqueue failed"));
+}
+
 async function runJob(
   jobId: number,
   scenarioId: number,
@@ -1783,6 +1792,7 @@ async function runJob(
           )
         : { ...cached, reused: true }; // MPR-4c: runTimeSec stays the original solve's
       const publishOutcome = await markSucceeded(jobId, generation, scenarioId, userId, input.modelId, toPublish, enqueuedSolveInputRevision);
+      if (publishOutcome.kind === "published") await enqueueRoutesForPublished(input, cached);
       // A12 — "scenario solve completed" fires ONLY for the "published"
       // outcome: strictly after markSucceeded's transaction has committed
       // (markSucceeded is `await`ed above, so its transaction is already
@@ -1936,6 +1946,7 @@ async function runJob(
         )
       : legacy;
     const publishOutcome = await markSucceeded(jobId, generation, scenarioId, userId, input.modelId, toPublish, enqueuedSolveInputRevision);
+    if (publishOutcome.kind === "published") await enqueueRoutesForPublished(input, legacy);
     // A12/A7 — same "published only" gate as the cache-hit branch above:
     // "superseded" (this job's own terminal write succeeded, but the
     // scenario CAS lost to a newer job or a later input edit) and

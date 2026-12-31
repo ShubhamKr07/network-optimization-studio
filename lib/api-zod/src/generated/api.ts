@@ -538,7 +538,12 @@ export const PrecheckScenarioResponse = zod.object({
   "code": zod.enum(['completeness', 'id_collision', 'reference_integrity', 'p_range', 'capacity', 'zero_demand', 'no_feasible_route', 'objective_required', 'coefficient_range', 'avg_distance_cap_infeasible']),
   "message": zod.string(),
   "road": zod.boolean().optional().describe('True for road-distance readiness errors the studio resolves by fetching.')
-}).describe('One structured, specific precheck finding (SCN v0.3 Phase B, B2.1) — e.g. \"WH-09 missing distances to 4 customers, C-12, C-15, C-88, C-142\".'))
+}).describe('One structured, specific precheck finding (SCN v0.3 Phase B, B2.1) — e.g. \"WH-09 missing distances to 4 customers, C-12, C-15, C-88, C-142\".')),
+  "roadUnroutable": zod.array(zod.object({
+  "fromId": zod.string(),
+  "toId": zod.string(),
+  "leg": zod.string().optional().describe('Two-echelon models only (the leg the pair belongs to).')
+})).optional().describe('Super model only, present (possibly empty) only when the scenario resolves Road. Every required pair cached as \"no route\" and not covered by a saved override, so the studio can rebuild the enter-a-distance form after a reload.')
 }).describe('Result of the semantic precheck against a scenario\'s addedWarehouses\/addedCustomers\/distanceOverrides fields (B1.1). Also the shape of the extra `errors` field on the solve route\'s 422 when the same precheck fails before enqueue.')
 
 
@@ -572,6 +577,52 @@ export const GetScenarioDistanceTableResponse = zod.object({
   "toId": zod.string(),
   "leg": zod.enum(['plant_to_warehouse', 'warehouse_to_customer', 'mine_to_refinery', 'refinery_to_customer']).optional()
 })).optional().describe('Road only (present, possibly empty). REQUIRED pairs the cache records as no route and no saved override covers.')
+})
+
+
+/**
+ * Owner-scoped (a non-owned scenario, or a jobId that is not this scenario's and this user's, is 404, never 403). `jobId` selects a solve-history entry (default: the scenario's current result). `fingerprint` and `cached` are what the client last received for this displayed result; `routes` is null only when both still match. When road routes are enabled this also queues the lanes that are neither cached nor pending (self-heal).
+ * @summary Road-route shapes for the displayed result's lanes (RRT-2) - read-only apart from queuing missing lanes; never calls ORS
+ */
+export const GetRoadRoutesParams = zod.object({
+  "scenarioId": zod.coerce.number()
+})
+
+export const getRoadRoutesQueryJobIdMax = 2147483647;
+
+export const getRoadRoutesQueryFingerprintRegExp = new RegExp('^[0-9a-f]{16}$');
+export const getRoadRoutesQueryCachedMin = 0;
+
+
+
+export const GetRoadRoutesQueryParams = zod.object({
+  "jobId": zod.coerce.number().min(1).max(getRoadRoutesQueryJobIdMax).optional(),
+  "fingerprint": zod.coerce.string().regex(getRoadRoutesQueryFingerprintRegExp).optional(),
+  "cached": zod.coerce.number().min(getRoadRoutesQueryCachedMin).optional()
+})
+
+export const getRoadRoutesResponseCachedMin = 0;
+
+export const getRoadRoutesResponsePendingMin = 0;
+
+export const getRoadRoutesResponseStraightMin = 0;
+
+
+
+export const GetRoadRoutesResponse = zod.object({
+  "applicable": zod.boolean().describe('The displayed result was solved with Road distances and has lanes; false means draw straight lines and show no note.'),
+  "enabled": zod.boolean().describe('False when road routes are off, the key is missing, the worker is halted for auth, or the storage budget is full.'),
+  "disabledReason": zod.enum(['off', 'auth', 'budget']).nullish().describe('Why `enabled` is false (null when enabled). `off` = the feature is switched off (no note in the studio); `auth` and `budget` mean the feature is on but lanes cannot be shaped.'),
+  "fingerprint": zod.string().describe('Identity of the lane SET (first 16 hex of sha256 over the sorted pair keys); empty when not applicable.'),
+  "cached": zod.number().min(getRoadRoutesResponseCachedMin),
+  "pending": zod.number().min(getRoadRoutesResponsePendingMin),
+  "straight": zod.number().min(getRoadRoutesResponseStraightMin).describe('Lanes that will stay straight (no route, parked, unknown to the current inputs).'),
+  "routes": zod.array(zod.object({
+  "fromId": zod.string(),
+  "toId": zod.string(),
+  "leg": zod.enum(['plant_to_warehouse', 'warehouse_to_customer', 'mine_to_refinery', 'refinery_to_customer']).optional(),
+  "polyline": zod.string().describe('Google-style encoded polyline, precision 5, from the lane\'s routing point to its routing point')
+})).nullish().describe('Null only when the request\'s fingerprint and cached both equal the current ones; otherwise the complete set (the client replaces, never merges).')
 })
 
 
@@ -1438,6 +1489,7 @@ export const getAdminRoadUsageResponseDaysItemDateRegExp = new RegExp('^\\d{4}-\
 
 export const GetAdminRoadUsageResponse = zod.object({
   "dailyLimit": zod.number(),
+  "directionsDailyLimit": zod.number().describe('Verified Directions requests per day (a reference line'),
   "reviewThreshold": zod.number(),
   "days": zod.array(zod.object({
   "date": zod.string().regex(getAdminRoadUsageResponseDaysItemDateRegExp),
@@ -1448,7 +1500,12 @@ export const GetAdminRoadUsageResponse = zod.object({
   "quota": zod.number(),
   "failed": zod.number(),
   "cooldown": zod.number(),
-  "busy": zod.number()
+  "busy": zod.number(),
+  "directionsRequests": zod.number(),
+  "directionsOk": zod.number(),
+  "directionsNoRoute": zod.number(),
+  "directionsQuota": zod.number(),
+  "directionsFailed": zod.number()
 })),
   "totals": zod.object({
   "requests": zod.number(),
@@ -1459,7 +1516,13 @@ export const GetAdminRoadUsageResponse = zod.object({
   "failed": zod.number(),
   "cooldown": zod.number(),
   "busy": zod.number(),
-  "peakDayRequests": zod.number()
+  "peakDayRequests": zod.number(),
+  "peakDayDirectionsRequests": zod.number(),
+  "directionsRequests": zod.number(),
+  "directionsOk": zod.number(),
+  "directionsNoRoute": zod.number(),
+  "directionsQuota": zod.number(),
+  "directionsFailed": zod.number()
 }),
   "topStudents": zod.array(zod.object({
   "label": zod.string(),
@@ -1467,7 +1530,21 @@ export const GetAdminRoadUsageResponse = zod.object({
   "requests": zod.number(),
   "pairs": zod.number(),
   "unroutable": zod.number()
-}))
+})),
+  "routeCache": zod.object({
+  "rows": zod.number(),
+  "bytes": zod.number(),
+  "budgetBytes": zod.number()
+}),
+  "queue": zod.object({
+  "pending": zod.number(),
+  "parked": zod.number().describe('Lanes retried 5 times and given up on.')
+}),
+  "worker": zod.object({
+  "mode": zod.enum(['off', 'verify', 'on']),
+  "haltReason": zod.string().nullable(),
+  "nextAttemptAt": zod.coerce.date().nullable().describe('Set only while the worker is paused.')
+})
 })
 
 

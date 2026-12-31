@@ -298,6 +298,11 @@ export type AdminRoadUsageDaysItem = {
   failed: number;
   cooldown: number;
   busy: number;
+  directionsRequests: number;
+  directionsOk: number;
+  directionsNoRoute: number;
+  directionsQuota: number;
+  directionsFailed: number;
 };
 
 export type AdminRoadUsageTotals = {
@@ -310,6 +315,12 @@ export type AdminRoadUsageTotals = {
   cooldown: number;
   busy: number;
   peakDayRequests: number;
+  peakDayDirectionsRequests: number;
+  directionsRequests: number;
+  directionsOk: number;
+  directionsNoRoute: number;
+  directionsQuota: number;
+  directionsFailed: number;
 };
 
 export type AdminRoadUsageTopStudentsItem = {
@@ -320,12 +331,45 @@ export type AdminRoadUsageTopStudentsItem = {
   unroutable: number;
 };
 
+export type AdminRoadUsageRouteCache = {
+  rows: number;
+  bytes: number;
+  budgetBytes: number;
+};
+
+export type AdminRoadUsageQueue = {
+  pending: number;
+  /** Lanes retried 5 times and given up on. */
+  parked: number;
+};
+
+export type AdminRoadUsageWorkerMode = typeof AdminRoadUsageWorkerMode[keyof typeof AdminRoadUsageWorkerMode];
+
+
+export const AdminRoadUsageWorkerMode = {
+  off: 'off',
+  verify: 'verify',
+  on: 'on',
+} as const;
+
+export type AdminRoadUsageWorker = {
+  mode: AdminRoadUsageWorkerMode;
+  haltReason: string | null;
+  /** Set only while the worker is paused. */
+  nextAttemptAt: string | null;
+};
+
 export interface AdminRoadUsage {
   dailyLimit: number;
+  /** Verified Directions requests per day (a reference line */
+  directionsDailyLimit: number;
   reviewThreshold: number;
   days: AdminRoadUsageDaysItem[];
   totals: AdminRoadUsageTotals;
   topStudents: AdminRoadUsageTopStudentsItem[];
+  routeCache: AdminRoadUsageRouteCache;
+  queue: AdminRoadUsageQueue;
+  worker: AdminRoadUsageWorker;
 }
 
 export type AdminWatBotMetricsDaysItem = {
@@ -528,6 +572,58 @@ export interface NetworkImportIssue {
 export interface NetworkImportRejection {
   error: string;
   issues: NetworkImportIssue[];
+}
+
+export type RoadRouteShapeLeg = typeof RoadRouteShapeLeg[keyof typeof RoadRouteShapeLeg];
+
+
+export const RoadRouteShapeLeg = {
+  plant_to_warehouse: 'plant_to_warehouse',
+  warehouse_to_customer: 'warehouse_to_customer',
+  mine_to_refinery: 'mine_to_refinery',
+  refinery_to_customer: 'refinery_to_customer',
+} as const;
+
+export interface RoadRouteShape {
+  fromId: string;
+  toId: string;
+  leg?: RoadRouteShapeLeg;
+  /** Google-style encoded polyline, precision 5, from the lane's routing point to its routing point */
+  polyline: string;
+}
+
+/**
+ * Why `enabled` is false (null when enabled). `off` = the feature is switched off (no note in the studio); `auth` and `budget` mean the feature is on but lanes cannot be shaped.
+ */
+export type RoadRoutesDisabledReason = typeof RoadRoutesDisabledReason[keyof typeof RoadRoutesDisabledReason] | null;
+
+
+export const RoadRoutesDisabledReason = {
+  off: 'off',
+  auth: 'auth',
+  budget: 'budget',
+} as const;
+
+export interface RoadRoutes {
+  /** The displayed result was solved with Road distances and has lanes; false means draw straight lines and show no note. */
+  applicable: boolean;
+  /** False when road routes are off, the key is missing, the worker is halted for auth, or the storage budget is full. */
+  enabled: boolean;
+  /** Why `enabled` is false (null when enabled). `off` = the feature is switched off (no note in the studio); `auth` and `budget` mean the feature is on but lanes cannot be shaped. */
+  disabledReason?: RoadRoutesDisabledReason;
+  /** Identity of the lane SET (first 16 hex of sha256 over the sorted pair keys); empty when not applicable. */
+  fingerprint: string;
+  /** @minimum 0 */
+  cached: number;
+  /** @minimum 0 */
+  pending: number;
+  /**
+     * Lanes that will stay straight (no route, parked, unknown to the current inputs).
+     * @minimum 0
+     */
+  straight: number;
+  /** Null only when the request's fingerprint and cached both equal the current ones; otherwise the complete set (the client replaces, never merges). */
+  routes?: RoadRouteShape[] | null;
 }
 
 /**
@@ -1475,6 +1571,8 @@ export interface PrecheckError {
 export interface PrecheckResult {
   ok: boolean;
   errors: PrecheckError[];
+  /** Super model only, present (possibly empty) only when the scenario resolves Road. Every required pair cached as "no route" and not covered by a saved override, so the studio can rebuild the enter-a-distance form after a reload. */
+  roadUnroutable?: RoadPairRef[];
 }
 
 /**
@@ -2156,6 +2254,22 @@ export const GetScenarioDistanceTableMethod = {
   haversine: 'haversine',
   road: 'road',
 } as const;
+
+export type GetRoadRoutesParams = {
+/**
+ * @minimum 1
+ * @maximum 2147483647
+ */
+jobId?: number;
+/**
+ * @pattern ^[0-9a-f]{16}$
+ */
+fingerprint?: string;
+/**
+ * @minimum 0
+ */
+cached?: number;
+};
 
 export type ImportScenarioNetworkParams = {
 mode: ImportScenarioNetworkMode;

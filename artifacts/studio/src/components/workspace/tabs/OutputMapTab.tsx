@@ -1,10 +1,11 @@
-import { useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useMemo, useRef, useState, type ReactNode } from "react";
 import { Copy, Download } from "lucide-react";
 import { formatChenObjective, formatObjective, objectiveModeOfDetails } from "@/lib/formatObjective";
 import { formatDistanceDisplay } from "@/lib/formatDistanceDisplay";
 import type { Dataset, Plant, SolveResult } from "@workspace/api-client-react";
 import { useListModels } from "@workspace/api-client-react";
 import { DISTANCE_METHOD_LABELS, distanceMethodOf } from "@/lib/distanceMethod";
+import { NO_ROAD_ROUTES, RoadRoutesSync, type RoadRoutesState } from "@/hooks/useRoadRoutes";
 import type { CanonicalUnit } from "@workspace/units";
 import { NetworkMap } from "@/components/NetworkMap";
 import { useDisplayUnit } from "@/contexts/UnitContext";
@@ -67,6 +68,9 @@ interface EffectiveAddedCustomer extends EffectiveAddedWarehouse {
 }
 
 interface OutputMapTabProps {
+  /** RRT-2 — road-shaped lanes: the scenario and the displayed history entry's job id (absent = the current result). */
+  scenarioId?: number;
+  resultJobId?: number;
   /** MUX-3 — the WatBot launcher, top-right inside the map; the copy/export cluster sits to its left. */
   mapCornerSlot?: ReactNode;
   /** MQF-1: inputs changed after the displayed solve; the Objective box turns red with an explanation. */
@@ -163,9 +167,15 @@ interface OutputMapTabProps {
 export function OutputMapTab({
   dataset, warehouseStatuses, result, bands, inboundBands, countryBounds,
   addedWarehouses = [], addedCustomers = [], hideClosedWarehouses = false, modelId,
-  plants = [], mapCornerSlot, stale, timing, displayIdById = {}, identityById = {}, products = [], previousResult = null, noPlanCause, onChangeSettings,
+  plants = [], scenarioId, resultJobId, mapCornerSlot, stale, timing, displayIdById = {}, identityById = {}, products = [], previousResult = null, noPlanCause, onChangeSettings,
 }: OutputMapTabProps) {
   const unit = useDisplayUnit();
+  // RRT-2 — Super results are never stamped, so the server decides applicability; the studio only asks when a Road result is possible.
+  const roadScope = `${scenarioId}|${resultJobId ?? ""}`;
+  const [roadState, setRoadState] = useState<{ scope: string; rr: RoadRoutesState }>({ scope: "", rr: NO_ROAD_ROUTES });
+  const roadRoutes = roadState.scope === roadScope ? roadState.rr : NO_ROAD_ROUTES;
+  const askRoadRoutes = scenarioId !== undefined && !!result && (modelId === "super-model" || distanceMethodOf(null, (result.details ?? {}) as Record<string, unknown>) === "road");
+  const onRoadRoutes = useCallback((rr: RoadRoutesState) => setRoadState({ scope: roadScope, rr }), [roadScope]);
   // MPR-9b F5 — transport-coal's facilities are mines and its customers are stations.
   const plural = (n: string) => `${n[0].toUpperCase()}${n.slice(1)}s`;
   const facilityToggleLabel = modelId === "transport-coal" ? plural(MINE_ROLE.label) : "Warehouses";
@@ -594,8 +604,15 @@ export function OutputMapTab({
             stale={stale}
           />
         )}
+        {roadRoutes.applicable && (roadRoutes.polling || roadRoutes.straight > 0) && (
+          // RRT-6b (T-11): a chip under the objective box, visible with Solver Details collapsed. The loading text is transient (left out of the PNG); the straight-lane caption is true of the picture, so it stays.
+          <div data-testid="road-shapes-note" className="pointer-events-auto rounded-md border border-border bg-card/95 px-2 py-1 text-xs text-muted-foreground shadow" {...(roadRoutes.polling ? { "data-export-exclude": "" } : {})}>
+            {roadRoutes.polling ? `Loading road shapes… ${roadRoutes.pending} left` : "Some lanes shown straight: road shapes unavailable"}
+          </div>
+        )}
         </div>
         <div className="absolute inset-0">
+        {askRoadRoutes && <RoadRoutesSync key={roadScope} scenarioId={scenarioId!} jobId={resultJobId} onChange={onRoadRoutes} />}
         <NetworkMap
           dataset={effectiveDataset}
           warehouseStatuses={warehouseStatuses}
@@ -622,6 +639,7 @@ export function OutputMapTab({
           hiddenBands={hiddenBands}
           onToggleBand={toggleBand}
           bottomSlot={narrative && <SummaryBox narrative={narrative} />}
+          roadShapes={roadRoutes.shapes}
         />
         </div>
         {mapCornerSlot && <div data-export-exclude="" className="absolute right-2 top-2 z-20">{mapCornerSlot}</div>}
