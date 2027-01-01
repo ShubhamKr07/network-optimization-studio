@@ -7,7 +7,8 @@ import { inviteEmailHtml, inviteEmailSubject } from "../lib/cohortEmail.js";
 import { generateResetToken, hashResetToken } from "../lib/resetTokens.js";
 import { CURRENT_TERMS_VERSION } from "../lib/terms.js";
 import { domainAllowed } from "./emailCheck.js";
-import { withTouch, type Tx } from "./cohorts.js";
+import { isUniqueViolation } from "../lib/pgErrors.js";
+import { openCohortFor, withTouch, type Tx } from "./cohorts.js";
 
 // Invite tokens reuse the reset-token scheme (resetTokens.ts): 32 random bytes, SHA-256 hex at rest, fragment-only links.
 export const inviteLimiter = makeRateLimiter(500, 24 * 60 * 60 * 1000); // per instructor, per day; check() once per email
@@ -21,13 +22,21 @@ export function memberStatus(r: MemberRow, now: Date = new Date()): "left" | "jo
   return "not_sent";
 }
 
-const isUnique = (e: unknown) => (e as { code?: string })?.code === "23505" || (e as { cause?: { code?: string } })?.cause?.code === "23505";
 // Two joins racing for one student collide on UQ_cohort_members_open_class; the loser's retry then closes the winner's row.
 async function retryOnce<T>(fn: () => Promise<T>): Promise<T> {
-  try { return await fn(); } catch (e) { if (!isUnique(e)) throw new Error("join failed"); return fn(); }
+  try { return await fn(); } catch (e) { if (!isUniqueViolation(e)) throw new Error("join failed"); return fn(); }
 }
 
-const displayName = (u: { firstName: string | null; lastName: string | null }) => `${u.firstName ?? ""} ${u.lastName ?? ""}`.trim() || "Your instructor";
+export const displayName = (u: { firstName: string | null; lastName: string | null }, fallback = "Your instructor") => `${u.firstName ?? ""} ${u.lastName ?? ""}`.trim() || fallback;
+
+/** The one student insert (sign-up confirm and invite sign-up). A duplicate email inserts nothing and returns undefined. */
+export async function insertStudent(tx: Tx, v: { email: string; passwordHash: string; firstName?: string | null; lastName?: string | null }) {
+  const [user] = await tx.insert(usersTable).values({
+    email: v.email, passwordHash: v.passwordHash, firstName: v.firstName?.trim() || null, lastName: v.lastName?.trim() || null, role: "student",
+    termsVersion: CURRENT_TERMS_VERSION, termsAcceptedAt: sql`now()`,
+  }).onConflictDoNothing({ target: usersTable.email }).returning();
+  return user;
+}
 
 /** Spec §4.2 step 4, in the caller's transaction. `viaLink` enforces the left-before rule. */
 export async function joinTx(tx: Tx, p: { cohortId: number; userId: string; email: string; viaLink: boolean }): Promise<"joined" | "needs_invite"> {
@@ -74,10 +83,8 @@ export async function joinByLink(userId: string, email: string, code: string): P
 
 /** The class the student now belongs to, for the join response. */
 export async function joinedCohortBrief(userId: string): Promise<{ id: number; name: string } | null> {
-  const [row] = await db.select({ id: cohortsTable.id, name: cohortsTable.name }).from(cohortMembersTable)
-    .innerJoin(cohortsTable, eq(cohortsTable.id, cohortMembersTable.cohortId))
-    .where(and(eq(cohortMembersTable.userId, userId), isNotNull(cohortMembersTable.joinedAt), isNull(cohortMembersTable.leftAt)));
-  return row ?? null;
+  const row = await openCohortFor(userId);
+  return row && { id: row.id, name: row.name };
 }
 
 const openInvite = (token: string) => and(
@@ -90,12 +97,19 @@ export async function previewInvite(token: string): Promise<{ email: string; coh
   return row ? { email: row.email, cohortName: row.name, instructorName: displayName({ firstName: row.first, lastName: row.last }) } : null;
 }
 
-export async function joinByInvite(userId: string, email: string, token: string): Promise<"joined" | "wrong_email" | "not_found"> {
-  const [row] = await db.select({ cohortId: cohortMembersTable.cohortId, email: cohortMembersTable.email }).from(cohortMembersTable).where(openInvite(token));
+export async function joinByInvite(userId: string, email: string, token: string): Promise<"joined" | "wrong_email" | "not_found" | "not_student"> {
+  const [u] = await db.select({ role: usersTable.role }).from(usersTable).where(eq(usersTable.id, userId));
+  if (u?.role !== "student") return "not_student";
+  const [row] = await db.select({ email: cohortMembersTable.email }).from(cohortMembersTable).where(openInvite(token));
   if (!row) return "not_found";
   if (row.email !== email.toLowerCase()) return "wrong_email";
-  await retryOnce(() => db.transaction((tx) => joinTx(tx, { cohortId: row.cohortId, userId, email: row.email, viaLink: false })));
-  return "joined";
+  // Re-read FOR UPDATE inside the transaction: an instructor can cancel or re-send between the read above and here.
+  return retryOnce(() => db.transaction(async (tx) => {
+    const [locked] = await tx.select({ cohortId: cohortMembersTable.cohortId }).from(cohortMembersTable).where(openInvite(token)).for("update");
+    if (!locked) return "not_found" as const;
+    await joinTx(tx, { cohortId: locked.cohortId, userId, email: row.email, viaLink: false });
+    return "joined" as const;
+  }));
 }
 
 /** One transaction: re-select the invite FOR UPDATE, refuse an existing account, create the student, join. */
@@ -104,10 +118,7 @@ export async function signUpByInvite(token: string, email: string, passwordHash:
     const [row] = await tx.select({ cohortId: cohortMembersTable.cohortId }).from(cohortMembersTable).where(openInvite(token)).for("update");
     if (!row) return { kind: "not_found" } as const;
     const [dup] = await tx.select({ id: usersTable.id }).from(usersTable).where(sql`lower(${usersTable.email}) = ${email}`);
-    const [user] = dup ? [] : await tx.insert(usersTable).values({
-      email, passwordHash, firstName: firstName?.trim() || null, lastName: lastName?.trim() || null, role: "student",
-      termsVersion: CURRENT_TERMS_VERSION, termsAcceptedAt: sql`now()`,
-    }).onConflictDoNothing({ target: usersTable.email }).returning();
+    const user = dup ? undefined : await insertStudent(tx, { email, passwordHash, firstName, lastName });
     if (!user) return { kind: "taken" } as const;
     await joinTx(tx, { cohortId: row.cohortId, userId: user.id, email, viaLink: false });
     return { kind: "created", user } as const;
@@ -117,9 +128,10 @@ export async function signUpByInvite(token: string, email: string, passwordHash:
 export type AddInvitesResult = { added: number; invalid: string[]; alreadyInClass: number; sent: number; failed: number; limited: boolean };
 const EMAIL = /^[^\s@<>"']+@[^\s@<>"']+\.[a-z]{2,}$/;
 
-export async function sendInvite(cohort: Cohort, memberId: number, instructorId: string): Promise<"sent" | "limited" | "not_found" | "failed"> {
+export async function sendInvite(cohort: Cohort, memberId: number, instructorId: string): Promise<"sent" | "limited" | "not_found" | "joined" | "failed"> {
   const [m] = await db.select().from(cohortMembersTable).where(and(eq(cohortMembersTable.id, memberId), eq(cohortMembersTable.cohortId, cohort.id)));
-  if (!m || m.joinedAt || m.leftAt) return "not_found";
+  if (!m) return "not_found";
+  if (m.joinedAt || m.leftAt) return "joined";
   if (inviteLimiter.check(instructorId)) return "limited";
   const token = generateResetToken();
   await withTouch(cohort.id, (tx) => tx.update(cohortMembersTable).set({

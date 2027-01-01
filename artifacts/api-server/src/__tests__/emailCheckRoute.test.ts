@@ -1,11 +1,14 @@
-import { describe, it, expect, beforeEach, afterAll } from "vitest";
+import { describe, it, expect, beforeEach, beforeAll, afterAll } from "vitest";
+import { snapshotSettings } from "./fixtures/settingsSnapshot.js";
 import request from "supertest";
 import app from "../app.js";
 import { resetEmailCheckLimiterForTests } from "../routes/emailCodes.js";
 import { putSetting, resetSetting, UNIVERSITY_DOMAINS } from "../services/settings.js";
 
+let restoreSettings: () => Promise<void>;
+beforeAll(async () => { restoreSettings = await snapshotSettings(["emailCheck.universityDomains"]); });
 beforeEach(() => resetEmailCheckLimiterForTests());
-afterAll(() => resetSetting("emailCheck.universityDomains"));
+afterAll(() => restoreSettings());
 const check = (email: unknown) => request(app).post("/api/auth/email-check").send({ email });
 
 describe("POST /api/auth/email-check", () => {

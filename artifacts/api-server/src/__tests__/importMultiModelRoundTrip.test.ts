@@ -33,6 +33,13 @@ const mockGetQueueDepth = vi.hoisted(() => vi.fn(() => 0));
 
 // IPD1.11 — the real lockedFor adds a cohort-membership SELECT that would consume this file's ordered select queue; the class
 // lock is proven against real Postgres in lockedFor.test.ts, so here lockedFor is exactly the manifest lock.
+// IPD1.15-fix-api: login builds the auth payload (authUserPayload -> openCohortFor) before it sets the cookie; the mocked db has no row
+// for that query, so the real lookup answered 500 on every login. The caller here is a student with no class.
+vi.mock("../services/cohorts.js", async () => {
+  const actual = await vi.importActual<typeof import("../services/cohorts.js")>("../services/cohorts.js");
+  return { ...actual, openCohortFor: async () => null };
+});
+
 vi.mock("../middlewares/lockedModel.js", async () => {
   const actual = await vi.importActual<typeof import("../middlewares/lockedModel.js")>("../middlewares/lockedModel.js");
   return { ...actual, modelsOffFor: async () => [] as readonly string[], lockedFor: async (_req: unknown, id: string | null | undefined) => actual.isModelLocked(id) };

@@ -19,7 +19,7 @@ export interface AdminSetting {
   source: AdminSettingSource;
   default: AdminSettingValue;
   bounds: AdminSettingBounds;
-  /** The admin's email */
+  /** The admin's email, only while the value comes from the database. */
   updatedBy: string | null;
   updatedAt: Date | null;
 }

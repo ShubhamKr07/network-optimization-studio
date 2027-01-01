@@ -113,6 +113,21 @@ describe("a claimed job with no scenario fails closed", () => {
   });
 });
 
+describe("a claimed job with no scenario fails closed on the dispatcher's hint path too", () => {
+  it("is marked failed (stage dispatch) and the hint's input is never run", async () => {
+    const u = await newUser("hp");
+    const [job] = await db.insert(solveJobsTable).values({
+      userId: u.id, scenarioId: null, modelId: "p-median-us", inputsHash: "h", status: "queued",
+      inputSnapshot: { modelId: "p-median-us", inputs: PM }, recoveryContractIdentity: null,
+    }).returning();
+    setDraining(false);
+    const hint = { scenarioId: 1, userId: u.id, input: { modelId: "p-median-us", inputs: PM } };
+    await claimAndRunForTests(job!.id, hint as never);
+    const [row] = await db.select().from(solveJobsTable).where(eq(solveJobsTable.id, job!.id));
+    expect(row).toMatchObject({ status: "failed", failureReason: "internal_error", failureStage: "dispatch", errorCode: "SOLVE_FAILED", result: null });
+  });
+});
+
 describe("the schema allows what the delete does (no CHECK reads the nulled columns)", () => {
   it("scenario_id is nullable and the FK is ON DELETE SET NULL in the live catalog", async () => {
     const { rows } = await pool.query(

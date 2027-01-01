@@ -4,6 +4,7 @@ import { logger } from "../lib/logger.js";
 import { sendEmail } from "../lib/email.js";
 import { expiryEmailHtml, expiryEmailSubject } from "../lib/cohortEmail.js";
 import { deleteCohortTx } from "./cohorts.js";
+import { displayName } from "./cohortJoin.js";
 
 export const WARN_AFTER_DAYS = 83, DELETE_AFTER_DAYS = 90, WARN_LEAD_DAYS = 7;
 const DAY = 86_400_000;
@@ -86,7 +87,7 @@ export async function runExpiry(now: Date = new Date(), ids?: number[]): Promise
       if (!c.email) continue;
       const date = chicagoDate(new Date(Math.max(now.getTime() + WARN_LEAD_DAYS * DAY, a.getTime() + DELETE_AFTER_DAYS * DAY)));
       try {
-        await sendEmail(c.email, expiryEmailSubject(c.name, date), expiryEmailHtml({ instructorName: `${c.first ?? ""} ${c.last ?? ""}`.trim() || "Hello", cohortName: c.name, date, cohortId: c.id }));
+        await sendEmail(c.email, expiryEmailSubject(c.name, date), expiryEmailHtml({ instructorName: displayName({ firstName: c.first, lastName: c.last }, "Hello"), cohortName: c.name, date, cohortId: c.id }));
         await db.update(cohortsTable).set({ expiryWarnedAt: now }).where(eq(cohortsTable.id, c.id)); // only AFTER a delivered send
         out.warned += 1;
       } catch { out.failed += 1; logger.error({ step: "cohort-expiry-warn", cohortId: c.id }, "cohort expiry warning failed; retried next night"); }

@@ -226,7 +226,7 @@ export const AuthUserRole = {
 } as const;
 
 /**
- * The student's open class
+ * The student's open class, if any.
  */
 export type AuthUserCohort = {
   id: number;
@@ -237,9 +237,9 @@ export interface AuthUser {
   id: string;
   email: string;
   role: AuthUserRole;
-  /** Lab model ids the user's class turned off. Empty for a student with no class */
+  /** Lab model ids the user's class turned off. Empty for a student with no class, and for instructors and admins. */
   labsOff?: string[];
-  /** The student's open class */
+  /** The student's open class, if any. */
   cohort?: AuthUserCohort;
 }
 
@@ -486,7 +486,7 @@ export interface AdminSetting {
   source: AdminSettingSource;
   default: AdminSettingValue;
   bounds: AdminSettingBounds;
-  /** The admin's email */
+  /** The admin's email, only while the value comes from the database. */
   updatedBy: string | null;
   updatedAt: string | null;
 }
@@ -935,7 +935,7 @@ export interface CohortCreateRequest {
   name: string;
   /** @maxLength 400 */
   term?: string | null;
-  /** @maxLength 400 */
+  /** @maxLength 253 */
   studentDomain?: string | null;
 }
 
@@ -944,7 +944,7 @@ export interface CohortUpdateRequest {
   name?: string;
   /** @maxLength 400 */
   term?: string | null;
-  /** @maxLength 400 */
+  /** @maxLength 253 */
   studentDomain?: string | null;
 }
 
@@ -971,6 +971,28 @@ export interface DeleteAccountConflict {
 
 export interface ErrorEnvelope {
   error: string;
+}
+
+export type JoinUnavailableErrorError = typeof JoinUnavailableErrorError[keyof typeof JoinUnavailableErrorError];
+
+
+export const JoinUnavailableErrorError = {
+  join_unavailable: 'join_unavailable',
+} as const;
+
+export interface JoinUnavailableError {
+  error: JoinUnavailableErrorError;
+}
+
+export type HasCohortsErrorError = typeof HasCohortsErrorError[keyof typeof HasCohortsErrorError];
+
+
+export const HasCohortsErrorError = {
+  has_cohorts: 'has_cohorts',
+} as const;
+
+export interface HasCohortsError {
+  error: HasCohortsErrorError;
 }
 
 export type TermsRequiredErrorError = typeof TermsRequiredErrorError[keyof typeof TermsRequiredErrorError];

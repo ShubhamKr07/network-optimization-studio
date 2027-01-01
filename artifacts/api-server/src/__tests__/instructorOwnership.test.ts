@@ -32,9 +32,12 @@ describe("source scan", () => {
       if (parse !== -1) expect(own, `${h.method} ${h.path} parses before the ownership check`).toBeLessThan(parse);
     }
   });
+  it("updateCohort (the route file's one cohort-row writer) itself goes through withTouch", () => {
+    expect(/const updateCohort = [^\n]*\n\s*withTouch\(/.test(src)).toBe(true);
+  });
   it("every write handler goes through withTouch (delete deletes the row instead)", () => {
     for (const h of hs.filter((x) => x.method !== "get")) {
-      expect(/withTouch\(|deleteCohortTx\(|addInvites\(|sendInvite\(/.test(h.body), `${h.method} ${h.path}`).toBe(true);
+      expect(/withTouch\(|updateCohort\(|deleteCohortTx\(|addInvites\(|sendInvite\(/.test(h.body), `${h.method} ${h.path}`).toBe(true);
     }
   });
   // The two handlers above that delegate (IPD1.10): the named services must themselves touch in the write's transaction.

@@ -1307,11 +1307,11 @@ export const LoginUserResponse = zod.object({
   "id": zod.string(),
   "email": zod.string().email(),
   "role": zod.enum(['student', 'instructor', 'admin']),
-  "labsOff": zod.array(zod.string()).optional().describe('Lab model ids the user\'s class turned off. Empty for a student with no class'),
+  "labsOff": zod.array(zod.string()).optional().describe('Lab model ids the user\'s class turned off. Empty for a student with no class, and for instructors and admins.'),
   "cohort": zod.object({
   "id": zod.number(),
   "name": zod.string()
-}).nullish().describe('The student\'s open class')
+}).nullish().describe('The student\'s open class, if any.')
 }),zod.null()])
 })
 
@@ -1332,11 +1332,11 @@ export const GetCurrentAuthUserResponse = zod.object({
   "id": zod.string(),
   "email": zod.string().email(),
   "role": zod.enum(['student', 'instructor', 'admin']),
-  "labsOff": zod.array(zod.string()).optional().describe('Lab model ids the user\'s class turned off. Empty for a student with no class'),
+  "labsOff": zod.array(zod.string()).optional().describe('Lab model ids the user\'s class turned off. Empty for a student with no class, and for instructors and admins.'),
   "cohort": zod.object({
   "id": zod.number(),
   "name": zod.string()
-}).nullish().describe('The student\'s open class')
+}).nullish().describe('The student\'s open class, if any.')
 }),zod.null()])
 })
 
@@ -1387,11 +1387,11 @@ export const ResetPasswordResponse = zod.object({
   "id": zod.string(),
   "email": zod.string().email(),
   "role": zod.enum(['student', 'instructor', 'admin']),
-  "labsOff": zod.array(zod.string()).optional().describe('Lab model ids the user\'s class turned off. Empty for a student with no class'),
+  "labsOff": zod.array(zod.string()).optional().describe('Lab model ids the user\'s class turned off. Empty for a student with no class, and for instructors and admins.'),
   "cohort": zod.object({
   "id": zod.number(),
   "name": zod.string()
-}).nullish().describe('The student\'s open class')
+}).nullish().describe('The student\'s open class, if any.')
 }),zod.null()])
 })
 
@@ -1735,7 +1735,7 @@ export const createCohortBodyNameMax = 400;
 
 export const createCohortBodyTermMax = 400;
 
-export const createCohortBodyStudentDomainMax = 400;
+export const createCohortBodyStudentDomainMax = 253;
 
 
 
@@ -1786,7 +1786,7 @@ export const updateCohortBodyNameMax = 400;
 
 export const updateCohortBodyTermMax = 400;
 
-export const updateCohortBodyStudentDomainMax = 400;
+export const updateCohortBodyStudentDomainMax = 253;
 
 
 
@@ -2191,7 +2191,7 @@ export const GetAdminSettingsResponse = zod.object({
   "min": zod.number(),
   "max": zod.number().describe('For a domain list this is the maximum number of entries.')
 }),
-  "updatedBy": zod.string().nullable().describe('The admin\'s email'),
+  "updatedBy": zod.string().nullable().describe('The admin\'s email, only while the value comes from the database.'),
   "updatedAt": zod.coerce.date().nullable()
 }))
 })
@@ -2224,7 +2224,7 @@ export const PutAdminSettingResponse = zod.object({
   "min": zod.number(),
   "max": zod.number().describe('For a domain list this is the maximum number of entries.')
 }),
-  "updatedBy": zod.string().nullable().describe('The admin\'s email'),
+  "updatedBy": zod.string().nullable().describe('The admin\'s email, only while the value comes from the database.'),
   "updatedAt": zod.coerce.date().nullable()
 })
 
@@ -2252,7 +2252,7 @@ export const ResetAdminSettingResponse = zod.object({
   "min": zod.number(),
   "max": zod.number().describe('For a domain list this is the maximum number of entries.')
 }),
-  "updatedBy": zod.string().nullable().describe('The admin\'s email'),
+  "updatedBy": zod.string().nullable().describe('The admin\'s email, only while the value comes from the database.'),
   "updatedAt": zod.coerce.date().nullable()
 })
 

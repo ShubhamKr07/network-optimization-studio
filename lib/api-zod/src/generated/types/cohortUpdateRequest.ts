@@ -11,6 +11,6 @@ export interface CohortUpdateRequest {
   name?: string;
   /** @maxLength 400 */
   term?: string | null;
-  /** @maxLength 400 */
+  /** @maxLength 253 */
   studentDomain?: string | null;
 }

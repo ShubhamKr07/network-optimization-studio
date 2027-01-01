@@ -28,6 +28,10 @@ export type DeleteAccountOutcome = "deleted" | "busy" | "has_cohorts";
  * either way, so there is no separate outcome for it.
  */
 export async function deleteAccountData(userId: string): Promise<DeleteAccountOutcome> {
+  // ponytail: lock order here is scenarios then users row, while decideRequest (approve) and the join path lock the users/request
+  // rows and then touch cohort_members, so a concurrent approve/join against a delete of the SAME account can deadlock. Postgres
+  // aborts one side, the transaction rolls back cleanly and the caller retries; the window is one account acting against itself.
+  // Upgrade path if it ever shows in the logs: take a per-user pg_advisory_xact_lock(hashtext(userId)) first in all three paths.
   return db.transaction(async (tx) => {
     await tx.select({ id: scenariosTable.id }).from(scenariosTable)
       .where(eq(scenariosTable.userId, userId)).orderBy(asc(scenariosTable.id)).for("update");

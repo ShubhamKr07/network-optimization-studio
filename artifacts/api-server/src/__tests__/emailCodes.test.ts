@@ -12,7 +12,6 @@ vi.mock("../lib/email.js", () => ({ sendEmail }));
 import app from "../app.js";
 import { resetLoginRateLimiterForTests } from "../routes/auth.js";
 import { resetCodeLimitersForTests, hashCode, hashNonce, codeCookieOptions, MAX_TRIES } from "../services/emailCodes.js";
-import { setSessionCookie } from "../services/authUser.js";
 import { SESSION_SECRET } from "../middlewares/auth.js";
 import { codeEmailSubject } from "../lib/codeEmail.js";
 import { resetEmailCheckLimiterForTests } from "../routes/emailCodes.js";
@@ -124,17 +123,12 @@ describe("register: a pending row, a code by email, no account", () => {
     expect((await confirm({ email, code }, codeCookie(first))).status).toBe(400);
   });
 
-  it("the nos_code cookie carries exactly the session cookie's attributes (parity, production and development)", () => {
+  it("the nos_code cookie is SameSite=None; Secure in production and Lax in development, built from the session cookie's attributes", () => {
     for (const [env, sameSite, secure] of [["production", "none", true], ["development", "lax", false]] as const) {
       vi.stubEnv("NODE_ENV", env);
       try {
-        const seen: Record<string, unknown>[] = [];
-        const res = { cookie: (_n: string, _v: string, o: Record<string, unknown>) => { seen.push(o); } } as unknown as import("express").Response;
-        setSessionCookie(res, { id: "u1", passwordHash: null });
-        const { maxAge: _s, ...session } = seen[0]!;
         const { maxAge: _c, ...code } = codeCookieOptions() as Record<string, unknown>;
-        expect(code).toEqual(session);                       // key for key: httpOnly, signed, sameSite, secure, path
-        expect(code).toMatchObject({ httpOnly: true, signed: true, sameSite, secure });
+        expect(code).toEqual({ httpOnly: true, signed: true, sameSite, secure, path: "/" });
         expect((codeCookieOptions() as { maxAge: number }).maxAge).toBe(30 * 60 * 1000);
       } finally { vi.unstubAllEnvs(); }
     }

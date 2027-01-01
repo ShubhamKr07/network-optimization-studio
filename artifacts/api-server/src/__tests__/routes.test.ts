@@ -78,6 +78,13 @@ vi.mock("../middlewares/lockedModel.js", async () => {
   };
 });
 
+// IPD1.15-fix-api: login builds the auth payload (authUserPayload -> openCohortFor) before it sets the cookie, and the mocked db.select
+// queue has no row for that query, so the real lookup answered 500 on every loginAs. The caller here is a student with no class.
+vi.mock("../services/cohorts.js", async () => {
+  const actual = await vi.importActual<typeof import("../services/cohorts.js")>("../services/cohorts.js");
+  return { ...actual, openCohortFor: async () => null };
+});
+
 // A5 — derivePublicFailure is a PURE function (no DB/process access) that
 // routes/scenarios.ts and routes/solveHistory.ts both call directly; pull
 // the REAL implementation through so these routes' error-shape tests
@@ -1697,6 +1704,8 @@ describe("B3 — result envelope truthful status", () => {
 describe("DELETE /api/scenarios/:id", () => {
   it("returns 204 on successful delete", async () => {
     const cookie = await loginAs(OWNER);
+    // IPD1.15-fix-api: the delete transaction locks the owned scenario row first (1st select: the locked-model check, 2nd: that lock).
+    mockDb.select.mockReturnValueOnce(makeChain([pmedianRow])).mockReturnValueOnce(makeChain([{ id: 1 }]));
     mockDb.delete.mockReturnValue(makeChain([pmedianRow]));
     const res = await request(app).delete("/api/scenarios/1").set("Cookie", cookie);
     expect(res.status).toBe(204);
@@ -1709,6 +1718,8 @@ describe("DELETE /api/scenarios/:id", () => {
   // scenarioId AND userId.
   it("returns 204 (not 500) when deleting a solved scenario that owns solve_jobs rows, and deletes the jobs first", async () => {
     const cookie = await loginAs(OWNER);
+    // IPD1.15-fix-api: the delete transaction locks the owned scenario row first (1st select: the locked-model check, 2nd: that lock).
+    mockDb.select.mockReturnValueOnce(makeChain([pmedianRow])).mockReturnValueOnce(makeChain([{ id: 1 }]));
     // Sequence the deletes so the FIRST db.delete call (the solve_jobs
     // cleanup, scoped by scenarioId + userId) resolves cleanly, and the
     // SECOND (the scenario itself) returns the deleted scenario row.
@@ -1739,6 +1750,8 @@ describe("DELETE /api/scenarios/:id", () => {
   // scenario would.
   it("204s a solved scenario delete, then 404s a refetch, with the new resultRunId FK in place", async () => {
     const cookie = await loginAs(OWNER);
+    // IPD1.15-fix-api: the delete transaction locks the owned scenario row first (1st select: the locked-model check, 2nd: that lock).
+    mockDb.select.mockReturnValueOnce(makeChain([pmedianRow])).mockReturnValueOnce(makeChain([{ id: 1 }]));
     mockDb.delete
       .mockReturnValueOnce(makeChain([{ count: 1 }])) // solve_jobs delete
       .mockReturnValueOnce(makeChain([pmedianRow])); // scenario delete

@@ -1,6 +1,5 @@
 import type { Request, Response } from "express";
-import { and, eq, isNotNull, isNull } from "drizzle-orm";
-import { db, cohortsTable, cohortMembersTable } from "@workspace/db";
+import { openCohortFor } from "../services/cohorts.js";
 import { getManifest, KNOWN_MODEL_IDS } from "../registry/modelRegistry.js";
 
 // ch4-lock — server-side enforcement of a withheld chapter.
@@ -60,10 +59,7 @@ declare global { namespace Express { interface Request { cohortModelsOff?: reado
 export async function modelsOffFor(req: Request): Promise<readonly string[]> {
   if (req.cohortModelsOff) return req.cohortModelsOff;
   if (!req.userId) return (req.cohortModelsOff = []);
-  const [row] = await db.select({ off: cohortsTable.modelsOff }).from(cohortMembersTable)
-    .innerJoin(cohortsTable, eq(cohortsTable.id, cohortMembersTable.cohortId))
-    .where(and(eq(cohortMembersTable.userId, req.userId), isNotNull(cohortMembersTable.joinedAt), isNull(cohortMembersTable.leftAt))).limit(1);
-  return (req.cohortModelsOff = row?.off ?? []);
+  return (req.cohortModelsOff = (await openCohortFor(req.userId))?.modelsOff ?? []);
 }
 
 /** Pure: the manifest lock OR membership in a given turned-off list (for filtering a list without a query per row). */

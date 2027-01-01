@@ -52,7 +52,7 @@ export const instructorRequestsTable = pgTable("instructor_requests", {
   decidedAt: timestamp("decided_at", { withTimezone: true }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 }, (t) => [
-  check("CK_instructor_requests_url", sql`${t.facultyUrl} ~ '^https?://'`),
+  check("CK_instructor_requests_url", sql`${t.facultyUrl} ~* '^https?://'`),
   check("CK_instructor_requests_check_result", sql`${t.checkResult} IN ('pass', 'flag')`),
   check("CK_instructor_requests_status", sql`${t.status} IN ('waiting', 'approved', 'declined')`),
   uniqueIndex("UQ_instructor_requests_waiting").on(t.userId).where(sql`${t.status} = 'waiting'`),

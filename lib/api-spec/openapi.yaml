@@ -1014,6 +1014,18 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorEnvelope'
+        '403':
+          description: The class link the sign-up carries is for a school domain this address is not in (`error` is `domain`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/JoinError'
+        '404':
+          description: The class link the sign-up carries is unknown or switched off.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
         '409':
           description: An account with this email already exists.
           content:
@@ -1069,7 +1081,9 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/ErrorEnvelope'
+                oneOf:
+                  - $ref: '#/components/schemas/ErrorEnvelope'
+                  - $ref: '#/components/schemas/JoinUnavailableError'
         '429':
           description: Too many attempts from this client.
           content:
@@ -1502,7 +1516,7 @@ paths:
       responses:
         '200': { description: Decided., content: { application/json: { schema: { $ref: '#/components/schemas/AdminInstructorRequest' } } } }
         '404': { description: Not found (also for every non-admin caller)., content: { application/json: { schema: { $ref: '#/components/schemas/ErrorEnvelope' } } } }
-        '409': { description: 'Already decided, another request is waiting, or has_cohorts.', content: { application/json: { schema: { $ref: '#/components/schemas/ErrorEnvelope' } } } }
+        '409': { description: 'Already decided or another request is waiting (`error` is a sentence), or the instructor owns a cohort (`error` is `has_cohorts`).', content: { application/json: { schema: { oneOf: [{ $ref: '#/components/schemas/ErrorEnvelope' }, { $ref: '#/components/schemas/HasCohortsError' }] } } } }
         '422': { description: Unknown decision., content: { application/json: { schema: { $ref: '#/components/schemas/ErrorEnvelope' } } } }
   /instructor/cohorts:
     get:
@@ -2386,8 +2400,8 @@ components:
         role:
           type: string
           enum: [student, instructor, admin]
-        labsOff: { type: array, items: { type: string }, description: Lab model ids the user's class turned off. Empty for a student with no class, and for instructors and admins. }
-        cohort: { type: object, nullable: true, required: [id, name], properties: { id: { type: integer }, name: { type: string } }, description: The student's open class, if any. }
+        labsOff: { type: array, items: { type: string }, description: "Lab model ids the user's class turned off. Empty for a student with no class, and for instructors and admins." }
+        cohort: { type: object, nullable: true, required: [id, name], properties: { id: { type: integer }, name: { type: string } }, description: "The student's open class, if any." }
     AuthUserEnvelope:
       type: object
       required: [user]
@@ -2612,7 +2626,7 @@ components:
           properties:
             min: { type: number }
             max: { type: number, description: For a domain list this is the maximum number of entries. }
-        updatedBy: { type: string, nullable: true, description: The admin's email, only while the value comes from the database. }
+        updatedBy: { type: string, nullable: true, description: "The admin's email, only while the value comes from the database." }
         updatedAt: { type: string, format: date-time, nullable: true }
     AdminSettingsList:
       type: object
@@ -2973,13 +2987,13 @@ components:
       properties:
         name: { type: string, maxLength: 400 }
         term: { type: string, nullable: true, maxLength: 400 }
-        studentDomain: { type: string, nullable: true, maxLength: 400 }
+        studentDomain: { type: string, nullable: true, maxLength: 253 }
     CohortUpdateRequest:
       type: object
       properties:
         name: { type: string, maxLength: 400 }
         term: { type: string, nullable: true, maxLength: 400 }
-        studentDomain: { type: string, nullable: true, maxLength: 400 }
+        studentDomain: { type: string, nullable: true, maxLength: 253 }
     CohortDeleteRequest:
       type: object
       required: [confirmName]
@@ -2997,6 +3011,16 @@ components:
       properties:
         error:
           type: string
+    JoinUnavailableError:
+      type: object
+      required: [error]
+      properties:
+        error: { type: string, enum: [join_unavailable] }
+    HasCohortsError:
+      type: object
+      required: [error]
+      properties:
+        error: { type: string, enum: [has_cohorts] }
     TermsRequiredError:
       type: object
       required: [error]

@@ -71,6 +71,7 @@ import type {
   GetRoadRoutesParams,
   GetScenarioDistanceTableParams,
   GetSolveHistoryParams,
+  HasCohortsError,
   HealthStatus,
   ImportApplyRejection,
   ImportApplyRequest,
@@ -91,6 +92,7 @@ import type {
   JoinError,
   JoinLinkInfo,
   JoinResult,
+  JoinUnavailableError,
   LandingSummary,
   LegacyResultExportRejection,
   ListScenariosParams,
@@ -2215,7 +2217,7 @@ export const registerUser = async (registerRequest: RegisterRequest, options?: R
 
 
 
-export const getRegisterUserMutationOptions = <TError = ErrorType<ErrorEnvelope | RateLimitedEnvelope | EmailUnavailableError>,
+export const getRegisterUserMutationOptions = <TError = ErrorType<ErrorEnvelope | JoinError | RateLimitedEnvelope | EmailUnavailableError>,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof registerUser>>, TError,{data: BodyType<RegisterRequest>}, TContext>, request?: SecondParameter<typeof customFetch>}
 ): UseMutationOptions<Awaited<ReturnType<typeof registerUser>>, TError,{data: BodyType<RegisterRequest>}, TContext> => {
 
@@ -2244,12 +2246,12 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
 
     export type RegisterUserMutationResult = NonNullable<Awaited<ReturnType<typeof registerUser>>>
     export type RegisterUserMutationBody = BodyType<RegisterRequest>
-    export type RegisterUserMutationError = ErrorType<ErrorEnvelope | RateLimitedEnvelope | EmailUnavailableError>
+    export type RegisterUserMutationError = ErrorType<ErrorEnvelope | JoinError | RateLimitedEnvelope | EmailUnavailableError>
 
     /**
  * @summary Start creating an account; a 6-digit code is emailed
  */
-export const useRegisterUser = <TError = ErrorType<ErrorEnvelope | RateLimitedEnvelope | EmailUnavailableError>,
+export const useRegisterUser = <TError = ErrorType<ErrorEnvelope | JoinError | RateLimitedEnvelope | EmailUnavailableError>,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof registerUser>>, TError,{data: BodyType<RegisterRequest>}, TContext>, request?: SecondParameter<typeof customFetch>}
  ): UseMutationResult<
         Awaited<ReturnType<typeof registerUser>>,
@@ -2286,7 +2288,7 @@ export const confirmRegistration = async (confirmRegistrationRequest: ConfirmReg
 
 
 
-export const getConfirmRegistrationMutationOptions = <TError = ErrorType<RegistrationCodeError | ErrorEnvelope | RateLimitedEnvelope>,
+export const getConfirmRegistrationMutationOptions = <TError = ErrorType<RegistrationCodeError | ErrorEnvelope | JoinUnavailableError | RateLimitedEnvelope>,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof confirmRegistration>>, TError,{data: BodyType<ConfirmRegistrationRequest>}, TContext>, request?: SecondParameter<typeof customFetch>}
 ): UseMutationOptions<Awaited<ReturnType<typeof confirmRegistration>>, TError,{data: BodyType<ConfirmRegistrationRequest>}, TContext> => {
 
@@ -2315,12 +2317,12 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
 
     export type ConfirmRegistrationMutationResult = NonNullable<Awaited<ReturnType<typeof confirmRegistration>>>
     export type ConfirmRegistrationMutationBody = BodyType<ConfirmRegistrationRequest>
-    export type ConfirmRegistrationMutationError = ErrorType<RegistrationCodeError | ErrorEnvelope | RateLimitedEnvelope>
+    export type ConfirmRegistrationMutationError = ErrorType<RegistrationCodeError | ErrorEnvelope | JoinUnavailableError | RateLimitedEnvelope>
 
     /**
  * @summary Confirm the emailed code, create the account and sign in
  */
-export const useConfirmRegistration = <TError = ErrorType<RegistrationCodeError | ErrorEnvelope | RateLimitedEnvelope>,
+export const useConfirmRegistration = <TError = ErrorType<RegistrationCodeError | ErrorEnvelope | JoinUnavailableError | RateLimitedEnvelope>,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof confirmRegistration>>, TError,{data: BodyType<ConfirmRegistrationRequest>}, TContext>, request?: SecondParameter<typeof customFetch>}
  ): UseMutationResult<
         Awaited<ReturnType<typeof confirmRegistration>>,
@@ -3327,7 +3329,7 @@ export const decideInstructorRequest = async (id: number,
 
 
 
-export const getDecideInstructorRequestMutationOptions = <TError = ErrorType<ErrorEnvelope>,
+export const getDecideInstructorRequestMutationOptions = <TError = ErrorType<ErrorEnvelope | HasCohortsError>,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof decideInstructorRequest>>, TError,{id: number;data: BodyType<InstructorDecisionRequest>}, TContext>, request?: SecondParameter<typeof customFetch>}
 ): UseMutationOptions<Awaited<ReturnType<typeof decideInstructorRequest>>, TError,{id: number;data: BodyType<InstructorDecisionRequest>}, TContext> => {
 
@@ -3356,12 +3358,12 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
 
     export type DecideInstructorRequestMutationResult = NonNullable<Awaited<ReturnType<typeof decideInstructorRequest>>>
     export type DecideInstructorRequestMutationBody = BodyType<InstructorDecisionRequest>
-    export type DecideInstructorRequestMutationError = ErrorType<ErrorEnvelope>
+    export type DecideInstructorRequestMutationError = ErrorType<ErrorEnvelope | HasCohortsError>
 
     /**
  * @summary Approve, decline or undo a request
  */
-export const useDecideInstructorRequest = <TError = ErrorType<ErrorEnvelope>,
+export const useDecideInstructorRequest = <TError = ErrorType<ErrorEnvelope | HasCohortsError>,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof decideInstructorRequest>>, TError,{id: number;data: BodyType<InstructorDecisionRequest>}, TContext>, request?: SecondParameter<typeof customFetch>}
  ): UseMutationResult<
         Awaited<ReturnType<typeof decideInstructorRequest>>,

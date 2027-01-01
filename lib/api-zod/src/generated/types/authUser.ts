@@ -12,8 +12,8 @@ export interface AuthUser {
   id: string;
   email: string;
   role: AuthUserRole;
-  /** Lab model ids the user's class turned off. Empty for a student with no class */
+  /** Lab model ids the user's class turned off. Empty for a student with no class, and for instructors and admins. */
   labsOff?: string[];
-  /** The student's open class */
+  /** The student's open class, if any. */
   cohort?: AuthUserCohort;
 }

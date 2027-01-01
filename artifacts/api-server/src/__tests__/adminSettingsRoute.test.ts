@@ -1,11 +1,12 @@
-import { describe, it, expect, afterAll, beforeEach } from "vitest";
+import { describe, it, expect, afterAll, beforeAll, beforeEach } from "vitest";
 import request from "supertest";
-import { eq, inArray } from "drizzle-orm";
-import { db, usersTable, appSettingsTable } from "@workspace/db";
+import { eq } from "drizzle-orm";
+import { db, usersTable } from "@workspace/db";
 import app from "../app.js";
 import { registerAccount } from "./fixtures/registerAccount.js";
 import { resetLoginRateLimiterForTests } from "../routes/auth.js";
-import { invalidateSettingsCache, resetSetting } from "../services/settings.js";
+import { invalidateSettingsCache } from "../services/settings.js";
+import { snapshotSettings } from "./fixtures/settingsSnapshot.js";
 import { markProjectCapReached, projectCapFlagged, resetWatBotLimitsForTests } from "../watbot/limits.js";
 
 const ids: string[] = [];
@@ -15,10 +16,11 @@ async function as(role: "student" | "instructor" | "admin") {
   if (role !== "student") await db.update(usersTable).set({ role }).where(eq(usersTable.id, res.body.user.id));
   return (res.headers["set-cookie"] as unknown as string[])[0]!.split(";")[0]!;
 }
+let restoreSettings: () => Promise<void>;
+beforeAll(async () => { restoreSettings = await snapshotSettings(["watbot.studentDailyLimit", "watbot.monthlyCapUsd"]); });
 beforeEach(() => { resetLoginRateLimiterForTests(); resetWatBotLimitsForTests(); invalidateSettingsCache(); });
 afterAll(async () => {
-  await resetSetting("watbot.studentDailyLimit"); await resetSetting("watbot.monthlyCapUsd");
-  await db.delete(appSettingsTable).where(inArray(appSettingsTable.key, ["watbot.studentDailyLimit", "watbot.monthlyCapUsd"]));
+  await restoreSettings();
   for (const id of ids) await db.delete(usersTable).where(eq(usersTable.id, id));
 });
 

@@ -58,7 +58,7 @@ router.post("/invite/accept", requireAuth, async (req, res) => {
     if (!user?.email) { res.status(401).json({ error: "Not authenticated" }); return; }
     const out = await joinByInvite(user.id, user.email.toLowerCase(), body.data.token);
     if (out === "not_found") { res.status(404).json(notFound); return; }
-    if (out === "wrong_email") { res.status(403).json({ error: "wrong_email" }); return; }
+    if (out === "wrong_email" || out === "not_student") { res.status(403).json({ error: out }); return; }
     res.json({ joined: true });
   } catch { logger.error({ step: "invite-accept" }, "invite accept failed"); res.status(500).json({ error: "Could not accept the invitation." }); }
 });

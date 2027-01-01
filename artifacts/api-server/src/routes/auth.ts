@@ -234,6 +234,8 @@ router.post("/auth/login", async (req: Request, res: Response) => {
     }
   }
 
+  // Before the cookie: a failing cohort lookup must not answer 500 to a browser that already holds a session.
+  const payload = await authUserPayload(user);
   setSessionCookie(res, user);
 
   posthog?.capture({
@@ -245,7 +247,7 @@ router.post("/auth/login", async (req: Request, res: Response) => {
     },
   });
 
-  res.json(LoginUserResponse.parse({ user: await authUserPayload(user) }));
+  res.json(LoginUserResponse.parse({ user: payload }));
 });
 
 router.post("/auth/logout", (req: Request, res: Response) => {
@@ -497,6 +499,7 @@ async function handleResetPassword(req: Request, res: Response): Promise<void> {
   // WQF-B2 — sign in only a user who has accepted the current terms; anyone
   // else gets the same 200 body with NO cookie and must log in, where the box
   // is. Setting a cookie here would hand out a session sessionUser rejects.
+  const payload = await authUserPayload(user);   // before the cookie, as in login
   if (user.termsVersion === CURRENT_TERMS_VERSION) setSessionCookie(res, user);
 
   posthog?.capture({
@@ -505,7 +508,7 @@ async function handleResetPassword(req: Request, res: Response): Promise<void> {
     properties: { role: user.role, $set: { email: user.email, role: user.role } },
   });
 
-  res.json(ResetPasswordResponse.parse({ user: await authUserPayload(user) }));
+  res.json(ResetPasswordResponse.parse({ user: payload }));
 }
 
 export default router;

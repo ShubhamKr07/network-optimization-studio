@@ -1,6 +1,6 @@
 import { randomBytes } from "node:crypto";
 import type { Request, Response } from "express";
-import { and, count, eq, isNotNull, isNull, sql } from "drizzle-orm";
+import { and, count, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 import { db, cohortsTable, cohortMembersTable, usersTable, type Cohort } from "@workspace/db";
 import { logger } from "../lib/logger.js";
 import { cohortActivityTimes, deletesOnFor } from "./cohortExpiry.js";
@@ -62,11 +62,27 @@ export async function deleteCohortTx(tx: Tx, cohortId: number): Promise<void> {
   await tx.delete(cohortsTable).where(eq(cohortsTable.id, cohortId));
 }
 
-/** Members who have joined and not left. */
-export async function joinedCount(cohortId: number): Promise<number> {
-  const [r] = await db.select({ n: count() }).from(cohortMembersTable)
-    .where(and(eq(cohortMembersTable.cohortId, cohortId), isNotNull(cohortMembersTable.joinedAt), isNull(cohortMembersTable.leftAt)));
-  return Number(r?.n ?? 0);
+/** Members who have joined and not left, per cohort, in one grouped query. */
+export async function joinedCounts(cohortIds: number[]): Promise<Map<number, number>> {
+  if (!cohortIds.length) return new Map();
+  const rows = await db.select({ id: cohortMembersTable.cohortId, n: count() }).from(cohortMembersTable)
+    .where(and(inArray(cohortMembersTable.cohortId, cohortIds), isNotNull(cohortMembersTable.joinedAt), isNull(cohortMembersTable.leftAt)))
+    .groupBy(cohortMembersTable.cohortId);
+  return new Map(rows.map((r) => [r.id, Number(r.n)]));
+}
+export const joinedCount = async (cohortId: number): Promise<number> => (await joinedCounts([cohortId])).get(cohortId) ?? 0;
+
+/**
+ * The class this user is an open member of (joined, not left), or null. The ONE open-membership query: the session payload, the
+ * model-lock middleware and the join response all read it. The drizzle error is never rethrown (it carries the user id as a param).
+ */
+export async function openCohortFor(userId: string): Promise<{ id: number; name: string; modelsOff: string[] } | null> {
+  try {
+    const [row] = await db.select({ id: cohortsTable.id, name: cohortsTable.name, modelsOff: cohortsTable.modelsOff }).from(cohortMembersTable)
+      .innerJoin(cohortsTable, eq(cohortsTable.id, cohortMembersTable.cohortId))
+      .where(and(eq(cohortMembersTable.userId, userId), isNotNull(cohortMembersTable.joinedAt), isNull(cohortMembersTable.leftAt))).limit(1);
+    return row ?? null;
+  } catch { throw new Error("cohort lookup failed"); }
 }
 
 export const cohortJson = (c: Cohort, joined: number) => ({
@@ -78,9 +94,8 @@ export type CohortJson = ReturnType<typeof cohortJson>;
 
 /** The banner date (spec §4.6) needs the computed activity, so every cohort response goes through here. */
 export async function cohortViews(rows: Cohort[]): Promise<CohortJson[]> {
-  const act = await cohortActivityTimes(rows.map((r) => r.id));
-  return Promise.all(rows.map(async (c) => ({ ...cohortJson(c, await joinedCount(c.id)), deletesOn: deletesOnFor(act.get(c.id) ?? c.touchedAt, c.expiryWarnedAt)?.toISOString() ?? null })));
+  const ids = rows.map((r) => r.id);
+  const [act, joined] = await Promise.all([cohortActivityTimes(ids), joinedCounts(ids)]);
+  return rows.map((c) => ({ ...cohortJson(c, joined.get(c.id) ?? 0), deletesOn: deletesOnFor(act.get(c.id) ?? c.touchedAt, c.expiryWarnedAt)?.toISOString() ?? null }));
 }
 export const cohortView = async (c: Cohort) => (await cohortViews([c]))[0]!;
-
-export const DOMAIN = /^(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}$/;

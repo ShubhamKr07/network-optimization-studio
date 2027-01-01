@@ -1,5 +1,6 @@
 // artifacts/api-server/src/__tests__/watbotLimits.test.ts
-import { describe, it, expect, afterAll, afterEach, beforeEach, vi } from "vitest";
+import { describe, it, expect, afterAll, afterEach, beforeAll, beforeEach, vi } from "vitest";
+import { snapshotSettings } from "./fixtures/settingsSnapshot.js";
 import { eq } from "drizzle-orm";
 import { db, usersTable, watbotConversationsTable, watbotMessagesTable } from "@workspace/db";
 import {
@@ -177,7 +178,10 @@ describe("spend reservations", () => {
 });
 
 describe("IPD1.4 -- limits come from settings", () => {
+  let restoreSettings: () => Promise<void>;
+  beforeAll(async () => { restoreSettings = await snapshotSettings(["watbot.studentDailyLimit", "watbot.monthlyCapUsd"]); });
   afterEach(async () => { await resetSetting("watbot.studentDailyLimit"); await resetSetting("watbot.monthlyCapUsd"); });
+  afterAll(async () => { await restoreSettings(); });
 
   it("studentUsage.remaining follows watbot.studentDailyLimit", async () => {
     const id = await userWithMessages([new Date(), new Date()]);

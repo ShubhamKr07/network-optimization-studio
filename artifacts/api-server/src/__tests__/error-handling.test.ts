@@ -27,6 +27,13 @@ vi.mock("@workspace/db", () => ({
   solveJobsTable: { id: "id", scenarioId: "scenario_id", userId: "user_id", status: "status" },
 }));
 
+// IPD1.15-fix-api: login builds the auth payload (authUserPayload -> openCohortFor) before it sets the cookie; the mocked db has no row
+// for that query, so the real lookup answered 500 on every login. The caller here is a student with no class.
+vi.mock("../services/cohorts.js", async () => {
+  const actual = await vi.importActual<typeof import("../services/cohorts.js")>("../services/cohorts.js");
+  return { ...actual, openCohortFor: async () => null };
+});
+
 vi.mock("drizzle-orm", () => ({
   eq: vi.fn((_col: unknown, val: unknown) => ({ col: _col, val })),
   and: vi.fn((...conds: unknown[]) => ({ and: conds })),

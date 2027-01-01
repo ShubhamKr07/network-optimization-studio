@@ -18,7 +18,11 @@ export function chicagoParts(now: Date): { date: string; hour: number } {
   return { date: `${p.year}-${p.month}-${p.day}`, hour: Number(p.hour) };
 }
 
-export async function nightlyTick(now: Date = new Date()): Promise<"skipped_early" | "already_ran" | "no_lock" | "ran"> {
+/** The two jobs are parameters so a test passes fakes: the real ones are unscoped and must never run from a test against a shared database. */
+export type NightlyJobs = { deleteOldEmailCodes: (now: Date) => Promise<unknown>; runExpiry: (now: Date) => Promise<unknown> };
+const REAL_JOBS: NightlyJobs = { deleteOldEmailCodes, runExpiry };
+
+export async function nightlyTick(now: Date = new Date(), jobs: NightlyJobs = REAL_JOBS): Promise<"skipped_early" | "already_ran" | "no_lock" | "ran"> {
   const { date, hour } = chicagoParts(now);
   if (hour < 2) return "skipped_early";
   if (lastRunDate === date) return "already_ran";
@@ -31,8 +35,8 @@ export async function nightlyTick(now: Date = new Date()): Promise<"skipped_earl
     const { rows } = await client.query("select pg_try_advisory_lock($1) as ok", [lockKey]);
     if (!rows[0].ok) return "no_lock";
     try {
-      await deleteOldEmailCodes(now);
-      await runExpiry(now);
+      await jobs.deleteOldEmailCodes(now);
+      await jobs.runExpiry(now);
       lastRunDate = date;
       return "ran";
     } finally {

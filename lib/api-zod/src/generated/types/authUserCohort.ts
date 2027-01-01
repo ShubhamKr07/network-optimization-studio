@@ -7,7 +7,7 @@
  */
 
 /**
- * The student's open class
+ * The student's open class, if any.
  */
 export type AuthUserCohort = {
   id: number;

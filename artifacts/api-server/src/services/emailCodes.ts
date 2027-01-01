@@ -5,9 +5,10 @@ import type { CookieOptions, Response } from "express";
 import { SESSION_SECRET } from "../middlewares/auth.js";
 import { makeRateLimiter } from "../lib/rateLimit.js";
 import { logger } from "../lib/logger.js";
-import { CURRENT_TERMS_VERSION } from "../lib/terms.js";
 import { runEmailCheck, domainAllowed } from "./emailCheck.js";
-import { joinTx } from "./cohortJoin.js";
+import { insertStudent, joinTx } from "./cohortJoin.js";
+import { sessionCookieOptions } from "./authUser.js";
+import { isUniqueViolation } from "../lib/pgErrors.js";
 
 // IPD1.7 -- spec §3.1. These numbers are fixed in code, not settings (spec §10).
 export const CODE_TTL_MS = 10 * 60 * 1000;
@@ -20,11 +21,8 @@ export const NOS_CODE_COOKIE = "nos_code";
 type Purpose = "signup" | "instructor_request";
 export type SignupPayload = { firstName?: string; lastName?: string; passwordHash: string; wantsInstructor: boolean; facultyUrl?: string; joinLinkCode?: string };
 
-/** Same attributes as the session cookie (the onrender.com URLs are cross-site to the API), 30 minutes. */
-export function codeCookieOptions(): CookieOptions {
-  const crossOrigin = process.env.NODE_ENV === "production";
-  return { httpOnly: true, signed: true, sameSite: crossOrigin ? "none" : "lax", secure: crossOrigin, path: "/", maxAge: 30 * 60 * 1000 };
-}
+/** The session cookie's attributes with a 30-minute life. */
+export const codeCookieOptions = (): CookieOptions => ({ ...sessionCookieOptions(), maxAge: 30 * 60 * 1000 });
 
 /** Clears the cookie with the attributes it was set with: a clearing Set-Cookie without SameSite=None; Secure is rejected cross-site in production. */
 export function clearCodeCookie(res: Response): void {
@@ -55,11 +53,6 @@ export const confirmIpLimiter = makeRateLimiter(perMin, 60_000);
 export function resetCodeLimitersForTests(): void { registerIpLimiter.reset(); confirmIpLimiter.reset(); }
 
 export type IssueResult = { kind: "issued"; id: string; code: string; nonce: string } | { kind: "limited"; retryAfterSec: number };
-
-const isUnique = (e: unknown) => {
-  const x = e as { code?: string; cause?: { code?: string } } | null;
-  return x?.code === "23505" || x?.cause?.code === "23505";
-};
 
 /**
  * Creates or refreshes the one pending row for (purpose, email) (spec §3.1 items 1 and 3). A resend from the SAME browser
@@ -105,7 +98,7 @@ export async function issueCode(
       });
     } catch (e) {
       // The original error is never logged or rethrown: a drizzle error's message carries the params (the email, the password hash).
-      if (isUnique(e) && attempt === 0) continue;
+      if (isUniqueViolation(e) && attempt === 0) continue;
       logger.error({ step: "email-code-issue" }, "email code could not be stored");
       throw new Error("email code could not be stored");
     }
@@ -149,10 +142,7 @@ export async function completeSignup(row: EmailCode): Promise<SignupOutcome> {
   try {
     return await db.transaction(async (tx) => {
       const [dup] = await tx.select({ id: usersTable.id }).from(usersTable).where(sql`lower(${usersTable.email}) = ${row.email}`);
-      const [user] = dup ? [] : await tx.insert(usersTable).values({
-        email: row.email, passwordHash: p.passwordHash, firstName: p.firstName ?? null, lastName: p.lastName ?? null, role: "student",
-        termsVersion: CURRENT_TERMS_VERSION, termsAcceptedAt: sql`now()`,
-      }).onConflictDoNothing({ target: usersTable.email }).returning();
+      const user = dup ? undefined : await insertStudent(tx, { email: row.email, passwordHash: p.passwordHash, firstName: p.firstName, lastName: p.lastName });
       if (!user) {
         await tx.delete(emailCodesTable).where(eq(emailCodesTable.id, row.id));
         return { kind: "taken" } as const;

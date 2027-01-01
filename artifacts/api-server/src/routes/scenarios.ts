@@ -406,13 +406,19 @@ router.delete("/scenarios/:scenarioId", async (req, res) => {
   // deleted (nothing may execute for a scenario that no longer exists), every other job loses its input snapshot,
   // result and summary, and the scenario delete then sets scenario_id NULL through the FK. One transaction; every
   // statement is scoped by userId, so another user's row is never touched and a non-owner still gets the 404 below.
-  const [row] = await db.transaction(async (tx) => {
+  const row = await db.transaction(async (tx) => {
+    // Lock the (owned) scenario row first, the same lock enqueueScenarioSolve takes: a concurrent enqueue either commits its job
+    // before this sees the scenario (and the job is deleted below) or waits for this delete and then finds no scenario.
+    const [owned] = await tx.select({ id: scenariosTable.id }).from(scenariosTable)
+      .where(and(eq(scenariosTable.id, id), eq(scenariosTable.userId, req.userId!))).for("update");
+    if (!owned) return undefined;
     const mine = and(eq(solveJobsTable.scenarioId, id), eq(solveJobsTable.userId, req.userId!));
     await tx.delete(solveJobsTable).where(and(mine, inArray(solveJobsTable.status, ["queued", "running"])));
     await tx.update(solveJobsTable).set({ inputSnapshot: null, result: null, resultSummary: null }).where(mine);
-    return tx.delete(scenariosTable)
+    const [gone] = await tx.delete(scenariosTable)
       .where(and(eq(scenariosTable.id, id), eq(scenariosTable.userId, req.userId!)))
       .returning();
+    return gone;
   });
   if (!row) { res.status(404).json({ error: "Not found" }); return; }
 

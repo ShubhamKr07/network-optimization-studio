@@ -1,7 +1,9 @@
-import { and, eq, sql } from "drizzle-orm";
-import { db, usersTable, instructorRequestsTable, cohortsTable, emailCodesTable, type User } from "@workspace/db";
+import { and, desc, eq, isNull, sql, type SQL } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
+import { db, usersTable, instructorRequestsTable, cohortsTable, cohortMembersTable, emailCodesTable, type User } from "@workspace/db";
 import { issueCode, checkCode } from "./emailCodes.js";
 import { runEmailCheck } from "./emailCheck.js";
+import { isUniqueViolation } from "../lib/pgErrors.js";
 
 // IPD1.8 -- spec §3.3.
 export const FACULTY_URL = /^https?:\/\//i;
@@ -39,36 +41,33 @@ export async function confirmInstructorRequest(user: User, code: string, cookieN
       await tx.delete(emailCodesTable).where(eq(emailCodesTable.id, checked.row.id));
     });
   } catch (e) {
-    const x = e as { code?: string; cause?: { code?: string } } | null;
-    if (x?.code === "23505" || x?.cause?.code === "23505") return { kind: "waiting" };
+    if (isUniqueViolation(e)) return { kind: "waiting" };
     throw new Error("instructor request could not be stored"); // never rethrow the drizzle error: it carries params
   }
   return { kind: "filed" };
 }
 
-type Executor = Pick<typeof db, "execute">;
 type AdminRow = {
   id: number; email: string; firstName: string | null; lastName: string | null; facultyUrl: string; checkResult: "pass" | "flag";
   flagReason: string | null; status: "waiting" | "approved" | "declined"; decidedBy: string | null; decidedAt: string | null; createdAt: string;
 };
 
-async function adminRows(ex: Executor, where: ReturnType<typeof sql>): Promise<AdminRow[]> {
-  const res = await ex.execute(sql`
-    SELECT r.id, r.faculty_url, r.check_result, r.flag_reason, r.status, r.decided_at, r.created_at,
-           u.email AS u_email, u.first_name AS u_first, u.last_name AS u_last, d.email AS d_email
-    FROM instructor_requests r JOIN users u ON u.id = r.user_id LEFT JOIN users d ON d.id = r.decided_by
-    ${where} ORDER BY (r.check_result = 'flag') DESC, r.created_at DESC`);
-  return (res.rows as Array<Record<string, unknown>>).map((x) => ({
-    id: x.id as number, email: x.u_email as string, firstName: (x.u_first as string) ?? null, lastName: (x.u_last as string) ?? null,
-    facultyUrl: x.faculty_url as string, checkResult: x.check_result as "pass" | "flag", flagReason: (x.flag_reason as string) ?? null,
-    status: x.status as AdminRow["status"], decidedBy: (x.d_email as string) ?? null,
-    decidedAt: x.decided_at ? new Date(x.decided_at as string).toISOString() : null, createdAt: new Date(x.created_at as string).toISOString(),
+async function adminRows(ex: Pick<typeof db, "select">, where?: SQL): Promise<AdminRow[]> {
+  const r = instructorRequestsTable;
+  const decider = alias(usersTable, "decider");
+  const rows = await ex.select({ r, email: usersTable.email, firstName: usersTable.firstName, lastName: usersTable.lastName, decidedBy: decider.email })
+    .from(r).innerJoin(usersTable, eq(usersTable.id, r.userId)).leftJoin(decider, eq(decider.id, r.decidedBy))
+    .where(where).orderBy(sql`(${r.checkResult} = 'flag') DESC`, desc(r.createdAt));
+  return rows.map((x) => ({
+    id: x.r.id, email: x.email ?? "", firstName: x.firstName, lastName: x.lastName, facultyUrl: x.r.facultyUrl,
+    checkResult: x.r.checkResult as AdminRow["checkResult"], flagReason: x.r.flagReason, status: x.r.status as AdminRow["status"],
+    decidedBy: x.decidedBy, decidedAt: x.r.decidedAt?.toISOString() ?? null, createdAt: x.r.createdAt.toISOString(),
   }));
 }
 
 export async function listAdminRequests() {
   const groups = { waiting: [] as AdminRow[], approved: [] as AdminRow[], declined: [] as AdminRow[] };
-  for (const r of await adminRows(db, sql``)) groups[r.status].push(r);
+  for (const r of await adminRows(db)) groups[r.status].push(r);
   return groups;
 }
 
@@ -96,10 +95,14 @@ export async function decideRequest(id: number, decision: "approve" | "decline" 
       await tx.update(instructorRequestsTable).set({ status: "waiting", decidedBy: null, decidedAt: null }).where(eq(instructorRequestsTable.id, id));
     } else {
       if (r.status !== "waiting") return { ok: false, status: 409, error: "That request has already been decided." } as const;
-      if (decision === "approve") await tx.update(usersTable).set({ role: "instructor" }).where(and(eq(usersTable.id, r.userId), eq(usersTable.role, "student")));
+      if (decision === "approve") {
+        await tx.update(usersTable).set({ role: "instructor" }).where(and(eq(usersTable.id, r.userId), eq(usersTable.role, "student")));
+        // An instructor is never a member (spec §4.4): close any class the student was in, in the same transaction.
+        await tx.update(cohortMembersTable).set({ leftAt: sql`now()` }).where(and(eq(cohortMembersTable.userId, r.userId), isNull(cohortMembersTable.leftAt)));
+      }
       await tx.update(instructorRequestsTable).set({ status: decision === "approve" ? "approved" : "declined", decidedBy: adminId, decidedAt: sql`now()` }).where(eq(instructorRequestsTable.id, id));
     }
-    const [row] = await adminRows(tx, sql`WHERE r.id = ${id}`);
+    const [row] = await adminRows(tx, eq(instructorRequestsTable.id, id));
     return { ok: true, row: row! } as const;
   });
 }

@@ -6,7 +6,7 @@ import { logger } from "../lib/logger.js";
 // IPD1.4 -- the typed settings registry (spec §10). Phase 1 keys only; Phase 2 and 3 add theirs with their phases.
 // Resolution order: database row, then env var, then default. Cached 30 s in process; a write invalidates.
 
-const DOMAIN = /^(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}$/;
+export const DOMAIN = /^(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}$/;
 const domainList = z.array(z.string().max(253).regex(DOMAIN)).max(5000);
 
 // The prototype's lists, verbatim (artifacts/.../proto.html UNIS, STUDENT_HOSTS) plus the personal-mail literals of its PERSONAL regex.
@@ -65,7 +65,7 @@ export interface AdminSettingEntry {
   bounds: { min: number; max: number }; updatedBy: string | null; updatedAt: string | null;
 }
 
-export const isSettingKey = (raw: string): raw is SettingKey => Object.prototype.hasOwnProperty.call(SETTING_DEFS, raw);
+export const isSettingKey = (raw: string): raw is SettingKey => Object.hasOwn(SETTING_DEFS, raw);
 
 /** Pure. A stored value that no longer validates is ignored (never trusted), then env, then the default. */
 export function resolveSetting(def: SettingDef, dbValue: unknown, envRaw: string | undefined): { value: number | string[]; source: SettingSource } {

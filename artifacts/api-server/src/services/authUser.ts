@@ -1,19 +1,16 @@
-import type { Response } from "express";
-import { and, eq, isNotNull, isNull } from "drizzle-orm";
-import { db, cohortsTable, cohortMembersTable } from "@workspace/db";
+import type { CookieOptions, Response } from "express";
 import { SESSION_COOKIE, SESSION_TTL_MS, sessionCookieValue } from "../middlewares/auth.js";
 import { parseRole } from "../lib/roles.js";
+import { openCohortFor } from "./cohorts.js";
+
+/** The one set of cookie attributes (the onrender.com URLs are cross-site to the API): the session cookie and the nos_code cookie both start here. */
+export function sessionCookieOptions(): CookieOptions {
+  const crossOrigin = process.env.NODE_ENV === "production";
+  return { httpOnly: true, signed: true, sameSite: crossOrigin ? "none" : "lax", secure: crossOrigin, path: "/", maxAge: SESSION_TTL_MS };
+}
 
 export function setSessionCookie(res: Response, user: { id: string; passwordHash: string | null }) {
-  const crossOrigin = process.env.NODE_ENV === "production";
-  res.cookie(SESSION_COOKIE, sessionCookieValue(user), {
-    httpOnly: true,
-    signed: true,
-    sameSite: crossOrigin ? "none" : "lax",
-    secure: crossOrigin,
-    path: "/",
-    maxAge: SESSION_TTL_MS,
-  });
+  res.cookie(SESSION_COOKIE, sessionCookieValue(user), sessionCookieOptions());
 }
 
 export function toAuthUser(user: { id: string; email: string | null; role: string }) {
@@ -24,8 +21,6 @@ export function toAuthUser(user: { id: string; email: string | null; role: strin
 export async function authUserPayload(user: { id: string; email: string | null; role: string }) {
   const base = toAuthUser(user);
   if (base.role !== "student") return { ...base, labsOff: [] as string[], cohort: null };
-  const [row] = await db.select({ id: cohortsTable.id, name: cohortsTable.name, off: cohortsTable.modelsOff }).from(cohortMembersTable)
-    .innerJoin(cohortsTable, eq(cohortsTable.id, cohortMembersTable.cohortId))
-    .where(and(eq(cohortMembersTable.userId, user.id), isNotNull(cohortMembersTable.joinedAt), isNull(cohortMembersTable.leftAt))).limit(1);
-  return { ...base, labsOff: row?.off ?? [], cohort: row ? { id: row.id, name: row.name } : null };
+  const row = await openCohortFor(user.id);
+  return { ...base, labsOff: row?.modelsOff ?? [], cohort: row ? { id: row.id, name: row.name } : null };
 }

@@ -1646,6 +1646,20 @@ async function claimAndRun(jobId: number, hint: PendingJobHint | null): Promise<
   if (!claimedRow) return;
   const generation = bootClaimGeneration;
 
+  if (claimedRow.scenarioId === null) {
+    // IPD1.3 -- cannot happen in practice (active jobs are deleted with their scenario), but the type is nullable now. Checked on the
+    // hint path too: a hint only carries the scenario id it was queued with, not whether that scenario still exists. Strict `=== null`:
+    // the column is number | null, and several unit tests hand claimAndRun a minimal mocked row with no scenarioId at all.
+    // 'dispatch' is an existing failure stage: adding one would edit solverProcessMessage.ts, which is hashed into
+    // RECOVERY_CONTRACT_IDENTITY and would fail every job queued across the deploy.
+    await markFailed(jobId, generation, "Scenario no longer exists", {
+      failureReason: "internal_error",
+      failureStage: "dispatch",
+      errorCode: "SOLVE_FAILED",
+    });
+    return;
+  }
+
   let scenarioId: number;
   let userId: string;
   let input: ResolvedSolveInput;
@@ -1654,17 +1668,6 @@ async function claimAndRun(jobId: number, hint: PendingJobHint | null): Promise<
     userId = hint.userId;
     input = hint.input;
   } else {
-    if (claimedRow.scenarioId == null) {
-      // IPD1.3 -- cannot happen in practice (active jobs are deleted with their scenario), but the type is nullable now.
-      // 'dispatch' is an existing failure stage: adding one would edit solverProcessMessage.ts, which is hashed into
-      // RECOVERY_CONTRACT_IDENTITY and would fail every job queued across the deploy.
-      await markFailed(jobId, generation, "Scenario no longer exists", {
-        failureReason: "internal_error",
-        failureStage: "dispatch",
-        errorCode: "SOLVE_FAILED",
-      });
-      return;
-    }
     scenarioId = claimedRow.scenarioId;
     userId = claimedRow.userId;
     const reconstructed = reconstructInputFromSnapshot(claimedRow);
