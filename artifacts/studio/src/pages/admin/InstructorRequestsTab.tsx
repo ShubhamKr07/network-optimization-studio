@@ -6,7 +6,6 @@ import {
 import { describeWriteError } from "@/lib/describeWriteError";
 
 const btn = "rounded-md border border-input px-3 py-1 text-[13px] hover:bg-secondary disabled:opacity-50";
-const HAS_COHORTS = "This instructor still has cohorts. Ask them to delete their cohorts first.";
 const GROUPS = [["waiting", "Waiting"], ["approved", "Approved"], ["declined", "Declined"]] as const;
 
 export function InstructorRequestsTab() {
@@ -18,7 +17,7 @@ export function InstructorRequestsTab() {
   function act(id: number, decision: "approve" | "decline" | "undo") {
     decide.mutate({ id, data: { decision } }, {
       onSuccess: () => { setError(null); void queryClient.invalidateQueries({ queryKey: getGetAdminInstructorRequestsQueryKey() }); },
-      onError: (e) => setError((e as { data?: { error?: string } } | null)?.data?.error === "has_cohorts" ? HAS_COHORTS : describeWriteError(e, "Could not save the decision.")),
+      onError: (e) => setError(describeWriteError(e, "Could not save the decision.")),
     });
   }
   if (q.isError) return <div className="py-10 text-center text-sm">Couldn't load the requests. <button type="button" className="underline" onClick={() => void q.refetch()}>Retry</button></div>;
@@ -36,9 +35,9 @@ export function InstructorRequestsTab() {
       {r.flagReason && <p className="mt-1 text-muted-foreground">{r.flagReason}</p>}
       <div className="mt-2 flex gap-2">
         {r.status === "waiting"
-          ? <><button type="button" className={btn} disabled={decide.isPending} onClick={() => act(r.id, "approve")}>Approve</button>
-              <button type="button" className={btn} disabled={decide.isPending} onClick={() => act(r.id, "decline")}>Decline</button></>
-          : <button type="button" className={btn} disabled={decide.isPending} onClick={() => act(r.id, "undo")}>Undo</button>}
+          ? <><button type="button" className={btn} aria-label={`Approve ${r.email}`} disabled={decide.isPending} onClick={() => act(r.id, "approve")}>Approve</button>
+              <button type="button" className={btn} aria-label={`Decline ${r.email}`} disabled={decide.isPending} onClick={() => act(r.id, "decline")}>Decline</button></>
+          : <button type="button" className={btn} aria-label={`Undo ${r.email}`} disabled={decide.isPending} onClick={() => act(r.id, "undo")}>Undo</button>}
       </div>
     </li>
   );

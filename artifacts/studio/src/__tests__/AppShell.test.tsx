@@ -326,7 +326,7 @@ describe("AppShell: the Instructor panel link (IPD1.9)", () => {
   it.each([["default header", {}], ["hero header", { hero: true, heroTitle: "Network Design Labs" }]] as const)("an instructor sees link-instructor pointing at /instructor in the %s", (_n, extra) => {
     renderShell(<AppShell userEmail="t@example.edu" isInstructor {...extra}><div>c</div></AppShell>);
     expect(screen.getByTestId("link-instructor")).toHaveAttribute("href", "/instructor");
-    expect(screen.getByTestId("link-instructor")).toHaveTextContent("Instructor panel");
+    expect(screen.getByTestId("link-instructor")).toHaveTextContent("Instructor Panel");
   });
   it("a student (or anyone without isInstructor) sees no link", () => {
     renderShell(<AppShell userEmail="s@example.edu" isStudent><div>c</div></AppShell>);

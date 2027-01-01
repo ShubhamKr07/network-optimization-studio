@@ -6,13 +6,6 @@ import { CoverShell } from "@/components/auth/CoverShell";
 import { PrivacyNoticeNote } from "@/components/PrivacyNoticeNote";
 import { describeWriteError } from "@/lib/describeWriteError";
 
-// The server's machine codes, each turned into one plain sentence here; anything else goes through describeWriteError.
-const JOIN_SENTENCES: Record<string, string> = {
-  domain: "This class link is only for school email addresses. Use the one your school gave you.",
-  needs_invite: "You left this class earlier. Ask your instructor to invite you again.",
-  not_student: "Only student accounts can join a class.",
-};
-
 /** `/join/:code`: a student opens the class link. Signed out, the page hands them to log-in or sign-up and comes back. */
 export function JoinPage({ code }: { code: string }) {
   const [, navigate] = useLocation();
@@ -23,6 +16,7 @@ export function JoinPage({ code }: { code: string }) {
   const [error, setError] = useState<string | null>(null);
 
   if (info.isLoading) return <CoverShell><p className="note">Loading…</p></CoverShell>;
+  if (info.isError && (info.error as { status?: number } | null)?.status !== 404) return <CoverShell><p className="note" data-testid="join-retry">We could not check this class link. Reload the page to try again.</p></CoverShell>;
   if (info.isError || !info.data) return <CoverShell><p className="note" data-testid="join-inactive">This class link is not active.</p></CoverShell>;
   const { cohortName, instructorName, domainRequired } = info.data;
   const signedIn = !!me.data?.user;
@@ -38,7 +32,7 @@ export function JoinPage({ code }: { code: string }) {
           setError(null);
           join.mutate({ code }, {
             onSuccess: () => { void queryClient.invalidateQueries({ queryKey: getGetCurrentAuthUserQueryKey() }); navigate("/", { replace: true }); },
-            onError: (err) => setError(JOIN_SENTENCES[(err as { data?: { error?: string } } | null)?.data?.error ?? ""] ?? describeWriteError(err, "Could not join the class.")),
+            onError: (err) => setError(describeWriteError(err, "Could not join the class.")),
           });
         }}>Join This Class</button>
       ) : (

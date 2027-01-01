@@ -17,6 +17,8 @@ function Row({ s }: { s: AdminSetting }) {
   const [text, setText] = useState(initial);
   const [error, setError] = useState<string | null>(null);
   const busy = put.isPending || reset.isPending;
+  // An emptied number box is Number("") === 0, which would silently switch a limit off.
+  const invalidNumber = s.kind === "number" && (text.trim() === "" || !Number.isFinite(Number(text)));
   const refresh = () => void queryClient.invalidateQueries({ queryKey: getGetAdminSettingsQueryKey() });
   const onSuccess = () => { setError(null); refresh(); };
   const fail = (e: unknown) => setError(describeWriteError(e, "Could not save the setting."));
@@ -37,7 +39,7 @@ function Row({ s }: { s: AdminSetting }) {
         {s.kind === "number"
           ? <input type="number" aria-label={s.label} className={`${field} w-32`} value={text} min={s.bounds.min} max={s.bounds.max} step="any" onChange={(e) => setText(e.target.value)} />
           : <textarea aria-label={s.label} className={`${field} h-40 w-full max-w-md font-mono`} value={text} onChange={(e) => setText(e.target.value)} spellCheck={false} />}
-        <button type="button" className={btn} disabled={busy || text === initial} onClick={save}>Save</button>
+        <button type="button" className={btn} disabled={busy || text === initial || invalidNumber} onClick={save}>Save</button>
         {s.source === "db" && <button type="button" className={btn} disabled={busy} onClick={() => reset.mutate({ key: s.key }, { onSuccess, onError: fail })}>Reset</button>}
       </div>
       <p className="mt-1 text-xs text-muted-foreground">

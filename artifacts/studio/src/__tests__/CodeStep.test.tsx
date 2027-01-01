@@ -3,9 +3,9 @@ import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { CodeStep } from "@/components/auth/CodeStep";
 
-const onConfirm = vi.fn(); const onResend = vi.fn();
+const onConfirm = vi.fn(); const onResend = vi.fn(); const onBack = vi.fn();
 beforeEach(() => vi.clearAllMocks());
-const base = { email: "student@example.edu", onConfirm, onResend, confirming: false, resending: false, error: null as string | null, retryAfterSec: null as number | null };
+const base = { email: "student@example.edu", onConfirm, onResend, onBack, confirming: false, resending: false, error: null as string | null, retryAfterSec: null as number | null };
 
 describe("CodeStep", () => {
   it("says where the code went and takes six digits only", async () => {

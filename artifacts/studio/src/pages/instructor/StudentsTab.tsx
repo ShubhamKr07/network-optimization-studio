@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import {
-  useListCohortMembers, useAddCohortInvites, useSendCohortInvite, useCancelCohortMember, useRemoveCohortMember, getListCohortMembersQueryKey, type Cohort,
+  useListCohortMembers, useAddCohortInvites, useSendCohortInvite, useCancelCohortMember, useRemoveCohortMember, getListCohortMembersQueryKey, getListCohortsQueryKey, type Cohort,
 } from "@workspace/api-client-react";
 import { describeWriteError } from "@/lib/describeWriteError";
 
@@ -23,7 +23,11 @@ export function StudentsTab({ cohort }: { cohort: Cohort }) {
   const [text, setText] = useState("");
   const [summary, setSummary] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const refresh = () => void queryClient.invalidateQueries({ queryKey: getListCohortMembersQueryKey(cohort.id) });
+  // The panel's joined count comes from the cohort list, so a roster change refreshes both.
+  const refresh = () => {
+    void queryClient.invalidateQueries({ queryKey: getListCohortMembersQueryKey(cohort.id) });
+    void queryClient.invalidateQueries({ queryKey: getListCohortsQueryKey() });
+  };
   const act = (m: typeof send, memberId: number, fallback: string) => {
     setError(null);
     m.mutate({ id: cohort.id, memberId }, { onSuccess: refresh, onError: (err) => setError(describeWriteError(err, fallback)) });
@@ -73,11 +77,11 @@ export function StudentsTab({ cohort }: { cohort: Cohort }) {
                 <td className="py-1" data-testid={`member-status-${m.id}`}>{STATUS_LABEL[m.status] ?? m.status}</td>
                 <td className="py-1">{dateOf(m)}</td>
                 <td className="py-1 text-right">
-                  {m.status === "joined" && <button type="button" data-testid={`button-remove-${m.id}`} className="underline" onClick={() => act(remove, m.id, "Could not remove the student.")}>Remove</button>}
+                  {m.status === "joined" && <button type="button" data-testid={`button-remove-${m.id}`} aria-label={`Remove ${m.email}`} disabled={remove.isPending} className="underline disabled:opacity-50" onClick={() => act(remove, m.id, "Could not remove the student.")}>Remove</button>}
                   {(m.status === "invited" || m.status === "not_sent" || m.status === "link_ended") && (
                     <>
-                      <button type="button" data-testid={`button-resend-${m.id}`} className="mr-3 underline" onClick={() => act(send, m.id, "Could not send the invitation.")}>Resend</button>
-                      <button type="button" data-testid={`button-cancel-${m.id}`} className="underline" onClick={() => act(cancel, m.id, "Could not cancel the invitation.")}>Cancel</button>
+                      <button type="button" data-testid={`button-resend-${m.id}`} aria-label={`Resend invitation to ${m.email}`} disabled={send.isPending} className="mr-3 underline disabled:opacity-50" onClick={() => act(send, m.id, "Could not send the invitation.")}>Resend</button>
+                      <button type="button" data-testid={`button-cancel-${m.id}`} aria-label={`Cancel invitation for ${m.email}`} disabled={cancel.isPending} className="underline disabled:opacity-50" onClick={() => act(cancel, m.id, "Could not cancel the invitation.")}>Cancel</button>
                     </>
                   )}
                 </td>

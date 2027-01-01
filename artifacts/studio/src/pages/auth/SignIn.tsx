@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, useLocation } from "wouter";
 import { useQueryClient } from "@tanstack/react-query";
 import { useLoginUser, useRegisterUser, useConfirmRegistration, useCheckInstructorEmail, getGetCurrentAuthUserQueryKey } from "@workspace/api-client-react";
@@ -27,6 +27,10 @@ export function SignIn({ initialMode }: { initialMode: "login" | "register" }) {
   const [facultyUrl, setFacultyUrl] = useState("");
   const [verdict, setVerdict] = useState<{ result: string; message?: string } | null>(null);
   const [retryAfterSec, setRetryAfterSec] = useState<number | null>(null);
+  const [resendError, setResendError] = useState<string | null>(null);
+  const [resent, setResent] = useState(false);
+  const emailRef = useRef(email);
+  emailRef.current = email;
   // WQF-B2 — ResetPassword lands here when the reset could not sign the
   // student in (terms not yet accepted). Read once; wouter's path excludes search.
   const [passwordChanged] = useState(() => new URLSearchParams(window.location.search).get("reset") === "done");
@@ -37,6 +41,13 @@ export function SignIn({ initialMode }: { initialMode: "login" | "register" }) {
     const n = new URLSearchParams(window.location.search).get("next");
     return n && /^\/(join\/[A-Za-z0-9_-]+|invite)$/.test(n) ? n : null;
   });
+
+  // The resend wait is a fact about the next few seconds; when it is over the button and the sentence go with it.
+  useEffect(() => {
+    if (retryAfterSec === null) return;
+    const t = setTimeout(() => setRetryAfterSec(null), retryAfterSec * 1000);
+    return () => clearTimeout(t);
+  }, [retryAfterSec]);
 
   const create = mode === "register";
   const mutation = create ? registerUser : loginUser;
@@ -54,9 +65,14 @@ export function SignIn({ initialMode }: { initialMode: "login" | "register" }) {
   }
 
   // The server repeats this check at register; the page runs it on blur so a personal address is stopped before the form is filled in.
-  function runCheck() {
-    if (!instructor || !email) return;
-    emailCheck.mutate({ data: { email } }, { onSuccess: (v) => setVerdict(v) });
+  // A failed check fails open (the server repeats it at register); a reply for an address no longer in the field is dropped.
+  function runCheck(isInstructor = instructor) {
+    if (!isInstructor || !email) return;
+    const asked = email;
+    emailCheck.mutate({ data: { email } }, {
+      onSuccess: (v) => { if (emailRef.current === asked) setVerdict(v); },
+      onError: () => setVerdict(null),
+    });
   }
 
   function buildRegisterBody() {
@@ -86,26 +102,19 @@ export function SignIn({ initialMode }: { initialMode: "login" | "register" }) {
           // still sees no user, redirects the new "/" URL to "/login", and
           // the app lands on the wrong page instead of Landing.
           queryClient.setQueryData(getGetCurrentAuthUserQueryKey(), data);
-          navigate(nextPath ?? "/", { replace: true });
+          navigate(nextPath ?? (joinCode && /^[A-Za-z0-9_-]+$/.test(joinCode) ? `/join/${joinCode}` : "/"), { replace: true });
         },
       },
     );
   }
 
-  // The machine code is never shown: a 503 email_unavailable gets its own sentence before describeWriteError sees it.
+  // describeWriteError turns the server's machine codes into sentences; only the class-link 404 needs page context.
   const errorMessage = mutation.isError
-    ? (mutation.error as { data?: { error?: string } } | null)?.data?.error === "email_unavailable"
-      ? "We could not send the code email right now. Please try again in a few minutes."
+    ? create && joinCode && (mutation.error as { status?: number } | null)?.status === 404
+      ? "This class link is not active."
       : describeWriteError(mutation.error, create ? "Could not create the account. Please try again." : "Could not log in. Please try again.")
     : null;
-  const confirmCode = (confirm.error as { data?: { error?: string } } | null)?.data?.error;
-  const confirmError = confirm.isError
-    ? confirmCode === "code_invalid"
-      ? "That code is not right, or it has expired. Check the email, or ask for a new code."
-      : confirmCode === "join_unavailable"
-        ? "This class link is no longer available, so your account was not created. Ask your instructor for a new link."
-        : describeWriteError(confirm.error, "Could not confirm the code. Please try again.")
-    : null;
+  const confirmError = confirm.isError ? describeWriteError(confirm.error, "Could not confirm the code. Please try again.") : null;
 
   if (step === "code") {
     return (
@@ -116,10 +125,19 @@ export function SignIn({ initialMode }: { initialMode: "login" | "register" }) {
           resending={registerUser.isPending}
           error={confirmError}
           retryAfterSec={retryAfterSec}
+          resendError={resendError}
+          resent={resent}
+          onBack={() => { setStep("form"); registerUser.reset(); confirm.reset(); setRetryAfterSec(null); setResendError(null); setResent(false); }}
           onConfirm={(code) => confirm.mutate({ data: { email, code } }, {
             onSuccess: (data) => { queryClient.setQueryData(getGetCurrentAuthUserQueryKey(), data); navigate("/", { replace: true }); },
           })}
-          onResend={() => registerUser.mutate({ data: buildRegisterBody() }, { onSuccess: () => setRetryAfterSec(null), onError: (e) => setRetryAfterSec(retryFrom(e)) })}
+          onResend={() => {
+            setResendError(null); setResent(false);
+            registerUser.mutate({ data: buildRegisterBody() }, {
+              onSuccess: () => { setRetryAfterSec(null); setResent(true); confirm.reset(); },
+              onError: (e) => { const sec = retryFrom(e); setRetryAfterSec(sec); if (sec === null) setResendError(describeWriteError(e, "Could not send a new code. Please try again.")); },
+            });
+          }}
         />
       </CoverShell>
     );
@@ -142,7 +160,7 @@ export function SignIn({ initialMode }: { initialMode: "login" | "register" }) {
         {create && (
           <div role="radiogroup" aria-label="I am signing up as">
             <label><input type="radio" name="signup-role" checked={role === "student"} onChange={() => { setRole("student"); setVerdict(null); }} data-testid="signup-role-student" /> Student</label>{" "}
-            <label><input type="radio" name="signup-role" checked={role === "instructor"} onChange={() => setRole("instructor")} data-testid="signup-role-instructor" /> Instructor</label>
+            <label><input type="radio" name="signup-role" checked={role === "instructor"} onChange={() => { setRole("instructor"); runCheck(true); }} data-testid="signup-role-instructor" /> Instructor</label>
           </div>
         )}
         {instructor && (
@@ -159,7 +177,7 @@ export function SignIn({ initialMode }: { initialMode: "login" | "register" }) {
         )}
         <div>
           <label htmlFor="email">Email</label>
-          <input id="email" type="email" required autoComplete="email" placeholder="you@example.com" value={email} onChange={(e) => { setEmail(e.target.value); setVerdict(null); }} onBlur={runCheck} data-testid="input-email" />
+          <input id="email" type="email" required autoComplete="email" placeholder="you@example.com" value={email} onChange={(e) => { setEmail(e.target.value); setVerdict(null); }} onBlur={() => runCheck()} data-testid="input-email" />
         </div>
         {blockedByCheck && (
           <p className="note error" role="alert" data-testid="alert-email-stop">

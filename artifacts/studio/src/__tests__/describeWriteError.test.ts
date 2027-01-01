@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { describeWriteError, NETWORK_ERROR_MESSAGE } from "@/lib/describeWriteError";
+import { describeWriteError, errorCode, NETWORK_ERROR_MESSAGE } from "@/lib/describeWriteError";
 
 /** Shaped like custom-fetch.ts's ApiError: an Error whose `message` carries
  *  the HTTP prefix and whose `data` holds the parsed body. */
@@ -104,5 +104,28 @@ describe("describeWriteError", () => {
   it("does not call a client-side TypeError a network failure", () => {
     const out = describeWriteError(new TypeError("Cannot read properties of undefined (reading 'x')"));
     expect(out).not.toBe(NETWORK_ERROR_MESSAGE);
+  });
+});
+
+describe("machine codes (IPD1.15)", () => {
+  it.each([
+    "domain", "not_student", "wrong_email", "needs_invite", "join_unavailable",
+    "code_invalid", "email_unavailable", "has_cohorts", "terms_required", "Not found",
+  ])("error code %s renders a sentence, never the code", (code) => {
+    const out = describeWriteError(apiError(403, { error: code }, "HTTP 403"), "fallback");
+    expect(out).not.toBe(code);
+    expect(out).not.toMatch(/^[a-z]+(_[a-z]+)+$/);
+    expect(out).toMatch(/\.$/);
+  });
+
+  it("errorCode reads `code` first (DELETE /auth/account) and then `error`", () => {
+    expect(errorCode(apiError(409, { error: "You still have cohorts.", code: "has_cohorts" }, "x"))).toBe("has_cohorts");
+    expect(errorCode(apiError(409, { error: "has_cohorts" }, "x"))).toBe("has_cohorts");
+    expect(errorCode(new Error("x"))).toBeUndefined();
+    expect(errorCode(null)).toBeUndefined();
+  });
+
+  it("a sentence in `error` next to a `code` is shown as-is", () => {
+    expect(describeWriteError(apiError(409, { error: "You still have cohorts.", code: "has_cohorts" }, "x"))).toBe("You still have cohorts.");
   });
 });

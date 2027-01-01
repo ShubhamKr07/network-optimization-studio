@@ -9,7 +9,7 @@ vi.mock("wouter", () => ({
 }));
 vi.mock("@tanstack/react-query", () => ({ useQueryClient: () => ({ invalidateQueries: invalidate }) }));
 vi.mock("@/components/auth/CoverShell", () => ({ CoverShell: ({ children }: { children: React.ReactNode }) => <div>{children}</div>, NewTabMark: () => null }));
-let info: { data?: unknown; isError?: boolean; isLoading?: boolean };
+let info: { data?: unknown; error?: unknown; isError?: boolean; isLoading?: boolean };
 let me: { data?: { user: unknown } };
 vi.mock("@workspace/api-client-react", () => ({
   useGetJoinLinkInfo: () => info,
@@ -25,7 +25,7 @@ beforeEach(() => { vi.clearAllMocks(); info = { data: INFO }; me = { data: { use
 
 describe("JoinPage", () => {
   it("an unknown or switched-off link is the inactive state, not an error toast", () => {
-    info = { isError: true };
+    info = { isError: true, error: { status: 404, data: { error: "Not found" } } };
     render(<JoinPage code="nope" />);
     expect(screen.getByTestId("join-inactive")).toHaveTextContent("This class link is not active.");
     expect(screen.queryByTestId("button-join-class")).toBeNull();
@@ -78,5 +78,21 @@ describe("JoinPage", () => {
     info = { data: { ...INFO, domainRequired: false } };
     render(<JoinPage code="abc" />);
     expect(screen.queryByTestId("text-join-domain")).toBeNull();
+  });
+});
+
+describe("JoinPage: IPD1.15", () => {
+  it("a 500 or a dropped request is a retry sentence, not 'not active'", () => {
+    info = { isError: true, error: { status: 500 } };
+    render(<JoinPage code="abc" />);
+    const el = screen.getByTestId("join-retry");
+    expect(el).toHaveTextContent(/try again/i);
+    expect(screen.queryByTestId("join-inactive")).toBeNull();
+  });
+  it("a Not found on join reads as a sentence, not the code", async () => {
+    joinMutate.mockImplementation((_v, { onError }) => onError(Object.assign(new Error("HTTP 404"), { status: 404, data: { error: "Not found" } })));
+    render(<JoinPage code="abc" />);
+    await userEvent.click(screen.getByTestId("button-join-class"));
+    expect(screen.getByTestId("alert-join-error").textContent).not.toMatch(/Not found/);
   });
 });

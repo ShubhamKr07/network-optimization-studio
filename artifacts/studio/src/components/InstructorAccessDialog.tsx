@@ -5,11 +5,10 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import { describeWriteError } from "@/lib/describeWriteError";
+import { describeWriteError, errorCode } from "@/lib/describeWriteError";
 
 type Step = "url" | "code" | "done";
 const CODE_INVALID = "That code is not right, or it has expired. Close this and start again for a new code.";
-const isCodeInvalid = (e: unknown) => (e as { data?: { error?: string } } | null)?.data?.error === "code_invalid";
 
 /** IPD1.8: an existing student asks for instructor access. The code goes to the account's own address. */
 export function InstructorAccessDialog({ open, onOpenChange, email }: { open: boolean; onOpenChange: (open: boolean) => void; email?: string }) {
@@ -24,13 +23,13 @@ export function InstructorAccessDialog({ open, onOpenChange, email }: { open: bo
     if (!next) { setStep("url"); setFacultyUrl(""); setCode(""); setError(null); start.reset(); confirm.reset(); }
     onOpenChange(next);
   }
-  const fail = (e: unknown, fallback: string) => setError(isCodeInvalid(e) ? CODE_INVALID : describeWriteError(e, fallback));
+  const fail = (e: unknown, fallback: string) => setError(errorCode(e) === "code_invalid" ? CODE_INVALID : describeWriteError(e, fallback));
 
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
       <DialogContent data-testid="dialog-instructor-access">
         <DialogHeader>
-          <DialogTitle>Ask for Instructor Access</DialogTitle>
+          <DialogTitle>Ask For Instructor Access</DialogTitle>
           <DialogDescription>{email ? `We send a code to ${email} to confirm it is you.` : "We send a code to your account email to confirm it is you."}</DialogDescription>
         </DialogHeader>
         {error && <Alert variant="destructive" data-testid="alert-request-error"><AlertDescription>{error}</AlertDescription></Alert>}
@@ -58,7 +57,7 @@ export function InstructorAccessDialog({ open, onOpenChange, email }: { open: bo
           </form>
         )}
         {step === "done" && (
-          <p data-testid="text-request-waiting">Your request is waiting for approval. When it is approved, the Instructor panel link appears the next time you load a page.</p>
+          <p data-testid="text-request-waiting">Your request is waiting for approval. When it is approved, the Instructor Panel link appears the next time you load a page.</p>
         )}
       </DialogContent>
     </Dialog>

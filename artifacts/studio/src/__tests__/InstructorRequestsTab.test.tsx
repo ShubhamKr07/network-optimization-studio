@@ -25,17 +25,31 @@ describe("InstructorRequestsTab", () => {
   });
   it("Approve, Decline and Undo send the matching decision", async () => {
     render(<InstructorRequestsTab />);
-    await userEvent.click(within(screen.getByTestId("request-1")).getByRole("button", { name: "Approve" }));
+    await userEvent.click(within(screen.getByTestId("request-1")).getByRole("button", { name: /^Approve / }));
     expect(decide).toHaveBeenLastCalledWith({ id: 1, data: { decision: "approve" } }, expect.anything());
-    await userEvent.click(within(screen.getByTestId("request-2")).getByRole("button", { name: "Decline" }));
+    await userEvent.click(within(screen.getByTestId("request-2")).getByRole("button", { name: /^Decline / }));
     expect(decide).toHaveBeenLastCalledWith({ id: 2, data: { decision: "decline" } }, expect.anything());
-    await userEvent.click(within(screen.getByTestId("request-3")).getByRole("button", { name: "Undo" }));
+    await userEvent.click(within(screen.getByTestId("request-3")).getByRole("button", { name: /^Undo / }));
     expect(decide).toHaveBeenLastCalledWith({ id: 3, data: { decision: "undo" } }, expect.anything());
   });
   it("a refused undo shows the reason in plain words (has_cohorts)", async () => {
     decide.mockImplementation((_v, { onError }) => onError({ status: 409, data: { error: "has_cohorts" } }));
     render(<InstructorRequestsTab />);
-    await userEvent.click(within(screen.getByTestId("request-3")).getByRole("button", { name: "Undo" }));
+    await userEvent.click(within(screen.getByTestId("request-3")).getByRole("button", { name: /^Undo / }));
     expect(screen.getByRole("alert")).toHaveTextContent("This instructor still has cohorts. Ask them to delete their cohorts first.");
+  });
+});
+describe("InstructorRequestsTab: IPD1.15", () => {
+  it("every decision button names the requester's email", () => {
+    render(<InstructorRequestsTab />);
+    expect(within(screen.getByTestId("request-1")).getByRole("button", { name: "Approve ada@example.edu" })).toBeInTheDocument();
+    expect(within(screen.getByTestId("request-2")).getByRole("button", { name: "Decline xyz123@example.edu" })).toBeInTheDocument();
+    expect(within(screen.getByTestId("request-3")).getByRole("button", { name: "Undo ada@example.edu" })).toBeInTheDocument();
+  });
+  it("has_cohorts shows the sentence, never the code", async () => {
+    decide.mockImplementation((_v, { onError }) => onError(Object.assign(new Error("HTTP 409"), { status: 409, data: { error: "has_cohorts" } })));
+    render(<InstructorRequestsTab />);
+    await userEvent.click(within(screen.getByTestId("request-3")).getByRole("button", { name: "Undo ada@example.edu" }));
+    expect(screen.getAllByRole("alert").map((a) => a.textContent).join("")).toMatch(/still has cohorts/);
   });
 });

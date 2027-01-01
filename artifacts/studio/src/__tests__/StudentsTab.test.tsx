@@ -13,6 +13,7 @@ vi.mock("@workspace/api-client-react", () => ({
   useCancelCohortMember: () => ({ mutate: cancelMutate, isPending: false }),
   useRemoveCohortMember: () => ({ mutate: removeMutate, isPending: false }),
   getListCohortMembersQueryKey: (id: number) => ["members", id],
+  getListCohortsQueryKey: () => ["cohorts"],
 }));
 import { StudentsTab } from "@/pages/instructor/StudentsTab";
 
@@ -54,6 +55,13 @@ describe("StudentsTab: the roster", () => {
     render(<StudentsTab cohort={cohort} />);
     await userEvent.click(screen.getByTestId("button-remove-1"));
     expect(invalidate).toHaveBeenCalledWith({ queryKey: ["members", 7] });
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: ["cohorts"] }); // joinedCount on the panel
+  });
+  it("action buttons name the student, so a screen reader can tell the rows apart", () => {
+    render(<StudentsTab cohort={cohort} />);
+    expect(screen.getByRole("button", { name: "Remove s1@example.edu" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Resend invitation to s2@example.edu" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Cancel invitation for s2@example.edu" })).toBeInTheDocument();
   });
   it("a failed load shows a retry; an empty class says so", () => {
     list = { isError: true };

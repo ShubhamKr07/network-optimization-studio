@@ -10,6 +10,12 @@ import { describeWriteError } from "@/lib/describeWriteError";
 // The fragment does not survive a navigation, so a log-in detour carries the token in sessionStorage (tab-scoped).
 const TOKEN_KEY = "nos_invite_token";
 const tokenFromHash = () => new URLSearchParams(window.location.hash.replace(/^#/, "")).get("token") ?? "";
+// sessionStorage throws in some private modes; the detour then simply does not carry the token.
+const store = {
+  get: () => { try { return sessionStorage.getItem(TOKEN_KEY); } catch { return null; } },
+  set: (t: string) => { try { sessionStorage.setItem(TOKEN_KEY, t); } catch { /* no detour storage */ } },
+  clear: () => { try { sessionStorage.removeItem(TOKEN_KEY); } catch { /* nothing stored */ } },
+};
 type Preview = { email: string; cohortName: string; instructorName: string };
 
 /** `/invite#token=...`: an emailed invitation. The invited address is locked; a new student sets a password, an existing one accepts. */
@@ -20,9 +26,9 @@ export function InvitePage() {
   const preview = usePreviewInvite();
   const accept = useAcceptInvite();
   const register = useRegisterWithInvite();
-  const [token] = useState(() => tokenFromHash() || sessionStorage.getItem(TOKEN_KEY) || "");
+  const [token] = useState(() => tokenFromHash() || store.get() || "");
   const [invite, setInvite] = useState<Preview | null>(null);
-  const [rejected, setRejected] = useState(!token);
+  const [failure, setFailure] = useState<"gone" | "retry" | null>(token ? null : "gone");
   const [password, setPassword] = useState("");
   const [terms, setTerms] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -30,13 +36,14 @@ export function InvitePage() {
   useEffect(() => {
     // Keep the token out of history and any later Referer; it lives in component state from here on.
     if (window.location.hash) window.history.replaceState(null, "", window.location.pathname);
-    if (token) preview.mutate({ data: { token } }, { onSuccess: setInvite, onError: () => setRejected(true) });
+    if (token) preview.mutate({ data: { token } }, { onSuccess: setInvite, onError: (err) => setFailure((err as { status?: number } | null)?.status === 404 ? "gone" : "retry") });
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once, on mount
   }, []);
 
-  const done = () => { sessionStorage.removeItem(TOKEN_KEY); navigate("/", { replace: true }); };
+  const done = () => { store.clear(); navigate("/", { replace: true }); };
 
-  if (rejected) return <CoverShell><p className="note" data-testid="invite-inactive">This invitation is no longer valid. Ask your instructor to send a new one.</p></CoverShell>;
+  if (failure === "retry") return <CoverShell><p className="note" data-testid="invite-retry">We could not check this invitation. Reload the page to try again.</p></CoverShell>;
+  if (failure) return <CoverShell><p className="note" data-testid="invite-inactive">This invitation is no longer valid. Ask your instructor to send a new one.</p></CoverShell>;
   if (!invite) return <CoverShell><p className="note">Loading…</p></CoverShell>;
 
   const user = me.data?.user;
@@ -78,7 +85,7 @@ export function InvitePage() {
           <button type="submit" className="go" data-testid="button-create-invite-account" disabled={register.isPending || !terms || password.length < 8}>Create Account</button>
           <p className="hint">
             Already have an account?{" "}
-            <Link href="/login?next=/invite" data-testid="link-invite-login" onClick={() => sessionStorage.setItem(TOKEN_KEY, token)}>Log in</Link>
+            <Link href="/login?next=/invite" data-testid="link-invite-login" onClick={() => store.set(token)}>Log in</Link>
           </p>
         </form>
       )}

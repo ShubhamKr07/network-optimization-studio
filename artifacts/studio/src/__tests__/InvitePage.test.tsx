@@ -120,3 +120,44 @@ describe("InvitePage: signed out", () => {
     expect(sessionStorage.getItem("nos_invite_token")).toBe(TOKEN);
   });
 });
+
+describe("InvitePage: IPD1.15", () => {
+  it("a 429 or 500 on the preview is a retry sentence; only a 404 is 'no longer valid'", () => {
+    previewMutate.mockImplementation((_v, { onError }) => onError({ status: 429, data: { error: "Too many requests." } }));
+    render(<InvitePage />);
+    expect(screen.queryByTestId("invite-inactive")).toBeNull();
+    expect(screen.getByTestId("invite-retry")).toHaveTextContent(/try again/i);
+  });
+  it("accepting with the wrong address (403 wrong_email) reads as a sentence, never the code", async () => {
+    valid(); me = { data: { user: { id: "u1", email: "ada.s@example.edu", role: "student" } } };
+    acceptMutate.mockImplementation((_v, { onError }) => onError(Object.assign(new Error("HTTP 403"), { status: 403, data: { error: "wrong_email" } })));
+    render(<InvitePage />);
+    await userEvent.click(screen.getByTestId("button-accept-invite"));
+    expect(screen.getByTestId("alert-invite-error").textContent).not.toMatch(/wrong_email/);
+    expect(screen.getByTestId("alert-invite-error")).toHaveTextContent(/different email/i);
+  });
+  const denyStorage = () => {
+    const real = Object.getOwnPropertyDescriptor(window, "sessionStorage")!;
+    Object.defineProperty(window, "sessionStorage", { configurable: true, get() { throw new Error("denied"); } });
+    return () => Object.defineProperty(window, "sessionStorage", real);
+  };
+  it("storage that throws (private mode) does not break the page", () => {
+    window.history.replaceState(null, "", "/invite");
+    const restore = denyStorage();
+    try {
+      expect(() => render(<InvitePage />)).not.toThrow();
+      expect(screen.getByTestId("invite-inactive")).toBeInTheDocument();
+    } finally { restore(); }
+  });
+  it("the log-in link still works when storage throws", async () => {
+    valid();
+    render(<InvitePage />);
+    const restore = denyStorage();
+    // A throw inside a React click handler surfaces as a window "error" event, not as a rejected click().
+    const thrown: unknown[] = [];
+    const onError = (e: ErrorEvent) => { thrown.push(e.error); e.preventDefault(); };
+    window.addEventListener("error", onError);
+    try { await userEvent.click(screen.getByTestId("link-invite-login")); } finally { window.removeEventListener("error", onError); restore(); }
+    expect(thrown).toEqual([]);
+  });
+});

@@ -93,7 +93,7 @@ export function AppShell({ userEmail, children, heroTitle, hero, isAdmin, isStud
             <div className="who">
               <span className="email" title={userEmail} data-testid="text-user-email">{userEmail}</span>
               {isAdmin && <Link href="/admin" data-testid="link-admin" className="btn-band">Admin</Link>}
-              {isInstructor && <Link href="/instructor" data-testid="link-instructor" className="btn-band">Instructor panel</Link>}
+              {isInstructor && <Link href="/instructor" data-testid="link-instructor" className="btn-band">Instructor Panel</Link>}
               <button type="button" className="btn-band" onClick={handleLogout} disabled={logoutUser.isPending} data-testid="button-logout">
                 {logoutLabel}
               </button>
@@ -135,7 +135,7 @@ export function AppShell({ userEmail, children, heroTitle, hero, isAdmin, isStud
           : <Link href="/admin" data-testid="link-admin" className={whiteBtn}>Admin</Link>)}
         {isInstructor && (onInstructor
           ? <Link href="/" data-testid="link-back-to-labs-instructor" className={whiteBtn}>Back to Labs</Link>
-          : <Link href="/instructor" data-testid="link-instructor" className={whiteBtn}>Instructor panel</Link>)}
+          : <Link href="/instructor" data-testid="link-instructor" className={whiteBtn}>Instructor Panel</Link>)}
         <button type="button" onClick={handleLogout} disabled={logoutUser.isPending} data-testid="button-logout" className={whiteBtn}>
           Log Out
         </button>

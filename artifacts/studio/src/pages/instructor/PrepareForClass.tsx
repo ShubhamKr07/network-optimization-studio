@@ -1,8 +1,9 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { useSetCohortLink, useReplaceCohortLink, getListCohortsQueryKey, type Cohort } from "@workspace/api-client-react";
+import { useSetCohortLink, useReplaceCohortLink, type Cohort } from "@workspace/api-client-react";
 import { Switch } from "@/components/ui/switch";
 import { describeWriteError } from "@/lib/describeWriteError";
+import { putCohort } from "./cohortCache";
 
 const STEPS = ["Create your cohort", "Share the class link or send invitations", "Check the Students tab", "Turn off the labs you are not teaching"];
 
@@ -14,7 +15,12 @@ export function PrepareForClass({ cohort }: { cohort: Cohort }) {
   const [copied, setCopied] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const refresh = () => void queryClient.invalidateQueries({ queryKey: getListCohortsQueryKey() });
+  const refresh = (updated: Cohort) => putCohort(queryClient, updated);
+  useEffect(() => {
+    if (!copied) return;
+    const t = setTimeout(() => setCopied(false), 3000);
+    return () => clearTimeout(t);
+  }, [copied]);
   const fail = (err: unknown) => setError(describeWriteError(err, "Could not save the link."));
 
   return (
@@ -25,7 +31,7 @@ export function PrepareForClass({ cohort }: { cohort: Cohort }) {
       <div className="flex flex-wrap items-center gap-2">
         <input readOnly aria-label="Class link" value={cohort.linkUrl} data-testid="input-class-link" className="min-w-0 flex-1 rounded-md border border-input px-2 py-1 text-[13px]" />
         <button type="button" data-testid="button-copy-link" className="rounded-md border border-input px-3 py-1 text-[13px]"
-          onClick={() => { void navigator.clipboard.writeText(cohort.linkUrl).then(() => setCopied(true)); }}>Copy</button>
+          onClick={() => { setError(null); void Promise.resolve().then(() => navigator.clipboard.writeText(cohort.linkUrl)).then(() => setCopied(true), () => setError("Select the link to copy it.")); }}>Copy</button>
         {copied && <span role="status" data-testid="text-copied" className="text-[13px]">Copied</span>}
         <label className="flex items-center gap-2 text-[13px]">Link on
           <Switch checked={cohort.linkOn} data-testid="switch-link-on" aria-label="Link on" disabled={setLink.isPending}
@@ -37,7 +43,7 @@ export function PrepareForClass({ cohort }: { cohort: Cohort }) {
         <div className="flex flex-wrap items-center gap-2 text-[13px]">
           <span data-testid="text-replace-warning">The old link stops working immediately.</span>
           <button type="button" data-testid="button-confirm-replace-link" className="rounded-md border border-input px-3 py-1" disabled={replaceLink.isPending}
-            onClick={() => { setError(null); replaceLink.mutate({ id: cohort.id }, { onSuccess: () => { setConfirming(false); setCopied(false); refresh(); }, onError: fail }); }}>Replace Now</button>
+            onClick={() => { setError(null); replaceLink.mutate({ id: cohort.id }, { onSuccess: (updated) => { setConfirming(false); setCopied(false); refresh(updated); }, onError: fail }); }}>Replace Now</button>
           <button type="button" data-testid="button-cancel-replace-link" className="rounded-md border border-input px-3 py-1" onClick={() => setConfirming(false)}>Cancel</button>
         </div>
       ) : (

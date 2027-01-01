@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useUpdateCohort, useDeleteCohort, getListCohortsQueryKey, type Cohort } from "@workspace/api-client-react";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -17,6 +17,13 @@ export function CohortSettingsDialog({ cohort, open, onOpenChange, onDeleted }: 
   const [name, setName] = useState(cohort.name);
   const [term, setTerm] = useState(cohort.term ?? "");
   const [domain, setDomain] = useState(cohort.studentDomain ?? "");
+  // Reopening shows the saved cohort, not a half-typed edit. Keyed on `open` (not the close handler) so a save
+  // that has just refreshed the cohort is what the next open reads.
+  useEffect(() => {
+    if (!open) return;
+    setName(cohort.name); setTerm(cohort.term ?? ""); setDomain(cohort.studentDomain ?? "");
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- reset only when the dialog opens
+  }, [open]);
   const [typed, setTyped] = useState("");
   const [error, setError] = useState<string | null>(null);
 

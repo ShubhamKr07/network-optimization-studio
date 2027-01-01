@@ -2,14 +2,15 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
-const createMutate = vi.fn();
+const createMutate = vi.fn(); const deleteMutate = vi.fn();
 let list: { data?: { items: unknown[] }; isLoading?: boolean; isError?: boolean };
-vi.mock("@tanstack/react-query", () => ({ useQueryClient: () => ({ invalidateQueries: vi.fn() }), keepPreviousData: undefined }));
+const setQueryData = vi.fn();
+vi.mock("@tanstack/react-query", () => ({ useQueryClient: () => ({ invalidateQueries: vi.fn(), setQueryData }), keepPreviousData: undefined }));
 vi.mock("@workspace/api-client-react", () => ({
   useListCohorts: () => ({ refetch: vi.fn(), ...list }),
   useCreateCohort: () => ({ mutate: createMutate, isPending: false, reset: vi.fn() }),
   useUpdateCohort: () => ({ mutate: vi.fn(), isPending: false, reset: vi.fn() }),
-  useDeleteCohort: () => ({ mutate: vi.fn(), isPending: false, reset: vi.fn() }),
+  useDeleteCohort: () => ({ mutate: deleteMutate, isPending: false, reset: vi.fn() }),
   getListCohortsQueryKey: () => ["cohorts"],
   useKeepCohort: () => ({ mutate: vi.fn(), isPending: false }),
   useSetCohortLink: () => ({ mutate: vi.fn(), isPending: false }),
@@ -76,5 +77,32 @@ describe("InstructorPanel", () => {
     list = { isError: true };
     render(<InstructorPanel />);
     expect(screen.getByRole("button", { name: /retry/i })).toBeInTheDocument();
+  });
+});
+
+describe("InstructorPanel: IPD1.15", () => {
+  const run = (updater: (o: unknown) => unknown, old: unknown) => updater(old);
+  it("creating a cohort puts it in the list cache at once", async () => {
+    createMutate.mockImplementation((_b, { onSuccess }) => onSuccess(c({ id: 9, name: "New" })));
+    render(<InstructorPanel />);
+    await userEvent.click(screen.getByTestId("button-new-cohort"));
+    await userEvent.type(screen.getByTestId("input-cohort-name"), "New");
+    await userEvent.click(screen.getByTestId("button-create-cohort"));
+    const call = setQueryData.mock.calls.find((x) => x[0][0] === "cohorts")!;
+    expect((run(call[1], { items: [c({})] }) as { items: { id: number }[] }).items.map((i) => i.id)).toEqual([1, 9]);
+  });
+  it("deleting a cohort removes it from the list cache at once", async () => {
+    deleteMutate.mockImplementation((_b, { onSuccess }) => onSuccess({}));
+    render(<InstructorPanel />);
+    await userEvent.click(screen.getByTestId("button-cohort-settings"));
+    await userEvent.type(screen.getByTestId("input-confirm-cohort-name"), "Logistics 101");
+    await userEvent.click(screen.getByTestId("button-confirm-delete-cohort"));
+    const call = setQueryData.mock.calls.find((x) => x[0][0] === "cohorts")!;
+    expect((run(call[1], { items: [c({}), c({ id: 2 })] }) as { items: { id: number }[] }).items.map((i) => i.id)).toEqual([2]);
+  });
+  it("the heading and the gear button use the house capitalisation and an accessible name", () => {
+    render(<InstructorPanel />);
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Instructor Panel");
+    expect(screen.getByRole("button", { name: "Cohort Settings" })).toBeInTheDocument();
   });
 });

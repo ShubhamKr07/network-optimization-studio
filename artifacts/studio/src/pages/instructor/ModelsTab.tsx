@@ -1,9 +1,10 @@
 import { useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { useSetCohortModels, getListCohortsQueryKey, type Cohort } from "@workspace/api-client-react";
+import { useSetCohortModels, type Cohort } from "@workspace/api-client-react";
 import { CHAPTERS } from "@/lib/chapters";
 import { Switch } from "@/components/ui/switch";
 import { describeWriteError } from "@/lib/describeWriteError";
+import { putCohort } from "./cohortCache";
 
 /** One switch per lab the instructor controls. A lab is ON unless it is in the class's modelsOff, so a new lab starts on. */
 export function ModelsTab({ cohort }: { cohort: Cohort }) {
@@ -17,7 +18,7 @@ export function ModelsTab({ cohort }: { cohort: Cohort }) {
     const modelsOff = on ? cohort.modelsOff.filter((m) => m !== modelId) : [...cohort.modelsOff, modelId];
     setError(null);
     save.mutate({ id: cohort.id, data: { modelsOff } }, {
-      onSuccess: () => void queryClient.invalidateQueries({ queryKey: getListCohortsQueryKey() }),
+      onSuccess: (updated) => putCohort(queryClient, updated),
       onError: (err) => setError(describeWriteError(err, "Could not save the labs.")),
     });
   }

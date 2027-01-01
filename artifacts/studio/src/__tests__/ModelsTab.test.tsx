@@ -12,8 +12,8 @@ const { CH } = vi.hoisted(() => ({
   ] as unknown as Chapter[],
 }));
 vi.mock("@/lib/chapters", () => ({ CHAPTERS: CH }));
-const invalidate = vi.fn(); const setModels = vi.fn();
-vi.mock("@tanstack/react-query", () => ({ useQueryClient: () => ({ invalidateQueries: invalidate }) }));
+const invalidate = vi.fn(); const setModels = vi.fn(); const setQueryData = vi.fn();
+vi.mock("@tanstack/react-query", () => ({ useQueryClient: () => ({ invalidateQueries: invalidate, setQueryData }) }));
 vi.mock("@workspace/api-client-react", () => ({
   useSetCohortModels: () => ({ mutate: setModels, isPending: false }),
   getListCohortsQueryKey: () => ["cohorts"],
@@ -58,11 +58,24 @@ describe("ModelsTab", () => {
     setModels.mockImplementationOnce((_v, { onSuccess }) => onSuccess({}));
     render(<ModelsTab cohort={cohort()} />);
     await userEvent.click(screen.getByTestId("lab-switch-fixture-a"));
-    expect(invalidate).toHaveBeenCalledWith({ queryKey: ["cohorts"] });
+    expect(setQueryData).toHaveBeenCalledWith(["cohorts"], expect.any(Function));
     setModels.mockImplementationOnce((_v, { onError }) => onError(Object.assign(new Error("HTTP 422 Unprocessable Entity"), { status: 422, data: { error: "Unknown lab: fixture-a." } })));
     await userEvent.click(screen.getByTestId("lab-switch-fixture-a"));
     const alert = screen.getByTestId("alert-models-error");
     expect(alert).toHaveTextContent("Unknown lab: fixture-a.");
     expect(alert.textContent).not.toMatch(/HTTP/);
+  });
+});
+
+describe("ModelsTab: IPD1.15", () => {
+  it("a save writes the returned cohort into the list cache, so the switch cannot flicker back", async () => {
+    const returned = { id: 7, name: "Logistics 101", modelsOff: ["fixture-a"] };
+    setModels.mockImplementationOnce((_v, { onSuccess }) => onSuccess(returned));
+    render(<ModelsTab cohort={cohort()} />);
+    await userEvent.click(screen.getByTestId("lab-switch-fixture-a"));
+    expect(setQueryData).toHaveBeenCalledWith(["cohorts"], expect.any(Function));
+    const updater = setQueryData.mock.calls[0]![1] as (old: unknown) => unknown;
+    expect(updater({ items: [{ id: 6, modelsOff: [] }, { id: 7, modelsOff: [] }] })).toEqual({ items: [{ id: 6, modelsOff: [] }, returned] });
+    expect(updater(undefined)).toBeUndefined();
   });
 });

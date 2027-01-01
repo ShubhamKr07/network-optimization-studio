@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, within } from "@testing-library/react";
+import { render, screen, within, waitFor, act } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 const mockNavigate = vi.fn();
@@ -21,6 +21,7 @@ const mockLoginMutate = vi.fn();
 const mockRegisterMutate = vi.fn();
 const mockConfirmMutate = vi.fn();
 const mockCheckMutate = vi.fn();
+const mockConfirmReset = vi.fn();
 const mockLoginReset = vi.fn();
 const mockRegisterReset = vi.fn();
 let loginState: MutationState = { isPending: false, isError: false };
@@ -29,7 +30,7 @@ let confirmState: MutationState = { isPending: false, isError: false };
 vi.mock("@workspace/api-client-react", () => ({
   useLoginUser: () => ({ mutate: mockLoginMutate, reset: mockLoginReset, ...loginState }),
   useRegisterUser: () => ({ mutate: mockRegisterMutate, reset: mockRegisterReset, ...registerState }),
-  useConfirmRegistration: () => ({ mutate: mockConfirmMutate, reset: vi.fn(), ...confirmState }),
+  useConfirmRegistration: () => ({ mutate: mockConfirmMutate, reset: mockConfirmReset, ...confirmState }),
   useCheckInstructorEmail: () => ({ mutate: mockCheckMutate, reset: vi.fn(), isPending: false, isError: false }),
   getGetCurrentAuthUserQueryKey: () => ["getCurrentAuthUser"],
 }));
@@ -491,5 +492,105 @@ describe("SignIn: class link and invite hand-offs (IPD1.10)", () => {
     const alert = await screen.findByTestId("alert-code-error");
     expect(alert).toHaveTextContent("This class link is no longer available, so your account was not created. Ask your instructor for a new link.");
     expect(alert.textContent).not.toMatch(/join_unavailable|HTTP/);
+  });
+});
+
+describe("SignIn: IPD1.15 review fixes", () => {
+  async function toCodeStep() {
+    mockRegisterMutate.mockImplementationOnce((_b, { onSuccess }) => onSuccess({ pending: true }));
+    render(<SignIn initialMode="register" />);
+    await userEvent.type(screen.getByTestId("input-email"), "student@example.com");
+    await userEvent.type(screen.getByTestId("input-password"), "correcthorse");
+    await userEvent.click(screen.getByTestId("checkbox-accept-terms"));
+    await userEvent.click(screen.getByTestId("button-register"));
+  }
+
+  it("register from a class link that is no longer active (404) says so instead of 'Not found'", () => {
+    window.history.replaceState(null, "", "/register?join=abc");
+    registerState = { isPending: false, isError: true, error: Object.assign(new Error("HTTP 404"), { status: 404, data: { error: "Not found" } }) };
+    render(<SignIn initialMode="register" />);
+    expect(screen.getByTestId("alert-register-error")).toHaveTextContent("This class link is not active.");
+  });
+
+  it("a terms_required 403 at login shows a sentence, never the code", () => {
+    loginState = { isPending: false, isError: true, error: Object.assign(new Error("HTTP 403"), { status: 403, data: { error: "terms_required" } }) };
+    render(<SignIn initialMode="login" />);
+    expect(screen.getByTestId("alert-login-error").textContent).not.toMatch(/terms_required/);
+  });
+
+  it("after login from /register?join=<code> it goes to /join/<code>", async () => {
+    window.history.replaceState(null, "", "/register?join=abc");
+    mockLoginMutate.mockImplementation((_b, { onSuccess }) => onSuccess({ user: { id: "u1" } }));
+    render(<SignIn initialMode="login" />);
+    await userEvent.type(screen.getByTestId("input-email"), "student@example.com");
+    await userEvent.type(screen.getByTestId("input-password"), "correcthorse");
+    await userEvent.click(screen.getByTestId("checkbox-accept-terms"));
+    await userEvent.click(screen.getByTestId("button-login"));
+    expect(mockNavigate).toHaveBeenCalledWith("/join/abc", { replace: true });
+  });
+
+  it("the resend wait clears itself: the button comes back and the wait text goes", async () => {
+    await toCodeStep();
+    mockRegisterMutate.mockImplementationOnce((_b, { onError }) => onError({ status: 429, data: { error: "Too many", retryAfterSec: 1 } }));
+    await userEvent.click(screen.getByTestId("button-resend-code"));
+    expect(screen.getByTestId("button-resend-code")).toBeDisabled();
+    expect(screen.getByTestId("text-resend-wait")).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByTestId("button-resend-code")).toBeEnabled(), { timeout: 3000 });
+    expect(screen.queryByTestId("text-resend-wait")).toBeNull();
+  });
+
+  it("a failed resend with no retryAfter shows an error line", async () => {
+    await toCodeStep();
+    mockRegisterMutate.mockImplementationOnce((_b, { onError }) => onError({ status: 503, data: { error: "email_unavailable" } }));
+    await userEvent.click(screen.getByTestId("button-resend-code"));
+    const line = screen.getByTestId("alert-resend-error");
+    expect(line).toHaveTextContent("We could not send the code email right now");
+    expect(line.textContent).not.toMatch(/email_unavailable/);
+  });
+
+  it("a successful resend shows a status line and clears the old confirm error", async () => {
+    await toCodeStep();
+    mockRegisterMutate.mockImplementationOnce((_b, { onSuccess }) => onSuccess({ pending: true }));
+    await userEvent.click(screen.getByTestId("button-resend-code"));
+    expect(screen.getByTestId("text-resend-sent")).toBeInTheDocument();
+    expect(mockConfirmReset).toHaveBeenCalled();
+  });
+
+  it("the code box has focus, and Use a Different Email goes back to the form", async () => {
+    await toCodeStep();
+    expect(screen.getByTestId("input-code")).toHaveFocus();
+    await userEvent.click(screen.getByTestId("button-use-different-email"));
+    expect(screen.getByTestId("input-email")).toBeInTheDocument();
+    expect(screen.queryByTestId("code-step")).toBeNull();
+  });
+
+  it("an email-check failure fails open: no stop, no message", async () => {
+    mockCheckMutate.mockImplementation((_b, { onError }) => onError(new Error("boom")));
+    render(<SignIn initialMode="register" />);
+    await userEvent.click(screen.getByTestId("signup-role-instructor"));
+    await userEvent.type(screen.getByTestId("input-email"), "ada@example.edu");
+    await userEvent.tab();
+    expect(mockCheckMutate).toHaveBeenCalled();
+    expect(screen.queryByTestId("alert-email-stop")).toBeNull();
+  });
+
+  it("a check reply for an address that is no longer in the field is ignored", async () => {
+    let reply: ((v: { result: string; message: string }) => void) | undefined;
+    mockCheckMutate.mockImplementation((_b, { onSuccess }) => { reply = onSuccess; });
+    render(<SignIn initialMode="register" />);
+    await userEvent.click(screen.getByTestId("signup-role-instructor"));
+    await userEvent.type(screen.getByTestId("input-email"), "old@gmail.com");
+    await userEvent.tab();
+    await userEvent.type(screen.getByTestId("input-email"), "x");
+    act(() => reply?.({ result: "stop", message: "Personal address." }));
+    expect(screen.queryByTestId("alert-email-stop")).toBeNull();
+  });
+
+  it("choosing Instructor after the email is typed runs the check", async () => {
+    render(<SignIn initialMode="register" />);
+    await userEvent.type(screen.getByTestId("input-email"), "sample.person@gmail.com");
+    expect(mockCheckMutate).not.toHaveBeenCalled();
+    await userEvent.click(screen.getByTestId("signup-role-instructor"));
+    expect(mockCheckMutate).toHaveBeenCalledWith({ data: { email: "sample.person@gmail.com" } }, expect.anything());
   });
 });

@@ -80,3 +80,14 @@ describe("CohortSettingsDialog: delete needs the exact name", () => {
     expect(onDeleted).not.toHaveBeenCalled();
   });
 });
+
+describe("CohortSettingsDialog: IPD1.15", () => {
+  it("an abandoned edit is gone when the dialog is reopened", async () => {
+    const { rerender } = render(<CohortSettingsDialog cohort={cohort as never} open onOpenChange={onOpenChange} onDeleted={onDeleted} />);
+    await userEvent.clear(screen.getByTestId("input-settings-name"));
+    await userEvent.type(screen.getByTestId("input-settings-name"), "Half typed");
+    rerender(<CohortSettingsDialog cohort={cohort as never} open={false} onOpenChange={onOpenChange} onDeleted={onDeleted} />);
+    rerender(<CohortSettingsDialog cohort={cohort as never} open onOpenChange={onOpenChange} onDeleted={onDeleted} />);
+    expect(screen.getByTestId("input-settings-name")).toHaveValue("Logistics 101");
+  });
+});

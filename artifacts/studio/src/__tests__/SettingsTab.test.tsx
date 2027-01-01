@@ -64,3 +64,15 @@ describe("SettingsTab", () => {
     expect(screen.getByRole("button", { name: /retry/i })).toBeInTheDocument();
   });
 });
+
+describe("SettingsTab: IPD1.15", () => {
+  it("clearing a number field disables Save, so an empty box never goes out as 0", async () => {
+    render(<SettingsTab />);
+    const input = screen.getByLabelText("WatBot monthly cap (USD)");
+    await userEvent.clear(input);
+    const save = within(screen.getByTestId("setting-row-watbot.monthlyCapUsd")).getByRole("button", { name: "Save" });
+    expect(save).toBeDisabled();
+    await userEvent.click(save);
+    expect(mockPut).not.toHaveBeenCalled();
+  });
+});

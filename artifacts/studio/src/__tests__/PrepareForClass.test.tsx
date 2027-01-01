@@ -1,9 +1,9 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
-const invalidate = vi.fn(); const setLink = vi.fn(); const replaceLink = vi.fn();
-vi.mock("@tanstack/react-query", () => ({ useQueryClient: () => ({ invalidateQueries: invalidate }) }));
+const invalidate = vi.fn(); const setQueryData = vi.fn(); const setLink = vi.fn(); const replaceLink = vi.fn();
+vi.mock("@tanstack/react-query", () => ({ useQueryClient: () => ({ invalidateQueries: invalidate, setQueryData }) }));
 vi.mock("@workspace/api-client-react", () => ({
   useSetCohortLink: () => ({ mutate: setLink, isPending: false }),
   useReplaceCohortLink: () => ({ mutate: replaceLink, isPending: false }),
@@ -69,9 +69,28 @@ describe("PrepareForClass", () => {
     setLink.mockImplementationOnce((_v, { onSuccess }) => onSuccess({}));
     render(<PrepareForClass cohort={cohort()} />);
     await userEvent.click(screen.getByTestId("switch-link-on"));
-    expect(invalidate).toHaveBeenCalledWith({ queryKey: ["cohorts"] });
+    expect(setQueryData).toHaveBeenCalledWith(["cohorts"], expect.any(Function));
     setLink.mockImplementationOnce((_v, { onError }) => onError(Object.assign(new Error("x"), { status: 500, data: { error: "Could not save the link." } })));
     await userEvent.click(screen.getByTestId("switch-link-on"));
     expect(screen.getByTestId("alert-link-error")).toHaveTextContent("Could not save the link.");
+  });
+});
+
+describe("PrepareForClass: IPD1.15", () => {
+  it("a refused clipboard write says to select the link instead, and shows no Copied", async () => {
+    const user = userEvent.setup();
+    vi.spyOn(navigator.clipboard, "writeText").mockRejectedValue(new Error("denied"));
+    render(<PrepareForClass cohort={cohort()} />);
+    await user.click(screen.getByTestId("button-copy-link"));
+    await waitFor(() => expect(screen.getByTestId("alert-link-error")).toHaveTextContent("Select the link to copy it."));
+    expect(screen.queryByTestId("text-copied")).toBeNull();
+  });
+  it("Copied goes away after a few seconds", async () => {
+    const user = userEvent.setup();
+    vi.spyOn(navigator.clipboard, "writeText").mockResolvedValue(undefined);
+    render(<PrepareForClass cohort={cohort()} />);
+    await user.click(screen.getByTestId("button-copy-link"));
+    expect(screen.getByTestId("text-copied")).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByTestId("text-copied")).toBeNull(), { timeout: 5000 });
   });
 });

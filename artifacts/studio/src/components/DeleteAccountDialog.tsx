@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import { describeWriteError } from "@/lib/describeWriteError";
+import { describeWriteError, errorCode } from "@/lib/describeWriteError";
 import { resetUser } from "@/lib/analytics";
 import { clearErrorUser } from "@/lib/errorTracking";
 import { toast } from "@/hooks/use-toast";
@@ -17,7 +17,7 @@ export function DeleteAccountDialog({ open, onOpenChange }: { open: boolean; onO
   const queryClient = useQueryClient();
   const deleteAccount = useDeleteAccount();
   const [password, setPassword] = useState("");
-  const code = (deleteAccount.error as { data?: { code?: string } } | null)?.data?.code;
+  const code = errorCode(deleteAccount.error);
 
   function handleOpenChange(next: boolean) {
     if (!next) { setPassword(""); deleteAccount.reset(); }
@@ -60,7 +60,7 @@ export function DeleteAccountDialog({ open, onOpenChange }: { open: boolean; onO
             <Alert variant="destructive" data-testid="alert-delete-error">
               <AlertDescription>{describeWriteError(deleteAccount.error, "Could not delete your account. Try again.")}</AlertDescription>
               {code === "has_cohorts" && (
-                <Link href="/instructor" data-testid="link-delete-cohorts-first" className="text-sm underline" onClick={() => onOpenChange(false)}>Open the Instructor panel</Link>
+                <Link href="/instructor" data-testid="link-delete-cohorts-first" className="text-sm underline" onClick={() => onOpenChange(false)}>Open the Instructor Panel</Link>
               )}
             </Alert>
           )}
