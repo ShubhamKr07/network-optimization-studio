@@ -5,10 +5,15 @@
  * Network Optimization Studio API
  * OpenAPI spec version: 0.1.0
  */
+import type { AuthUserCohort } from './authUserCohort';
 import type { AuthUserRole } from './authUserRole';
 
 export interface AuthUser {
   id: string;
   email: string;
   role: AuthUserRole;
+  /** Lab model ids the user's class turned off. Empty for a student with no class */
+  labsOff?: string[];
+  /** The student's open class */
+  cohort?: AuthUserCohort;
 }

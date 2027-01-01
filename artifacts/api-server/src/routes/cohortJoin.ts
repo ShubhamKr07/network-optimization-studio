@@ -8,7 +8,7 @@ import { clientKey, makeRateLimiter } from "../lib/rateLimit.js";
 import { logger } from "../lib/logger.js";
 import { findUserById } from "../lib/sessionUser.js";
 import { registerIpLimiter } from "../services/emailCodes.js";
-import { setSessionCookie, toAuthUser } from "../services/authUser.js";
+import { setSessionCookie, authUserPayload } from "../services/authUser.js";
 import { joinByInvite, joinByLink, joinedCohortBrief, linkInfo, previewInvite, signUpByInvite } from "../services/cohortJoin.js";
 
 // IPD1.10 -- the student side of the class link and the invitations. Public lookups are rate limited so codes and tokens cannot be scanned.
@@ -77,7 +77,7 @@ router.post("/auth/register/invite", async (req, res) => {
     if (out.kind === "not_found") { res.status(404).json(notFound); return; }
     if (out.kind === "taken") { res.status(409).json({ error: "An account with this email already exists" }); return; }
     setSessionCookie(res, out.user);
-    res.status(201).json(LoginUserResponse.parse({ user: toAuthUser(out.user) }));
+    res.status(201).json(LoginUserResponse.parse({ user: await authUserPayload(out.user) }));
   } catch { logger.error({ step: "register-invite" }, "invite sign-up failed"); res.status(500).json({ error: "Could not create your account." }); }
 });
 

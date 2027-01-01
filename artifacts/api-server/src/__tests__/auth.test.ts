@@ -12,6 +12,7 @@ vi.mock("@workspace/db", () => ({
   db: mockDb,
   WATBOT_MESSAGE_TYPES: [], coursePassagesTable: {}, // routes/index.ts now loads the WatBot router, which reads these at import
   usersTable: { id: "id", email: "email", termsVersion: "terms_version", termsAcceptedAt: "terms_accepted_at" },
+  cohortsTable: {}, cohortMembersTable: {}, // authUserPayload reads a student's open class
 }));
 
 vi.mock("drizzle-orm", () => ({
@@ -21,6 +22,7 @@ vi.mock("drizzle-orm", () => ({
   // The stand-in keeps the interpolated values inspectable, which is how the
   // normalization tests below assert what the WHERE clause actually received.
   sql: vi.fn((strings: TemplateStringsArray, ...values: unknown[]) => ({ strings, values })),
+  and: vi.fn((...conds: unknown[]) => ({ and: conds })), isNotNull: vi.fn(), isNull: vi.fn(),
 }));
 
 import app from "../app.js";
@@ -34,9 +36,11 @@ type Chain = Record<string, ReturnType<typeof vi.fn>>;
 
 function makeChain(returnValue: unknown): Chain {
   const chain: Record<string, unknown> = {};
-  ["select", "from", "where", "insert", "values", "returning", "update", "set"].forEach((m) => {
+  ["select", "from", "where", "insert", "values", "returning", "update", "set", "limit"].forEach((m) => {
     chain[m] = vi.fn(() => chain);
   });
+  // authUserPayload's class lookup is the only innerJoin on these routes: a student in these tests has no class.
+  chain.innerJoin = vi.fn(() => makeChain([]));
   (chain as { then: unknown }).then = (resolve: (v: unknown) => void) =>
     Promise.resolve(returnValue).then(resolve);
   return chain as Chain;
@@ -189,7 +193,7 @@ describe("GET /api/auth/user", () => {
     const cookie = (login.headers["set-cookie"] as unknown as string[])[0].split(";")[0];
 
     const ok = await request(app).get("/api/auth/user").set("Cookie", cookie);
-    expect(ok.body).toEqual({ user: { id: "user-1", email: "student@example.com", role: "student" } });
+    expect(ok.body).toEqual({ user: { id: "user-1", email: "student@example.com", role: "student", labsOff: [], cohort: null } });
 
     mockDb.select.mockReturnValue(makeChain([{ ...row, passwordHash: await argon2.hash("reset-password") }]));
     const revoked = await request(app).get("/api/auth/user").set("Cookie", cookie);

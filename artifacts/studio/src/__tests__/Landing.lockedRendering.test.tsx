@@ -82,11 +82,11 @@ vi.mock("@/lib/chapters", () => {
 import { Landing } from "@/pages/Landing";
 import { UnitProvider } from "@/contexts/UnitContext";
 
-function renderLanding() {
+function renderLanding(props: { labsOff?: string[] } = {}) {
   return render(
     <UnitProvider>
       <WouterRouter>
-        <Landing />
+        <Landing {...props} />
       </WouterRouter>
     </UnitProvider>,
   );
@@ -157,5 +157,35 @@ describe("Landing — a locked chapter in Recent solves", () => {
     expect(screen.getByTestId("link-solve-history-21"))
       .toHaveAttribute("href", `${OPEN_CHAPTER.path}?scenario=8`);
     expect(screen.queryByTestId("locked-solve-history-21")).not.toBeInTheDocument();
+  });
+});
+
+describe("Landing: a lab the instructor turned off (labsOff)", () => {
+  const OFF = "Your instructor has turned this lab off";
+  const offProps = { labsOff: [OPEN_CHAPTER.modelId] };
+
+  it("the card renders but is inert, greyed and labelled Locked, with the instructor copy as its title", () => {
+    renderLanding(offProps);
+    expect(screen.getByText(/Fixture Open Lab/)).toBeInTheDocument();
+    expect(screen.queryByTestId(`link-${OPEN_CHAPTER.path}`)).not.toBeInTheDocument();
+    expect(screen.getByTestId(`locked-${OPEN_CHAPTER.path}`)).toHaveAttribute("title", OFF);
+    expect(screen.getByTestId(`landing-card-${OPEN_CHAPTER.modelId}`)).toHaveAttribute("data-locked", "true");
+    expect(screen.getByTestId(`landing-card-locked-${OPEN_CHAPTER.modelId}`)).toHaveTextContent("Locked");
+  });
+  it("a Recent-Solves row for that lab is inert with the same title (the lock holds on both entry points)", () => {
+    mockUseGetSolveHistory.mockReturnValue({ data: [historyRow(30, 9, OPEN_CHAPTER.modelId, "Open Base")] });
+    renderLanding(offProps);
+    expect(screen.getByText("Open Base")).toBeInTheDocument();
+    expect(screen.queryByTestId("link-solve-history-30")).not.toBeInTheDocument();
+    expect(screen.getByTestId("locked-solve-history-30")).toHaveAttribute("title", OFF);
+  });
+  it("the site-locked chapter keeps its own lock copy, not the instructor's", () => {
+    renderLanding(offProps);
+    expect(screen.getByTestId(`locked-${LOCKED_CHAPTER.path}`)).not.toHaveAttribute("title", OFF);
+  });
+  it("with no labsOff (or an unrelated id) the open chapter is untouched", () => {
+    renderLanding({ labsOff: ["some-other-model"] });
+    expect(screen.getByTestId(`link-${OPEN_CHAPTER.path}`)).toHaveAttribute("href", OPEN_CHAPTER.path);
+    expect(screen.getByTestId(`landing-card-${OPEN_CHAPTER.modelId}`)).not.toHaveAttribute("data-locked");
   });
 });

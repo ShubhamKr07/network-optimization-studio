@@ -7,7 +7,7 @@ import {
 } from "@workspace/db";
 import { AskWatBotBody, CreateWatBotConversationBody, SubmitWatBotFeedbackBody, SubmitWatBotReportBody } from "@workspace/api-zod";
 import { requireAuth } from "../middlewares/auth.js";
-import { isModelLocked, respondLocked } from "../middlewares/lockedModel.js";
+import { lockedFor, respondLocked } from "../middlewares/lockedModel.js";
 import { getManifest, listModels } from "../registry/modelRegistry.js";
 import { toApiScenario } from "./scenarios.js";
 import { ResultEnvelopeSchema } from "../solver/resultEnvelope.js";
@@ -120,7 +120,7 @@ router.post("/watbot/conversations/:conversationId/feedback", async (req, res) =
   }
   const conv = await ownedConversation(Number(req.params.conversationId), req.userId!);
   if (!conv) { notFound(res); return; }
-  if (isModelLocked(conv.modelId)) { respondLocked(res); return; }
+  if (await lockedFor(req, conv.modelId)) { respondLocked(res); return; }
   const [msg] = await db.select({ id: watbotMessagesTable.id }).from(watbotMessagesTable)
     .where(and(eq(watbotMessagesTable.id, d.messageId), eq(watbotMessagesTable.conversationId, conv.id), eq(watbotMessagesTable.role, "tutor")));
   if (!msg) { notFound(res); return; }
@@ -155,7 +155,7 @@ router.get("/watbot/status", async (req, res) => {
 router.post("/watbot/conversations", async (req, res) => {
   const parsed = CreateWatBotConversationBody.safeParse(req.body);
   if (!parsed.success || !getManifest(parsed.data.modelId)) { res.status(400).json({ error: "Unknown model." }); return; }
-  if (isModelLocked(parsed.data.modelId)) { respondLocked(res); return; }
+  if (await lockedFor(req, parsed.data.modelId)) { respondLocked(res); return; }
   const [row] = await db.insert(watbotConversationsTable)
     .values({ userId: req.userId!, modelId: parsed.data.modelId, title: "New conversation" }).returning();
   res.status(201).json({ id: row!.id, modelId: row!.modelId, title: row!.title, updatedAt: row!.updatedAt.toISOString() });
@@ -226,7 +226,7 @@ router.post("/watbot/conversations/:conversationId/messages", async (req, res) =
   if (!parsed.success) { res.status(400).json({ error: "Questions must be 1 to 2000 characters." }); return; }
   const conv = await ownedConversation(Number(req.params.conversationId), req.userId!);
   if (!conv) { notFound(res); return; }
-  if (isModelLocked(conv.modelId)) { respondLocked(res); return; }
+  if (await lockedFor(req, conv.modelId)) { respondLocked(res); return; }
 
   // D20: context summary and facts are server-derived only; the student-controlled tab and scenario name stay out of the value check.
   let built: BuiltContext = { context: null, shownFacts: "", contextScenarioInputs: undefined };

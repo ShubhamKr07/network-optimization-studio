@@ -15,7 +15,7 @@ vi.mock("@/pages/auth/ForgotPassword", () => ({ ForgotPassword: () => <div>Forgo
 vi.mock("@/pages/legal/LegalPage", () => ({ LegalPage: ({ doc }: { doc: { slug: string } }) => <div>LegalPage:{doc.slug}</div> }));
 vi.mock("@/pages/auth/JoinPage", () => ({ JoinPage: ({ code }: { code: string }) => <div>JoinPage:{code}</div> }));
 vi.mock("@/pages/auth/InvitePage", () => ({ InvitePage: () => <div>InvitePage</div> }));
-vi.mock("@/pages/Landing", () => ({ Landing: () => <div>LandingPage</div> }));
+vi.mock("@/pages/Landing", () => ({ Landing: ({ labsOff }: { labsOff?: string[] }) => <div data-testid="landing-stub" data-labs-off={(labsOff ?? []).join(",")}>LandingPage</div> }));
 vi.mock("@/pages/instructor/InstructorPanel", () => ({ InstructorPanel: () => <div>InstructorPanelPage</div> }));
 vi.mock("@/pages/Workspace", () => ({ Workspace: () => <div>WorkspacePage</div> }));
 vi.mock("@/components/AppShell", () => ({
@@ -266,5 +266,33 @@ describe("Gate routing: /join/:code and /invite are reachable signed in AND sign
     const { history } = renderAt("/invite", user);
     expect(screen.getByText("InvitePage")).toBeInTheDocument();
     expect(history).not.toContain("/login");
+  });
+});
+
+describe("Gate routing: a lab the instructor turned off (IPD1.11)", () => {
+  it("sends a student home from the chapter route, like a site-locked chapter", () => {
+    const { history } = renderAt("/chapter-3", { email: "s@example.edu", role: "student", labsOff: ["p-median-us"] });
+    expect(screen.getByText("LandingPage")).toBeInTheDocument();
+    expect(screen.queryByText("WorkspacePage")).not.toBeInTheDocument();
+    expect(history.at(-1)).toBe("/");
+  });
+  it("another lab in labsOff does not affect this chapter", () => {
+    renderAt("/chapter-3", { email: "s@example.edu", role: "student", labsOff: ["max-coverage-us"] });
+    expect(screen.getByText("WorkspacePage")).toBeInTheDocument();
+  });
+  it("a user with no labsOff field at all (an older payload) still reaches the chapter", () => {
+    renderAt("/chapter-3", { email: "s@example.edu", role: "student" });
+    expect(screen.getByText("WorkspacePage")).toBeInTheDocument();
+  });
+  it("a signed-out visitor still goes to /login first (the lock never reveals that the route exists)", () => {
+    renderAt("/chapter-3", null);
+    expect(screen.getByText("SignInPage:login")).toBeInTheDocument();
+  });
+});
+
+describe("Gate passes labsOff to Landing (IPD1.11)", () => {
+  it("hands the user's labsOff to the Landing page", () => {
+    renderAt("/", { email: "s@example.edu", role: "student", labsOff: ["p-median-us"] });
+    expect(screen.getByTestId("landing-stub")).toHaveAttribute("data-labs-off", "p-median-us");
   });
 });

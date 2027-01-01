@@ -31,6 +31,13 @@ const mockDb = vi.hoisted(() => ({
 const mockEnqueueSolveJob = vi.hoisted(() => vi.fn());
 const mockGetQueueDepth = vi.hoisted(() => vi.fn(() => 0));
 
+// IPD1.11 — the real lockedFor adds a cohort-membership SELECT that would consume this file's ordered select queue; the class
+// lock is proven against real Postgres in lockedFor.test.ts, so here lockedFor is exactly the manifest lock.
+vi.mock("../middlewares/lockedModel.js", async () => {
+  const actual = await vi.importActual<typeof import("../middlewares/lockedModel.js")>("../middlewares/lockedModel.js");
+  return { ...actual, modelsOffFor: async () => [] as readonly string[], lockedFor: async (_req: unknown, id: string | null | undefined) => actual.isModelLocked(id) };
+});
+
 vi.mock("@workspace/db", () => ({
   db: mockDb,
   WATBOT_MESSAGE_TYPES: [], coursePassagesTable: {}, // routes/index.ts now loads the WatBot router, which reads these at import

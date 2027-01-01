@@ -70,7 +70,7 @@ export async function joinedCount(cohortId: number): Promise<number> {
 
 export const cohortJson = (c: Cohort, joined: number) => ({
   id: c.id, name: c.name, term: c.term, studentDomain: c.studentDomain, joinedCount: joined, createdAt: c.createdAt.toISOString(),
-  linkUrl: `${process.env.APP_BASE_URL ?? "https://app.networkdesignbook.com"}/join/${c.linkCode}`, linkOn: c.linkOn,
+  linkUrl: `${process.env.APP_BASE_URL ?? "https://app.networkdesignbook.com"}/join/${c.linkCode}`, linkOn: c.linkOn, modelsOff: c.modelsOff,
 });
 
 export const DOMAIN = /^(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}$/;

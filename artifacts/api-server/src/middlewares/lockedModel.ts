@@ -1,4 +1,6 @@
-import type { Response } from "express";
+import type { Request, Response } from "express";
+import { and, eq, isNotNull, isNull } from "drizzle-orm";
+import { db, cohortsTable, cohortMembersTable } from "@workspace/db";
 import { getManifest, KNOWN_MODEL_IDS } from "../registry/modelRegistry.js";
 
 // ch4-lock — server-side enforcement of a withheld chapter.
@@ -50,4 +52,27 @@ const LOCKED_MESSAGE = "This chapter is locked.";
 /** Send the canonical 403 for a locked model. */
 export function respondLocked(res: Response): void {
   res.status(403).json({ error: LOCKED_MESSAGE });
+}
+
+declare global { namespace Express { interface Request { cohortModelsOff?: readonly string[] } } }
+
+/** The labs the caller's open class turned off. One indexed query, memoised on the request. Instructors and admins are never members, so they get []. */
+export async function modelsOffFor(req: Request): Promise<readonly string[]> {
+  if (req.cohortModelsOff) return req.cohortModelsOff;
+  if (!req.userId) return (req.cohortModelsOff = []);
+  const [row] = await db.select({ off: cohortsTable.modelsOff }).from(cohortMembersTable)
+    .innerJoin(cohortsTable, eq(cohortsTable.id, cohortMembersTable.cohortId))
+    .where(and(eq(cohortMembersTable.userId, req.userId), isNotNull(cohortMembersTable.joinedAt), isNull(cohortMembersTable.leftAt))).limit(1);
+  return (req.cohortModelsOff = row?.off ?? []);
+}
+
+/** Pure: the manifest lock OR membership in a given turned-off list (for filtering a list without a query per row). */
+export const isLockedWith = (modelsOff: readonly string[], modelId: string | null | undefined): boolean =>
+  !!modelId && (isModelLocked(modelId) || modelsOff.includes(modelId));
+
+/** True when `modelId` is locked FOR THIS CALLER: manifest-locked, or turned off by the caller's class (spec §4.4). A DB failure throws: the lock fails closed. */
+export async function lockedFor(req: Request, modelId: string | null | undefined): Promise<boolean> {
+  if (!modelId) return false;
+  if (isModelLocked(modelId)) return true;
+  return (await modelsOffFor(req)).includes(modelId);
 }

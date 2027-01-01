@@ -5,11 +5,13 @@ import { NewCohortDialog } from "./NewCohortDialog";
 import { CohortSettingsDialog } from "./CohortSettingsDialog";
 import { PrepareForClass } from "./PrepareForClass";
 import { StudentsTab } from "./StudentsTab";
+import { ModelsTab } from "./ModelsTab";
 
-// Tabs are appended by later tasks (Models) as their content lands; each entry is [key, label, component].
+// Tabs are appended by later tasks as their content lands; each entry is [key, label, component].
 const TABS: Array<[string, string, (p: { cohort: Cohort }) => ReactElement]> = [
   ["thisWeek", "This week", ({ cohort }) => <ThisWeek cohort={cohort} />],
   ["students", "Students", ({ cohort }) => <StudentsTab cohort={cohort} />],
+  ["models", "Models", ({ cohort }) => <ModelsTab cohort={cohort} />],
 ];
 
 function ThisWeek({ cohort }: { cohort: Cohort }) {

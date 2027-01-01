@@ -66,6 +66,18 @@ vi.mock("drizzle-orm", () => ({
   sql: vi.fn((strings: TemplateStringsArray, ...values: unknown[]) => ({ strings, values })),
 }));
 
+// IPD1.11 — the real lockedFor adds one cohort-membership SELECT per request, which would consume this file's ordered
+// mockReturnValueOnce select queue. The class lock is proven against real Postgres in lockedFor.test.ts; here the caller is
+// a student with no class, so lockedFor is exactly the manifest lock (isModelLocked, still controlled by setLockedModelsForTests).
+vi.mock("../middlewares/lockedModel.js", async () => {
+  const actual = await vi.importActual<typeof import("../middlewares/lockedModel.js")>("../middlewares/lockedModel.js");
+  return {
+    ...actual,
+    modelsOffFor: async () => [] as readonly string[],
+    lockedFor: async (_req: unknown, modelId: string | null | undefined) => actual.isModelLocked(modelId),
+  };
+});
+
 // A5 — derivePublicFailure is a PURE function (no DB/process access) that
 // routes/scenarios.ts and routes/solveHistory.ts both call directly; pull
 // the REAL implementation through so these routes' error-shape tests

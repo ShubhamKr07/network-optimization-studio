@@ -12,7 +12,7 @@ import { findUserById } from "../lib/sessionUser.js";
 import { sendEmail } from "../lib/email.js";
 import { codeEmailHtml, codeEmailSubject } from "../lib/codeEmail.js";
 import * as Sentry from "@sentry/node";
-import { setSessionCookie, toAuthUser } from "../services/authUser.js";
+import { setSessionCookie, authUserPayload } from "../services/authUser.js";
 
 // IPD1.5 -- public (no session) routes of the email-code flow. IPD1.7 adds confirm; IPD1.8 adds the instructor-request routes.
 const router: IRouter = Router();
@@ -48,7 +48,7 @@ router.post("/auth/register/confirm", async (req: Request, res: Response) => {
     if (out.kind === "taken") { res.status(409).json({ error: "An account with this email already exists" }); return; }
     if (out.kind === "join_unavailable") { res.status(409).json({ error: "join_unavailable" }); return; }
     posthog?.capture({ distinctId: out.user.id, event: "user registered", properties: { role: out.user.role, $set: { email: out.user.email, role: out.user.role } } });
-    res.status(201).json(LoginUserResponse.parse({ user: toAuthUser(out.user) }));
+    res.status(201).json(LoginUserResponse.parse({ user: await authUserPayload(out.user) }));
   } catch {
     logger.error({ step: "register-confirm" }, "sign-up confirmation failed");
     res.status(500).json({ error: "Could not create your account." });

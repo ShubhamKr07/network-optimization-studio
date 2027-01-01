@@ -28,5 +28,6 @@ export const open = async (userId: string) => (await pool.query("select cohort_i
 export async function cleanup() {
   if (!created.length) return;
   await pool.query("delete from cohorts where instructor_id = any($1)", [created]);
+  await pool.query("delete from scenarios where user_id = any($1)", [created]); // IPD1.11: the lock suites create scenarios for their accounts
   await db.delete(usersTable).where(inArray(usersTable.id, created));
 }

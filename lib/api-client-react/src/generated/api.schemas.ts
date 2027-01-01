@@ -225,10 +225,22 @@ export const AuthUserRole = {
   admin: 'admin',
 } as const;
 
+/**
+ * The student's open class
+ */
+export type AuthUserCohort = {
+  id: number;
+  name: string;
+} | null;
+
 export interface AuthUser {
   id: string;
   email: string;
   role: AuthUserRole;
+  /** Lab model ids the user's class turned off. Empty for a student with no class */
+  labsOff?: string[];
+  /** The student's open class */
+  cohort?: AuthUserCohort;
 }
 
 export interface AuthUserEnvelope {
@@ -749,12 +761,18 @@ export interface Cohort {
   /** The class link students open to join. */
   linkUrl: string;
   linkOn: boolean;
+  /** Lab model ids this class has turned off. */
+  modelsOff: string[];
   name: string;
   term: string | null;
   studentDomain: string | null;
   /** Members who have joined and not left. */
   joinedCount: number;
   createdAt: string;
+}
+
+export interface CohortModelsRequest {
+  modelsOff: string[];
 }
 
 export interface CohortLinkRequest {

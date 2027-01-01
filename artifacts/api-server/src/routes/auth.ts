@@ -19,7 +19,7 @@ import {
   resetPasswordBodyPasswordMax,
 } from "@workspace/api-zod";
 import { SESSION_COOKIE, clearSessionCookie, requireAuth, sessionUser } from "../middlewares/auth.js";
-import { setSessionCookie, toAuthUser } from "../services/authUser.js";
+import { setSessionCookie, authUserPayload } from "../services/authUser.js";
 import { runEmailCheck, domainAllowed } from "../services/emailCheck.js";
 import { issueCode, discardCode, registerIpLimiter, NOS_CODE_COOKIE, codeCookieOptions } from "../services/emailCodes.js";
 import { codeEmailHtml, codeEmailSubject } from "../lib/codeEmail.js";
@@ -245,7 +245,7 @@ router.post("/auth/login", async (req: Request, res: Response) => {
     },
   });
 
-  res.json(LoginUserResponse.parse({ user: toAuthUser(user) }));
+  res.json(LoginUserResponse.parse({ user: await authUserPayload(user) }));
 });
 
 router.post("/auth/logout", (req: Request, res: Response) => {
@@ -276,7 +276,7 @@ router.get("/auth/user", async (req: Request, res: Response) => {
     return;
   }
   if (user === null) clearSessionCookie(res); // WQF-B6 (D11) — the deleted account's cookie, on page load too
-  res.json(GetCurrentAuthUserResponse.parse({ user: user ? toAuthUser(user) : null }));
+  res.json(GetCurrentAuthUserResponse.parse({ user: user ? await authUserPayload(user) : null }));
 });
 
 // WQF-B6 — in-app account deletion. The id is ALWAYS the session's own
@@ -505,7 +505,7 @@ async function handleResetPassword(req: Request, res: Response): Promise<void> {
     properties: { role: user.role, $set: { email: user.email, role: user.role } },
   });
 
-  res.json(ResetPasswordResponse.parse({ user: toAuthUser(user) }));
+  res.json(ResetPasswordResponse.parse({ user: await authUserPayload(user) }));
 }
 
 export default router;

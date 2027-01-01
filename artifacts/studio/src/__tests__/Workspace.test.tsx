@@ -96,6 +96,7 @@ const mockUpdateInboundDistanceBands = { mutate: vi.fn(), isPending: false };
 // DU-6.2 (D15) — debounce 0 so RTL waits with `waitFor` on real timers; the 1 s value is pinned in autosave.test.ts.
 vi.mock("@/lib/autosave", async importOriginal => ({ ...(await importOriginal<typeof import("@/lib/autosave")>()), AUTOSAVE_DEBOUNCE_MS: 0 }));
 vi.mock("@workspace/api-client-react", () => ({
+  useGetCurrentAuthUser: vi.fn(() => ({ data: { user: null } })), // IPD1.11: WatBotPanel mounts CohortPrivacyBanner
   useListScenarios: vi.fn(() => ({ data: [scenario, scenario2] })),
   useGetScenario: vi.fn(() => ({ data: scenario })),
   useGetDataset: vi.fn(() => ({ data: dataset })),

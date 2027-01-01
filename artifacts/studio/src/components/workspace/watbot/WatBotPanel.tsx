@@ -5,6 +5,7 @@ import type { WorkspaceView } from "@/lib/workspaceView";
 import { buildContextChip } from "./contextChip";
 import { WatBotStarters } from "./WatBotStarters";
 import { WatBotGlyph } from "./WatBotLauncher";
+import { CohortPrivacyBanner } from "./CohortPrivacyBanner";
 
 export type AskOptions = { tab: string | null; includeContext: boolean; starter?: "view-generic" };
 const MAX_QUESTION_CHARS = 2000;
@@ -56,6 +57,7 @@ export function WatBotPanel(props: {
         <button type="button" aria-label="Conversation history" disabled={!!props.busy} onClick={props.onOpenHistory} className="grid size-8 place-items-center rounded hover:bg-muted"><History className="size-4" aria-hidden="true" /></button>
         <button type="button" aria-label="Close WatBot panel" onClick={props.onClose} className="grid size-8 place-items-center rounded hover:bg-muted"><X className="size-4" aria-hidden="true" /></button>
       </header>
+      <CohortPrivacyBanner />
       {chip && contextOn && (
         <div className="flex items-center gap-1.5 border-b bg-muted/50 px-3.5 py-2">
           <span className="flex-shrink-0 font-mono text-xs tracking-widest text-muted-foreground">LOOKING AT</span>

@@ -19,6 +19,7 @@ import { InvitePage } from "@/pages/auth/InvitePage";
 import { ResetPassword } from "@/pages/auth/ResetPassword";
 import { AppShell } from "@/components/AppShell";
 import { CHAPTERS } from "@/lib/chapters";
+import { isChapterLocked } from "@/lib/chapterLock";
 import { identifyUser, track } from "@/lib/analytics";
 import { setErrorUser } from "@/lib/errorTracking";
 
@@ -75,7 +76,7 @@ export function Gate() {
       <Route path="/terms"><LegalPage doc={TERMS_OF_SERVICE} /></Route>
       <Route path="/privacy"><LegalPage doc={PRIVACY_NOTICE} /></Route>
       {/* Signed-out "/" is the public cover sign-in page (CSI-1), not a redirect. */}
-      <Route path="/">{user ? authedOnly(<Landing />, "Network Design Labs", true) : <SignIn initialMode="login" />}</Route>
+      <Route path="/">{user ? authedOnly(<Landing labsOff={user.labsOff ?? []} />, "Network Design Labs", true) : <SignIn initialMode="login" />}</Route>
       {CHAPTERS.map((c) => (
         <Route key={c.path} path={c.path}>
           {/* ch4-lock — a locked chapter's route STAYS registered (this file's
@@ -86,7 +87,7 @@ export function Gate() {
               "Locked" card is the explanation; an unauthed one still goes to
               /login first, so the lock never leaks that the route exists to
               a logged-out stranger. */}
-          {c.locked
+          {isChapterLocked(c, user?.labsOff ?? [])
             ? user ? <Redirect to="/" /> : <Redirect to="/login" />
             : // Every chapter renders Workspace (Studio was retired in DU-1.1).
               // Workspace renders its own full header, so it is NOT wrapped

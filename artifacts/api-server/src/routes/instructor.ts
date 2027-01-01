@@ -3,8 +3,9 @@ import { and, asc, desc, eq, sql } from "drizzle-orm";
 import { db, cohortsTable, cohortMembersTable } from "@workspace/db";
 import {
   CreateCohortBody, UpdateCohortBody, DeleteCohortBody, ListCohortsResponse, GetCohortResponse, UpdateCohortResponse,
-  SetCohortLinkBody, SetCohortLinkResponse, ReplaceCohortLinkResponse, ListCohortMembersResponse, AddCohortInvitesBody, AddCohortInvitesResponse,
+  SetCohortLinkBody, SetCohortLinkResponse, SetCohortModelsBody, SetCohortModelsResponse, ReplaceCohortLinkResponse, ListCohortMembersResponse, AddCohortInvitesBody, AddCohortInvitesResponse,
 } from "@workspace/api-zod";
+import { KNOWN_MODEL_IDS } from "../registry/modelRegistry.js";
 import { requireInstructor } from "../middlewares/auth.js";
 import { logger } from "../lib/logger.js";
 import { addInvites, memberStatus, sendInvite } from "../services/cohortJoin.js";
@@ -96,6 +97,19 @@ instructor.patch("/cohorts/:id/link", async (req, res) => {
     const row = await withTouch(cohort.id, async (tx) => (await tx.update(cohortsTable).set({ linkOn: body.data.on }).where(eq(cohortsTable.id, cohort.id)).returning())[0]!);
     res.json(SetCohortLinkResponse.parse(cohortJson(row, await joinedCount(row.id))));
   } catch { logger.error({ step: "cohort-link-set" }, "link change failed"); res.status(500).json({ error: "Could not save the link." }); }
+});
+
+instructor.patch("/cohorts/:id/models", async (req, res) => {
+  const cohort = await loadOwnedCohort(req, res); if (!cohort) return;
+  const body = SetCohortModelsBody.safeParse(req.body);
+  if (!body.success) { res.status(422).json({ error: "Send the list of labs to turn off." }); return; }
+  const unknown = body.data.modelsOff.find((id) => !KNOWN_MODEL_IDS.includes(id));
+  if (unknown !== undefined) { res.status(422).json({ error: `Unknown lab: ${unknown}.` }); return; }
+  const modelsOff = [...new Set(body.data.modelsOff)];
+  try {
+    const row = await withTouch(cohort.id, async (tx) => (await tx.update(cohortsTable).set({ modelsOff }).where(eq(cohortsTable.id, cohort.id)).returning())[0]!);
+    res.json(SetCohortModelsResponse.parse(cohortJson(row, await joinedCount(row.id))));
+  } catch { logger.error({ step: "cohort-models" }, "models update failed"); res.status(500).json({ error: "Could not save the labs." }); }
 });
 
 instructor.post("/cohorts/:id/link/replace", async (req, res) => {

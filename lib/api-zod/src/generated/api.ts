@@ -1306,7 +1306,12 @@ export const LoginUserResponse = zod.object({
   "user": zod.union([zod.object({
   "id": zod.string(),
   "email": zod.string().email(),
-  "role": zod.enum(['student', 'instructor', 'admin'])
+  "role": zod.enum(['student', 'instructor', 'admin']),
+  "labsOff": zod.array(zod.string()).optional().describe('Lab model ids the user\'s class turned off. Empty for a student with no class'),
+  "cohort": zod.object({
+  "id": zod.number(),
+  "name": zod.string()
+}).nullish().describe('The student\'s open class')
 }),zod.null()])
 })
 
@@ -1326,7 +1331,12 @@ export const GetCurrentAuthUserResponse = zod.object({
   "user": zod.union([zod.object({
   "id": zod.string(),
   "email": zod.string().email(),
-  "role": zod.enum(['student', 'instructor', 'admin'])
+  "role": zod.enum(['student', 'instructor', 'admin']),
+  "labsOff": zod.array(zod.string()).optional().describe('Lab model ids the user\'s class turned off. Empty for a student with no class'),
+  "cohort": zod.object({
+  "id": zod.number(),
+  "name": zod.string()
+}).nullish().describe('The student\'s open class')
 }),zod.null()])
 })
 
@@ -1376,7 +1386,12 @@ export const ResetPasswordResponse = zod.object({
   "user": zod.union([zod.object({
   "id": zod.string(),
   "email": zod.string().email(),
-  "role": zod.enum(['student', 'instructor', 'admin'])
+  "role": zod.enum(['student', 'instructor', 'admin']),
+  "labsOff": zod.array(zod.string()).optional().describe('Lab model ids the user\'s class turned off. Empty for a student with no class'),
+  "cohort": zod.object({
+  "id": zod.number(),
+  "name": zod.string()
+}).nullish().describe('The student\'s open class')
 }),zod.null()])
 })
 
@@ -1702,6 +1717,7 @@ export const ListCohortsResponse = zod.object({
   "id": zod.number(),
   "linkUrl": zod.string().describe('The class link students open to join.'),
   "linkOn": zod.boolean(),
+  "modelsOff": zod.array(zod.string()).describe('Lab model ids this class has turned off.'),
   "name": zod.string(),
   "term": zod.string().nullable(),
   "studentDomain": zod.string().nullable(),
@@ -1744,6 +1760,7 @@ export const GetCohortResponse = zod.object({
   "id": zod.number(),
   "linkUrl": zod.string().describe('The class link students open to join.'),
   "linkOn": zod.boolean(),
+  "modelsOff": zod.array(zod.string()).describe('Lab model ids this class has turned off.'),
   "name": zod.string(),
   "term": zod.string().nullable(),
   "studentDomain": zod.string().nullable(),
@@ -1781,6 +1798,7 @@ export const UpdateCohortResponse = zod.object({
   "id": zod.number(),
   "linkUrl": zod.string().describe('The class link students open to join.'),
   "linkOn": zod.boolean(),
+  "modelsOff": zod.array(zod.string()).describe('Lab model ids this class has turned off.'),
   "name": zod.string(),
   "term": zod.string().nullable(),
   "studentDomain": zod.string().nullable(),
@@ -1828,6 +1846,35 @@ export const SetCohortLinkResponse = zod.object({
   "id": zod.number(),
   "linkUrl": zod.string().describe('The class link students open to join.'),
   "linkOn": zod.boolean(),
+  "modelsOff": zod.array(zod.string()).describe('Lab model ids this class has turned off.'),
+  "name": zod.string(),
+  "term": zod.string().nullable(),
+  "studentDomain": zod.string().nullable(),
+  "joinedCount": zod.number().describe('Members who have joined and not left.'),
+  "createdAt": zod.coerce.date()
+})
+
+
+/**
+ * @summary Choose which labs are turned off for the class
+ */
+export const setCohortModelsPathIdMax = 2147483647;
+
+
+
+export const SetCohortModelsParams = zod.object({
+  "id": zod.coerce.number().min(1).max(setCohortModelsPathIdMax)
+})
+
+export const SetCohortModelsBody = zod.object({
+  "modelsOff": zod.array(zod.string())
+})
+
+export const SetCohortModelsResponse = zod.object({
+  "id": zod.number(),
+  "linkUrl": zod.string().describe('The class link students open to join.'),
+  "linkOn": zod.boolean(),
+  "modelsOff": zod.array(zod.string()).describe('Lab model ids this class has turned off.'),
   "name": zod.string(),
   "term": zod.string().nullable(),
   "studentDomain": zod.string().nullable(),
@@ -1851,6 +1898,7 @@ export const ReplaceCohortLinkResponse = zod.object({
   "id": zod.number(),
   "linkUrl": zod.string().describe('The class link students open to join.'),
   "linkOn": zod.boolean(),
+  "modelsOff": zod.array(zod.string()).describe('Lab model ids this class has turned off.'),
   "name": zod.string(),
   "term": zod.string().nullable(),
   "studentDomain": zod.string().nullable(),

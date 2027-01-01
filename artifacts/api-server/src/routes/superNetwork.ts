@@ -3,7 +3,7 @@ import { and, eq } from "drizzle-orm";
 import { db, scenariosTable } from "@workspace/db";
 import { SUPER_NETWORK_MAX_BYTES } from "@workspace/import-schema";
 import { requireAuth } from "../middlewares/auth.js";
-import { isModelLocked, respondLocked } from "../middlewares/lockedModel.js";
+import { lockedFor, respondLocked } from "../middlewares/lockedModel.js";
 import { applyScenarioInputWrite } from "../services/scenarioInputWrite.js";
 import { superNetworkDocSchema, mergeNetwork, docDuplicateIssues, toDocIssues } from "../services/superNetwork.js";
 import { superInputsSchema } from "../validation/inputs/superInputs.js";
@@ -31,7 +31,7 @@ router.post("/scenarios/:scenarioId/network/import", async (req: Request, res: R
   const id = Number(req.params.scenarioId);
   const row = Number.isInteger(id) ? await loadOwnedSuper(id, req.userId!) : null;
   if (!row) { res.status(404).json({ error: "Not found" }); return; }
-  if (isModelLocked(row.modelId)) { respondLocked(res); return; }
+  if (await lockedFor(req, row.modelId)) { respondLocked(res); return; }
   next();
 }, json({ limit: SUPER_NETWORK_MAX_BYTES }), bodyErrors, async (req: Request, res: Response) => {
   const id = Number(req.params.scenarioId);
@@ -66,7 +66,7 @@ router.get("/scenarios/:scenarioId/network/export", async (req: Request, res: Re
   const id = Number(req.params.scenarioId);
   const row = Number.isInteger(id) ? await loadOwnedSuper(id, req.userId!) : null;
   if (!row) { res.status(404).json({ error: "Not found" }); return; }
-  if (isModelLocked(row.modelId)) { respondLocked(res); return; }
+  if (await lockedFor(req, row.modelId)) { respondLocked(res); return; }
   if (req.query.format !== "json") { res.status(400).json({ error: "format must be json" }); return; }
   const { roadDistances: _server, ...doc } = superInputsSchema.parse(row.inputs);
   res.json(doc);

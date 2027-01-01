@@ -1,6 +1,8 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, fireEvent } from "@testing-library/react";
 
+vi.mock("@workspace/api-client-react", () => ({ useGetCurrentAuthUser: () => ({ data: { user: null } }) })); // CohortPrivacyBanner reads the signed-in user
+
 const status: { data: import("@workspace/api-client-react").WatBotStatus } = { data: { available: true, studentRemaining: 50, studentResetAt: null, projectCapReached: false } as never };
 import { WatBotPanel } from "@/components/workspace/watbot/WatBotPanel";
 

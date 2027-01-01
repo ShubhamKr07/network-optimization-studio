@@ -11,6 +11,8 @@ export interface Cohort {
   /** The class link students open to join. */
   linkUrl: string;
   linkOn: boolean;
+  /** Lab model ids this class has turned off. */
+  modelsOff: string[];
   name: string;
   term: string | null;
   studentDomain: string | null;
