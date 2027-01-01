@@ -256,6 +256,11 @@ export interface RegisterRequest {
      * @maxLength 2048
      */
   facultyUrl?: string;
+  /**
+     * The class link code from the join link; checked here and again at confirm.
+     * @maxLength 64
+     */
+  joinLinkCode?: string;
 }
 
 export interface RegisterPending {
@@ -741,12 +746,144 @@ export interface AdminSiteFeedback {
 
 export interface Cohort {
   id: number;
+  /** The class link students open to join. */
+  linkUrl: string;
+  linkOn: boolean;
   name: string;
   term: string | null;
   studentDomain: string | null;
   /** Members who have joined and not left. */
   joinedCount: number;
   createdAt: string;
+}
+
+export interface CohortLinkRequest {
+  on: boolean;
+}
+
+export type CohortMemberStatus = typeof CohortMemberStatus[keyof typeof CohortMemberStatus];
+
+
+export const CohortMemberStatus = {
+  not_sent: 'not_sent',
+  invited: 'invited',
+  link_ended: 'link_ended',
+  joined: 'joined',
+  left: 'left',
+} as const;
+
+export interface CohortMember {
+  id: number;
+  email: string;
+  status: CohortMemberStatus;
+  inviteSentAt: string | null;
+  inviteEndsAt: string | null;
+  joinedAt: string | null;
+  leftAt: string | null;
+}
+
+export interface CohortMemberCounts {
+  not_sent: number;
+  invited: number;
+  link_ended: number;
+  joined: number;
+  left: number;
+}
+
+export interface CohortMemberList {
+  items: CohortMember[];
+  counts: CohortMemberCounts;
+}
+
+export interface CohortInvitesRequest {
+  /**
+     * Generous on purpose; the route owns the 200-at-a-time sentence.
+     * @maxItems 1000
+     */
+  emails: string[];
+}
+
+export interface CohortInvitesResult {
+  added: number;
+  invalid: string[];
+  alreadyInClass: number;
+  sent: number;
+  failed: number;
+  /** The 500-a-day cap was reached; the rest are saved as Not sent. */
+  limited: boolean;
+}
+
+export type CohortMemberActionResultStatus = typeof CohortMemberActionResultStatus[keyof typeof CohortMemberActionResultStatus];
+
+
+export const CohortMemberActionResultStatus = {
+  sent: 'sent',
+  failed: 'failed',
+  cancelled: 'cancelled',
+  removed: 'removed',
+} as const;
+
+export interface CohortMemberActionResult {
+  status: CohortMemberActionResultStatus;
+}
+
+export interface JoinLinkInfo {
+  cohortName: string;
+  instructorName: string;
+  domainRequired: boolean;
+}
+
+export type JoinResultCohort = {
+  id: number;
+  name: string;
+};
+
+export interface JoinResult {
+  cohort: JoinResultCohort;
+}
+
+export type JoinErrorError = typeof JoinErrorError[keyof typeof JoinErrorError];
+
+
+export const JoinErrorError = {
+  domain: 'domain',
+  not_student: 'not_student',
+  needs_invite: 'needs_invite',
+  wrong_email: 'wrong_email',
+} as const;
+
+export interface JoinError {
+  error: JoinErrorError;
+}
+
+export interface InviteTokenRequest {
+  /** @maxLength 128 */
+  token: string;
+}
+
+export interface InvitePreview {
+  email: string;
+  cohortName: string;
+  instructorName: string;
+}
+
+export interface InviteAccepted {
+  joined: true;
+}
+
+export interface RegisterInviteRequest {
+  /** @maxLength 128 */
+  token: string;
+  /**
+     * @minLength 8
+     * @maxLength 128
+     */
+  password: string;
+  acceptTerms: boolean;
+  /** @maxLength 80 */
+  firstName?: string;
+  /** @maxLength 80 */
+  lastName?: string;
 }
 
 export interface CohortList {

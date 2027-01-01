@@ -3,15 +3,19 @@ import { Settings } from "lucide-react";
 import { useListCohorts, type Cohort } from "@workspace/api-client-react";
 import { NewCohortDialog } from "./NewCohortDialog";
 import { CohortSettingsDialog } from "./CohortSettingsDialog";
+import { PrepareForClass } from "./PrepareForClass";
+import { StudentsTab } from "./StudentsTab";
 
-// Tabs are appended by later tasks (Students, Models) as their content lands; each entry is [key, label, component].
+// Tabs are appended by later tasks (Models) as their content lands; each entry is [key, label, component].
 const TABS: Array<[string, string, (p: { cohort: Cohort }) => ReactElement]> = [
   ["thisWeek", "This week", ({ cohort }) => <ThisWeek cohort={cohort} />],
+  ["students", "Students", ({ cohort }) => <StudentsTab cohort={cohort} />],
 ];
 
 function ThisWeek({ cohort }: { cohort: Cohort }) {
   return (
     <section aria-label="This week" className="grid gap-3">
+      <PrepareForClass cohort={cohort} />
       <p data-testid="text-joined-count" className="text-sm">{cohort.joinedCount} {cohort.joinedCount === 1 ? "student has" : "students have"} joined.</p>
     </section>
   );

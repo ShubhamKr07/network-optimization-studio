@@ -14,6 +14,8 @@ import { LegalPage } from "@/pages/legal/LegalPage";
 import { TERMS_OF_SERVICE, PRIVACY_NOTICE } from "@/pages/legal/legalText";
 import { SignIn } from "@/pages/auth/SignIn";
 import { ForgotPassword } from "@/pages/auth/ForgotPassword";
+import { JoinPage } from "@/pages/auth/JoinPage";
+import { InvitePage } from "@/pages/auth/InvitePage";
 import { ResetPassword } from "@/pages/auth/ResetPassword";
 import { AppShell } from "@/components/AppShell";
 import { CHAPTERS } from "@/lib/chapters";
@@ -65,6 +67,9 @@ export function Gate() {
       <Route path="/register">{user ? <Redirect to="/" /> : <SignIn initialMode="register" />}</Route>
       <Route path="/forgot-password">{user ? <Redirect to="/" /> : <ForgotPassword />}</Route>
       <Route path="/reset-password"><ResetPassword /></Route>
+      {/* IPD1.10 — the class link and the emailed invitation are reachable signed in AND signed out: the page owns the signed-out branch. */}
+      <Route path="/join/:code">{(params) => <JoinPage code={params.code} />}</Route>
+      <Route path="/invite"><InvitePage /></Route>
       {/* WQF-B1 — public for every visitor, signed in or not, so the consent
           links work from the log-in form and from the home footer alike. */}
       <Route path="/terms"><LegalPage doc={TERMS_OF_SERVICE} /></Route>

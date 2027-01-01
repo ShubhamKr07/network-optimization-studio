@@ -25,10 +25,11 @@ const mockLoginReset = vi.fn();
 const mockRegisterReset = vi.fn();
 let loginState: MutationState = { isPending: false, isError: false };
 let registerState: MutationState = { isPending: false, isError: false };
+let confirmState: MutationState = { isPending: false, isError: false };
 vi.mock("@workspace/api-client-react", () => ({
   useLoginUser: () => ({ mutate: mockLoginMutate, reset: mockLoginReset, ...loginState }),
   useRegisterUser: () => ({ mutate: mockRegisterMutate, reset: mockRegisterReset, ...registerState }),
-  useConfirmRegistration: () => ({ mutate: mockConfirmMutate, reset: vi.fn(), isPending: false, isError: false }),
+  useConfirmRegistration: () => ({ mutate: mockConfirmMutate, reset: vi.fn(), ...confirmState }),
   useCheckInstructorEmail: () => ({ mutate: mockCheckMutate, reset: vi.fn(), isPending: false, isError: false }),
   getGetCurrentAuthUserQueryKey: () => ["getCurrentAuthUser"],
 }));
@@ -39,6 +40,8 @@ beforeEach(() => {
   vi.clearAllMocks();
   loginState = { isPending: false, isError: false };
   registerState = { isPending: false, isError: false };
+  confirmState = { isPending: false, isError: false };
+  window.history.replaceState(null, "", "/");
 });
 
 describe("SignIn, log-in mode", () => {
@@ -434,5 +437,59 @@ describe("SignIn, mode toggle and cover content", () => {
     } finally {
       document.documentElement.classList.remove("dark");
     }
+  });
+});
+
+describe("SignIn: class link and invite hand-offs (IPD1.10)", () => {
+  async function fillAndRegister() {
+    await userEvent.type(screen.getByTestId("input-email"), "student@example.edu");
+    await userEvent.type(screen.getByTestId("input-password"), "correcthorse");
+    await userEvent.click(screen.getByTestId("checkbox-accept-terms"));
+    await userEvent.click(screen.getByTestId("button-register"));
+  }
+  it("with ?join=abc the register body carries joinLinkCode and the cohort notice is shown", async () => {
+    window.history.replaceState(null, "", "/register?join=abc");
+    render(<SignIn initialMode="register" />);
+    expect(screen.getByTestId("privacy-notice-cohort")).toBeInTheDocument();
+    await fillAndRegister();
+    expect(mockRegisterMutate).toHaveBeenCalledWith({ data: { email: "student@example.edu", password: "correcthorse", acceptTerms: true, joinLinkCode: "abc" } }, expect.anything());
+  });
+  it("without ?join the body has no joinLinkCode and there is no cohort notice", async () => {
+    render(<SignIn initialMode="register" />);
+    expect(screen.queryByTestId("privacy-notice-cohort")).toBeNull();
+    await fillAndRegister();
+    const body = mockRegisterMutate.mock.calls[0]![0].data;
+    expect(body).toEqual({ email: "student@example.edu", password: "correcthorse", acceptTerms: true });
+    expect("joinLinkCode" in body).toBe(false);
+  });
+  it.each(["/join/abc", "/invite"])("a successful LOGIN with ?next=%s navigates there", async (next) => {
+    window.history.replaceState(null, "", `/login?next=${next}`);
+    mockLoginMutate.mockImplementation((_b, { onSuccess }) => onSuccess({ user: { id: "u1", email: "s@example.edu", role: "student" } }));
+    render(<SignIn initialMode="login" />);
+    await userEvent.type(screen.getByTestId("input-email"), "s@example.edu");
+    await userEvent.type(screen.getByTestId("input-password"), "correcthorse");
+    await userEvent.click(screen.getByTestId("checkbox-accept-terms"));
+    await userEvent.click(screen.getByTestId("button-login"));
+    expect(mockNavigate).toHaveBeenCalledWith(next, { replace: true });
+  });
+  it.each(["https://evil.example", "//evil.example", "/admin", "/join/a/../../admin", "/join/", "/invite/extra", "javascript:alert(1)"])("a ?next=%s is ignored: login goes to /", async (next) => {
+    window.history.replaceState(null, "", `/login?next=${encodeURIComponent(next)}`);
+    mockLoginMutate.mockImplementation((_b, { onSuccess }) => onSuccess({ user: { id: "u1", email: "s@example.edu", role: "student" } }));
+    render(<SignIn initialMode="login" />);
+    await userEvent.type(screen.getByTestId("input-email"), "s@example.edu");
+    await userEvent.type(screen.getByTestId("input-password"), "correcthorse");
+    await userEvent.click(screen.getByTestId("checkbox-accept-terms"));
+    await userEvent.click(screen.getByTestId("button-login"));
+    expect(mockNavigate).toHaveBeenCalledWith("/", { replace: true });
+  });
+  it("a confirm answered 409 join_unavailable says the link is gone and that no account was made", async () => {
+    window.history.replaceState(null, "", "/register?join=abc");
+    mockRegisterMutate.mockImplementation((_b, { onSuccess }) => onSuccess({ pending: true }));
+    confirmState = { isPending: false, isError: true, error: Object.assign(new Error("HTTP 409"), { status: 409, data: { error: "join_unavailable" } }) };
+    render(<SignIn initialMode="register" />);
+    await fillAndRegister();
+    const alert = await screen.findByTestId("alert-code-error");
+    expect(alert).toHaveTextContent("This class link is no longer available, so your account was not created. Ask your instructor for a new link.");
+    expect(alert.textContent).not.toMatch(/join_unavailable|HTTP/);
   });
 });

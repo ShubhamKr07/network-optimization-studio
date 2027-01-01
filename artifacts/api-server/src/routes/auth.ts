@@ -20,10 +20,11 @@ import {
 } from "@workspace/api-zod";
 import { SESSION_COOKIE, clearSessionCookie, requireAuth, sessionUser } from "../middlewares/auth.js";
 import { setSessionCookie, toAuthUser } from "../services/authUser.js";
-import { runEmailCheck } from "../services/emailCheck.js";
+import { runEmailCheck, domainAllowed } from "../services/emailCheck.js";
 import { issueCode, discardCode, registerIpLimiter, NOS_CODE_COOKIE, codeCookieOptions } from "../services/emailCodes.js";
 import { codeEmailHtml, codeEmailSubject } from "../lib/codeEmail.js";
 import { findUserById } from "../lib/sessionUser.js";
+import { loadJoinableCohort } from "../services/cohortJoin.js";
 import { deleteAccountData } from "../services/deleteAccount.js";
 import type { TermsRequiredError } from "@workspace/api-zod";
 import { CURRENT_TERMS_VERSION } from "../lib/terms.js";
@@ -136,12 +137,23 @@ router.post("/auth/register", async (req: Request, res: Response) => {
     } catch { res.status(500).json({ error: "Could not create your account." }); return; }
   }
 
+  // IPD1.10: a sign-up carrying a class link is refused before any row or email when the link is unknown/off or the address is outside
+  // the class domain. Confirm checks both again inside its transaction (the instructor can change either in between).
+  // An instructor sign-up never joins a class (only students can), so the code is dropped there.
+  const joinLinkCode = wantsInstructor ? undefined : parsed.data.joinLinkCode;
+  if (joinLinkCode) {
+    let cohort: Awaited<ReturnType<typeof loadJoinableCohort>>;
+    try { cohort = await loadJoinableCohort(joinLinkCode); } catch { res.status(500).json({ error: "Could not create your account." }); return; }
+    if (!cohort) { res.status(404).json({ error: "Not found" }); return; }
+    if (cohort.studentDomain && domainAllowed(email, cohort.studentDomain) !== "ok") { res.status(403).json({ error: "domain" }); return; }
+  }
+
   // No error binding anywhere below: a failed drizzle statement's message carries the email and the argon2 hash.
   let issued: Awaited<ReturnType<typeof issueCode>>;
   try {
     const passwordHash = await argon2.hash(password);
     issued = await issueCode(
-      { purpose: "signup", email, payload: { passwordHash, wantsInstructor: wantsInstructor === true, ...(firstName && { firstName }), ...(lastName && { lastName }), ...(wantsInstructor && facultyUrl && { facultyUrl }) } },
+      { purpose: "signup", email, payload: { passwordHash, wantsInstructor: wantsInstructor === true, ...(firstName && { firstName }), ...(lastName && { lastName }), ...(wantsInstructor && facultyUrl && { facultyUrl }), ...(joinLinkCode && { joinLinkCode }) } },
       req.signedCookies?.[NOS_CODE_COOKIE] as string | undefined,
     );
   } catch {

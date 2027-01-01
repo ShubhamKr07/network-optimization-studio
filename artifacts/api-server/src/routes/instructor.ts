@@ -1,12 +1,14 @@
 import { Router, type IRouter } from "express";
-import { desc, eq } from "drizzle-orm";
-import { db, cohortsTable } from "@workspace/db";
+import { and, asc, desc, eq, sql } from "drizzle-orm";
+import { db, cohortsTable, cohortMembersTable } from "@workspace/db";
 import {
   CreateCohortBody, UpdateCohortBody, DeleteCohortBody, ListCohortsResponse, GetCohortResponse, UpdateCohortResponse,
+  SetCohortLinkBody, SetCohortLinkResponse, ReplaceCohortLinkResponse, ListCohortMembersResponse, AddCohortInvitesBody, AddCohortInvitesResponse,
 } from "@workspace/api-zod";
 import { requireInstructor } from "../middlewares/auth.js";
 import { logger } from "../lib/logger.js";
-import { DOMAIN, cohortJson, createCohortFor, deleteCohortTx, joinedCount, loadOwnedCohort, withTouch } from "../services/cohorts.js";
+import { addInvites, memberStatus, sendInvite } from "../services/cohortJoin.js";
+import { DOMAIN, cohortJson, generateLinkCode, createCohortFor, deleteCohortTx, joinedCount, loadOwnedCohort, withTouch } from "../services/cohorts.js";
 
 // Every instructor endpoint lives on `instructor`, reachable ONLY through the gated mount below (same shape as routes/admin.ts).
 // A cohort-scoped handler calls loadOwnedCohort FIRST (instructorOwnership.test.ts scans for it).
@@ -84,6 +86,97 @@ instructor.delete("/cohorts/:id", async (req, res) => {
     await db.transaction((tx) => deleteCohortTx(tx, cohort.id));
     res.status(204).send();
   } catch { logger.error({ step: "cohort-delete" }, "cohort delete failed"); res.status(500).json({ error: "Could not delete the cohort." }); }
+});
+
+instructor.patch("/cohorts/:id/link", async (req, res) => {
+  const cohort = await loadOwnedCohort(req, res); if (!cohort) return;
+  const body = SetCohortLinkBody.safeParse(req.body);
+  if (!body.success) { res.status(422).json({ error: "Choose on or off." }); return; }
+  try {
+    const row = await withTouch(cohort.id, async (tx) => (await tx.update(cohortsTable).set({ linkOn: body.data.on }).where(eq(cohortsTable.id, cohort.id)).returning())[0]!);
+    res.json(SetCohortLinkResponse.parse(cohortJson(row, await joinedCount(row.id))));
+  } catch { logger.error({ step: "cohort-link-set" }, "link change failed"); res.status(500).json({ error: "Could not save the link." }); }
+});
+
+instructor.post("/cohorts/:id/link/replace", async (req, res) => {
+  const cohort = await loadOwnedCohort(req, res); if (!cohort) return;
+  try {
+    const row = await withTouch(cohort.id, async (tx) => (await tx.update(cohortsTable).set({ linkCode: generateLinkCode() }).where(eq(cohortsTable.id, cohort.id)).returning())[0]!);
+    res.json(ReplaceCohortLinkResponse.parse(cohortJson(row, await joinedCount(row.id))));
+  } catch { logger.error({ step: "cohort-link-replace" }, "link replace failed"); res.status(500).json({ error: "Could not replace the link." }); }
+});
+
+// The roster: email, derived status and dates only. The invite token hash is never selected into the response.
+instructor.get("/cohorts/:id/members", async (req, res) => {
+  const cohort = await loadOwnedCohort(req, res); if (!cohort) return;
+  try {
+    const rows = await db.select().from(cohortMembersTable).where(eq(cohortMembersTable.cohortId, cohort.id)).orderBy(asc(cohortMembersTable.email));
+    const now = new Date();
+    const items = rows.map((m) => ({
+      id: m.id, email: m.email, status: memberStatus(m, now), inviteSentAt: m.inviteSentAt?.toISOString() ?? null,
+      inviteEndsAt: m.inviteEndsAt?.toISOString() ?? null, joinedAt: m.joinedAt?.toISOString() ?? null, leftAt: m.leftAt?.toISOString() ?? null,
+    }));
+    const counts = { not_sent: 0, invited: 0, link_ended: 0, joined: 0, left: 0 };
+    for (const it of items) counts[it.status] += 1;
+    res.json(ListCohortMembersResponse.parse({ items, counts }));
+  } catch { logger.error({ step: "cohort-members" }, "member list failed"); res.status(500).json({ error: "Could not load the students." }); }
+});
+
+instructor.post("/cohorts/:id/invites", async (req, res) => {
+  const cohort = await loadOwnedCohort(req, res); if (!cohort) return;
+  const body = AddCohortInvitesBody.safeParse(req.body);
+  if (!body.success || body.data.emails.length === 0) { res.status(422).json({ error: "Enter at least one email address." }); return; }
+  if (body.data.emails.length > 200) { res.status(422).json({ error: "At most 200 addresses at a time." }); return; }
+  try { res.json(AddCohortInvitesResponse.parse(await addInvites(cohort, body.data.emails, req.userId!))); }
+  catch { logger.error({ step: "cohort-invites" }, "adding invites failed"); res.status(500).json({ error: "Could not add the invitations." }); }
+});
+
+// A member is ALWAYS selected WHERE id = $memberId AND cohort_id = cohort.id, never by id alone.
+instructor.post("/cohorts/:id/members/:memberId/send", async (req, res) => {
+  const cohort = await loadOwnedCohort(req, res); if (!cohort) return;
+  const memberId = Number(req.params.memberId);
+  try {
+    const out = Number.isInteger(memberId) && memberId > 0 ? await sendInvite(cohort, memberId, req.userId!) : "not_found";
+    if (out === "not_found") { res.status(404).json({ error: "Not found" }); return; }
+    if (out === "limited") { res.status(429).json({ error: "Daily invitation limit reached. Try again tomorrow." }); return; }
+    res.json({ status: out });
+  } catch { logger.error({ step: "cohort-invite-send" }, "invite send failed"); res.status(500).json({ error: "Could not send the invitation." }); }
+});
+
+instructor.post("/cohorts/:id/members/:memberId/cancel", async (req, res) => {
+  const cohort = await loadOwnedCohort(req, res); if (!cohort) return;
+  const memberId = Number(req.params.memberId);
+  if (!Number.isInteger(memberId) || memberId < 1) { res.status(404).json({ error: "Not found" }); return; }
+  try {
+    const out = await withTouch(cohort.id, async (tx) => {
+      const [row] = await tx.select().from(cohortMembersTable).where(and(eq(cohortMembersTable.id, memberId), eq(cohortMembersTable.cohortId, cohort.id)));
+      if (!row) return "not_found" as const;
+      if (row.joinedAt) return "joined" as const;
+      await tx.delete(cohortMembersTable).where(and(eq(cohortMembersTable.id, memberId), eq(cohortMembersTable.cohortId, cohort.id)));
+      return "ok" as const;
+    });
+    if (out === "not_found") { res.status(404).json({ error: "Not found" }); return; }
+    if (out === "joined") { res.status(409).json({ error: "This student has joined. Remove them instead." }); return; }
+    res.json({ status: "cancelled" });
+  } catch { logger.error({ step: "cohort-member-cancel" }, "member cancel failed"); res.status(500).json({ error: "Could not cancel the invitation." }); }
+});
+
+instructor.post("/cohorts/:id/members/:memberId/remove", async (req, res) => {
+  const cohort = await loadOwnedCohort(req, res); if (!cohort) return;
+  const memberId = Number(req.params.memberId);
+  if (!Number.isInteger(memberId) || memberId < 1) { res.status(404).json({ error: "Not found" }); return; }
+  try {
+    const out = await withTouch(cohort.id, async (tx) => {
+      const [row] = await tx.select().from(cohortMembersTable).where(and(eq(cohortMembersTable.id, memberId), eq(cohortMembersTable.cohortId, cohort.id)));
+      if (!row) return "not_found" as const;
+      if (!row.joinedAt || row.leftAt) return "not_joined" as const;
+      await tx.update(cohortMembersTable).set({ leftAt: sql`now()` }).where(and(eq(cohortMembersTable.id, memberId), eq(cohortMembersTable.cohortId, cohort.id)));
+      return "ok" as const;
+    });
+    if (out === "not_found") { res.status(404).json({ error: "Not found" }); return; }
+    if (out === "not_joined") { res.status(409).json({ error: "This student is not in the class." }); return; }
+    res.json({ status: "removed" });
+  } catch { logger.error({ step: "cohort-member-remove" }, "member remove failed"); res.status(500).json({ error: "Could not remove the student." }); }
 });
 
 export default router;

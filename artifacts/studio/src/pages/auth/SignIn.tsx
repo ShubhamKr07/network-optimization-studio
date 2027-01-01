@@ -5,6 +5,7 @@ import { useLoginUser, useRegisterUser, useConfirmRegistration, useCheckInstruct
 import { TermsConsent } from "@/components/auth/TermsConsent";
 import { CodeStep } from "@/components/auth/CodeStep";
 import { CoverShell } from "@/components/auth/CoverShell";
+import { PrivacyNoticeNote } from "@/components/PrivacyNoticeNote";
 import { describeWriteError } from "@/lib/describeWriteError";
 
 /** Log in / Create Account, one page. `/login` and `/register` only pick the starting mode (L4). */
@@ -30,6 +31,13 @@ export function SignIn({ initialMode }: { initialMode: "login" | "register" }) {
   // student in (terms not yet accepted). Read once; wouter's path excludes search.
   const [passwordChanged] = useState(() => new URLSearchParams(window.location.search).get("reset") === "done");
 
+  // IPD1.10 — the class link and invitation hand-offs. Read once; `next` is honoured only for these two exact paths (no open redirect).
+  const [joinCode] = useState(() => new URLSearchParams(window.location.search).get("join"));
+  const [nextPath] = useState(() => {
+    const n = new URLSearchParams(window.location.search).get("next");
+    return n && /^\/(join\/[A-Za-z0-9_-]+|invite)$/.test(n) ? n : null;
+  });
+
   const create = mode === "register";
   const mutation = create ? registerUser : loginUser;
   const passwordTooShort = create && password.length > 0 && password.length < 8;
@@ -54,7 +62,7 @@ export function SignIn({ initialMode }: { initialMode: "login" | "register" }) {
   function buildRegisterBody() {
     return instructor
       ? { email, password, acceptTerms: true as const, wantsInstructor: true, firstName: firstName.trim(), lastName: lastName.trim(), facultyUrl: facultyUrl.trim() }
-      : { email, password, acceptTerms: true as const };
+      : { email, password, acceptTerms: true as const, ...(joinCode && { joinLinkCode: joinCode }) };
   }
 
   const retryFrom = (err: unknown) => (err as { data?: { retryAfterSec?: number } } | null)?.data?.retryAfterSec ?? null;
@@ -78,7 +86,7 @@ export function SignIn({ initialMode }: { initialMode: "login" | "register" }) {
           // still sees no user, redirects the new "/" URL to "/login", and
           // the app lands on the wrong page instead of Landing.
           queryClient.setQueryData(getGetCurrentAuthUserQueryKey(), data);
-          navigate("/", { replace: true });
+          navigate(nextPath ?? "/", { replace: true });
         },
       },
     );
@@ -90,10 +98,13 @@ export function SignIn({ initialMode }: { initialMode: "login" | "register" }) {
       ? "We could not send the code email right now. Please try again in a few minutes."
       : describeWriteError(mutation.error, create ? "Could not create the account. Please try again." : "Could not log in. Please try again.")
     : null;
+  const confirmCode = (confirm.error as { data?: { error?: string } } | null)?.data?.error;
   const confirmError = confirm.isError
-    ? (confirm.error as { data?: { error?: string } } | null)?.data?.error === "code_invalid"
+    ? confirmCode === "code_invalid"
       ? "That code is not right, or it has expired. Check the email, or ask for a new code."
-      : describeWriteError(confirm.error, "Could not confirm the code. Please try again.")
+      : confirmCode === "join_unavailable"
+        ? "This class link is no longer available, so your account was not created. Ask your instructor for a new link."
+        : describeWriteError(confirm.error, "Could not confirm the code. Please try again.")
     : null;
 
   if (step === "code") {
@@ -120,6 +131,7 @@ export function SignIn({ initialMode }: { initialMode: "login" | "register" }) {
         <button type="button" data-testid="mode-login" aria-pressed={!create} disabled={busy} onClick={() => switchMode("login")}>Log in</button>
         <button type="button" data-testid="mode-register" aria-pressed={create} disabled={busy} onClick={() => switchMode("register")}>Create Account</button>
       </div>
+      {joinCode && <PrivacyNoticeNote />}
       <form onSubmit={handleSubmit}>
         {passwordChanged && !create && !errorMessage && (
           <p className="note" role="status" data-testid="alert-password-changed">Your password was changed. Log in to continue.</p>

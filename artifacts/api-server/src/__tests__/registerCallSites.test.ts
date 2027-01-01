@@ -20,6 +20,8 @@ const ALLOWED: Record<string, string> = {
   "artifacts/api-server/src/__tests__/authLookupLeak.test.ts": "register 500 paths are the subject",
   "artifacts/api-server/src/__tests__/termsConsentIntegration.test.ts": "terms consent at register is the subject",
   "artifacts/api-server/src/__tests__/emailCodes.test.ts": "the sign-up code flow is the subject",
+  "artifacts/api-server/src/__tests__/cohortJoin.test.ts": "sign-up carrying a class link code (register and confirm) is the subject",
+  "artifacts/api-server/src/__tests__/cohortInvites.test.ts": "invite sign-up (POST /auth/register/invite) is the subject",
   "artifacts/api-server/src/__tests__/registerCallSites.test.ts": "this guard names the literal",
   "artifacts/studio/e2e/terms-consent.spec.ts": "drives the sign-up UI",
 };

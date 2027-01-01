@@ -1238,6 +1238,8 @@ export const registerUserBodyLastNameMax = 80;
 
 export const registerUserBodyFacultyUrlMax = 2048;
 
+export const registerUserBodyJoinLinkCodeMax = 64;
+
 
 
 export const RegisterUserBody = zod.object({
@@ -1247,7 +1249,8 @@ export const RegisterUserBody = zod.object({
   "firstName": zod.string().max(registerUserBodyFirstNameMax).optional(),
   "lastName": zod.string().max(registerUserBodyLastNameMax).optional(),
   "wantsInstructor": zod.boolean().optional(),
-  "facultyUrl": zod.string().max(registerUserBodyFacultyUrlMax).optional().describe('Required with wantsInstructor; must start with http:\/\/ or https:\/\/.')
+  "facultyUrl": zod.string().max(registerUserBodyFacultyUrlMax).optional().describe('Required with wantsInstructor; must start with http:\/\/ or https:\/\/.'),
+  "joinLinkCode": zod.string().max(registerUserBodyJoinLinkCodeMax).optional().describe('The class link code from the join link; checked here and again at confirm.')
 })
 
 
@@ -1697,6 +1700,8 @@ export const DecideInstructorRequestResponse = zod.object({
 export const ListCohortsResponse = zod.object({
   "items": zod.array(zod.object({
   "id": zod.number(),
+  "linkUrl": zod.string().describe('The class link students open to join.'),
+  "linkOn": zod.boolean(),
   "name": zod.string(),
   "term": zod.string().nullable(),
   "studentDomain": zod.string().nullable(),
@@ -1737,6 +1742,8 @@ export const GetCohortParams = zod.object({
 
 export const GetCohortResponse = zod.object({
   "id": zod.number(),
+  "linkUrl": zod.string().describe('The class link students open to join.'),
+  "linkOn": zod.boolean(),
   "name": zod.string(),
   "term": zod.string().nullable(),
   "studentDomain": zod.string().nullable(),
@@ -1772,6 +1779,8 @@ export const UpdateCohortBody = zod.object({
 
 export const UpdateCohortResponse = zod.object({
   "id": zod.number(),
+  "linkUrl": zod.string().describe('The class link students open to join.'),
+  "linkOn": zod.boolean(),
   "name": zod.string(),
   "term": zod.string().nullable(),
   "studentDomain": zod.string().nullable(),
@@ -1797,6 +1806,269 @@ export const deleteCohortBodyConfirmNameMax = 400;
 
 export const DeleteCohortBody = zod.object({
   "confirmName": zod.string().max(deleteCohortBodyConfirmNameMax)
+})
+
+
+/**
+ * @summary Turn the class link on or off
+ */
+export const setCohortLinkPathIdMax = 2147483647;
+
+
+
+export const SetCohortLinkParams = zod.object({
+  "id": zod.coerce.number().min(1).max(setCohortLinkPathIdMax)
+})
+
+export const SetCohortLinkBody = zod.object({
+  "on": zod.boolean()
+})
+
+export const SetCohortLinkResponse = zod.object({
+  "id": zod.number(),
+  "linkUrl": zod.string().describe('The class link students open to join.'),
+  "linkOn": zod.boolean(),
+  "name": zod.string(),
+  "term": zod.string().nullable(),
+  "studentDomain": zod.string().nullable(),
+  "joinedCount": zod.number().describe('Members who have joined and not left.'),
+  "createdAt": zod.coerce.date()
+})
+
+
+/**
+ * @summary Replace the class link; the old link stops working immediately
+ */
+export const replaceCohortLinkPathIdMax = 2147483647;
+
+
+
+export const ReplaceCohortLinkParams = zod.object({
+  "id": zod.coerce.number().min(1).max(replaceCohortLinkPathIdMax)
+})
+
+export const ReplaceCohortLinkResponse = zod.object({
+  "id": zod.number(),
+  "linkUrl": zod.string().describe('The class link students open to join.'),
+  "linkOn": zod.boolean(),
+  "name": zod.string(),
+  "term": zod.string().nullable(),
+  "studentDomain": zod.string().nullable(),
+  "joinedCount": zod.number().describe('Members who have joined and not left.'),
+  "createdAt": zod.coerce.date()
+})
+
+
+/**
+ * @summary The roster (email, derived status, dates) and per-status counts
+ */
+export const listCohortMembersPathIdMax = 2147483647;
+
+
+
+export const ListCohortMembersParams = zod.object({
+  "id": zod.coerce.number().min(1).max(listCohortMembersPathIdMax)
+})
+
+export const ListCohortMembersResponse = zod.object({
+  "items": zod.array(zod.object({
+  "id": zod.number(),
+  "email": zod.string(),
+  "status": zod.enum(['not_sent', 'invited', 'link_ended', 'joined', 'left']),
+  "inviteSentAt": zod.coerce.date().nullable(),
+  "inviteEndsAt": zod.coerce.date().nullable(),
+  "joinedAt": zod.coerce.date().nullable(),
+  "leftAt": zod.coerce.date().nullable()
+})),
+  "counts": zod.object({
+  "not_sent": zod.number(),
+  "invited": zod.number(),
+  "link_ended": zod.number(),
+  "joined": zod.number(),
+  "left": zod.number()
+})
+})
+
+
+/**
+ * @summary Add students by email address and send their invitations (at most 200 a time, 500 emails a day)
+ */
+export const addCohortInvitesPathIdMax = 2147483647;
+
+
+
+export const AddCohortInvitesParams = zod.object({
+  "id": zod.coerce.number().min(1).max(addCohortInvitesPathIdMax)
+})
+
+export const addCohortInvitesBodyEmailsItemMax = 320;
+
+export const addCohortInvitesBodyEmailsMax = 1000;
+
+
+
+export const AddCohortInvitesBody = zod.object({
+  "emails": zod.array(zod.string().max(addCohortInvitesBodyEmailsItemMax)).max(addCohortInvitesBodyEmailsMax).describe('Generous on purpose; the route owns the 200-at-a-time sentence.')
+})
+
+export const AddCohortInvitesResponse = zod.object({
+  "added": zod.number(),
+  "invalid": zod.array(zod.string()),
+  "alreadyInClass": zod.number(),
+  "sent": zod.number(),
+  "failed": zod.number(),
+  "limited": zod.boolean().describe('The 500-a-day cap was reached; the rest are saved as Not sent.')
+})
+
+
+/**
+ * @summary Send or resend one invitation (a fresh token replaces the old one)
+ */
+export const sendCohortInvitePathIdMax = 2147483647;
+
+export const sendCohortInvitePathMemberIdMax = 2147483647;
+
+
+
+export const SendCohortInviteParams = zod.object({
+  "id": zod.coerce.number().min(1).max(sendCohortInvitePathIdMax),
+  "memberId": zod.coerce.number().min(1).max(sendCohortInvitePathMemberIdMax)
+})
+
+export const SendCohortInviteResponse = zod.object({
+  "status": zod.enum(['sent', 'failed', 'cancelled', 'removed'])
+})
+
+
+/**
+ * @summary Cancel an invitation that has not been accepted
+ */
+export const cancelCohortMemberPathIdMax = 2147483647;
+
+export const cancelCohortMemberPathMemberIdMax = 2147483647;
+
+
+
+export const CancelCohortMemberParams = zod.object({
+  "id": zod.coerce.number().min(1).max(cancelCohortMemberPathIdMax),
+  "memberId": zod.coerce.number().min(1).max(cancelCohortMemberPathMemberIdMax)
+})
+
+export const CancelCohortMemberResponse = zod.object({
+  "status": zod.enum(['sent', 'failed', 'cancelled', 'removed'])
+})
+
+
+/**
+ * @summary Remove a student who has joined
+ */
+export const removeCohortMemberPathIdMax = 2147483647;
+
+export const removeCohortMemberPathMemberIdMax = 2147483647;
+
+
+
+export const RemoveCohortMemberParams = zod.object({
+  "id": zod.coerce.number().min(1).max(removeCohortMemberPathIdMax),
+  "memberId": zod.coerce.number().min(1).max(removeCohortMemberPathMemberIdMax)
+})
+
+export const RemoveCohortMemberResponse = zod.object({
+  "status": zod.enum(['sent', 'failed', 'cancelled', 'removed'])
+})
+
+
+/**
+ * @summary Public. The class name, the instructor's name and whether a school domain is required
+ */
+export const getJoinLinkInfoPathCodeMax = 64;
+
+
+
+export const GetJoinLinkInfoParams = zod.object({
+  "code": zod.coerce.string().max(getJoinLinkInfoPathCodeMax)
+})
+
+export const GetJoinLinkInfoResponse = zod.object({
+  "cohortName": zod.string(),
+  "instructorName": zod.string(),
+  "domainRequired": zod.boolean()
+})
+
+
+/**
+ * @summary A signed-in student joins the class (one open class per student)
+ */
+export const joinCohortByLinkPathCodeMax = 64;
+
+
+
+export const JoinCohortByLinkParams = zod.object({
+  "code": zod.coerce.string().max(joinCohortByLinkPathCodeMax)
+})
+
+export const JoinCohortByLinkResponse = zod.object({
+  "cohort": zod.object({
+  "id": zod.number(),
+  "name": zod.string()
+})
+})
+
+
+/**
+ * @summary Public. What an invitation token is for
+ */
+export const previewInviteBodyTokenMax = 128;
+
+
+
+export const PreviewInviteBody = zod.object({
+  "token": zod.string().max(previewInviteBodyTokenMax)
+})
+
+export const PreviewInviteResponse = zod.object({
+  "email": zod.string(),
+  "cohortName": zod.string(),
+  "instructorName": zod.string()
+})
+
+
+/**
+ * @summary A signed-in student accepts an invitation sent to their address
+ */
+export const acceptInviteBodyTokenMax = 128;
+
+
+
+export const AcceptInviteBody = zod.object({
+  "token": zod.string().max(acceptInviteBodyTokenMax)
+})
+
+export const AcceptInviteResponse = zod.object({
+  "joined": zod.literal(true)
+})
+
+
+/**
+ * @summary Create a student account from an invitation (no code step) and sign in
+ */
+export const registerWithInviteBodyTokenMax = 128;
+
+export const registerWithInviteBodyPasswordMin = 8;
+export const registerWithInviteBodyPasswordMax = 128;
+
+export const registerWithInviteBodyFirstNameMax = 80;
+
+export const registerWithInviteBodyLastNameMax = 80;
+
+
+
+export const RegisterWithInviteBody = zod.object({
+  "token": zod.string().max(registerWithInviteBodyTokenMax),
+  "password": zod.string().min(registerWithInviteBodyPasswordMin).max(registerWithInviteBodyPasswordMax),
+  "acceptTerms": zod.boolean(),
+  "firstName": zod.string().max(registerWithInviteBodyFirstNameMax).optional(),
+  "lastName": zod.string().max(registerWithInviteBodyLastNameMax).optional()
 })
 
 

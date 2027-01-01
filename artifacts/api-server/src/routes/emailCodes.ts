@@ -46,6 +46,7 @@ router.post("/auth/register/confirm", async (req: Request, res: Response) => {
     if (out.kind === "created") setSessionCookie(res, out.user);
     clearCodeCookie(res);
     if (out.kind === "taken") { res.status(409).json({ error: "An account with this email already exists" }); return; }
+    if (out.kind === "join_unavailable") { res.status(409).json({ error: "join_unavailable" }); return; }
     posthog?.capture({ distinctId: out.user.id, event: "user registered", properties: { role: out.user.role, $set: { email: out.user.email, role: out.user.role } } });
     res.status(201).json(LoginUserResponse.parse({ user: toAuthUser(out.user) }));
   } catch {

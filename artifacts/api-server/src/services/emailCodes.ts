@@ -1,12 +1,13 @@
 import { createHash, createHmac, randomBytes, randomInt, randomUUID, timingSafeEqual } from "node:crypto";
 import { and, eq, gt, lt, sql } from "drizzle-orm";
-import { db, emailCodesTable, usersTable, instructorRequestsTable, type EmailCode, type User } from "@workspace/db";
+import { db, emailCodesTable, usersTable, instructorRequestsTable, cohortsTable, type EmailCode, type User } from "@workspace/db";
 import type { CookieOptions, Response } from "express";
 import { SESSION_SECRET } from "../middlewares/auth.js";
 import { makeRateLimiter } from "../lib/rateLimit.js";
 import { logger } from "../lib/logger.js";
 import { CURRENT_TERMS_VERSION } from "../lib/terms.js";
-import { runEmailCheck } from "./emailCheck.js";
+import { runEmailCheck, domainAllowed } from "./emailCheck.js";
+import { joinTx } from "./cohortJoin.js";
 
 // IPD1.7 -- spec §3.1. These numbers are fixed in code, not settings (spec §10).
 export const CODE_TTL_MS = 10 * 60 * 1000;
@@ -17,7 +18,7 @@ const PENDING_MAX_AGE_MS = 24 * 60 * 60 * 1000;
 export const NOS_CODE_COOKIE = "nos_code";
 
 type Purpose = "signup" | "instructor_request";
-export type SignupPayload = { firstName?: string; lastName?: string; passwordHash: string; wantsInstructor: boolean; facultyUrl?: string };
+export type SignupPayload = { firstName?: string; lastName?: string; passwordHash: string; wantsInstructor: boolean; facultyUrl?: string; joinLinkCode?: string };
 
 /** Same attributes as the session cookie (the onrender.com URLs are cross-site to the API), 30 minutes. */
 export function codeCookieOptions(): CookieOptions {
@@ -138,28 +139,49 @@ export async function checkCode(purpose: Purpose, email: string, code: string, c
   return codeMatches(row.codeHash, row.id, code) ? { kind: "ok", row } : { kind: "invalid" };
 }
 
-/** One transaction (spec §3.1 item 2): the user, the instructor request if asked for, and the pending row's deletion. */
-export async function completeSignup(row: EmailCode): Promise<{ kind: "created"; user: User } | { kind: "taken" }> {
+export type SignupOutcome = { kind: "created"; user: User } | { kind: "taken" } | { kind: "join_unavailable" };
+
+/** One transaction (spec §3.1 item 2): the user, the instructor request, the class membership, and the pending row's deletion. */
+export async function completeSignup(row: EmailCode): Promise<SignupOutcome> {
   const p = row.payload as SignupPayload;
   const check = p.wantsInstructor ? await runEmailCheck(row.email) : null;
-  return db.transaction(async (tx) => {
-    const [dup] = await tx.select({ id: usersTable.id }).from(usersTable).where(sql`lower(${usersTable.email}) = ${row.email}`);
-    const [user] = dup ? [] : await tx.insert(usersTable).values({
-      email: row.email, passwordHash: p.passwordHash, firstName: p.firstName ?? null, lastName: p.lastName ?? null, role: "student",
-      termsVersion: CURRENT_TERMS_VERSION, termsAcceptedAt: sql`now()`,
-    }).onConflictDoNothing({ target: usersTable.email }).returning();
-    if (!user) {
+  let unavailable = false;            // a flag, not a caught error: drizzle errors carry params (api-server/CLAUDE.md), so nothing here binds one
+  try {
+    return await db.transaction(async (tx) => {
+      const [dup] = await tx.select({ id: usersTable.id }).from(usersTable).where(sql`lower(${usersTable.email}) = ${row.email}`);
+      const [user] = dup ? [] : await tx.insert(usersTable).values({
+        email: row.email, passwordHash: p.passwordHash, firstName: p.firstName ?? null, lastName: p.lastName ?? null, role: "student",
+        termsVersion: CURRENT_TERMS_VERSION, termsAcceptedAt: sql`now()`,
+      }).onConflictDoNothing({ target: usersTable.email }).returning();
+      if (!user) {
+        await tx.delete(emailCodesTable).where(eq(emailCodesTable.id, row.id));
+        return { kind: "taken" } as const;
+      }
+      if (p.wantsInstructor && p.facultyUrl) {
+        // pass stays pass; anything else (flag, or a list that changed to stop meanwhile) is a flag for a human to read.
+        await tx.insert(instructorRequestsTable).values({
+          userId: user.id, facultyUrl: p.facultyUrl, checkResult: check?.result === "pass" ? "pass" : "flag",
+          flagReason: check?.result === "pass" ? null : check?.reason || "check result changed before confirmation",
+        });
+      }
+      if (p.joinLinkCode) {
+        // Register checked the link and the domain, but the instructor can turn the link off, replace it or change the domain
+        // before the student confirms. FOR SHARE: a concurrent link-off, replace or delete takes the row FOR UPDATE and so is serialised with this check.
+        const [cohort] = await tx.select().from(cohortsTable)
+          .where(and(eq(cohortsTable.linkCode, p.joinLinkCode), eq(cohortsTable.linkOn, true))).for("share");
+        if (!cohort || (cohort.studentDomain && domainAllowed(row.email, cohort.studentDomain) !== "ok")) {
+          unavailable = true;
+          throw new Error("join unavailable");   // rolls back EVERYTHING above: no user, no request, no membership
+        }
+        await joinTx(tx, { cohortId: cohort.id, userId: user.id, email: row.email, viaLink: true });
+      }
       await tx.delete(emailCodesTable).where(eq(emailCodesTable.id, row.id));
-      return { kind: "taken" } as const;
-    }
-    if (p.wantsInstructor && p.facultyUrl) {
-      // pass stays pass; anything else (flag, or a list that changed to stop meanwhile) is a flag for a human to read.
-      await tx.insert(instructorRequestsTable).values({
-        userId: user.id, facultyUrl: p.facultyUrl, checkResult: check?.result === "pass" ? "pass" : "flag",
-        flagReason: check?.result === "pass" ? null : check?.reason || "check result changed before confirmation",
-      });
-    }
-    await tx.delete(emailCodesTable).where(eq(emailCodesTable.id, row.id));
-    return { kind: "created", user } as const;
-  });
+      return { kind: "created", user } as const;
+    });
+  } catch {
+    if (!unavailable) throw new Error("sign-up could not be completed");
+  }
+  // The pending sign-up is spent either way: the address is free again and the student starts over (spec §3.1).
+  await db.delete(emailCodesTable).where(eq(emailCodesTable.id, row.id));
+  return { kind: "join_unavailable" };
 }

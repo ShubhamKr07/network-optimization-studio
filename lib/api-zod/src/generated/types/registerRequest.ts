@@ -27,4 +27,9 @@ export interface RegisterRequest {
      * @maxLength 2048
      */
   facultyUrl?: string;
+  /**
+     * The class link code from the join link; checked here and again at confirm.
+     * @maxLength 64
+     */
+  joinLinkCode?: string;
 }

@@ -11,12 +11,26 @@ vi.mock("@workspace/api-client-react", () => ({
   useUpdateCohort: () => ({ mutate: vi.fn(), isPending: false, reset: vi.fn() }),
   useDeleteCohort: () => ({ mutate: vi.fn(), isPending: false, reset: vi.fn() }),
   getListCohortsQueryKey: () => ["cohorts"],
+  useSetCohortLink: () => ({ mutate: vi.fn(), isPending: false }),
+  useReplaceCohortLink: () => ({ mutate: vi.fn(), isPending: false }),
+  useListCohortMembers: () => ({ refetch: vi.fn(), data: { items: [], counts: { joined: 0, invited: 0, not_sent: 0, link_ended: 0, left: 0 } } }),
+  useAddCohortInvites: () => ({ mutate: vi.fn(), isPending: false }),
+  useSendCohortInvite: () => ({ mutate: vi.fn(), isPending: false }),
+  useCancelCohortMember: () => ({ mutate: vi.fn(), isPending: false }),
+  useRemoveCohortMember: () => ({ mutate: vi.fn(), isPending: false }),
+  getListCohortMembersQueryKey: (id: number) => ["members", id],
 }));
 import { InstructorPanel } from "@/pages/instructor/InstructorPanel";
-const c = (o: object) => ({ id: 1, name: "Logistics 101", term: "Spring 2027", studentDomain: "example.edu", joinedCount: 3, createdAt: "2027-01-02T00:00:00.000Z", ...o });
+const c = (o: object) => ({ id: 1, name: "Logistics 101", term: "Spring 2027", studentDomain: "example.edu", joinedCount: 3, linkUrl: "https://app.example.test/join/abc", linkOn: true, createdAt: "2027-01-02T00:00:00.000Z", ...o });
 beforeEach(() => { vi.clearAllMocks(); window.history.replaceState(null, "", "/instructor"); list = { data: { items: [c({}), c({ id: 2, name: "Supply Chains" })] } }; });
 
 describe("InstructorPanel", () => {
+  it("This week carries the class link and the preparation steps; the Students tab shows the roster area (IPD1.10)", async () => {
+    render(<InstructorPanel />);
+    expect(screen.getByTestId("input-class-link")).toHaveValue("https://app.example.test/join/abc");
+    await userEvent.click(screen.getByRole("tab", { name: "Students" }));
+    expect(screen.getByTestId("text-no-members")).toBeInTheDocument();
+  });
   it("shows the first cohort and a switcher listing every cohort", () => {
     render(<InstructorPanel />);
     expect(screen.getByTestId("cohort-title")).toHaveTextContent("Logistics 101");

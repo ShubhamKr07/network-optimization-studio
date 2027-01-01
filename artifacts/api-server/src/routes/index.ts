@@ -12,6 +12,7 @@ import authRouter from "./auth.js";
 import adminRouter from "./admin.js";
 import instructorRouter from "./instructor.js";
 import emailCodesRouter from "./emailCodes.js";
+import cohortJoinRouter from "./cohortJoin.js";
 // Chen-bands-units bundle, Part G / T9 — field-scoped distance-bands PATCH.
 // This repo's actual mounting convention is "every router registers here",
 // not directly in app.ts (app.ts mounts ONE combined router at /api) — the
@@ -36,6 +37,8 @@ router.use(adminRouter);
 // IPD1.9 -- right after adminRouter for the same reason: the gate must answer 404 before any path-less requireAuth router can answer 401.
 router.use(instructorRouter);
 router.use(emailCodesRouter);
+// IPD1.10 -- after emailCodesRouter: its join/invite routes carry requireAuth inline, like that router's.
+router.use(cohortJoinRouter);
 router.use(datasetRouter);
 router.use(modelsRouter);
 router.use(referenceDistancesRouter);

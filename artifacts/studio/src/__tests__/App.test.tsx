@@ -13,6 +13,8 @@ vi.mock("@/pages/auth/SignIn", () => ({ SignIn: ({ initialMode }: { initialMode:
 vi.mock("@/pages/auth/ResetPassword", () => ({ ResetPassword: () => <div>ResetPasswordPage</div> }));
 vi.mock("@/pages/auth/ForgotPassword", () => ({ ForgotPassword: () => <div>ForgotPasswordPage</div> }));
 vi.mock("@/pages/legal/LegalPage", () => ({ LegalPage: ({ doc }: { doc: { slug: string } }) => <div>LegalPage:{doc.slug}</div> }));
+vi.mock("@/pages/auth/JoinPage", () => ({ JoinPage: ({ code }: { code: string }) => <div>JoinPage:{code}</div> }));
+vi.mock("@/pages/auth/InvitePage", () => ({ InvitePage: () => <div>InvitePage</div> }));
 vi.mock("@/pages/Landing", () => ({ Landing: () => <div>LandingPage</div> }));
 vi.mock("@/pages/instructor/InstructorPanel", () => ({ InstructorPanel: () => <div>InstructorPanelPage</div> }));
 vi.mock("@/pages/Workspace", () => ({ Workspace: () => <div>WorkspacePage</div> }));
@@ -250,5 +252,19 @@ describe("Gate wiring: AppShell role props (IPD1.9)", () => {
     renderAt("/", { email: "s@example.edu", role: "student" });
     expect(screen.getByTestId("app-shell")).toHaveAttribute("data-student", "true");
     expect(screen.getByTestId("app-shell")).toHaveAttribute("data-instructor", "false");
+  });
+});
+
+describe("Gate routing: /join/:code and /invite are reachable signed in AND signed out (IPD1.10)", () => {
+  it.each([[null], [{ email: "s@example.edu", role: "student" }]])("/join/abc renders the join page with its code, with no redirect (user %j)", (user) => {
+    const { history } = renderAt("/join/abc", user);
+    expect(screen.getByText("JoinPage:abc")).toBeInTheDocument();
+    expect(screen.queryByText("SignInPage:login")).not.toBeInTheDocument();
+    expect(history).not.toContain("/login");
+  });
+  it.each([[null], [{ email: "s@example.edu", role: "student" }]])("/invite renders the invite page with no redirect (user %j)", (user) => {
+    const { history } = renderAt("/invite", user);
+    expect(screen.getByText("InvitePage")).toBeInTheDocument();
+    expect(history).not.toContain("/login");
   });
 });

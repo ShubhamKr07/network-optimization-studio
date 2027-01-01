@@ -35,7 +35,12 @@ import type {
   Cohort,
   CohortCreateRequest,
   CohortDeleteRequest,
+  CohortInvitesRequest,
+  CohortInvitesResult,
+  CohortLinkRequest,
   CohortList,
+  CohortMemberActionResult,
+  CohortMemberList,
   CohortUpdateRequest,
   ConfirmRegistrationRequest,
   CreateWatBotConversationRequest,
@@ -78,6 +83,12 @@ import type {
   InstructorAccessStartRequest,
   InstructorDecisionRequest,
   InstructorRequestFiled,
+  InviteAccepted,
+  InvitePreview,
+  InviteTokenRequest,
+  JoinError,
+  JoinLinkInfo,
+  JoinResult,
   LandingSummary,
   LegacyResultExportRejection,
   ListScenariosParams,
@@ -91,6 +102,7 @@ import type {
   RateLimitedEnvelope,
   ReferenceCosts,
   ReferenceDistances,
+  RegisterInviteRequest,
   RegisterPending,
   RegisterRequest,
   RegistrationCodeError,
@@ -3726,6 +3738,873 @@ export const useDeleteCohort = <TError = ErrorType<ErrorEnvelope>,
         TContext
       > => {
       return useMutation(getDeleteCohortMutationOptions(options));
+    }
+
+export const getSetCohortLinkUrl = (id: number,) => {
+
+
+
+
+  return `/api/instructor/cohorts/${id}/link`
+}
+
+/**
+ * @summary Turn the class link on or off
+ */
+export const setCohortLink = async (id: number,
+    cohortLinkRequest: CohortLinkRequest, options?: RequestInit): Promise<Cohort> => {
+
+  return customFetch<Cohort>(getSetCohortLinkUrl(id),
+  {
+    ...options,
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(
+      cohortLinkRequest,)
+  }
+);}
+
+
+
+
+export const getSetCohortLinkMutationOptions = <TError = ErrorType<ErrorEnvelope>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof setCohortLink>>, TError,{id: number;data: BodyType<CohortLinkRequest>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof setCohortLink>>, TError,{id: number;data: BodyType<CohortLinkRequest>}, TContext> => {
+
+const mutationKey = ['setCohortLink'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof setCohortLink>>, {id: number;data: BodyType<CohortLinkRequest>}> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  setCohortLink(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type SetCohortLinkMutationResult = NonNullable<Awaited<ReturnType<typeof setCohortLink>>>
+    export type SetCohortLinkMutationBody = BodyType<CohortLinkRequest>
+    export type SetCohortLinkMutationError = ErrorType<ErrorEnvelope>
+
+    /**
+ * @summary Turn the class link on or off
+ */
+export const useSetCohortLink = <TError = ErrorType<ErrorEnvelope>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof setCohortLink>>, TError,{id: number;data: BodyType<CohortLinkRequest>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof setCohortLink>>,
+        TError,
+        {id: number;data: BodyType<CohortLinkRequest>},
+        TContext
+      > => {
+      return useMutation(getSetCohortLinkMutationOptions(options));
+    }
+
+export const getReplaceCohortLinkUrl = (id: number,) => {
+
+
+
+
+  return `/api/instructor/cohorts/${id}/link/replace`
+}
+
+/**
+ * @summary Replace the class link; the old link stops working immediately
+ */
+export const replaceCohortLink = async (id: number, options?: RequestInit): Promise<Cohort> => {
+
+  return customFetch<Cohort>(getReplaceCohortLinkUrl(id),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+
+export const getReplaceCohortLinkMutationOptions = <TError = ErrorType<ErrorEnvelope>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof replaceCohortLink>>, TError,{id: number}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof replaceCohortLink>>, TError,{id: number}, TContext> => {
+
+const mutationKey = ['replaceCohortLink'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof replaceCohortLink>>, {id: number}> = (props) => {
+          const {id} = props ?? {};
+
+          return  replaceCohortLink(id,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ReplaceCohortLinkMutationResult = NonNullable<Awaited<ReturnType<typeof replaceCohortLink>>>
+
+    export type ReplaceCohortLinkMutationError = ErrorType<ErrorEnvelope>
+
+    /**
+ * @summary Replace the class link; the old link stops working immediately
+ */
+export const useReplaceCohortLink = <TError = ErrorType<ErrorEnvelope>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof replaceCohortLink>>, TError,{id: number}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof replaceCohortLink>>,
+        TError,
+        {id: number},
+        TContext
+      > => {
+      return useMutation(getReplaceCohortLinkMutationOptions(options));
+    }
+
+export const getListCohortMembersUrl = (id: number,) => {
+
+
+
+
+  return `/api/instructor/cohorts/${id}/members`
+}
+
+/**
+ * @summary The roster (email, derived status, dates) and per-status counts
+ */
+export const listCohortMembers = async (id: number, options?: RequestInit): Promise<CohortMemberList> => {
+
+  return customFetch<CohortMemberList>(getListCohortMembersUrl(id),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListCohortMembersQueryKey = (id: number,) => {
+    return [
+    `/api/instructor/cohorts/${id}/members`
+    ] as const;
+    }
+
+
+export const getListCohortMembersQueryOptions = <TData = Awaited<ReturnType<typeof listCohortMembers>>, TError = ErrorType<ErrorEnvelope>>(id: number, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof listCohortMembers>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListCohortMembersQueryKey(id);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listCohortMembers>>> = ({ signal }) => listCohortMembers(id, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: !!(id), ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listCohortMembers>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type ListCohortMembersQueryResult = NonNullable<Awaited<ReturnType<typeof listCohortMembers>>>
+export type ListCohortMembersQueryError = ErrorType<ErrorEnvelope>
+
+
+/**
+ * @summary The roster (email, derived status, dates) and per-status counts
+ */
+
+export function useListCohortMembers<TData = Awaited<ReturnType<typeof listCohortMembers>>, TError = ErrorType<ErrorEnvelope>>(
+ id: number, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof listCohortMembers>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getListCohortMembersQueryOptions(id,options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+
+
+
+
+
+
+export const getAddCohortInvitesUrl = (id: number,) => {
+
+
+
+
+  return `/api/instructor/cohorts/${id}/invites`
+}
+
+/**
+ * @summary Add students by email address and send their invitations (at most 200 a time, 500 emails a day)
+ */
+export const addCohortInvites = async (id: number,
+    cohortInvitesRequest: CohortInvitesRequest, options?: RequestInit): Promise<CohortInvitesResult> => {
+
+  return customFetch<CohortInvitesResult>(getAddCohortInvitesUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(
+      cohortInvitesRequest,)
+  }
+);}
+
+
+
+
+export const getAddCohortInvitesMutationOptions = <TError = ErrorType<ErrorEnvelope>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof addCohortInvites>>, TError,{id: number;data: BodyType<CohortInvitesRequest>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof addCohortInvites>>, TError,{id: number;data: BodyType<CohortInvitesRequest>}, TContext> => {
+
+const mutationKey = ['addCohortInvites'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof addCohortInvites>>, {id: number;data: BodyType<CohortInvitesRequest>}> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  addCohortInvites(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type AddCohortInvitesMutationResult = NonNullable<Awaited<ReturnType<typeof addCohortInvites>>>
+    export type AddCohortInvitesMutationBody = BodyType<CohortInvitesRequest>
+    export type AddCohortInvitesMutationError = ErrorType<ErrorEnvelope>
+
+    /**
+ * @summary Add students by email address and send their invitations (at most 200 a time, 500 emails a day)
+ */
+export const useAddCohortInvites = <TError = ErrorType<ErrorEnvelope>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof addCohortInvites>>, TError,{id: number;data: BodyType<CohortInvitesRequest>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof addCohortInvites>>,
+        TError,
+        {id: number;data: BodyType<CohortInvitesRequest>},
+        TContext
+      > => {
+      return useMutation(getAddCohortInvitesMutationOptions(options));
+    }
+
+export const getSendCohortInviteUrl = (id: number,
+    memberId: number,) => {
+
+
+
+
+  return `/api/instructor/cohorts/${id}/members/${memberId}/send`
+}
+
+/**
+ * @summary Send or resend one invitation (a fresh token replaces the old one)
+ */
+export const sendCohortInvite = async (id: number,
+    memberId: number, options?: RequestInit): Promise<CohortMemberActionResult> => {
+
+  return customFetch<CohortMemberActionResult>(getSendCohortInviteUrl(id,memberId),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+
+export const getSendCohortInviteMutationOptions = <TError = ErrorType<ErrorEnvelope>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof sendCohortInvite>>, TError,{id: number;memberId: number}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof sendCohortInvite>>, TError,{id: number;memberId: number}, TContext> => {
+
+const mutationKey = ['sendCohortInvite'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof sendCohortInvite>>, {id: number;memberId: number}> = (props) => {
+          const {id,memberId} = props ?? {};
+
+          return  sendCohortInvite(id,memberId,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type SendCohortInviteMutationResult = NonNullable<Awaited<ReturnType<typeof sendCohortInvite>>>
+
+    export type SendCohortInviteMutationError = ErrorType<ErrorEnvelope>
+
+    /**
+ * @summary Send or resend one invitation (a fresh token replaces the old one)
+ */
+export const useSendCohortInvite = <TError = ErrorType<ErrorEnvelope>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof sendCohortInvite>>, TError,{id: number;memberId: number}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof sendCohortInvite>>,
+        TError,
+        {id: number;memberId: number},
+        TContext
+      > => {
+      return useMutation(getSendCohortInviteMutationOptions(options));
+    }
+
+export const getCancelCohortMemberUrl = (id: number,
+    memberId: number,) => {
+
+
+
+
+  return `/api/instructor/cohorts/${id}/members/${memberId}/cancel`
+}
+
+/**
+ * @summary Cancel an invitation that has not been accepted
+ */
+export const cancelCohortMember = async (id: number,
+    memberId: number, options?: RequestInit): Promise<CohortMemberActionResult> => {
+
+  return customFetch<CohortMemberActionResult>(getCancelCohortMemberUrl(id,memberId),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+
+export const getCancelCohortMemberMutationOptions = <TError = ErrorType<ErrorEnvelope>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof cancelCohortMember>>, TError,{id: number;memberId: number}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof cancelCohortMember>>, TError,{id: number;memberId: number}, TContext> => {
+
+const mutationKey = ['cancelCohortMember'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof cancelCohortMember>>, {id: number;memberId: number}> = (props) => {
+          const {id,memberId} = props ?? {};
+
+          return  cancelCohortMember(id,memberId,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CancelCohortMemberMutationResult = NonNullable<Awaited<ReturnType<typeof cancelCohortMember>>>
+
+    export type CancelCohortMemberMutationError = ErrorType<ErrorEnvelope>
+
+    /**
+ * @summary Cancel an invitation that has not been accepted
+ */
+export const useCancelCohortMember = <TError = ErrorType<ErrorEnvelope>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof cancelCohortMember>>, TError,{id: number;memberId: number}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof cancelCohortMember>>,
+        TError,
+        {id: number;memberId: number},
+        TContext
+      > => {
+      return useMutation(getCancelCohortMemberMutationOptions(options));
+    }
+
+export const getRemoveCohortMemberUrl = (id: number,
+    memberId: number,) => {
+
+
+
+
+  return `/api/instructor/cohorts/${id}/members/${memberId}/remove`
+}
+
+/**
+ * @summary Remove a student who has joined
+ */
+export const removeCohortMember = async (id: number,
+    memberId: number, options?: RequestInit): Promise<CohortMemberActionResult> => {
+
+  return customFetch<CohortMemberActionResult>(getRemoveCohortMemberUrl(id,memberId),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+
+export const getRemoveCohortMemberMutationOptions = <TError = ErrorType<ErrorEnvelope>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof removeCohortMember>>, TError,{id: number;memberId: number}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof removeCohortMember>>, TError,{id: number;memberId: number}, TContext> => {
+
+const mutationKey = ['removeCohortMember'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof removeCohortMember>>, {id: number;memberId: number}> = (props) => {
+          const {id,memberId} = props ?? {};
+
+          return  removeCohortMember(id,memberId,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type RemoveCohortMemberMutationResult = NonNullable<Awaited<ReturnType<typeof removeCohortMember>>>
+
+    export type RemoveCohortMemberMutationError = ErrorType<ErrorEnvelope>
+
+    /**
+ * @summary Remove a student who has joined
+ */
+export const useRemoveCohortMember = <TError = ErrorType<ErrorEnvelope>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof removeCohortMember>>, TError,{id: number;memberId: number}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof removeCohortMember>>,
+        TError,
+        {id: number;memberId: number},
+        TContext
+      > => {
+      return useMutation(getRemoveCohortMemberMutationOptions(options));
+    }
+
+export const getGetJoinLinkInfoUrl = (code: string,) => {
+
+
+
+
+  return `/api/join/${code}/info`
+}
+
+/**
+ * @summary Public. The class name, the instructor's name and whether a school domain is required
+ */
+export const getJoinLinkInfo = async (code: string, options?: RequestInit): Promise<JoinLinkInfo> => {
+
+  return customFetch<JoinLinkInfo>(getGetJoinLinkInfoUrl(code),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetJoinLinkInfoQueryKey = (code: string,) => {
+    return [
+    `/api/join/${code}/info`
+    ] as const;
+    }
+
+
+export const getGetJoinLinkInfoQueryOptions = <TData = Awaited<ReturnType<typeof getJoinLinkInfo>>, TError = ErrorType<ErrorEnvelope>>(code: string, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getJoinLinkInfo>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetJoinLinkInfoQueryKey(code);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getJoinLinkInfo>>> = ({ signal }) => getJoinLinkInfo(code, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: !!(code), ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getJoinLinkInfo>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type GetJoinLinkInfoQueryResult = NonNullable<Awaited<ReturnType<typeof getJoinLinkInfo>>>
+export type GetJoinLinkInfoQueryError = ErrorType<ErrorEnvelope>
+
+
+/**
+ * @summary Public. The class name, the instructor's name and whether a school domain is required
+ */
+
+export function useGetJoinLinkInfo<TData = Awaited<ReturnType<typeof getJoinLinkInfo>>, TError = ErrorType<ErrorEnvelope>>(
+ code: string, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getJoinLinkInfo>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getGetJoinLinkInfoQueryOptions(code,options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+
+
+
+
+
+
+export const getJoinCohortByLinkUrl = (code: string,) => {
+
+
+
+
+  return `/api/join/${code}`
+}
+
+/**
+ * @summary A signed-in student joins the class (one open class per student)
+ */
+export const joinCohortByLink = async (code: string, options?: RequestInit): Promise<JoinResult> => {
+
+  return customFetch<JoinResult>(getJoinCohortByLinkUrl(code),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+
+export const getJoinCohortByLinkMutationOptions = <TError = ErrorType<void | JoinError | ErrorEnvelope>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof joinCohortByLink>>, TError,{code: string}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof joinCohortByLink>>, TError,{code: string}, TContext> => {
+
+const mutationKey = ['joinCohortByLink'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof joinCohortByLink>>, {code: string}> = (props) => {
+          const {code} = props ?? {};
+
+          return  joinCohortByLink(code,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type JoinCohortByLinkMutationResult = NonNullable<Awaited<ReturnType<typeof joinCohortByLink>>>
+
+    export type JoinCohortByLinkMutationError = ErrorType<void | JoinError | ErrorEnvelope>
+
+    /**
+ * @summary A signed-in student joins the class (one open class per student)
+ */
+export const useJoinCohortByLink = <TError = ErrorType<void | JoinError | ErrorEnvelope>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof joinCohortByLink>>, TError,{code: string}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof joinCohortByLink>>,
+        TError,
+        {code: string},
+        TContext
+      > => {
+      return useMutation(getJoinCohortByLinkMutationOptions(options));
+    }
+
+export const getPreviewInviteUrl = () => {
+
+
+
+
+  return `/api/invite/preview`
+}
+
+/**
+ * @summary Public. What an invitation token is for
+ */
+export const previewInvite = async (inviteTokenRequest: InviteTokenRequest, options?: RequestInit): Promise<InvitePreview> => {
+
+  return customFetch<InvitePreview>(getPreviewInviteUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(
+      inviteTokenRequest,)
+  }
+);}
+
+
+
+
+export const getPreviewInviteMutationOptions = <TError = ErrorType<ErrorEnvelope>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof previewInvite>>, TError,{data: BodyType<InviteTokenRequest>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof previewInvite>>, TError,{data: BodyType<InviteTokenRequest>}, TContext> => {
+
+const mutationKey = ['previewInvite'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof previewInvite>>, {data: BodyType<InviteTokenRequest>}> = (props) => {
+          const {data} = props ?? {};
+
+          return  previewInvite(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type PreviewInviteMutationResult = NonNullable<Awaited<ReturnType<typeof previewInvite>>>
+    export type PreviewInviteMutationBody = BodyType<InviteTokenRequest>
+    export type PreviewInviteMutationError = ErrorType<ErrorEnvelope>
+
+    /**
+ * @summary Public. What an invitation token is for
+ */
+export const usePreviewInvite = <TError = ErrorType<ErrorEnvelope>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof previewInvite>>, TError,{data: BodyType<InviteTokenRequest>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof previewInvite>>,
+        TError,
+        {data: BodyType<InviteTokenRequest>},
+        TContext
+      > => {
+      return useMutation(getPreviewInviteMutationOptions(options));
+    }
+
+export const getAcceptInviteUrl = () => {
+
+
+
+
+  return `/api/invite/accept`
+}
+
+/**
+ * @summary A signed-in student accepts an invitation sent to their address
+ */
+export const acceptInvite = async (inviteTokenRequest: InviteTokenRequest, options?: RequestInit): Promise<InviteAccepted> => {
+
+  return customFetch<InviteAccepted>(getAcceptInviteUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(
+      inviteTokenRequest,)
+  }
+);}
+
+
+
+
+export const getAcceptInviteMutationOptions = <TError = ErrorType<void | JoinError | ErrorEnvelope>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof acceptInvite>>, TError,{data: BodyType<InviteTokenRequest>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof acceptInvite>>, TError,{data: BodyType<InviteTokenRequest>}, TContext> => {
+
+const mutationKey = ['acceptInvite'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof acceptInvite>>, {data: BodyType<InviteTokenRequest>}> = (props) => {
+          const {data} = props ?? {};
+
+          return  acceptInvite(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type AcceptInviteMutationResult = NonNullable<Awaited<ReturnType<typeof acceptInvite>>>
+    export type AcceptInviteMutationBody = BodyType<InviteTokenRequest>
+    export type AcceptInviteMutationError = ErrorType<void | JoinError | ErrorEnvelope>
+
+    /**
+ * @summary A signed-in student accepts an invitation sent to their address
+ */
+export const useAcceptInvite = <TError = ErrorType<void | JoinError | ErrorEnvelope>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof acceptInvite>>, TError,{data: BodyType<InviteTokenRequest>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof acceptInvite>>,
+        TError,
+        {data: BodyType<InviteTokenRequest>},
+        TContext
+      > => {
+      return useMutation(getAcceptInviteMutationOptions(options));
+    }
+
+export const getRegisterWithInviteUrl = () => {
+
+
+
+
+  return `/api/auth/register/invite`
+}
+
+/**
+ * @summary Create a student account from an invitation (no code step) and sign in
+ */
+export const registerWithInvite = async (registerInviteRequest: RegisterInviteRequest, options?: RequestInit): Promise<AuthUserEnvelope> => {
+
+  return customFetch<AuthUserEnvelope>(getRegisterWithInviteUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(
+      registerInviteRequest,)
+  }
+);}
+
+
+
+
+export const getRegisterWithInviteMutationOptions = <TError = ErrorType<ErrorEnvelope | RateLimitedEnvelope>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof registerWithInvite>>, TError,{data: BodyType<RegisterInviteRequest>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof registerWithInvite>>, TError,{data: BodyType<RegisterInviteRequest>}, TContext> => {
+
+const mutationKey = ['registerWithInvite'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof registerWithInvite>>, {data: BodyType<RegisterInviteRequest>}> = (props) => {
+          const {data} = props ?? {};
+
+          return  registerWithInvite(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type RegisterWithInviteMutationResult = NonNullable<Awaited<ReturnType<typeof registerWithInvite>>>
+    export type RegisterWithInviteMutationBody = BodyType<RegisterInviteRequest>
+    export type RegisterWithInviteMutationError = ErrorType<ErrorEnvelope | RateLimitedEnvelope>
+
+    /**
+ * @summary Create a student account from an invitation (no code step) and sign in
+ */
+export const useRegisterWithInvite = <TError = ErrorType<ErrorEnvelope | RateLimitedEnvelope>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof registerWithInvite>>, TError,{data: BodyType<RegisterInviteRequest>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof registerWithInvite>>,
+        TError,
+        {data: BodyType<RegisterInviteRequest>},
+        TContext
+      > => {
+      return useMutation(getRegisterWithInviteMutationOptions(options));
     }
 
 export const getGetAdminSettingsUrl = () => {

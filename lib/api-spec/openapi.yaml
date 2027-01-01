@@ -18,6 +18,8 @@ tags:
     description: Browser and mobile authentication endpoints.
   - name: Instructor
     description: Instructor-only cohort management. Every failure answers 404.
+  - name: Join
+    description: Class link and invitation endpoints for students.
 
 paths:
   /healthz:
@@ -1061,7 +1063,9 @@ paths:
               schema:
                 $ref: '#/components/schemas/RegistrationCodeError'
         '409':
-          description: The address was registered while the code was pending; the pending row is deleted.
+          description: >-
+            The address was registered while the code was pending (`ErrorEnvelope`), or the class link the sign-up carried is
+            no longer available (`error` is `join_unavailable`); either way the pending row is deleted and no account exists.
           content:
             application/json:
               schema:
@@ -1546,6 +1550,144 @@ paths:
         '204': { description: Deleted. }
         '404': { description: Not found., content: { application/json: { schema: { $ref: '#/components/schemas/ErrorEnvelope' } } } }
         '422': { description: The typed name does not match., content: { application/json: { schema: { $ref: '#/components/schemas/ErrorEnvelope' } } } }
+  /instructor/cohorts/{id}/link:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: integer, minimum: 1, maximum: 2147483647 } }
+    patch:
+      tags: [Instructor]
+      operationId: setCohortLink
+      summary: Turn the class link on or off
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/CohortLinkRequest' } } } }
+      responses:
+        '200': { description: Saved., content: { application/json: { schema: { $ref: '#/components/schemas/Cohort' } } } }
+        '404': { description: Not found., content: { application/json: { schema: { $ref: '#/components/schemas/ErrorEnvelope' } } } }
+        '422': { description: Choose on or off., content: { application/json: { schema: { $ref: '#/components/schemas/ErrorEnvelope' } } } }
+  /instructor/cohorts/{id}/link/replace:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: integer, minimum: 1, maximum: 2147483647 } }
+    post:
+      tags: [Instructor]
+      operationId: replaceCohortLink
+      summary: Replace the class link; the old link stops working immediately
+      responses:
+        '200': { description: Replaced., content: { application/json: { schema: { $ref: '#/components/schemas/Cohort' } } } }
+        '404': { description: Not found., content: { application/json: { schema: { $ref: '#/components/schemas/ErrorEnvelope' } } } }
+  /instructor/cohorts/{id}/members:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: integer, minimum: 1, maximum: 2147483647 } }
+    get:
+      tags: [Instructor]
+      operationId: listCohortMembers
+      summary: The roster (email, derived status, dates) and per-status counts
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/CohortMemberList' } } } }
+        '404': { description: Not found., content: { application/json: { schema: { $ref: '#/components/schemas/ErrorEnvelope' } } } }
+  /instructor/cohorts/{id}/invites:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: integer, minimum: 1, maximum: 2147483647 } }
+    post:
+      tags: [Instructor]
+      operationId: addCohortInvites
+      summary: Add students by email address and send their invitations (at most 200 a time, 500 emails a day)
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/CohortInvitesRequest' } } } }
+      responses:
+        '200': { description: Counts only., content: { application/json: { schema: { $ref: '#/components/schemas/CohortInvitesResult' } } } }
+        '404': { description: Not found., content: { application/json: { schema: { $ref: '#/components/schemas/ErrorEnvelope' } } } }
+        '422': { description: One plain sentence., content: { application/json: { schema: { $ref: '#/components/schemas/ErrorEnvelope' } } } }
+  /instructor/cohorts/{id}/members/{memberId}/send:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: integer, minimum: 1, maximum: 2147483647 } }
+      - { name: memberId, in: path, required: true, schema: { type: integer, minimum: 1, maximum: 2147483647 } }
+    post:
+      tags: [Instructor]
+      operationId: sendCohortInvite
+      summary: Send or resend one invitation (a fresh token replaces the old one)
+      responses:
+        '200': { description: Done., content: { application/json: { schema: { $ref: '#/components/schemas/CohortMemberActionResult' } } } }
+        '404': { description: Not found (also for a member of another instructors cohort)., content: { application/json: { schema: { $ref: '#/components/schemas/ErrorEnvelope' } } } }
+        '409': { description: The member is not in a state this action applies to., content: { application/json: { schema: { $ref: '#/components/schemas/ErrorEnvelope' } } } }
+        '429': { description: Daily invitation limit reached., content: { application/json: { schema: { $ref: '#/components/schemas/ErrorEnvelope' } } } }
+  /instructor/cohorts/{id}/members/{memberId}/cancel:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: integer, minimum: 1, maximum: 2147483647 } }
+      - { name: memberId, in: path, required: true, schema: { type: integer, minimum: 1, maximum: 2147483647 } }
+    post:
+      tags: [Instructor]
+      operationId: cancelCohortMember
+      summary: Cancel an invitation that has not been accepted
+      responses:
+        '200': { description: Done., content: { application/json: { schema: { $ref: '#/components/schemas/CohortMemberActionResult' } } } }
+        '404': { description: Not found (also for a member of another instructors cohort)., content: { application/json: { schema: { $ref: '#/components/schemas/ErrorEnvelope' } } } }
+        '409': { description: The member is not in a state this action applies to., content: { application/json: { schema: { $ref: '#/components/schemas/ErrorEnvelope' } } } }
+  /instructor/cohorts/{id}/members/{memberId}/remove:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: integer, minimum: 1, maximum: 2147483647 } }
+      - { name: memberId, in: path, required: true, schema: { type: integer, minimum: 1, maximum: 2147483647 } }
+    post:
+      tags: [Instructor]
+      operationId: removeCohortMember
+      summary: Remove a student who has joined
+      responses:
+        '200': { description: Done., content: { application/json: { schema: { $ref: '#/components/schemas/CohortMemberActionResult' } } } }
+        '404': { description: Not found (also for a member of another instructors cohort)., content: { application/json: { schema: { $ref: '#/components/schemas/ErrorEnvelope' } } } }
+        '409': { description: The member is not in a state this action applies to., content: { application/json: { schema: { $ref: '#/components/schemas/ErrorEnvelope' } } } }
+  /join/{code}/info:
+    parameters:
+      - { name: code, in: path, required: true, schema: { type: string, maxLength: 64 } }
+    get:
+      tags: [Join]
+      operationId: getJoinLinkInfo
+      summary: Public. The class name, the instructor's name and whether a school domain is required
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/JoinLinkInfo' } } } }
+        '404': { description: "Unknown code, or the link is off.", content: { application/json: { schema: { $ref: '#/components/schemas/ErrorEnvelope' } } } }
+        '429': { description: Too many requests., content: { application/json: { schema: { $ref: '#/components/schemas/ErrorEnvelope' } } } }
+  /join/{code}:
+    parameters:
+      - { name: code, in: path, required: true, schema: { type: string, maxLength: 64 } }
+    post:
+      tags: [Join]
+      operationId: joinCohortByLink
+      summary: A signed-in student joins the class (one open class per student)
+      responses:
+        '200': { description: Joined., content: { application/json: { schema: { $ref: '#/components/schemas/JoinResult' } } } }
+        '401': { description: Not authenticated. }
+        '403': { description: "Address outside the class domain, or not a student account.", content: { application/json: { schema: { $ref: '#/components/schemas/JoinError' } } } }
+        '404': { description: "Unknown code, or the link is off.", content: { application/json: { schema: { $ref: '#/components/schemas/ErrorEnvelope' } } } }
+        '409': { description: The student left this class earlier and needs a new invitation., content: { application/json: { schema: { $ref: '#/components/schemas/JoinError' } } } }
+  /invite/preview:
+    post:
+      tags: [Join]
+      operationId: previewInvite
+      summary: Public. What an invitation token is for
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/InviteTokenRequest' } } } }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/InvitePreview' } } } }
+        '404': { description: "Unknown, expired, cancelled or used token.", content: { application/json: { schema: { $ref: '#/components/schemas/ErrorEnvelope' } } } }
+        '429': { description: Too many requests., content: { application/json: { schema: { $ref: '#/components/schemas/ErrorEnvelope' } } } }
+  /invite/accept:
+    post:
+      tags: [Join]
+      operationId: acceptInvite
+      summary: A signed-in student accepts an invitation sent to their address
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/InviteTokenRequest' } } } }
+      responses:
+        '200': { description: Joined., content: { application/json: { schema: { $ref: '#/components/schemas/InviteAccepted' } } } }
+        '401': { description: Not authenticated. }
+        '403': { description: The invitation is for another address., content: { application/json: { schema: { $ref: '#/components/schemas/JoinError' } } } }
+        '404': { description: "Unknown, expired, cancelled or used token.", content: { application/json: { schema: { $ref: '#/components/schemas/ErrorEnvelope' } } } }
+  /auth/register/invite:
+    post:
+      tags: [Auth]
+      operationId: registerWithInvite
+      summary: Create a student account from an invitation (no code step) and sign in
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/RegisterInviteRequest' } } } }
+      responses:
+        '201': { description: Account created and joined; caller is logged in., content: { application/json: { schema: { $ref: '#/components/schemas/AuthUserEnvelope' } } } }
+        '400': { description: Password or terms box invalid., content: { application/json: { schema: { $ref: '#/components/schemas/ErrorEnvelope' } } } }
+        '404': { description: "Unknown, expired, cancelled or used token.", content: { application/json: { schema: { $ref: '#/components/schemas/ErrorEnvelope' } } } }
+        '409': { description: An account with this address already exists., content: { application/json: { schema: { $ref: '#/components/schemas/ErrorEnvelope' } } } }
+        '429': { description: Too many requests., content: { application/json: { schema: { $ref: '#/components/schemas/RateLimitedEnvelope' } } } }
   /admin/settings:
     get:
       tags: [Admin]
@@ -2249,6 +2391,7 @@ components:
         lastName: { type: string, maxLength: 80 }
         wantsInstructor: { type: boolean }
         facultyUrl: { type: string, maxLength: 2048, description: 'Required with wantsInstructor; must start with http:// or https://.' }
+        joinLinkCode: { type: string, maxLength: 64, description: "The class link code from the join link; checked here and again at confirm." }
     RegisterPending:
       type: object
       required: [pending]
@@ -2647,14 +2790,122 @@ components:
               createdAt: { type: string, format: date-time }
     Cohort:
       type: object
-      required: [id, name, term, studentDomain, joinedCount, createdAt]
+      required: [id, name, term, studentDomain, joinedCount, createdAt, linkUrl, linkOn]
       properties:
         id: { type: integer }
+        linkUrl: { type: string, description: The class link students open to join. }
+        linkOn: { type: boolean }
         name: { type: string }
         term: { type: string, nullable: true }
         studentDomain: { type: string, nullable: true }
         joinedCount: { type: integer, description: Members who have joined and not left. }
         createdAt: { type: string, format: date-time }
+    CohortLinkRequest:
+      type: object
+      required: [on]
+      properties:
+        on: { type: boolean }
+    CohortMemberStatus:
+      type: string
+      enum: [not_sent, invited, link_ended, joined, left]
+    CohortMember:
+      type: object
+      required: [id, email, status, inviteSentAt, inviteEndsAt, joinedAt, leftAt]
+      properties:
+        id: { type: integer }
+        email: { type: string }
+        status: { $ref: '#/components/schemas/CohortMemberStatus' }
+        inviteSentAt: { type: string, format: date-time, nullable: true }
+        inviteEndsAt: { type: string, format: date-time, nullable: true }
+        joinedAt: { type: string, format: date-time, nullable: true }
+        leftAt: { type: string, format: date-time, nullable: true }
+    CohortMemberCounts:
+      type: object
+      required: [not_sent, invited, link_ended, joined, left]
+      properties:
+        not_sent: { type: integer }
+        invited: { type: integer }
+        link_ended: { type: integer }
+        joined: { type: integer }
+        left: { type: integer }
+    CohortMemberList:
+      type: object
+      required: [items, counts]
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/CohortMember' } }
+        counts: { $ref: '#/components/schemas/CohortMemberCounts' }
+    CohortInvitesRequest:
+      type: object
+      required: [emails]
+      properties:
+        emails:
+          type: array
+          maxItems: 1000
+          description: Generous on purpose; the route owns the 200-at-a-time sentence.
+          items: { type: string, maxLength: 320 }
+    CohortInvitesResult:
+      type: object
+      required: [added, invalid, alreadyInClass, sent, failed, limited]
+      properties:
+        added: { type: integer }
+        invalid: { type: array, items: { type: string } }
+        alreadyInClass: { type: integer }
+        sent: { type: integer }
+        failed: { type: integer }
+        limited: { type: boolean, description: The 500-a-day cap was reached; the rest are saved as Not sent. }
+    CohortMemberActionResult:
+      type: object
+      required: [status]
+      properties:
+        status: { type: string, enum: [sent, failed, cancelled, removed] }
+    JoinLinkInfo:
+      type: object
+      required: [cohortName, instructorName, domainRequired]
+      properties:
+        cohortName: { type: string }
+        instructorName: { type: string }
+        domainRequired: { type: boolean }
+    JoinResult:
+      type: object
+      required: [cohort]
+      properties:
+        cohort:
+          type: object
+          required: [id, name]
+          properties:
+            id: { type: integer }
+            name: { type: string }
+    JoinError:
+      type: object
+      required: [error]
+      properties:
+        error: { type: string, enum: [domain, not_student, needs_invite, wrong_email] }
+    InviteTokenRequest:
+      type: object
+      required: [token]
+      properties:
+        token: { type: string, maxLength: 128 }
+    InvitePreview:
+      type: object
+      required: [email, cohortName, instructorName]
+      properties:
+        email: { type: string }
+        cohortName: { type: string }
+        instructorName: { type: string }
+    InviteAccepted:
+      type: object
+      required: [joined]
+      properties:
+        joined: { type: boolean, enum: [true] }
+    RegisterInviteRequest:
+      type: object
+      required: [token, password, acceptTerms]
+      properties:
+        token: { type: string, maxLength: 128 }
+        password: { type: string, minLength: 8, maxLength: 128 }
+        acceptTerms: { type: boolean }
+        firstName: { type: string, maxLength: 80 }
+        lastName: { type: string, maxLength: 80 }
     CohortList:
       type: object
       required: [items]

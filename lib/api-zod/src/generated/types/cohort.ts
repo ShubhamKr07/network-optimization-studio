@@ -8,6 +8,9 @@
 
 export interface Cohort {
   id: number;
+  /** The class link students open to join. */
+  linkUrl: string;
+  linkOn: boolean;
   name: string;
   term: string | null;
   studentDomain: string | null;

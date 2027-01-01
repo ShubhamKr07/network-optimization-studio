@@ -34,7 +34,17 @@ describe("source scan", () => {
   });
   it("every write handler goes through withTouch (delete deletes the row instead)", () => {
     for (const h of hs.filter((x) => x.method !== "get")) {
-      expect(/withTouch\(|deleteCohortTx\(/.test(h.body), `${h.method} ${h.path}`).toBe(true);
+      expect(/withTouch\(|deleteCohortTx\(|addInvites\(|sendInvite\(/.test(h.body), `${h.method} ${h.path}`).toBe(true);
+    }
+  });
+  // The two handlers above that delegate (IPD1.10): the named services must themselves touch in the write's transaction.
+  it("the delegated invite writers (addInvites, sendInvite) each call withTouch", () => {
+    const join = readFileSync(new URL("../services/cohortJoin.ts", import.meta.url), "utf8");
+    for (const fn of ["addInvites", "sendInvite"]) {
+      const start = join.indexOf(`export async function ${fn}(`);
+      expect(start, fn).toBeGreaterThan(-1);
+      const next = join.indexOf("\nexport ", start + 10);
+      expect(join.slice(start, next === -1 ? undefined : next), fn).toMatch(/withTouch\(/);
     }
   });
   it("no handler reads a cohort by id any other way (loadOwnedCohort is the only query)", () => {
