@@ -9,6 +9,7 @@
 // Optional: RRT6_DIR (scratch dir for shots/accounts/state, default <os.tmpdir()>/rrt6).
 import { chromium, request } from "@playwright/test";
 import { execFileSync } from "node:child_process";
+import { createHmac } from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -61,8 +62,15 @@ export const MODELS = {
 };
 const SUPER_SAMPLE = path.resolve(here, "../../public/samples/super-model-sample.json");
 
+// Register (202), plant a known code through the scratch-guarded psql above (the API must run with EMAIL_DRY_RUN=1), confirm.
+// The nos_code cookie rides in the context's jar.
 async function registerAccount(api, email) {
-  return api.post("/api/auth/register", { data: { email, password: "correcthorse1", acceptTerms: true } });
+  const reg = await api.post("/api/auth/register", { data: { email, password: "correcthorse1", acceptTerms: true } });
+  if (reg.status() !== 202) return reg;
+  const id = psql("SELECT id FROM email_codes WHERE email = :'email' AND purpose = 'signup'", { email });
+  const hash = createHmac("sha256", process.env.SESSION_SECRET || "arcadia-dev-secret").update(`${id}:123456`).digest("hex");
+  psql("UPDATE email_codes SET code_hash = :'hash' WHERE id = :'id'", { hash, id });
+  return api.post("/api/auth/register/confirm", { data: { email, code: "123456" } });
 }
 
 export async function newUser(tag) {

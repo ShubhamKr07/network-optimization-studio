@@ -8,6 +8,12 @@ const RESEND_URL = "https://api.resend.com/emails";
 const DEFAULT_FROM = "noreply@app.networkdesignbook.com";
 
 export async function sendEmail(to: string, subject: string, html: string): Promise<void> {
+  // Local-only (dev machines, the e2e gate): lets sign-up run without a Resend key. Ignored in production, so it can
+  // never silence real mail. Logs no recipient.
+  if (process.env.EMAIL_DRY_RUN === "1" && process.env.NODE_ENV !== "production") {
+    logger.info({ dryRun: true }, "email not sent (EMAIL_DRY_RUN)");
+    return;
+  }
   const key = process.env.RESEND_API_KEY;
   if (!key) throw new Error("RESEND_API_KEY is not set");
 

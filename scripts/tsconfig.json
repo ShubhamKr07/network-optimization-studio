@@ -2,7 +2,7 @@
   "extends": "../tsconfig.base.json",
   "compilerOptions": {
     "outDir": "dist",
-    "rootDir": "src",
+    "rootDir": "..", // IPD1.7: e2eDbGuard.test.ts imports studio/e2e/helpers/psqlLocal.ts (one guard, one definition)
     "types": ["node"]
   },
   "include": ["src"]

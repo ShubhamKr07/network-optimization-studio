@@ -985,7 +985,12 @@ paths:
     post:
       tags: [Auth]
       operationId: registerUser
-      summary: Register a new student/instructor account
+      summary: Start creating an account; a 6-digit code is emailed
+      description: >-
+        No account exists until the code is confirmed (POST /auth/register/confirm). Sets the signed cookie `nos_code`
+        that binds the code to this browser. A resend from the same browser reuses the pending row; a different
+        browser is refused with 429 while the code is live. Instructor sign-up (`wantsInstructor`) repeats the server's
+        email check and needs `facultyUrl`, `firstName` and `lastName`.
       requestBody:
         required: true
         content:
@@ -993,16 +998,14 @@ paths:
             schema:
               $ref: '#/components/schemas/RegisterRequest'
       responses:
-        '201':
-          description: Account created; caller is logged in.
+        '202':
+          description: A code was emailed (or an earlier one is still live for this browser).
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/AuthUserEnvelope'
+                $ref: '#/components/schemas/RegisterPending'
         '400':
-          description: >-
-            Email or password invalid, or acceptTerms is not true (the student
-            did not tick the terms box).
+          description: Email, password, terms box or instructor fields invalid.
           content:
             application/json:
               schema:
@@ -1013,6 +1016,60 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorEnvelope'
+        '422':
+          description: Instructor sign-up with an address the email check refuses; the body is the user-facing sentence.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '429':
+          description: Too many requests from this client, too many sends for this address, or another browser holds a live code.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RateLimitedEnvelope'
+        '503':
+          description: The code email could not be sent (the mailer failed or is not configured). No cookie is set and no pending row is kept; the same request can be retried.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EmailUnavailableError'
+  /auth/register/confirm:
+    post:
+      tags: [Auth]
+      operationId: confirmRegistration
+      summary: Confirm the emailed code, create the account and sign in
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ConfirmRegistrationRequest'
+      responses:
+        '201':
+          description: Account created; caller is logged in.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthUserEnvelope'
+        '400':
+          description: The code is not valid. One answer for every reason (wrong code, expired, wrong browser, no pending sign-up).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RegistrationCodeError'
+        '409':
+          description: The address was registered while the code was pending; the pending row is deleted.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '429':
+          description: Too many attempts from this client.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RateLimitedEnvelope'
   /auth/login:
     post:
       tags: [Auth]
@@ -2076,6 +2133,37 @@ components:
             Must be true (the student ticked the terms box); otherwise the
             server answers 400. The server records the current terms version
             and time on the new account.
+        firstName: { type: string, maxLength: 80 }
+        lastName: { type: string, maxLength: 80 }
+        wantsInstructor: { type: boolean }
+        facultyUrl: { type: string, maxLength: 2048, description: 'Required with wantsInstructor; must start with http:// or https://.' }
+    RegisterPending:
+      type: object
+      required: [pending]
+      properties:
+        pending: { type: boolean, enum: [true] }
+    ConfirmRegistrationRequest:
+      type: object
+      required: [email, code]
+      properties:
+        email: { type: string, format: email }
+        code: { type: string, pattern: '^\d{6}$' }
+    RegistrationCodeError:
+      type: object
+      required: [error]
+      properties:
+        error: { type: string, enum: [code_invalid] }
+    EmailUnavailableError:
+      type: object
+      required: [error]
+      properties:
+        error: { type: string, enum: [email_unavailable] }
+    RateLimitedEnvelope:
+      type: object
+      required: [error]
+      properties:
+        error: { type: string }
+        retryAfterSec: { type: integer, minimum: 1 }
     LoginRequest:
       type: object
       required: [email, password]

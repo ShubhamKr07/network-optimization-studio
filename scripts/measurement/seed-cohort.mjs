@@ -16,6 +16,7 @@
 //   REGISTER_SPACING_MS (default 1500 — pace under the login/register rate limiter)
 //
 // Run: node scripts/measurement/seed-cohort.mjs
+import { registerAccount } from "./plantCode.mjs"; // register -> plant code -> confirm; needs a LOCAL DATABASE_URL and the API on EMAIL_DRY_RUN=1
 import { readFileSync, writeFileSync, mkdirSync, chmodSync } from "node:fs";
 import { createHash } from "node:crypto";
 import path from "node:path";
@@ -94,9 +95,6 @@ async function post(pathname, body, cookie) {
   return res;
 }
 
-async function registerAccount(post, email, pw) {
-  return post("/api/auth/register", { email, password: pw, acceptTerms: true });
-}
 
 // Register (or, if the email already exists on a re-run, log in) and return a cookie.
 async function ensureSession(email, pw) {

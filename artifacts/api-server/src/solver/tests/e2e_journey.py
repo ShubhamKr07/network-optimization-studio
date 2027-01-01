@@ -13,6 +13,9 @@ STANDALONE SCRIPT, not pytest-discovered (no `test_*.py` name) —
     python3 e2e_journey.py http://localhost:3001         # explicit base URL
     python3 e2e_journey.py <BASE_URL> [section]          # section: auth|dataset|pmedian|transport|delivery|brazil|super
 
+Sign-up needs a code (IPD1.7): the script registers, plants a KNOWN code in the LOCAL database, then confirms. Run it
+with DATABASE_URL set to the API's local database and the API started with EMAIL_DRY_RUN=1 (no Resend key locally).
+
 A13a repair (2026-09-24): this script was fully non-runnable before this
 fix — it authenticated via `POST /login {userId}`, the legacy endpoint
 removed in Phase 1 (A1.1, `db7b9db`), so it 401'd on the very first request
@@ -133,8 +136,31 @@ def PATCH(path: str, body: dict | None = None, **kw): return _request("PATCH", p
 def DELETE(path: str, **kw): return _request("DELETE", path, **kw)
 
 
+def _plant_signup_code(email: str, code: str = "123456") -> None:
+    """Plant a KNOWN code on the pending sign-up row (IPD1.7). LOCAL database only: needs DATABASE_URL, and the API
+    must run with EMAIL_DRY_RUN=1 (no Resend key locally; register answers 503 when the send fails)."""
+    import hashlib, hmac, subprocess
+    from urllib.parse import urlparse
+    url = os.environ.get("DATABASE_URL", "")
+    if urlparse(url).hostname not in ("localhost", "127.0.0.1", "::1"):
+        sys.exit("e2e_journey plants a sign-up code in the database: DATABASE_URL must be a LOCAL database")
+    def psql(sql: str, **v: str) -> str:
+        args = ["psql", url, "-X", "-q", "-At", "-v", "ON_ERROR_STOP=1"] + [a for k, x in v.items() for a in ("-v", f"{k}={x}")]
+        return subprocess.run(args, input=sql, text=True, capture_output=True, check=True, timeout=15).stdout.strip().split("\n")[0]
+    row_id = psql("SELECT id FROM email_codes WHERE email = :'email' AND purpose = 'signup';\n", email=email)
+    secret = os.environ.get("SESSION_SECRET") or "arcadia-dev-secret"
+    digest = hmac.new(secret.encode(), f"{row_id}:{code}".encode(), hashlib.sha256).hexdigest()
+    psql("UPDATE email_codes SET code_hash = :'h' WHERE id = :'i' RETURNING id;\n", h=digest, i=row_id)
+
+
 def register_account(email: str, password: str):
-    return POST("/auth/register", {"email": email, "password": password, "acceptTerms": True})
+    """Register (202), plant a known code, confirm. Returns the confirm response (201 + session), or the register
+    response unchanged when it did not answer 202 (400, 409, ...)."""
+    status, body = POST("/auth/register", {"email": email, "password": password, "acceptTerms": True})
+    if status != 202:
+        return status, body
+    _plant_signup_code(email)
+    return POST("/auth/register/confirm", {"email": email, "code": "123456"})
 
 
 # ── Helpers ───────────────────────────────────────────────────────────────────

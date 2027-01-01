@@ -17,4 +17,14 @@ export interface RegisterRequest {
   password: string;
   /** Must be true (the student ticked the terms box); otherwise the server answers 400. The server records the current terms version and time on the new account. */
   acceptTerms?: boolean;
+  /** @maxLength 80 */
+  firstName?: string;
+  /** @maxLength 80 */
+  lastName?: string;
+  wantsInstructor?: boolean;
+  /**
+     * Required with wantsInstructor; must start with http:// or https://.
+     * @maxLength 2048
+     */
+  facultyUrl?: string;
 }

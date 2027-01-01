@@ -1,8 +1,9 @@
 import { useState } from "react";
 import { Link, useLocation } from "wouter";
 import { useQueryClient } from "@tanstack/react-query";
-import { useLoginUser, useRegisterUser, getGetCurrentAuthUserQueryKey } from "@workspace/api-client-react";
+import { useLoginUser, useRegisterUser, useConfirmRegistration, useCheckInstructorEmail, getGetCurrentAuthUserQueryKey } from "@workspace/api-client-react";
 import { TermsConsent } from "@/components/auth/TermsConsent";
+import { CodeStep } from "@/components/auth/CodeStep";
 import { CoverShell } from "@/components/auth/CoverShell";
 import { describeWriteError } from "@/lib/describeWriteError";
 
@@ -12,10 +13,19 @@ export function SignIn({ initialMode }: { initialMode: "login" | "register" }) {
   const queryClient = useQueryClient();
   const loginUser = useLoginUser();
   const registerUser = useRegisterUser();
+  const confirm = useConfirmRegistration();
+  const emailCheck = useCheckInstructorEmail();
   const [mode, setMode] = useState(initialMode);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [acceptedTerms, setAcceptedTerms] = useState(false);
+  const [step, setStep] = useState<"form" | "code">("form");
+  const [role, setRole] = useState<"student" | "instructor">("student");
+  const [firstName, setFirstName] = useState("");
+  const [lastName, setLastName] = useState("");
+  const [facultyUrl, setFacultyUrl] = useState("");
+  const [verdict, setVerdict] = useState<{ result: string; message?: string } | null>(null);
+  const [retryAfterSec, setRetryAfterSec] = useState<number | null>(null);
   // WQF-B2 — ResetPassword lands here when the reset could not sign the
   // student in (terms not yet accepted). Read once; wouter's path excludes search.
   const [passwordChanged] = useState(() => new URLSearchParams(window.location.search).get("reset") === "done");
@@ -25,6 +35,9 @@ export function SignIn({ initialMode }: { initialMode: "login" | "register" }) {
   const passwordTooShort = create && password.length > 0 && password.length < 8;
   // Either request in flight locks both modes, so a second mutation can't race the first.
   const busy = loginUser.isPending || registerUser.isPending;
+  const instructor = create && role === "instructor";
+  const blockedByCheck = instructor && verdict?.result === "stop";
+  const instructorIncomplete = instructor && !(firstName.trim() && lastName.trim() && facultyUrl.trim());
 
   function switchMode(next: "login" | "register") {
     loginUser.reset();
@@ -32,10 +45,29 @@ export function SignIn({ initialMode }: { initialMode: "login" | "register" }) {
     setMode(next);
   }
 
+  // The server repeats this check at register; the page runs it on blur so a personal address is stopped before the form is filled in.
+  function runCheck() {
+    if (!instructor || !email) return;
+    emailCheck.mutate({ data: { email } }, { onSuccess: (v) => setVerdict(v) });
+  }
+
+  function buildRegisterBody() {
+    return instructor
+      ? { email, password, acceptTerms: true as const, wantsInstructor: true, firstName: firstName.trim(), lastName: lastName.trim(), facultyUrl: facultyUrl.trim() }
+      : { email, password, acceptTerms: true as const };
+  }
+
+  const retryFrom = (err: unknown) => (err as { data?: { retryAfterSec?: number } } | null)?.data?.retryAfterSec ?? null;
+
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    if (passwordTooShort || !acceptedTerms) return;
-    mutation.mutate(
+    if (passwordTooShort || !acceptedTerms || blockedByCheck || instructorIncomplete) return;
+    if (create) {
+      // No account exists yet: register answers "pending" and the code step finishes the sign-up.
+      registerUser.mutate({ data: buildRegisterBody() }, { onSuccess: () => { setStep("code"); setRetryAfterSec(null); } });
+      return;
+    }
+    loginUser.mutate(
       { data: { email, password, acceptTerms: true } },
       {
         onSuccess: (data) => {
@@ -52,9 +84,35 @@ export function SignIn({ initialMode }: { initialMode: "login" | "register" }) {
     );
   }
 
+  // The machine code is never shown: a 503 email_unavailable gets its own sentence before describeWriteError sees it.
   const errorMessage = mutation.isError
-    ? describeWriteError(mutation.error, create ? "Could not create the account. Please try again." : "Could not log in. Please try again.")
+    ? (mutation.error as { data?: { error?: string } } | null)?.data?.error === "email_unavailable"
+      ? "We could not send the code email right now. Please try again in a few minutes."
+      : describeWriteError(mutation.error, create ? "Could not create the account. Please try again." : "Could not log in. Please try again.")
     : null;
+  const confirmError = confirm.isError
+    ? (confirm.error as { data?: { error?: string } } | null)?.data?.error === "code_invalid"
+      ? "That code is not right, or it has expired. Check the email, or ask for a new code."
+      : describeWriteError(confirm.error, "Could not confirm the code. Please try again.")
+    : null;
+
+  if (step === "code") {
+    return (
+      <CoverShell>
+        <CodeStep
+          email={email}
+          confirming={confirm.isPending}
+          resending={registerUser.isPending}
+          error={confirmError}
+          retryAfterSec={retryAfterSec}
+          onConfirm={(code) => confirm.mutate({ data: { email, code } }, {
+            onSuccess: (data) => { queryClient.setQueryData(getGetCurrentAuthUserQueryKey(), data); navigate("/", { replace: true }); },
+          })}
+          onResend={() => registerUser.mutate({ data: buildRegisterBody() }, { onSuccess: () => setRetryAfterSec(null), onError: (e) => setRetryAfterSec(retryFrom(e)) })}
+        />
+      </CoverShell>
+    );
+  }
 
   return (
     <CoverShell>
@@ -69,10 +127,40 @@ export function SignIn({ initialMode }: { initialMode: "login" | "register" }) {
         {errorMessage && (
           <p className="note error" role="alert" data-testid={create ? "alert-register-error" : "alert-login-error"}>{errorMessage}</p>
         )}
+        {create && (
+          <div role="radiogroup" aria-label="I am signing up as">
+            <label><input type="radio" name="signup-role" checked={role === "student"} onChange={() => { setRole("student"); setVerdict(null); }} data-testid="signup-role-student" /> Student</label>{" "}
+            <label><input type="radio" name="signup-role" checked={role === "instructor"} onChange={() => setRole("instructor")} data-testid="signup-role-instructor" /> Instructor</label>
+          </div>
+        )}
+        {instructor && (
+          <>
+            <div>
+              <label htmlFor="first-name">First name</label>
+              <input id="first-name" required maxLength={80} autoComplete="given-name" value={firstName} onChange={(e) => setFirstName(e.target.value)} data-testid="input-first-name" />
+            </div>
+            <div>
+              <label htmlFor="last-name">Last name</label>
+              <input id="last-name" required maxLength={80} autoComplete="family-name" value={lastName} onChange={(e) => setLastName(e.target.value)} data-testid="input-last-name" />
+            </div>
+          </>
+        )}
         <div>
           <label htmlFor="email">Email</label>
-          <input id="email" type="email" required autoComplete="email" placeholder="you@example.com" value={email} onChange={(e) => setEmail(e.target.value)} data-testid="input-email" />
+          <input id="email" type="email" required autoComplete="email" placeholder="you@example.com" value={email} onChange={(e) => { setEmail(e.target.value); setVerdict(null); }} onBlur={runCheck} data-testid="input-email" />
         </div>
+        {blockedByCheck && (
+          <p className="note error" role="alert" data-testid="alert-email-stop">
+            {verdict?.message}{" "}
+            <button type="button" data-testid="button-continue-as-student" onClick={() => { setRole("student"); setVerdict(null); }}>Switch to Student</button>
+          </p>
+        )}
+        {instructor && (
+          <div>
+            <label htmlFor="faculty-url">Your faculty page (web address)</label>
+            <input id="faculty-url" type="url" required maxLength={2048} placeholder="https://" value={facultyUrl} onChange={(e) => setFacultyUrl(e.target.value)} data-testid="input-faculty-url" />
+          </div>
+        )}
         <div>
           <div className="row">
             <label htmlFor="password">Password</label>
@@ -86,7 +174,7 @@ export function SignIn({ initialMode }: { initialMode: "login" | "register" }) {
           {passwordTooShort && <p className="field-error" data-testid="text-password-hint">Password must be at least 8 characters.</p>}
         </div>
         <TermsConsent checked={acceptedTerms} onCheckedChange={setAcceptedTerms} />
-        <button type="submit" className="go" disabled={busy || !acceptedTerms} data-testid={create ? "button-register" : "button-login"}>
+        <button type="submit" className="go" disabled={busy || !acceptedTerms || blockedByCheck || instructorIncomplete} data-testid={create ? "button-register" : "button-login"}>
           {create ? (mutation.isPending ? "Creating account…" : "Create Account") : (mutation.isPending ? "Logging in…" : "Log in")}
         </button>
       </form>

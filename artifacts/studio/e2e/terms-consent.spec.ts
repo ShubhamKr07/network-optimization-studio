@@ -8,6 +8,8 @@
 import { randomBytes } from "node:crypto";
 import { test, expect, type Page } from "./fixtures";
 import { TERMS_VERSION } from "../src/pages/legal/legalMeta";
+import { registerAccount } from "./helpers/registerAccount";
+import { KNOWN_CODE, plantCode } from "./helpers/emailCodeDb";
 import { makeTermsStale, plantResetToken, readTerms, userExists } from "./helpers/termsDb";
 
 const T = 15_000;
@@ -17,7 +19,7 @@ const needsDb = () => test.skip(!process.env.DATABASE_URL, "needs DATABASE_URL (
 
 async function registerViaApi(page: Page, tag: string): Promise<string> {
   const email = newEmail(tag);
-  const res = await page.request.post("/api/auth/register", { data: { email, password: PASSWORD, acceptTerms: true } });
+  const res = await registerAccount(page.request, { data: { email, password: PASSWORD, acceptTerms: true } });
   expect(res.status()).toBe(201);
   return email;
 }
@@ -83,6 +85,10 @@ test.describe("terms consent (unauthenticated)", () => {
     await page.getByTestId("input-password").fill(PASSWORD);
     await page.getByTestId("checkbox-accept-terms").check({ timeout: T });
     await page.getByTestId("button-register").click({ timeout: T });
+    await expect(page.getByTestId("code-step")).toBeVisible({ timeout: T });
+    plantCode(email);
+    await page.getByTestId("input-code").fill(KNOWN_CODE);
+    await page.getByTestId("button-confirm-code").click({ timeout: T });
     await expect(page.getByTestId("text-user-email")).toBeVisible({ timeout: T });
     const row = readTerms(email);
     expect(row.version).toBe(TERMS_VERSION);

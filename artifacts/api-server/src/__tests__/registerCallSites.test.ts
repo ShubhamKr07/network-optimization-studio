@@ -19,6 +19,7 @@ const ALLOWED: Record<string, string> = {
   "artifacts/api-server/src/__tests__/auth.test.ts": "the register contract is the subject",
   "artifacts/api-server/src/__tests__/authLookupLeak.test.ts": "register 500 paths are the subject",
   "artifacts/api-server/src/__tests__/termsConsentIntegration.test.ts": "terms consent at register is the subject",
+  "artifacts/api-server/src/__tests__/emailCodes.test.ts": "the sign-up code flow is the subject",
   "artifacts/api-server/src/__tests__/registerCallSites.test.ts": "this guard names the literal",
   "artifacts/studio/e2e/terms-consent.spec.ts": "drives the sign-up UI",
 };
@@ -29,9 +30,7 @@ const LOCAL_HELPER = new Set([
   "artifacts/api-server/src/solver/tests/e2e_journey.py",
   "artifacts/studio/e2e/scripts/capture-solved-results.ts",
   "artifacts/studio/e2e/support/road-qa-lib.mjs",
-  "scripts/measurement/seed-cohort.mjs",
-  "scripts/measurement/prepare-cache.mjs",
-  "scripts/measurement/solve-burst.mjs",
+  "scripts/measurement/plantCode.mjs", // shared by seed-cohort, prepare-cache and solve-burst
 ]);
 
 function walk(dir: string): string[] {
@@ -57,15 +56,17 @@ describe("every register caller goes through a registerAccount helper", () => {
     expect(offenders).toEqual([]);
   });
 
-  it("a standalone script names the path exactly once, inside its registerAccount definition", () => {
+  it("a standalone script names the path (register and confirm) only inside its registerAccount definition", () => {
     const FN = /^\s*(?:export\s+)?(?:async\s+)?(?:function\s+\w+|def\s+\w+)/;
     const bad = [...LOCAL_HELPER].filter((f) => {
       const lines = readFileSync(join(REPO, f), "utf8").split("\n");
       const hits = lines.map((l, i) => (LITERAL.test(l) ? i : -1)).filter((i) => i >= 0);
-      if (hits.length !== 1) return true;
-      let k = hits[0]!;
-      while (k >= 0 && !FN.test(lines[k]!)) k--;
-      return k < 0 || !/registerAccount|register_account/.test(lines[k]!);
+      if (hits.length === 0) return true;
+      return hits.some((h) => {
+        let k = h;
+        while (k >= 0 && !FN.test(lines[k]!)) k--;
+        return k < 0 || !/registerAccount|register_account/.test(lines[k]!);
+      });
     });
     expect(bad).toEqual([]);
   });

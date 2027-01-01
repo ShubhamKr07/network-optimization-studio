@@ -1226,17 +1226,40 @@ export const UpdateInboundDistanceBandsResponse = zod.object({
 
 
 /**
- * @summary Register a new student/instructor account
+ * No account exists until the code is confirmed (POST /auth/register/confirm). Sets the signed cookie `nos_code` that binds the code to this browser. A resend from the same browser reuses the pending row; a different browser is refused with 429 while the code is live. Instructor sign-up (`wantsInstructor`) repeats the server's email check and needs `facultyUrl`, `firstName` and `lastName`.
+ * @summary Start creating an account; a 6-digit code is emailed
  */
 export const registerUserBodyPasswordMin = 8;
 export const registerUserBodyPasswordMax = 128;
+
+export const registerUserBodyFirstNameMax = 80;
+
+export const registerUserBodyLastNameMax = 80;
+
+export const registerUserBodyFacultyUrlMax = 2048;
 
 
 
 export const RegisterUserBody = zod.object({
   "email": zod.string().email().describe('Normalized (trimmed + lowercased) by the server before validation, lookup, and insert — `Foo@X.com` and `foo@x.com` are one account.'),
   "password": zod.string().min(registerUserBodyPasswordMin).max(registerUserBodyPasswordMax).describe('The upper bound is a cost guard, not a policy preference: argon2 is deliberately CPU-expensive and the API runs on a 0.5-CPU instance, so an unbounded password lets one request starve every other student\'s.'),
-  "acceptTerms": zod.boolean().optional().describe('Must be true (the student ticked the terms box); otherwise the server answers 400. The server records the current terms version and time on the new account.')
+  "acceptTerms": zod.boolean().optional().describe('Must be true (the student ticked the terms box); otherwise the server answers 400. The server records the current terms version and time on the new account.'),
+  "firstName": zod.string().max(registerUserBodyFirstNameMax).optional(),
+  "lastName": zod.string().max(registerUserBodyLastNameMax).optional(),
+  "wantsInstructor": zod.boolean().optional(),
+  "facultyUrl": zod.string().max(registerUserBodyFacultyUrlMax).optional().describe('Required with wantsInstructor; must start with http:\/\/ or https:\/\/.')
+})
+
+
+/**
+ * @summary Confirm the emailed code, create the account and sign in
+ */
+export const confirmRegistrationBodyCodeRegExp = new RegExp('^\\d{6}$');
+
+
+export const ConfirmRegistrationBody = zod.object({
+  "email": zod.string().email(),
+  "code": zod.string().regex(confirmRegistrationBodyCodeRegExp)
 })
 
 

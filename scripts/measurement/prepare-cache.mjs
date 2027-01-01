@@ -23,6 +23,7 @@
 // Requires MEASURE_DB_URL (external) for the result_cache asserts.
 //
 // Env: MEASURE_BASE_URL, MEASURE_DB_URL, COHORT_SECRET, BURST_COPIES (default 50)
+import { registerAccount } from "./plantCode.mjs"; // register -> plant code -> confirm; needs a LOCAL DATABASE_URL and the API on EMAIL_DRY_RUN=1
 import { writeFileSync, mkdirSync } from "node:fs";
 import { createHash } from "node:crypto";
 import path from "node:path";
@@ -55,9 +56,6 @@ const cookieFrom = (r) => (typeof r.headers.getSetCookie === "function" ? r.head
 async function post(p, body, cookie) {
   const h = { "content-type": "application/json" }; if (cookie) h.cookie = cookie;
   return fetchT(BASE + p, { method: "POST", headers: h, body: body === undefined ? undefined : JSON.stringify(body) });
-}
-async function registerAccount(post, email, pw) {
-  return post("/api/auth/register", { email, password: pw, acceptTerms: true });
 }
 async function session() {
   let r = await registerAccount(post, EMAIL, PW);

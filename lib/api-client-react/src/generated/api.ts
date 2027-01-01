@@ -30,12 +30,14 @@ import type {
   AdminWatBotMetrics,
   AskWatBotRequest,
   AuthUserEnvelope,
+  ConfirmRegistrationRequest,
   CreateWatBotConversationRequest,
   Dataset,
   DeleteAccountRequest,
   DistanceTable,
   EmailCheckRequest,
   EmailCheckResponse,
+  EmailUnavailableError,
   ErrorEnvelope,
   ExportEnvelope,
   ExportScenarioNetwork200,
@@ -74,9 +76,12 @@ import type {
   NetworkImportRejection,
   PayloadTooLargeError,
   PrecheckResult,
+  RateLimitedEnvelope,
   ReferenceCosts,
   ReferenceDistances,
+  RegisterPending,
   RegisterRequest,
+  RegistrationCodeError,
   ResetPasswordRequest,
   RoadDistancesError,
   RoadFetchResult,
@@ -2166,11 +2171,12 @@ export const getRegisterUserUrl = () => {
 }
 
 /**
- * @summary Register a new student/instructor account
+ * No account exists until the code is confirmed (POST /auth/register/confirm). Sets the signed cookie `nos_code` that binds the code to this browser. A resend from the same browser reuses the pending row; a different browser is refused with 429 while the code is live. Instructor sign-up (`wantsInstructor`) repeats the server's email check and needs `facultyUrl`, `firstName` and `lastName`.
+ * @summary Start creating an account; a 6-digit code is emailed
  */
-export const registerUser = async (registerRequest: RegisterRequest, options?: RequestInit): Promise<AuthUserEnvelope> => {
+export const registerUser = async (registerRequest: RegisterRequest, options?: RequestInit): Promise<RegisterPending> => {
 
-  return customFetch<AuthUserEnvelope>(getRegisterUserUrl(),
+  return customFetch<RegisterPending>(getRegisterUserUrl(),
   {
     ...options,
     method: 'POST',
@@ -2183,7 +2189,7 @@ export const registerUser = async (registerRequest: RegisterRequest, options?: R
 
 
 
-export const getRegisterUserMutationOptions = <TError = ErrorType<ErrorEnvelope>,
+export const getRegisterUserMutationOptions = <TError = ErrorType<ErrorEnvelope | RateLimitedEnvelope | EmailUnavailableError>,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof registerUser>>, TError,{data: BodyType<RegisterRequest>}, TContext>, request?: SecondParameter<typeof customFetch>}
 ): UseMutationOptions<Awaited<ReturnType<typeof registerUser>>, TError,{data: BodyType<RegisterRequest>}, TContext> => {
 
@@ -2212,12 +2218,12 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
 
     export type RegisterUserMutationResult = NonNullable<Awaited<ReturnType<typeof registerUser>>>
     export type RegisterUserMutationBody = BodyType<RegisterRequest>
-    export type RegisterUserMutationError = ErrorType<ErrorEnvelope>
+    export type RegisterUserMutationError = ErrorType<ErrorEnvelope | RateLimitedEnvelope | EmailUnavailableError>
 
     /**
- * @summary Register a new student/instructor account
+ * @summary Start creating an account; a 6-digit code is emailed
  */
-export const useRegisterUser = <TError = ErrorType<ErrorEnvelope>,
+export const useRegisterUser = <TError = ErrorType<ErrorEnvelope | RateLimitedEnvelope | EmailUnavailableError>,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof registerUser>>, TError,{data: BodyType<RegisterRequest>}, TContext>, request?: SecondParameter<typeof customFetch>}
  ): UseMutationResult<
         Awaited<ReturnType<typeof registerUser>>,
@@ -2226,6 +2232,77 @@ export const useRegisterUser = <TError = ErrorType<ErrorEnvelope>,
         TContext
       > => {
       return useMutation(getRegisterUserMutationOptions(options));
+    }
+
+export const getConfirmRegistrationUrl = () => {
+
+
+
+
+  return `/api/auth/register/confirm`
+}
+
+/**
+ * @summary Confirm the emailed code, create the account and sign in
+ */
+export const confirmRegistration = async (confirmRegistrationRequest: ConfirmRegistrationRequest, options?: RequestInit): Promise<AuthUserEnvelope> => {
+
+  return customFetch<AuthUserEnvelope>(getConfirmRegistrationUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(
+      confirmRegistrationRequest,)
+  }
+);}
+
+
+
+
+export const getConfirmRegistrationMutationOptions = <TError = ErrorType<RegistrationCodeError | ErrorEnvelope | RateLimitedEnvelope>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof confirmRegistration>>, TError,{data: BodyType<ConfirmRegistrationRequest>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof confirmRegistration>>, TError,{data: BodyType<ConfirmRegistrationRequest>}, TContext> => {
+
+const mutationKey = ['confirmRegistration'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof confirmRegistration>>, {data: BodyType<ConfirmRegistrationRequest>}> = (props) => {
+          const {data} = props ?? {};
+
+          return  confirmRegistration(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ConfirmRegistrationMutationResult = NonNullable<Awaited<ReturnType<typeof confirmRegistration>>>
+    export type ConfirmRegistrationMutationBody = BodyType<ConfirmRegistrationRequest>
+    export type ConfirmRegistrationMutationError = ErrorType<RegistrationCodeError | ErrorEnvelope | RateLimitedEnvelope>
+
+    /**
+ * @summary Confirm the emailed code, create the account and sign in
+ */
+export const useConfirmRegistration = <TError = ErrorType<RegistrationCodeError | ErrorEnvelope | RateLimitedEnvelope>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof confirmRegistration>>, TError,{data: BodyType<ConfirmRegistrationRequest>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof confirmRegistration>>,
+        TError,
+        {data: BodyType<ConfirmRegistrationRequest>},
+        TContext
+      > => {
+      return useMutation(getConfirmRegistrationMutationOptions(options));
     }
 
 export const getLoginUserUrl = () => {

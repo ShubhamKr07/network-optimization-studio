@@ -15,6 +15,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { KNOWN_CODE, plantCode } from "../helpers/emailCodeDb";
 import { SOLVED_MODEL_INPUTS as INPUTS, SUPER_SAMPLE_PATH } from "../helpers/solvedModelInputs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -40,8 +41,12 @@ async function api(method: string, p: string, body?: unknown): Promise<{ status:
   return { status: res.status, json: text ? JSON.parse(text) : null };
 }
 
+// Register (202), plant a known code in the LOCAL database (DATABASE_URL; the API must run with EMAIL_DRY_RUN=1), confirm.
 async function registerAccount(email: string) {
-  return api("POST", "/auth/register", { email, password: "correcthorse1", acceptTerms: true });
+  const reg = await api("POST", "/auth/register", { email, password: "correcthorse1", acceptTerms: true });
+  if (reg.status !== 202) return reg;
+  plantCode(email);
+  return api("POST", "/auth/register/confirm", { email, code: KNOWN_CODE });
 }
 
 async function main() {

@@ -55,95 +55,6 @@ beforeEach(() => {
   mockDb.select.mockReturnValue(makeChain([]));
 });
 
-describe("POST /api/auth/register", () => {
-  it("returns 201 with the created user and sets the session cookie", async () => {
-    mockDb.insert.mockReturnValue(
-      makeChain([{ id: "user-1", email: "student@example.com", role: "student" }]),
-    );
-    const res = await request(app)
-      .post("/api/auth/register")
-      .send({ email: "student@example.com", password: "supersecret", acceptTerms: true });
-
-    expect(res.status).toBe(201);
-    expect(res.body.user).toMatchObject({ id: "user-1", email: "student@example.com", role: "student" });
-    expect(res.headers["set-cookie"]?.[0]).toMatch(/nos_session=/);
-  });
-
-  it("returns 409 when the email already exists, without leaking password match", async () => {
-    mockDb.select.mockReturnValue(makeChain([{ id: "user-1", email: "student@example.com" }]));
-    const res = await request(app)
-      .post("/api/auth/register")
-      .send({ email: "student@example.com", password: "supersecret", acceptTerms: true });
-
-    expect(res.status).toBe(409);
-    expect(res.body.error).not.toMatch(/password/i);
-  });
-
-  it("returns 400 when password is shorter than 8 characters", async () => {
-    const res = await request(app)
-      .post("/api/auth/register")
-      .send({ email: "student@example.com", password: "short", acceptTerms: true });
-    expect(res.status).toBe(400);
-  });
-
-  it("returns 400 without hashing when the password exceeds 128 characters", async () => {
-    const hashSpy = vi.spyOn(argon2, "hash");
-    const res = await request(app)
-      .post("/api/auth/register")
-      .send({ email: "student@example.com", password: OVER_LONG_PASSWORD, acceptTerms: true });
-
-    expect(res.status).toBe(400);
-    // The whole point of the cap: argon2 is the expensive part, so an
-    // over-long password must never reach it.
-    expect(hashSpy).not.toHaveBeenCalled();
-    hashSpy.mockRestore();
-  });
-
-  it("accepts a password of exactly 128 characters (the bound is inclusive)", async () => {
-    mockDb.insert.mockReturnValue(
-      makeChain([{ id: "user-128", email: "bound@example.com", role: "student" }]),
-    );
-    const res = await request(app)
-      .post("/api/auth/register")
-      .send({ email: "bound@example.com", password: "a".repeat(128), acceptTerms: true });
-
-    expect(res.status).toBe(201);
-  });
-
-  it("stores the email trimmed and lowercased, and checks uniqueness the same way", async () => {
-    const selectChain = makeChain([]);
-    mockDb.select.mockReturnValue(selectChain);
-    const insertChain = makeChain([
-      { id: "user-9", email: "student@example.com", role: "student" },
-    ]);
-    mockDb.insert.mockReturnValue(insertChain);
-
-    const res = await request(app)
-      .post("/api/auth/register")
-      .send({ email: "  Student@Example.COM  ", password: "supersecret", acceptTerms: true });
-
-    expect(res.status).toBe(201);
-    // Uniqueness is checked against the normalized form...
-    expect(emailInWhereClause(selectChain)).toBe("student@example.com");
-    // ...and the normalized form is what lands in the row, so the next login
-    // with any casing resolves to this same account.
-    expect(insertChain.values).toHaveBeenCalledWith(
-      expect.objectContaining({ email: "student@example.com" }),
-    );
-  });
-
-  it("returns 409 for an email that differs only in case from an existing account", async () => {
-    mockDb.select.mockReturnValue(
-      makeChain([{ id: "user-1", email: "student@example.com" }]),
-    );
-    const res = await request(app)
-      .post("/api/auth/register")
-      .send({ email: "STUDENT@example.com", password: "supersecret", acceptTerms: true });
-
-    expect(res.status).toBe(409);
-  });
-});
-
 describe("session cookie flags by environment", () => {
   const ORIGINAL_ENV = process.env;
 
@@ -153,11 +64,12 @@ describe("session cookie flags by environment", () => {
 
   it("sets SameSite=Lax and no Secure flag outside production", async () => {
     process.env = { ...ORIGINAL_ENV, NODE_ENV: "development" };
-    mockDb.insert.mockReturnValue(
-      makeChain([{ id: "user-2", email: "dev@example.com", role: "student" }]),
+    const passwordHash = await argon2.hash("supersecret");
+    mockDb.select.mockReturnValue(
+      makeChain([{ id: "user-2", email: "dev@example.com", role: "student", passwordHash, termsVersion: CURRENT_TERMS_VERSION }]),
     );
     const res = await request(app)
-      .post("/api/auth/register")
+      .post("/api/auth/login")
       .send({ email: "dev@example.com", password: "supersecret", acceptTerms: true });
 
     const setCookie = res.headers["set-cookie"]?.[0] ?? "";
@@ -167,11 +79,12 @@ describe("session cookie flags by environment", () => {
 
   it("sets SameSite=None and Secure in production", async () => {
     process.env = { ...ORIGINAL_ENV, NODE_ENV: "production" };
-    mockDb.insert.mockReturnValue(
-      makeChain([{ id: "user-3", email: "prod@example.com", role: "student" }]),
+    const passwordHash = await argon2.hash("supersecret");
+    mockDb.select.mockReturnValue(
+      makeChain([{ id: "user-3", email: "prod@example.com", role: "student", passwordHash, termsVersion: CURRENT_TERMS_VERSION }]),
     );
     const res = await request(app)
-      .post("/api/auth/register")
+      .post("/api/auth/login")
       .send({ email: "prod@example.com", password: "supersecret", acceptTerms: true });
 
     const setCookie = res.headers["set-cookie"]?.[0] ?? "";
@@ -387,28 +300,6 @@ describe("requireAuth middleware", () => {
 
 describe("WQF-B3 — terms consent at register and log-in", () => {
   const hashOf = (pw: string) => argon2.hash(pw);
-
-  it("refuses to register without acceptTerms: true, before any lookup or insert", async () => {
-    for (const extra of [{}, { acceptTerms: false }]) {
-      const res = await request(app).post("/api/auth/register")
-        .send({ email: "student@example.com", password: "supersecret", ...extra });
-      expect(res.status).toBe(400);
-      expect(res.body).toEqual({ error: "Accept the Terms of Service and the Privacy Notice to create an account." });
-    }
-    expect(mockDb.select).not.toHaveBeenCalled();
-    expect(mockDb.insert).not.toHaveBeenCalled();
-  });
-
-  it("records the current terms version and a DB-side time on the new row", async () => {
-    const insertChain = makeChain([{ id: "user-1", email: "student@example.com", role: "student", termsVersion: CURRENT_TERMS_VERSION }]);
-    mockDb.insert.mockReturnValue(insertChain);
-    const res = await request(app).post("/api/auth/register")
-      .send({ email: "student@example.com", password: "supersecret", acceptTerms: true });
-    expect(res.status).toBe(201);
-    const values = insertChain.values.mock.calls[0]![0] as Record<string, unknown>;
-    expect(values.termsVersion).toBe(CURRENT_TERMS_VERSION);
-    expect(values.termsAcceptedAt).toBeDefined();
-  });
 
   it("403s terms_required with no cookie when the stored version is stale and acceptTerms is absent", async () => {
     mockDb.select.mockReturnValue(makeChain([{ id: "user-1", email: "student@example.com", role: "student", passwordHash: await hashOf("supersecret"), termsVersion: null }]));

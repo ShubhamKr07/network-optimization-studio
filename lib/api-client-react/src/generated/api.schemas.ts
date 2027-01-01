@@ -246,6 +246,54 @@ export interface RegisterRequest {
   password: string;
   /** Must be true (the student ticked the terms box); otherwise the server answers 400. The server records the current terms version and time on the new account. */
   acceptTerms?: boolean;
+  /** @maxLength 80 */
+  firstName?: string;
+  /** @maxLength 80 */
+  lastName?: string;
+  wantsInstructor?: boolean;
+  /**
+     * Required with wantsInstructor; must start with http:// or https://.
+     * @maxLength 2048
+     */
+  facultyUrl?: string;
+}
+
+export interface RegisterPending {
+  pending: true;
+}
+
+export interface ConfirmRegistrationRequest {
+  email: string;
+  /** @pattern ^\d{6}$ */
+  code: string;
+}
+
+export type RegistrationCodeErrorError = typeof RegistrationCodeErrorError[keyof typeof RegistrationCodeErrorError];
+
+
+export const RegistrationCodeErrorError = {
+  code_invalid: 'code_invalid',
+} as const;
+
+export interface RegistrationCodeError {
+  error: RegistrationCodeErrorError;
+}
+
+export type EmailUnavailableErrorError = typeof EmailUnavailableErrorError[keyof typeof EmailUnavailableErrorError];
+
+
+export const EmailUnavailableErrorError = {
+  email_unavailable: 'email_unavailable',
+} as const;
+
+export interface EmailUnavailableError {
+  error: EmailUnavailableErrorError;
+}
+
+export interface RateLimitedEnvelope {
+  error: string;
+  /** @minimum 1 */
+  retryAfterSec?: number;
 }
 
 export interface LoginRequest {

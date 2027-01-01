@@ -6,6 +6,7 @@
 // status spread. NOT an MP-1-gated authoritative run.
 //
 // Env: MEASURE_BASE_URL, BURST_N (default 50)
+import { registerAccount } from "./plantCode.mjs"; // register -> plant code -> confirm; needs a LOCAL DATABASE_URL and the API on EMAIL_DRY_RUN=1
 import { createHash } from "node:crypto";
 
 const BASE = process.env.MEASURE_BASE_URL || "https://nos-measure-api.onrender.com";
@@ -29,9 +30,6 @@ function cookieFrom(res) {
   return s.map((c) => c.split(";")[0]).join("; ");
 }
 
-async function registerAccount(post, email, pw) {
-  return post("/api/auth/register", { email, password: pw, acceptTerms: true });
-}
 async function session() {
   let r = await registerAccount(post, EMAIL, PW);
   if (r.ok) return cookieFrom(r);

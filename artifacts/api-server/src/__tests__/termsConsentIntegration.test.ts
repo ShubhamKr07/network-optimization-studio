@@ -8,6 +8,7 @@ import request from "supertest";
 import { eq, inArray, sql } from "drizzle-orm";
 import { db, usersTable } from "@workspace/db";
 import app from "../app.js";
+import { registerAccount } from "./fixtures/registerAccount.js";
 import { CURRENT_TERMS_VERSION } from "../lib/terms.js";
 import { resetLoginRateLimiterForTests } from "../routes/auth.js";
 import { hashResetToken, generateResetToken } from "../lib/resetTokens.js";
@@ -22,7 +23,7 @@ beforeEach(() => resetLoginRateLimiterForTests());
 
 async function registerFreshUser(): Promise<{ id: string; email: string; cookie: string }> {
   const email = `wqfb-terms-${Date.now()}-${Math.random().toString(36).slice(2)}@example.test`;
-  const res = await request(app).post("/api/auth/register").send({ email, password: PASSWORD, acceptTerms: true });
+  const res = await registerAccount({ email, password: PASSWORD, acceptTerms: true });
   expect(res.status).toBe(201);
   createdUserIds.push(res.body.user.id);
   return { id: res.body.user.id, email, cookie: (res.headers["set-cookie"] as unknown as string[])[0]!.split(";")[0]! };
