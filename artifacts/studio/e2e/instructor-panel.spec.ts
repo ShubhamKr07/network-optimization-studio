@@ -173,9 +173,7 @@ test("an admin edits a setting and resets it", async ({ browser }) => {
     const after = admin.page.getByTestId("setting-row-watbot.studentDailyLimit");
     await expect(after).not.toContainText("Set here", T);
     await expect(after.getByRole("button", { name: "Reset" })).toHaveCount(0, T);   // Reset renders only when source is db
-    // KNOWN PRODUCT DEFECT (IPD1.14 finding, see the changelog): SettingsTab.tsx Row keeps its typed draft after Reset, so the
-    // spinbutton still shows 33 beside the "Default" label. Add `await expect(after.getByRole("spinbutton")).not.toHaveValue("33", T);`
-    // here when that is fixed in a [IPD1.14-fix] commit.
+    await expect(after.getByRole("spinbutton")).not.toHaveValue("33", T);   // the draft re-syncs to the server default
   } finally {
     resetSetting("watbot.studentDailyLimit");                                  // the key is global on the shared nos_dev
   }

@@ -48,6 +48,16 @@ describe("SettingsTab", () => {
     await userEvent.click(within(screen.getByTestId("setting-row-emailCheck.universityDomains")).getByRole("button", { name: /save/i }));
     expect(mockPut).toHaveBeenLastCalledWith({ key: "emailCheck.universityDomains", data: { value: ["a.edu", "b.edu"] } }, expect.anything());
   });
+  it("re-syncs the field when the server value changes (after Reset)", () => {
+    const db = { ...items[1], value: 33 };
+    listState = { data: { items: [db] } };
+    const { rerender } = render(<SettingsTab />);
+    const spin = () => within(screen.getByTestId("setting-row-watbot.studentDailyLimit")).getByRole("spinbutton");
+    expect(spin()).toHaveValue(33);
+    listState = { data: { items: [{ ...db, value: 50, source: "default", updatedBy: null, updatedAt: null }] } };
+    rerender(<SettingsTab />);
+    expect(spin()).toHaveValue(50);
+  });
   it("shows a retry when the list fails to load", () => {
     listState = { isError: true };
     render(<SettingsTab />);

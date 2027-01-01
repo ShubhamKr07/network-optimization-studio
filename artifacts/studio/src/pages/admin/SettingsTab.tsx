@@ -55,7 +55,7 @@ export function SettingsTab() {
   return (
     <section aria-label="Settings" className="col-span-full">
       <p className="mb-3 text-[13px] text-muted-foreground">The email-code rules (10 minutes, 5 tries, 3 sends an hour) and the 2-student threshold floor are fixed in code.</p>
-      <ul className="grid gap-3">{q.data.items.map((s) => <Row key={s.key} s={s} />)}</ul>
+      <ul className="grid gap-3">{q.data.items.map((s) => <Row key={`${s.key}|${s.source}|${JSON.stringify(s.value)}`} s={s} />)}</ul>
     </section>
   );
 }
