@@ -4,6 +4,7 @@ import { useListCohorts, type Cohort } from "@workspace/api-client-react";
 import { NewCohortDialog } from "./NewCohortDialog";
 import { CohortSettingsDialog } from "./CohortSettingsDialog";
 import { PrepareForClass } from "./PrepareForClass";
+import { ActivityCard } from "./ActivityCard";
 import { StudentsTab } from "./StudentsTab";
 import { ModelsTab } from "./ModelsTab";
 
@@ -18,6 +19,7 @@ function ThisWeek({ cohort }: { cohort: Cohort }) {
   return (
     <section aria-label="This week" className="grid gap-3">
       <PrepareForClass cohort={cohort} />
+      <ActivityCard cohortId={cohort.id} />
       <p data-testid="text-joined-count" className="text-sm">{cohort.joinedCount} {cohort.joinedCount === 1 ? "student has" : "students have"} joined.</p>
     </section>
   );

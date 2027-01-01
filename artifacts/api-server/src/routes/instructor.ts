@@ -3,11 +3,12 @@ import { and, asc, desc, eq, sql } from "drizzle-orm";
 import { db, cohortsTable, cohortMembersTable } from "@workspace/db";
 import {
   CreateCohortBody, UpdateCohortBody, DeleteCohortBody, ListCohortsResponse, GetCohortResponse, UpdateCohortResponse,
-  SetCohortLinkBody, SetCohortLinkResponse, SetCohortModelsBody, SetCohortModelsResponse, ReplaceCohortLinkResponse, ListCohortMembersResponse, AddCohortInvitesBody, AddCohortInvitesResponse,
+  SetCohortLinkBody, SetCohortLinkResponse, SetCohortModelsBody, SetCohortModelsResponse, ReplaceCohortLinkResponse, ListCohortMembersResponse, AddCohortInvitesBody, AddCohortInvitesResponse, GetCohortActivityResponse,
 } from "@workspace/api-zod";
 import { KNOWN_MODEL_IDS } from "../registry/modelRegistry.js";
 import { requireInstructor } from "../middlewares/auth.js";
 import { logger } from "../lib/logger.js";
+import { cohortActivity } from "../services/cohortActivity.js";
 import { addInvites, memberStatus, sendInvite } from "../services/cohortJoin.js";
 import { DOMAIN, cohortJson, generateLinkCode, createCohortFor, deleteCohortTx, joinedCount, loadOwnedCohort, withTouch } from "../services/cohorts.js";
 
@@ -194,3 +195,9 @@ instructor.post("/cohorts/:id/members/:memberId/remove", async (req, res) => {
 });
 
 export default router;
+
+instructor.get("/cohorts/:id/activity", async (req, res) => {
+  const cohort = await loadOwnedCohort(req, res); if (!cohort) return;
+  try { res.json(GetCohortActivityResponse.parse(await cohortActivity(cohort.id, cohort.modelsOff))); }
+  catch { logger.error({ step: "cohort-activity" }, "cohort activity failed"); res.status(500).json({ error: "Could not load the activity." }); }
+});

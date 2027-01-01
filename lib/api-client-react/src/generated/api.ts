@@ -33,6 +33,7 @@ import type {
   AskWatBotRequest,
   AuthUserEnvelope,
   Cohort,
+  CohortActivity,
   CohortCreateRequest,
   CohortDeleteRequest,
   CohortInvitesRequest,
@@ -3884,6 +3885,83 @@ export const useSetCohortModels = <TError = ErrorType<ErrorEnvelope>,
       > => {
       return useMutation(getSetCohortModelsMutationOptions(options));
     }
+
+export const getGetCohortActivityUrl = (id: number,) => {
+
+
+
+
+  return `/api/instructor/cohorts/${id}/activity`
+}
+
+/**
+ * @summary Distinct students per lab over the last 7 days (counts only)
+ */
+export const getCohortActivity = async (id: number, options?: RequestInit): Promise<CohortActivity> => {
+
+  return customFetch<CohortActivity>(getGetCohortActivityUrl(id),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetCohortActivityQueryKey = (id: number,) => {
+    return [
+    `/api/instructor/cohorts/${id}/activity`
+    ] as const;
+    }
+
+
+export const getGetCohortActivityQueryOptions = <TData = Awaited<ReturnType<typeof getCohortActivity>>, TError = ErrorType<ErrorEnvelope>>(id: number, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getCohortActivity>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetCohortActivityQueryKey(id);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getCohortActivity>>> = ({ signal }) => getCohortActivity(id, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: !!(id), ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getCohortActivity>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type GetCohortActivityQueryResult = NonNullable<Awaited<ReturnType<typeof getCohortActivity>>>
+export type GetCohortActivityQueryError = ErrorType<ErrorEnvelope>
+
+
+/**
+ * @summary Distinct students per lab over the last 7 days (counts only)
+ */
+
+export function useGetCohortActivity<TData = Awaited<ReturnType<typeof getCohortActivity>>, TError = ErrorType<ErrorEnvelope>>(
+ id: number, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getCohortActivity>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getGetCohortActivityQueryOptions(id,options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+
+
+
+
+
 
 export const getReplaceCohortLinkUrl = (id: number,) => {
 

@@ -14,6 +14,7 @@ vi.mock("@workspace/api-client-react", () => ({
   useSetCohortLink: () => ({ mutate: vi.fn(), isPending: false }),
   useReplaceCohortLink: () => ({ mutate: vi.fn(), isPending: false }),
   useListCohortMembers: () => ({ refetch: vi.fn(), data: { items: [], counts: { joined: 0, invited: 0, not_sent: 0, link_ended: 0, left: 0 } } }),
+  useGetCohortActivity: () => ({ refetch: vi.fn(), data: { windowDays: 7, joined: 3, labs: [] } }),
   useAddCohortInvites: () => ({ mutate: vi.fn(), isPending: false }),
   useSendCohortInvite: () => ({ mutate: vi.fn(), isPending: false }),
   useCancelCohortMember: () => ({ mutate: vi.fn(), isPending: false }),

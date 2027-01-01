@@ -808,6 +808,26 @@ export interface CohortMemberCounts {
   left: number;
 }
 
+export interface CohortLabActivity {
+  modelId: string;
+  active: number;
+  solved: number;
+  stuck: number;
+}
+
+export type CohortActivityWindowDays = typeof CohortActivityWindowDays[keyof typeof CohortActivityWindowDays];
+
+
+export const CohortActivityWindowDays = {
+  NUMBER_7: 7,
+} as const;
+
+export interface CohortActivity {
+  windowDays: CohortActivityWindowDays;
+  joined: number;
+  labs: CohortLabActivity[];
+}
+
 export interface CohortMemberList {
   items: CohortMember[];
   counts: CohortMemberCounts;

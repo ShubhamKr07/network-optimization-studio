@@ -1884,6 +1884,29 @@ export const SetCohortModelsResponse = zod.object({
 
 
 /**
+ * @summary Distinct students per lab over the last 7 days (counts only)
+ */
+export const getCohortActivityPathIdMax = 2147483647;
+
+
+
+export const GetCohortActivityParams = zod.object({
+  "id": zod.coerce.number().min(1).max(getCohortActivityPathIdMax)
+})
+
+export const GetCohortActivityResponse = zod.object({
+  "windowDays": zod.literal(7),
+  "joined": zod.number(),
+  "labs": zod.array(zod.object({
+  "modelId": zod.string(),
+  "active": zod.number(),
+  "solved": zod.number(),
+  "stuck": zod.number()
+}))
+})
+
+
+/**
  * @summary Replace the class link; the old link stops working immediately
  */
 export const replaceCohortLinkPathIdMax = 2147483647;
