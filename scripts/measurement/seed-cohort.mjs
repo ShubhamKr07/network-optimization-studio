@@ -9,14 +9,14 @@
 // NEVER commits credentials.
 //
 // Env:
-//   MEASURE_BASE_URL  (default https://nos-measure-api.onrender.com)
+//   MEASURE_BASE_URL  (default http://localhost:3001; MUST be loopback -- sign-up plants a code in the local DB, a remote target cannot work)
 //   COHORT_USERS      (default 50)
 //   SCEN_PER_USER     (default 3)
 //   MEASURE_OUT       (default <repo>/.measurement)
 //   REGISTER_SPACING_MS (default 1500 — pace under the login/register rate limiter)
 //
 // Run: node scripts/measurement/seed-cohort.mjs
-import { registerAccount } from "./plantCode.mjs"; // register -> plant code -> confirm; needs a LOCAL DATABASE_URL and the API on EMAIL_DRY_RUN=1
+import { registerAccount, requireLoopbackBase } from "./plantCode.mjs"; // register -> plant code -> confirm; needs a LOCAL DATABASE_URL and the API on EMAIL_DRY_RUN=1
 import { readFileSync, writeFileSync, mkdirSync, chmodSync } from "node:fs";
 import { createHash } from "node:crypto";
 import path from "node:path";
@@ -24,7 +24,7 @@ import { fileURLToPath } from "node:url";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const REPO = path.resolve(__dirname, "..", "..");
-const BASE = process.env.MEASURE_BASE_URL || "https://nos-measure-api.onrender.com";
+const BASE = requireLoopbackBase(process.env.MEASURE_BASE_URL || "http://localhost:3001"); // loopback only: sign-up plants a code in the LOCAL database
 const N_USERS = Number(process.env.COHORT_USERS || 50);
 const SCEN_PER_USER = Number(process.env.SCEN_PER_USER || 3);
 const OUT_DIR = process.env.MEASURE_OUT || path.join(REPO, ".measurement");

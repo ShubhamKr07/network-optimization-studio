@@ -7,23 +7,20 @@ import { fileURLToPath } from "node:url";
 // ACCOUNT goes through a registerAccount helper so a contract change is a one-file edit. This guard walks the tree
 // (not a named file list) and names its exceptions in an asserted allow-list, each with a reason.
 const REPO = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..", "..");
-const ROOTS = ["artifacts/api-server/src", "artifacts/studio/e2e", "scripts"];
+const ROOTS = ["artifacts/api-server/src", "artifacts/studio/e2e", "scripts", "solvers", ".github"];
 const SKIP_NAMES = new Set(["node_modules", "dist", "generated", "report", ".auth"]);
-// Skipped by repo-relative path, never by bare name: the route handler itself, and the deploy smoke (IPD1.6 owns it).
-const SKIP_PATHS = new Set(["artifacts/api-server/src/routes", "scripts/src/deploy"]);
-const EXT = /\.(m?[jt]sx?|cjs|py|sh)$/;
+// Skipped by repo-relative path, never by bare name: the route handler itself.
+const SKIP_PATHS = new Set(["artifacts/api-server/src/routes"]);
+const EXT = /\.(m?[jt]sx?|cjs|py|sh|ya?ml)$/;
 
 const ALLOWED: Record<string, string> = {
   "artifacts/api-server/src/__tests__/fixtures/registerAccount.ts": "the vitest helper itself",
   "artifacts/studio/e2e/helpers/registerAccount.ts": "the Playwright helper itself",
-  "artifacts/api-server/src/__tests__/auth.test.ts": "the register contract is the subject",
   "artifacts/api-server/src/__tests__/authLookupLeak.test.ts": "register 500 paths are the subject",
-  "artifacts/api-server/src/__tests__/termsConsentIntegration.test.ts": "terms consent at register is the subject",
   "artifacts/api-server/src/__tests__/emailCodes.test.ts": "the sign-up code flow is the subject",
   "artifacts/api-server/src/__tests__/cohortJoin.test.ts": "sign-up carrying a class link code (register and confirm) is the subject",
   "artifacts/api-server/src/__tests__/cohortInvites.test.ts": "invite sign-up (POST /auth/register/invite) is the subject",
   "artifacts/api-server/src/__tests__/registerCallSites.test.ts": "this guard names the literal",
-  "artifacts/studio/e2e/terms-consent.spec.ts": "drives the sign-up UI",
 };
 // Standalone scripts keep their own `registerAccount` function (they cannot import a test fixture): the literal may
 // appear in them ONLY inside a function with that name.
@@ -59,14 +56,17 @@ describe("every register caller goes through a registerAccount helper", () => {
   });
 
   it("a standalone script names the path (register and confirm) only inside its registerAccount definition", () => {
-    const FN = /^\s*(?:export\s+)?(?:async\s+)?(?:function\s+\w+|def\s+\w+)/;
+    // A function start is `function`/`def`, or `const x = (async )?(...) =>`. The enclosing function is the nearest start
+    // that is LESS indented than the hit, so an inner helper arrow (`const post = (...) =>`) above the hit does not mask it.
+    const FN = /^\s*(?:export\s+)?(?:(?:async\s+)?(?:function\s+\w+|def\s+\w+)|(?:const|let)\s+\w+\s*=\s*(?:async\s+)?\()/;
+    const indent = (l: string) => l.length - l.trimStart().length;
     const bad = [...LOCAL_HELPER].filter((f) => {
       const lines = readFileSync(join(REPO, f), "utf8").split("\n");
       const hits = lines.map((l, i) => (LITERAL.test(l) ? i : -1)).filter((i) => i >= 0);
       if (hits.length === 0) return true;
       return hits.some((h) => {
         let k = h;
-        while (k >= 0 && !FN.test(lines[k]!)) k--;
+        while (k >= 0 && !(FN.test(lines[k]!) && indent(lines[k]!) < indent(lines[h]!))) k--;
         return k < 0 || !/registerAccount|register_account/.test(lines[k]!);
       });
     });
@@ -75,5 +75,10 @@ describe("every register caller goes through a registerAccount helper", () => {
 
   it("every allow-list entry still exists (a deleted file must leave the list)", () => {
     for (const f of [...Object.keys(ALLOWED), ...LOCAL_HELPER]) expect(files).toContain(f);
+  });
+
+  it("every allow-list entry still names the register path (an entry that no longer does is a stale exception)", () => {
+    const stale = Object.keys(ALLOWED).filter((f) => !LITERAL.test(readFileSync(join(REPO, f), "utf8")));
+    expect(stale).toEqual([]);
   });
 });

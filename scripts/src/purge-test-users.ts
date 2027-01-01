@@ -53,7 +53,14 @@ export const TEST_DOMAINS = ["test.com", "example.com", "example.test"];
  * `ipd-<name>-<stamp>@example.edu`. A pair matches ONLY its own prefix on its own domain: `diag-x@example.edu` and
  * `ipd-x@realschool.edu` are both left alone. Do not "simplify" this into TEST_LOCAL_PREFIXES x TEST_DOMAINS.
  */
-export const TEST_ADDRESS_PAIRS: ReadonlyArray<{ prefix: string; domain: string }> = [{ prefix: "ipd-", domain: "example.edu" }];
+export const TEST_ADDRESS_PAIRS: ReadonlyArray<{ prefix: string; domain: string }> = [
+  { prefix: "ipd-", domain: "example.edu" },
+  // e2e-adjacent harnesses that sign up through the real register flow (IPD1.7), each on its own domain:
+  { prefix: "journey_", domain: "example.test" },        // e2e_journey.py
+  { prefix: "rrt6-", domain: "test.com" },               // studio/e2e/support/road-qa-lib.mjs
+  { prefix: "watbot-eval-", domain: "test.com" },        // migrations/watbotTestSet.ts
+  { prefix: "m1-", domain: "measure.local" },            // scripts/measurement/*
+];
 
 /**
  * Addresses that must NEVER be deleted regardless of shape. `seed@local` is

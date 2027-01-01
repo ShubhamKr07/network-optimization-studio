@@ -166,6 +166,11 @@ jobs:
       - name: Create database schema
         run: pnpm --filter @workspace/db run push-force
 
+      # The e2e code-planting helpers shell out to `psql`. ubuntu runners ship it; the install is a fallback, and the
+      # `--version` makes a missing client fail here rather than as an obscure ENOENT mid-spec.
+      - name: Ensure psql client
+        run: command -v psql >/dev/null || (sudo apt-get update && sudo apt-get install -y postgresql-client); psql --version
+
       - name: Install Playwright browsers
         run: pnpm --filter studio exec playwright install --with-deps chromium
 
@@ -181,6 +186,12 @@ jobs:
         env:
           PORT: "3001"
           NODE_ENV: development
+          # Since IPD1.7 every register sends a sign-up email and only confirms after the emailed code; specs plant a
+          # known code straight into the service-container DB (`psql` + the job-level local DATABASE_URL). CI has no
+          # Resend key, so without EMAIL_DRY_RUN register answers 503, and the 10/min per-IP code limit would throttle
+          # the suite's many sign-ups from one runner IP.
+          EMAIL_DRY_RUN: "1"
+          CODE_IP_LIMIT_PER_MIN: "1000"
 
       - name: Start studio
         run: nohup pnpm --filter studio run dev > /tmp/studio.log 2>&1 &

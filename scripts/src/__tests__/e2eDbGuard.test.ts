@@ -1,5 +1,7 @@
 import { describe, it, expect, afterEach, vi } from "vitest";
 import { readFileSync, readdirSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
 import { psqlLocal } from "../../../artifacts/studio/e2e/helpers/psqlLocal";
 
 const HELPERS = new URL("../../../artifacts/studio/e2e/helpers/", import.meta.url);
@@ -45,5 +47,39 @@ describe("no e2e helper can bypass the guard", () => {
       expect(src, f).not.toMatch(/execFileSync\(\s*"psql"/);
     }
     expect(readFileSync(new URL("psqlLocal.ts", HELPERS), "utf8")).toMatch(/assertPurgeableDatabase\([^)]*\)[\s\S]*execFileSync/);   // the guard runs BEFORE the spawn
+  });
+});
+
+// Untyped plain-JS module: a computed specifier keeps tsc from demanding a declaration file.
+const PLANT = "../../measurement/plantCode.mjs";
+const plant = (): Promise<any> => import(/* @vite-ignore */ PLANT);
+describe("the standalone .mjs harnesses mirror the same guard (IPD1.15)", () => {
+  const BAD = [
+    "postgresql://u@localhost/db?host=db.example.test",
+    "postgresql://u@localhost/db?hostaddr=203.0.113.5",
+    "postgresql://u@localhost/db?service=prod",
+    "postgresql://u@localhost,db.example.test/db",
+    "postgresql://u:p@db.example.test:5432/nos",
+  ];
+  it.each(BAD)("measurement/plantCode.mjs refuses %s", async (url) => {
+    const { assertLocalDatabase } = await plant();
+    expect(() => assertLocalDatabase(url)).toThrow(/Refusing to plant a code/);
+  });
+  it("plantCode.mjs accepts a plain local URL (non-vacuous)", async () => {
+    const { assertLocalDatabase } = await plant();
+    expect(assertLocalDatabase("postgresql://u@localhost:5432/nos_dev")).toBeTruthy();
+  });
+  it("plantCode.mjs refuses a remote MEASURE_BASE_URL and accepts loopback", async () => {
+    const { requireLoopbackBase } = await plant();
+    expect(() => requireLoopbackBase("https://nos-measure-api.example.test")).toThrow(/loopback/);
+    expect(requireLoopbackBase("http://localhost:3001/")).toBe("http://localhost:3001");
+  });
+  it.each(BAD.slice(0, 3))("road-qa-lib.mjs refuses %s at import, before any network call", (url) => {
+    const lib = fileURLToPath(new URL("../../../artifacts/studio/e2e/support/road-qa-lib.mjs", import.meta.url));
+    let stderr = "";
+    try {
+      execFileSync("node", [lib], { env: { ...process.env, E2E_BASE_URL: "http://localhost:1", DATABASE_URL: url.replace("/db", "/nos_rrt6_qa") }, stdio: "pipe" });
+    } catch (e) { stderr = String((e as { stderr?: Buffer }).stderr); }
+    expect(stderr).toMatch(/query parameter/);
   });
 });

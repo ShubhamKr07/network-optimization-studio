@@ -130,6 +130,23 @@ describe("countTestUsers — both halves of the conjunction are load-bearing", (
   });
 });
 
+describe("IPD1.15 e2e-adjacent harness accounts are in the purge namespace (exact prefix + domain only)", () => {
+  afterEach(async () => { await db.delete(usersTable).where(like(usersTable.id, "pt-%")); });
+  it("collects journey_/rrt6-/watbot-eval-/m1- residue and leaves a real address or the wrong domain", async () => {
+    await insertUsers([
+      { id: "pt-aj", email: "journey_super_other_1@example.test" },
+      { id: "pt-ar", email: "rrt6-a-1-xyz@test.com" },
+      { id: "pt-aw", email: "watbot-eval-1@test.com" },
+      { id: "pt-am", email: "m1-u3@measure.local" },
+      { id: "pt-kd", email: "m1-u3@realschool.edu" },      // prefix on a non-test domain
+      { id: "pt-kp", email: "person@measure.local" },      // domain without the prefix
+    ]);
+    const ids = (await countTestUsers()).userIds;
+    for (const k of ["pt-aj", "pt-ar", "pt-aw", "pt-am"]) expect(ids, k).toContain(k);
+    for (const k of ["pt-kd", "pt-kp"]) expect(ids, k).not.toContain(k);
+  });
+});
+
 describe("IPD1.14 e2e actors: every one, and every cohort they own, is collected (and nothing broader)", () => {
   const SPEC = new URL("../../../artifacts/studio/e2e/instructor-panel.spec.ts", import.meta.url);
   const ACTORS = ["ipd-admin", "ipd-signup", "ipd-instr", "ipd-teach", "ipd-s1", "ipd-s2", "ipd-set", "ipd-exp", "ipd-nf", "ipd-nf2"];

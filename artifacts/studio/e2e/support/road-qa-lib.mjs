@@ -13,6 +13,7 @@ import { createHmac } from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { assertLocalDatabase, pgSafeEnv } from "../../../../scripts/measurement/plantCode.mjs";
 import { fileURLToPath } from "node:url";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -29,15 +30,14 @@ function scratchUrl() {
   const url = process.env.DATABASE_URL;
   let u;
   try { u = new URL(url ?? ""); } catch { throw new Error("DATABASE_URL must be set to the local scratch DB"); }
-  if (!["localhost", "127.0.0.1"].includes(u.hostname) || !/nos_rrt6_qa/.test(u.pathname)) {
-    throw new Error("DATABASE_URL must be a LOCAL scratch DB (host localhost/127.0.0.1, database name containing nos_rrt6_qa)");
-  }
+  assertLocalDatabase(url);   // shared with the measurement scripts: loopback host, no host/hostaddr/service param, no multi-host
+  if (!/nos_rrt6_qa/.test(u.pathname)) throw new Error("DATABASE_URL must be a scratch DB whose name contains nos_rrt6_qa");
   return url;
 }
 scratchUrl();   // fail at import, before any scenario is created
 // Every psql call in the harness goes through here so the scratch-DB guard cannot be bypassed.
 export function psqlRaw(input, { args = [], maxBuffer, timeout = 60_000 } = {}) {
-  return execFileSync("psql", [scratchUrl(), "-X", "-q", "-v", "ON_ERROR_STOP=1", ...args], { input, encoding: "utf8", timeout, ...(maxBuffer ? { maxBuffer } : {}) });
+  return execFileSync("psql", [scratchUrl(), "-X", "-q", "-v", "ON_ERROR_STOP=1", ...args], { input, encoding: "utf8", timeout, env: pgSafeEnv(), ...(maxBuffer ? { maxBuffer } : {}) });
 }
 export function psql(sql, vars = {}) {
   const args = ["-At"];

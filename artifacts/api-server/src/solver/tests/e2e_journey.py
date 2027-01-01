@@ -13,6 +13,9 @@ STANDALONE SCRIPT, not pytest-discovered (no `test_*.py` name) —
     python3 e2e_journey.py http://localhost:3001         # explicit base URL
     python3 e2e_journey.py <BASE_URL> [section]          # section: auth|dataset|pmedian|transport|delivery|brazil|super
 
+A non-loopback BASE_URL is refused unless --allow-remote is given, and even then the sign-up (which plants a code in
+the LOCAL database) refuses a remote target, so --allow-remote only serves sections that need no account.
+
 Sign-up needs a code (IPD1.7): the script registers, plants a KNOWN code in the LOCAL database, then confirms. Run it
 with DATABASE_URL set to the API's local database and the API started with EMAIL_DRY_RUN=1 (no Resend key locally).
 
@@ -56,6 +59,8 @@ from typing import Any
 # documented local-dev api-server address (CLAUDE.md: `PORT=3001 pnpm
 # --filter api-server run dev`); override via argv for a real target.
 DEFAULT_URL = "http://localhost:3001"
+ALLOW_REMOTE = "--allow-remote" in sys.argv
+sys.argv = [a for a in sys.argv if a != "--allow-remote"]
 BASE_URL    = (sys.argv[1].rstrip("/") if len(sys.argv) > 1 and sys.argv[1].startswith("http") else DEFAULT_URL)
 SECTION     = (sys.argv[2].lower() if len(sys.argv) > 2 else
                (sys.argv[1].lower() if len(sys.argv) > 1 and not sys.argv[1].startswith("http") else "all"))
@@ -136,17 +141,39 @@ def PATCH(path: str, body: dict | None = None, **kw): return _request("PATCH", p
 def DELETE(path: str, **kw): return _request("DELETE", path, **kw)
 
 
+def _is_loopback(url: str) -> bool:
+    from urllib.parse import urlparse
+    return urlparse(url).hostname in ("localhost", "127.0.0.1", "::1")
+
+
+def _assert_local_db(url: str) -> None:
+    """Mirrors scripts/src/lib/assertLocalDatabase.ts (assertPurgeableDatabase, no PURGE_ALLOW_HOST); keep in step."""
+    from urllib.parse import urlparse, parse_qs
+    try:
+        u = urlparse(url)
+        host, query = u.hostname, parse_qs(u.query, keep_blank_values=True)
+    except ValueError:
+        sys.exit("Refusing to plant a code: DATABASE_URL is not a parseable URL.")
+    for key in ("host", "hostaddr", "service"):
+        if key in query:
+            sys.exit(f'Refusing to plant a code: DATABASE_URL carries a "{key}" query parameter, which libpq honours over the URL host.')
+    if "," in u.netloc:
+        sys.exit("Refusing to plant a code: DATABASE_URL lists several hosts.")
+    if host not in ("localhost", "127.0.0.1", "::1"):
+        sys.exit("e2e_journey plants a sign-up code in the database: DATABASE_URL must be a LOCAL database")
+
+
 def _plant_signup_code(email: str, code: str = "123456") -> None:
     """Plant a KNOWN code on the pending sign-up row (IPD1.7). LOCAL database only: needs DATABASE_URL, and the API
     must run with EMAIL_DRY_RUN=1 (no Resend key locally; register answers 503 when the send fails)."""
     import hashlib, hmac, subprocess
-    from urllib.parse import urlparse
     url = os.environ.get("DATABASE_URL", "")
-    if urlparse(url).hostname not in ("localhost", "127.0.0.1", "::1"):
-        sys.exit("e2e_journey plants a sign-up code in the database: DATABASE_URL must be a LOCAL database")
+    _assert_local_db(url)
+    # libpq also reads PGHOST/PGHOSTADDR/PGSERVICE*, which could redirect a connection the URL check approved.
+    env = {k: v for k, v in os.environ.items() if not k.startswith(("PGHOST", "PGSERVICE"))}
     def psql(sql: str, **v: str) -> str:
         args = ["psql", url, "-X", "-q", "-At", "-v", "ON_ERROR_STOP=1"] + [a for k, x in v.items() for a in ("-v", f"{k}={x}")]
-        return subprocess.run(args, input=sql, text=True, capture_output=True, check=True, timeout=15).stdout.strip().split("\n")[0]
+        return subprocess.run(args, input=sql, text=True, capture_output=True, check=True, timeout=15, env=env).stdout.strip().split("\n")[0]
     row_id = psql("SELECT id FROM email_codes WHERE email = :'email' AND purpose = 'signup';\n", email=email)
     secret = os.environ.get("SESSION_SECRET") or "arcadia-dev-secret"
     digest = hmac.new(secret.encode(), f"{row_id}:{code}".encode(), hashlib.sha256).hexdigest()
@@ -156,6 +183,10 @@ def _plant_signup_code(email: str, code: str = "123456") -> None:
 def register_account(email: str, password: str):
     """Register (202), plant a known code, confirm. Returns the confirm response (201 + session), or the register
     response unchanged when it did not answer 202 (400, 409, ...)."""
+    # Guards BEFORE the POST: a refused target must not create an account it cannot confirm.
+    if not _is_loopback(BASE_URL):
+        sys.exit(f"Refusing to sign up against {BASE_URL}: sign-up plants a code in the LOCAL database, so the API must be loopback.")
+    _assert_local_db(os.environ.get("DATABASE_URL", ""))
     status, body = POST("/auth/register", {"email": email, "password": password, "acceptTerms": True})
     if status != 202:
         return status, body
@@ -854,6 +885,8 @@ JOURNEYS: dict[str, Any] = {
 
 
 def main() -> None:
+    if not _is_loopback(BASE_URL) and not ALLOW_REMOTE:
+        sys.exit(f"Refusing non-loopback BASE_URL {BASE_URL}: this suite creates accounts and scenarios. Pass --allow-remote to override (sign-up will still refuse).")
     print(f"\n  Base URL : {BASE_URL}")
     print(f"  Test user: {TEST_EMAIL}")
     print(f"  Section  : {SECTION}")

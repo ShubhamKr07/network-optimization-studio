@@ -37,10 +37,15 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 async function registerAccount(baseUrl: string, email: string, password: string): Promise<Response> {
   const post = (p: string, body: unknown, cookie?: string) =>
     fetch(`${baseUrl}${p}`, { method: "POST", headers: { "Content-Type": "application/json", ...(cookie ? { Cookie: cookie } : {}) }, body: JSON.stringify(body) });
+  // Guard BEFORE the POST (a refused target must not create an account). Mirrors scripts/src/lib/assertLocalDatabase.ts.
+  const dbUrl = process.env.DATABASE_URL ?? "";
+  let dbu: URL | undefined;
+  try { dbu = new URL(dbUrl); } catch { /* refused below */ }
+  if (!dbu || ["host", "hostaddr", "service"].some((k) => dbu.searchParams.has(k)) || dbUrl.split("?")[0]!.includes(",") || !["localhost", "127.0.0.1", "::1", "[::1]"].includes(dbu.hostname)) {
+    throw new Error("watbotTestSet plants a sign-up code: DATABASE_URL must be a LOCAL database (loopback host, no host/hostaddr/service query parameter)");
+  }
   const reg = await post("/api/auth/register", { email, password, acceptTerms: true });
   if (reg.status !== 202) return reg;
-  const host = new URL(process.env.DATABASE_URL ?? "postgres://invalid").hostname;
-  if (!["localhost", "127.0.0.1", "::1", "[::1]"].includes(host)) throw new Error("watbotTestSet plants a sign-up code: DATABASE_URL must be a LOCAL database");
   const { rows } = await pool.query("SELECT id FROM email_codes WHERE email = $1 AND purpose = 'signup'", [email]);
   await pool.query("UPDATE email_codes SET code_hash = $1 WHERE id = $2", [hashCode(rows[0].id, "123456"), rows[0].id]);
   const nos = reg.headers.getSetCookie().map((c) => c.split(";")[0]!).find((c) => c.startsWith("nos_code="));

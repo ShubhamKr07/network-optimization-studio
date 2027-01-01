@@ -22,8 +22,8 @@
 // absence is guaranteed) — no need to replicate the server's internal hash.
 // Requires MEASURE_DB_URL (external) for the result_cache asserts.
 //
-// Env: MEASURE_BASE_URL, MEASURE_DB_URL, COHORT_SECRET, BURST_COPIES (default 50)
-import { registerAccount } from "./plantCode.mjs"; // register -> plant code -> confirm; needs a LOCAL DATABASE_URL and the API on EMAIL_DRY_RUN=1
+// Env: MEASURE_BASE_URL (loopback only), MEASURE_DB_URL, COHORT_SECRET, BURST_COPIES (default 50)
+import { registerAccount, requireLoopbackBase } from "./plantCode.mjs"; // register -> plant code -> confirm; needs a LOCAL DATABASE_URL and the API on EMAIL_DRY_RUN=1
 import { writeFileSync, mkdirSync } from "node:fs";
 import { createHash } from "node:crypto";
 import path from "node:path";
@@ -35,7 +35,7 @@ const REPO = path.resolve(__dirname, "..", "..");
 // result_cache truncate (pre) + row-count verify (post) are done by the psql
 // wrapper around this script (this worktree has no node_modules/pg). This script
 // does the API work (warm hits, build pools) + emits the population manifest.
-const BASE = process.env.MEASURE_BASE_URL || "https://nos-measure-api.onrender.com";
+const BASE = requireLoopbackBase(process.env.MEASURE_BASE_URL || "http://localhost:3001"); // loopback only: sign-up plants a code in the LOCAL database
 const COHORT_SECRET = process.env.COHORT_SECRET || "nos-measurement-cohort-v1";
 const BURST_COPIES = Number(process.env.BURST_COPIES || 50);
 const EMAIL = "m1-cacheprep@measure.local";

@@ -35,9 +35,9 @@ async function actor(browser: Browser, role: "student" | "instructor" | "admin",
 
 async function createCohort(page: Page, name: string): Promise<string> {
   await page.goto("/instructor");
-  await page.getByTestId("button-new-cohort").click();
-  await page.getByTestId("input-cohort-name").fill(name);
-  await page.getByTestId("button-create-cohort").click();
+  await page.getByTestId("button-new-cohort").click(T);
+  await page.getByTestId("input-cohort-name").fill(name, T);
+  await page.getByTestId("button-create-cohort").click(T);
   await expect(page.getByTestId("cohort-title")).toHaveText(name, T);
   return page.getByTestId("input-class-link").inputValue();
 }
@@ -137,15 +137,15 @@ test("join by link, an invite accepted by a student, and a lab turned off shows 
   const cohortId = cohortIdByName(name);
   plantInviteToken(cohortId, s2.email, "e2e-invite-token-" + "x".repeat(26));
   await s2.page.goto("/invite#token=e2e-invite-token-" + "x".repeat(26));
-  await s2.page.getByTestId("button-accept-invite").click();
+  await s2.page.getByTestId("button-accept-invite").click(T);
   await expect(s2.page.getByTestId("landing-stats-line")).toBeVisible(T);
   await instr.page.reload();
-  await instr.page.getByRole("tab", { name: "Students" }).click();
+  await instr.page.getByRole("tab", { name: "Students" }).click(T);
   await expect(instr.page.locator('[data-testid^="member-status-"]', { hasText: /joined/i })).toHaveCount(2, T);
 
   // lab off
-  await instr.page.getByRole("tab", { name: "Models" }).click();
-  await instr.page.getByTestId("lab-switch-p-median-us").click();
+  await instr.page.getByRole("tab", { name: "Models" }).click(T);
+  await instr.page.getByTestId("lab-switch-p-median-us").click(T);
   await expect(instr.page.getByTestId("lab-switch-p-median-us")).toHaveAttribute("aria-checked", "false", T);
   await s1.page.goto("/");
   await expect(s1.page.getByTestId("landing-card-locked-p-median-us")).toBeVisible(T);
@@ -162,14 +162,15 @@ test("an admin edits a setting and resets it", async ({ browser }) => {
     await admin.page.goto("/admin");
     await admin.page.getByRole("tab", { name: "Settings" }).click();
     const row = admin.page.getByTestId("setting-row-watbot.studentDailyLimit");
+    await expect(row.getByRole("spinbutton")).toBeVisible(T);                  // the row has rendered: a count of 0 before this proves nothing
     await expect(row.getByRole("button", { name: "Reset" })).toHaveCount(0);   // nothing stored yet
-    await row.getByRole("spinbutton").fill("33");
-    await row.getByRole("button", { name: "Save" }).click();
+    await row.getByRole("spinbutton").fill("33", T);
+    await row.getByRole("button", { name: "Save" }).click(T);
     await expect(row).toContainText("Set here", T);
     await admin.page.reload();
     await admin.page.getByRole("tab", { name: "Settings" }).click();
     await expect(admin.page.getByTestId("setting-row-watbot.studentDailyLimit").getByRole("spinbutton")).toHaveValue("33", T);
-    await admin.page.getByTestId("setting-row-watbot.studentDailyLimit").getByRole("button", { name: "Reset" }).click();
+    await admin.page.getByTestId("setting-row-watbot.studentDailyLimit").getByRole("button", { name: "Reset" }).click(T);
     const after = admin.page.getByTestId("setting-row-watbot.studentDailyLimit");
     await expect(after).not.toContainText("Set here", T);
     await expect(after.getByRole("button", { name: "Reset" })).toHaveCount(0, T);   // Reset renders only when source is db
@@ -188,7 +189,7 @@ test("the expiry banner appears after a warning and Keep clears it", async ({ br
   await instr.page.goto(`/instructor?cohort=${id}`);
   await expect(instr.page.getByTestId("expiry-banner")).toContainText("will be deleted on", T);
   await expect(instr.page.getByTestId("expiry-banner")).toContainText("no activity for 90 days");
-  await instr.page.getByTestId("button-keep-cohort").click();
+  await instr.page.getByTestId("button-keep-cohort").click(T);
   await expect(instr.page.getByTestId("expiry-banner")).toHaveCount(0, T);
   expect(warnedAt(id)).toBe("null");                                       // the row exists and the column is NULL
 });
