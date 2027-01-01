@@ -83,7 +83,13 @@ describe("live catalog and constraints (the pushed database, not the declaration
     await expect(ins("ok", { topic_min_share: 0 })).rejects.toMatchObject({ code: "23514" });
     const { rows } = await ins("Class A");
     const cohortId = rows[0].id as number;
-    await expect(pool.query("delete from users where id = $1", [u])).rejects.toMatchObject({ code: "23001" }); // RESTRICT (restrict_violation; NO ACTION would be 23503)
+    // The FK is ON DELETE RESTRICT (pinned via the catalog below). The SQLSTATE differs by server version: PostgreSQL 18 reports
+    // 23001 (restrict_violation), PostgreSQL 16 (CI) reports 23503 (foreign_key_violation). Either proves the delete was blocked.
+    const fk = await pool.query(
+      "select confdeltype from pg_constraint where conrelid = 'cohorts'::regclass and confrelid = 'users'::regclass and contype = 'f'");
+    expect(fk.rows.map((r) => r.confdeltype)).toEqual(["r"]);
+    await expect(pool.query("delete from users where id = $1", [u])).rejects.toSatisfy((e: { code?: string }) => ["23001", "23503"].includes(e.code ?? ""));
+    expect((await pool.query("select 1 from users where id = $1", [u])).rowCount).toBe(1);
     await pool.query("insert into cohort_members (cohort_id, user_id, email, joined_at) values ($1, $2, 'ipd12-m@example.test', now())", [cohortId, u]);
     await pool.query("delete from cohorts where id = $1", [cohortId]);
     const left = await pool.query("select count(*)::int c from cohort_members where cohort_id = $1", [cohortId]);

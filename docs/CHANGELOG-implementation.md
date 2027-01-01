@@ -6930,3 +6930,7 @@ Lead-orchestrated on the merged local `main`; three Opus reviewers (API security
 
 - **Re-merged state `ab9268a3` (fixes tooling/api/studio):** `pnpm gate` GREEN on the first run (typecheck; api-server 174 files / 3139 passed / 6 skipped; studio 278 files / 3994; pytest 369); `routes.test.ts` alone exit 0, 314/314, no unhandled errors; `e2e_accuracy.py` 99/99 unmodified; journey auth 18, dataset 42, pmedian 73, transport 42, delivery 42, brazil 54; `e2e_journey.py` refuses a non-loopback URL; e2e:gate 361 passed / 1 failed / 2 flaky, all three 6/6 alone twice (flake registry). Local `CK_instructor_requests_url` is `~*`.
 - **Re-review (Opus) of the fix range `4bf9dadd..ab9268a3`:** every High and Medium and 8 Lows confirmed fixed in code; one Medium regression (scenario delete took the scenario lock before the job rows, opposite to solve publication, so a delete racing a publish could deadlock) and two Lows (join role read outside the join transaction; `/invite/accept` 403 description) — fixed in `[IPD1.15-fix-locks]`, lead-reviewed.
+
+### IPD1.15-fix-ci (2027-01-01)
+
+- **Correction to the IPD1.2 entry:** its claim that `ON DELETE RESTRICT` raises `23001` (and that `23503` is NO ACTION) holds only on PostgreSQL 18; on PostgreSQL 16 (the CI service) RESTRICT raises `23503`, so the cohorts schema test failed only in CI. The test now accepts either code, asserts the cohorts-to-users FK is `confdeltype = 'r'` in the catalog, and asserts the user row survives the blocked delete.
