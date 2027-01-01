@@ -6934,3 +6934,8 @@ Lead-orchestrated on the merged local `main`; three Opus reviewers (API security
 ### IPD1.15-fix-ci (2027-01-01)
 
 - **Correction to the IPD1.2 entry:** its claim that `ON DELETE RESTRICT` raises `23001` (and that `23503` is NO ACTION) holds only on PostgreSQL 18; on PostgreSQL 16 (the CI service) RESTRICT raises `23503`, so the cohorts schema test failed only in CI. The test now accepts either code, asserts the cohorts-to-users FK is `confdeltype = 'r'` in the catalog, and asserts the user row survives the blocked delete.
+
+### IPD1.16 privacy notice
+
+- The owner asked for short, placeholder-free interim copy on 2027-01-01, to be refined later. `COHORT_PRIVACY_NOTICE` now says the instructor sees the student's email on the class roster plus weekly counts (active, solved, stuck), that a count in a small class can point to one person, and that the instructor cannot read WatBot messages or open scenarios. The `PLACEHOLDER-COPY` comment is gone.
+- Claims checked against code: the roster (`StudentsTab`, `GET /cohorts/:id/members`, `CohortMember`) carries email, status and invite/join/leave dates only, no name; the activity view (`cohortActivity.ts`, `ActivityCard`) is distinct-student counts over 7 days with no ids; no instructor route returns WatBot message text or scenario contents. The owner's draft said "name and email"; the roster has no name, so the copy says "email".

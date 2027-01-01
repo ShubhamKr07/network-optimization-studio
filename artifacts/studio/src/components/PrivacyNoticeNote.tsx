@@ -1,8 +1,7 @@
 import { NewTabMark } from "@/components/auth/CoverShell";
 
-// PLACEHOLDER-COPY: owner supplies the final text before the PR merge (IPD1.16 Step 10)
 export const COHORT_PRIVACY_NOTICE =
-  "Your instructor sees counts of how many students in the class were active, solved a lab or got stuck. Groups as small as 2 can be identifiable. Your instructor cannot see your name next to any of it, and cannot read your messages.";
+  "Your instructor sees your email on the class roster, and weekly counts of how many students were active, solved a lab or got stuck. Counts never show names, but in a small class a count can point to one person. Your instructor cannot read your WatBot messages or open your scenarios.";
 
 // Plain <a target="_blank">, the same new-tab pattern as TermsConsent: a half-filled form survives the click.
 const privacyHref = `${import.meta.env.BASE_URL.replace(/\/$/, "")}/privacy`;
