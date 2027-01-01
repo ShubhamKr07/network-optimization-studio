@@ -107,7 +107,8 @@ router.get("/solve-history", async (req, res) => {
     });
     return {
       id: r.id,
-      scenarioId: r.scenarioId,
+      // IPD1.3 -- nullable column, but the INNER JOIN above drops every orphan, so this is never null here.
+      scenarioId: r.scenarioId as number,
       scenarioName: r.scenarioName,
       modelId: r.modelId,
       status: r.status,

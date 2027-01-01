@@ -24,14 +24,16 @@ export const solveJobsClaimGenerationSeq = pgSequence("solve_jobs_claim_generati
 //   - Class 1 (unknowable history): failure_*, error_*, requested_*,
 //     model_id, input_snapshot, claim_generation/claimed_at/
 //     owner_heartbeat_at, enqueued_solve_input_revision,
-//     recovery_contract_identity. Added NULLABLE; historical (pre-A1) rows
+//     recovery_contract_identity, changed_inputs (IPD1.3). Added NULLABLE; historical (pre-A1) rows
 //     stay null FOREVER — never backfilled, never fabricated. A null here
 //     truthfully means "this job predates the field."
 //   - Class 2 lives on `scenarios` (solve_input_revision), not here — see
 //     that schema file's own header for the three-step NOT NULL protocol.
 export const solveJobsTable = pgTable("solve_jobs", {
   id: serial("id").primaryKey(),
-  scenarioId: integer("scenario_id").notNull().references(() => scenariosTable.id),
+  // IPD1.3 -- nullable, ON DELETE SET NULL: a deleted scenario's solves keep their metadata (student, lab, status,
+  // times, changed input names) so Instructor Activity still counts them. Readers that need a scenario INNER JOIN it.
+  scenarioId: integer("scenario_id").references(() => scenariosTable.id, { onDelete: "set null" }),
   userId: varchar("user_id").notNull().references(() => usersTable.id),
   status: varchar("status").notNull().default("queued"),
   inputsHash: varchar("inputs_hash").notNull(),
@@ -124,6 +126,9 @@ export const solveJobsTable = pgTable("solve_jobs", {
   // ---------------------------------------------------------------------
   enqueuedSolveInputRevision: integer("enqueued_solve_input_revision"),
   recoveryContractIdentity: text("recovery_contract_identity"),
+  // IPD1.3 -- top-level input keys that differ from the model's default scenario inputs at enqueue (spec §2.1). NULL on
+  // rows from before this change, and for a model with no server-side defaults (super-model).
+  changedInputs: text("changed_inputs").array(),
 }, (table) => [
   index("IDX_solve_jobs_user_id").on(table.userId),
   // A2's recurring dispatcher scan claims oldest-first — ordered so a bare

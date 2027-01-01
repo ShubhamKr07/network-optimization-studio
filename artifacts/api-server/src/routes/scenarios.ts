@@ -1,5 +1,5 @@
 import express, { Router, type Request, type Response, type NextFunction } from "express";
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 import { db, scenariosTable, solveJobsTable } from "@workspace/db";
 import { posthog } from "../lib/posthog.js";
 import { enqueueScenarioSolve, getQueueDepth, QUEUE_DEPTH_LIMIT, derivePublicFailure } from "../solver/jobRunner.js";
@@ -401,21 +401,14 @@ router.delete("/scenarios/:scenarioId", async (req, res) => {
       .where(and(eq(scenariosTable.id, id), eq(scenariosTable.userId, req.userId!)));
     if (locked && isModelLocked(locked.modelId)) { respondLocked(res); return; }
   }
-  // A solved scenario owns solve_jobs rows whose scenario_id FK points at it
-  // (no ON DELETE CASCADE). Deleting the scenario first trips that FK
-  // constraint and surfaces as a 500 to the caller. Fix: delete the child
-  // solve_jobs rows FIRST — scoped by both scenarioId AND userId so a row
-  // owned by a different user is never touched — then delete the scenario,
-  // all inside one transaction so a mid-way failure leaves no orphans.
-  //
-  // .returning() yields the deleted scenario row (or none). The
-  // userId-scoped WHERE on the scenario delete means a row owned by a
-  // different user — or a nonexistent id — both return nothing, and both
-  // must 404 (never 204 or 403, to avoid ID enumeration side-channels —
-  // same ownership-filtering rule GET/PATCH use).
+  // IPD1.3 -- a deleted scenario's solves keep their metadata only (spec §4.5): this user's queued and running jobs are
+  // deleted (nothing may execute for a scenario that no longer exists), every other job loses its input snapshot,
+  // result and summary, and the scenario delete then sets scenario_id NULL through the FK. One transaction; every
+  // statement is scoped by userId, so another user's row is never touched and a non-owner still gets the 404 below.
   const [row] = await db.transaction(async (tx) => {
-    await tx.delete(solveJobsTable)
-      .where(and(eq(solveJobsTable.scenarioId, id), eq(solveJobsTable.userId, req.userId!)));
+    const mine = and(eq(solveJobsTable.scenarioId, id), eq(solveJobsTable.userId, req.userId!));
+    await tx.delete(solveJobsTable).where(and(mine, inArray(solveJobsTable.status, ["queued", "running"])));
+    await tx.update(solveJobsTable).set({ inputSnapshot: null, result: null, resultSummary: null }).where(mine);
     return tx.delete(scenariosTable)
       .where(and(eq(scenariosTable.id, id), eq(scenariosTable.userId, req.userId!)))
       .returning();

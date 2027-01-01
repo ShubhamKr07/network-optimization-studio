@@ -24,6 +24,7 @@ import { runNetworkEditsPrecheckForModel } from "../services/precheck.js";
 import type { PrecheckResult } from "../services/precheck.js";
 import { enqueueRoadRoutes, hasDrawablePlan } from "../services/roadRouteQueue.js";
 import { computeRecoveryContractIdentity } from "./recoveryContractIdentity.js";
+import { computeChangedInputs } from "../services/changedInputs.js";
 import { computeSolverContractIdentity } from "./solverContractIdentity.js";
 import { isV2WriteEnabled } from "../config/featureFlags.js";
 import {
@@ -325,6 +326,8 @@ export interface BuildSolveJobValuesParams {
   input: ResolvedSolveInput;
   /** Class 1 (nullable) — null for a caller with no locked-scenario context. */
   enqueuedSolveInputRevision: number | null;
+  /** IPD1.3 -- see services/changedInputs.ts; null = unknown. */
+  changedInputs?: string[] | null;
 }
 
 // A1 — the single place a `solve_jobs` insert row is shaped, shared by both
@@ -345,6 +348,7 @@ export function buildSolveJobValues(params: BuildSolveJobValuesParams): InsertSo
     requestedTimeLimitSec: params.input.inputs.timeLimitSec,
     requestedTimeLimitSource: "request",
     recoveryContractIdentity: RECOVERY_CONTRACT_IDENTITY,
+    changedInputs: params.changedInputs ?? null,
   };
 }
 
@@ -471,6 +475,8 @@ export async function enqueueScenarioSolve(scenarioId: number, userId: string): 
       userId,
       input,
       enqueuedSolveInputRevision: scenario.solveInputRevision,
+      // raw saved inputs, not the Zod-filled validation.data, so filled defaults never read as edits
+      changedInputs: computeChangedInputs(scenario.modelId, scenario.inputs as Record<string, unknown>),
     });
     const [job] = await tx.insert(solveJobsTable).values(values).returning();
 
@@ -1648,6 +1654,17 @@ async function claimAndRun(jobId: number, hint: PendingJobHint | null): Promise<
     userId = hint.userId;
     input = hint.input;
   } else {
+    if (claimedRow.scenarioId == null) {
+      // IPD1.3 -- cannot happen in practice (active jobs are deleted with their scenario), but the type is nullable now.
+      // 'dispatch' is an existing failure stage: adding one would edit solverProcessMessage.ts, which is hashed into
+      // RECOVERY_CONTRACT_IDENTITY and would fail every job queued across the deploy.
+      await markFailed(jobId, generation, "Scenario no longer exists", {
+        failureReason: "internal_error",
+        failureStage: "dispatch",
+        errorCode: "SOLVE_FAILED",
+      });
+      return;
+    }
     scenarioId = claimedRow.scenarioId;
     userId = claimedRow.userId;
     const reconstructed = reconstructInputFromSnapshot(claimedRow);
@@ -1717,6 +1734,9 @@ async function claimAndRun(jobId: number, hint: PendingJobHint | null): Promise<
 
   await runJob(jobId, scenarioId, userId, input, generation, enqueuedSolveInputRevision);
 }
+
+/** TEST-ONLY seam, like setAfterScenarioLockForTests. */
+export const claimAndRunForTests = claimAndRun;
 
 // The solver wrapper never throws — crashes, timeouts, and unparseable
 // stdout/fd3 all degrade to a "failed" job with a message (a job status,
