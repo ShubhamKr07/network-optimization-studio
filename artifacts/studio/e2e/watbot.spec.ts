@@ -10,13 +10,14 @@
  * Target: E2E_BASE_URL (local two-server recipe in e2e/CLAUDE.md).
  */
 import { test, expect, type Page, type Locator } from "./fixtures";
+import { registerAccount } from "./helpers/registerAccount";
 import { SOLVED_MODEL_INPUTS } from "./helpers/solvedModelInputs";
 
 const T = 10_000;
 
 async function registerFreshAccount(page: Page, tag: string) {
   const email = `e2e-watbot-${tag}-${Date.now()}-${Math.random().toString(36).slice(2)}@test.com`;
-  const res = await page.request.post("/api/auth/register", { data: { email, password: "correcthorse1", acceptTerms: true } });
+  const res = await registerAccount(page.request, { data: { email, password: "correcthorse1", acceptTerms: true } });
   expect(res.status()).toBe(201);
 }
 

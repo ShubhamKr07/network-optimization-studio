@@ -15,6 +15,7 @@ import app from "../app.js";
 import { setLockedModelsForTests } from "../middlewares/lockedModel.js";
 import { summarizeScenario } from "../routes/watbot.js";
 import { distanceModelInputs } from "./fixtures/distanceMethodInputs.js";
+import { registerAccount } from "./fixtures/registerAccount.js";
 
 const MODEL = "p-median-brazil";
 const USER = `mux9-${Date.now()}-${Math.random().toString(36).slice(2)}`;
@@ -204,7 +205,7 @@ describe("(g,h,j) through the real routes", () => {
   let cookie = "";
   let other = "";
   async function register(tag: string) {
-    const r = await request(app).post("/api/auth/register").send({ email: `mux9-${tag}-${Date.now()}@example.test`, password: "correct horse battery", acceptTerms: true });
+    const r = await registerAccount({ email: `mux9-${tag}-${Date.now()}@example.test`, password: "correct horse battery", acceptTerms: true });
     expect(r.status).toBe(201);
     return { id: r.body.user.id as string, cookie: (r.headers["set-cookie"] as unknown as string[])[0]!.split(";")[0]! };
   }

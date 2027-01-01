@@ -19,6 +19,7 @@
  * Target: E2E_BASE_URL + the vite dev proxy — see e2e/CLAUDE.md.
  */
 import { test, expect, type Page } from "./fixtures";
+import { registerAccount } from "./helpers/registerAccount";
 import { readSolvedAt } from "./helpers/solvedAt";
 import { waitForAutosave } from "./helpers/autosave";
 import { openDisplaySettings } from "./helpers/displaySettings";
@@ -29,7 +30,7 @@ const EXPORT_TITLE = "Input exports reflect the current scenario";
 
 async function registerAndGoHome(page: Page): Promise<void> {
   const email = `e2e-inputtablesqa-${Date.now()}-${Math.random().toString(36).slice(2)}@test.com`;
-  const resp = await page.request.post("/api/auth/register", { data: { email, password: "correcthorse1", acceptTerms: true } });
+  const resp = await registerAccount(page.request, { data: { email, password: "correcthorse1", acceptTerms: true } });
   expect(resp.status()).toBe(201);
   await page.goto("/");
   await expect(page.getByTestId("text-user-email")).toBeVisible({ timeout: 8_000 });

@@ -28,6 +28,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { test, expect, type Page } from "./fixtures";
+import { registerAccount } from "./helpers/registerAccount";
 import { CHAPTERS } from "../src/lib/chapters";
 import { SOLVED_MODEL_INPUTS, SUPER_SAMPLE_PATH } from "./helpers/solvedModelInputs";
 import { seedSolvedResult } from "./helpers/seedSolvedResult";
@@ -40,7 +41,7 @@ const STALL_MS = 60_000;
 
 async function registerAndGoHome(page: Page): Promise<void> {
   const email = `e2e-mpf-${Date.now()}-${Math.random().toString(36).slice(2)}@test.com`;
-  const resp = await page.request.post("/api/auth/register", {
+  const resp = await registerAccount(page.request, {
     data: { email, password: "correcthorse1", acceptTerms: true },
   });
   expect(resp.status()).toBe(201);

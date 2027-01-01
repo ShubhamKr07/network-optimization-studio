@@ -13,6 +13,7 @@ import request from "supertest";
 import { eq } from "drizzle-orm";
 import { db, usersTable, scenariosTable, solveJobsTable } from "@workspace/db";
 import app from "../app.js";
+import { registerAccount } from "./fixtures/registerAccount.js";
 
 const registeredUserIds: string[] = [];
 const scenarioIds: number[] = [];
@@ -33,7 +34,7 @@ afterAll(async () => {
 
 async function registerAndGetCookie(): Promise<string> {
   const email = `ch9-tc-3-${Date.now()}-${Math.random().toString(36).slice(2)}@example.test`;
-  const res = await request(app).post("/api/auth/register").send({ email, password: "correct horse battery", acceptTerms: true });
+  const res = await registerAccount({ email, password: "correct horse battery", acceptTerms: true });
   expect(res.status).toBe(201);
   registeredUserIds.push(res.body.user.id);
   const setCookie = res.headers["set-cookie"] as unknown as string[];

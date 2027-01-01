@@ -1,4 +1,5 @@
 import { test, expect, type Page } from "./fixtures";
+import { registerAccount } from "./helpers/registerAccount";
 import { measureHomeContrast } from "./helpers/homeContrast";
 
 const T = 10_000;
@@ -18,7 +19,7 @@ async function home(page: Page, scheme: "light" | "dark" = "light", withHistory 
     await page.route("**/api/solve-history*", (route) => route.fulfill({ json: HISTORY }));
   }
   const email = `e2e-hcv-${Date.now()}-${Math.random().toString(36).slice(2, 7)}@example.test`;
-  const res = await page.request.post("/api/auth/register", { data: { email, password: "correcthorse1", acceptTerms: true } });
+  const res = await registerAccount(page.request, { data: { email, password: "correcthorse1", acceptTerms: true } });
   expect(res.status()).toBe(201);
   await page.goto("/");
   await expect(page.getByTestId("landing-card-p-median-us")).toBeVisible({ timeout: T });

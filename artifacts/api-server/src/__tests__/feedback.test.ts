@@ -14,6 +14,7 @@ import app from "../app.js";
 import { logger } from "../lib/logger.js";
 import { resetFeedbackRateLimiterForTests } from "../routes/feedback.js";
 import { resetLoginRateLimiterForTests } from "../routes/auth.js";
+import { registerAccount } from "./fixtures/registerAccount.js";
 
 const MARKER = "cosm4-test-";
 const registeredUserIds: string[] = [];
@@ -23,7 +24,7 @@ const registeredUserIds: string[] = [];
 // limiter cannot leak across cases.
 async function registerAndGetCookie(): Promise<string> {
   const email = `cosm4-${Date.now()}-${Math.random().toString(36).slice(2)}@test.com`;
-  const res = await request(app).post("/api/auth/register").send({ email, password: "correct horse battery", acceptTerms: true });
+  const res = await registerAccount({ email, password: "correct horse battery", acceptTerms: true });
   expect(res.status).toBe(201);
   registeredUserIds.push(res.body.user.id);
   const setCookie = res.headers["set-cookie"] as unknown as string[];

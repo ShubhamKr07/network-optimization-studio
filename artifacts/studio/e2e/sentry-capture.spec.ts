@@ -86,6 +86,7 @@
  * (`API_PROXY_TARGET`) so the browser sees one origin — see vite.config.ts.
  */
 import { test, expect, type Page } from "./fixtures";
+import { registerAccount } from "./helpers/registerAccount";
 import zlib from "node:zlib";
 
 const HEADER_TIMEOUT = 15_000;
@@ -168,7 +169,7 @@ function decodeBody(buf: Buffer): string {
 
 async function registerFreshAccount(page: Page): Promise<string> {
   const email = `e2e-sentry-${Date.now()}-${Math.random().toString(36).slice(2)}@test.com`;
-  const resp = await page.request.post("/api/auth/register", {
+  const resp = await registerAccount(page.request, {
     data: { email, password: "correcthorse1", acceptTerms: true },
   });
   expect(resp.status()).toBe(201);

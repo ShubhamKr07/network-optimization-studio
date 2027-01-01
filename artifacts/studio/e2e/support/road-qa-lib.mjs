@@ -61,10 +61,14 @@ export const MODELS = {
 };
 const SUPER_SAMPLE = path.resolve(here, "../../public/samples/super-model-sample.json");
 
+async function registerAccount(api, email) {
+  return api.post("/api/auth/register", { data: { email, password: "correcthorse1", acceptTerms: true } });
+}
+
 export async function newUser(tag) {
   const api = await request.newContext({ baseURL: BASE });
   const email = `rrt6-${tag}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}@test.com`;
-  const r = await api.post("/api/auth/register", { data: { email, password: "correcthorse1", acceptTerms: true } });
+  const r = await registerAccount(api, email);
   if (r.status() !== 201) throw new Error("register " + r.status());
   return { api, email };
 }
@@ -152,7 +156,7 @@ export async function accountFor(name) {
   if (fs.existsSync(f)) return loginAs(name);
   const api = await request.newContext({ baseURL: BASE });
   const email = `rrt6-${name}-${Date.now()}@test.com`;
-  const r = await api.post("/api/auth/register", { data: { email, password: "correcthorse1", acceptTerms: true } });
+  const r = await registerAccount(api, email);
   if (r.status() !== 201) throw new Error("register " + r.status());
   fs.writeFileSync(f, JSON.stringify({ email, password: "correcthorse1" }));
   return { api, email, password: "correcthorse1" };

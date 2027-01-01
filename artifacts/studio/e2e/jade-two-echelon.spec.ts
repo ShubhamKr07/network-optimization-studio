@@ -19,6 +19,7 @@
  * "To run e2e locally" recipe and vite.config.ts.
  */
 import { test, expect, holdToasts, type Page } from "./fixtures";
+import { registerAccount } from "./helpers/registerAccount";
 import { expectCsvJsonDownload } from "./helpers/download";
 import { skipIfJadeLocked } from "./helpers/modelLock";
 import { readSolvedAt } from "./helpers/solvedAt";
@@ -40,7 +41,7 @@ const GROUND_TRUTH_OBJECTIVE = 254060828.6157;
 
 async function registerAndGoHome(page: Page): Promise<string> {
   const email = `e2e-jade-${Date.now()}-${Math.random().toString(36).slice(2)}@test.com`;
-  const resp = await page.request.post("/api/auth/register", {
+  const resp = await registerAccount(page.request, {
     data: { email, password: "correcthorse1", acceptTerms: true },
   });
   expect(resp.status()).toBe(201);

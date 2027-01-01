@@ -7,6 +7,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { test, expect, type Page } from "./fixtures";
+import { registerAccount } from "./helpers/registerAccount";
 import { SOLVED_MODEL_INPUTS } from "./helpers/solvedModelInputs";
 import { fillTableFilter, closePopover } from "./helpers/inputTable";
 import { CHAPTERS } from "../src/lib/chapters";
@@ -20,7 +21,7 @@ const chapterPath = CHAPTERS.find(c => c.modelId === MODEL)!.path;
 
 async function register(page: Page): Promise<void> {
   const email = `e2e-wqfc5-${Date.now()}-${Math.random().toString(36).slice(2)}@test.com`;
-  const resp = await page.request.post("/api/auth/register", { data: { email, password: "correcthorse1", acceptTerms: true } });
+  const resp = await registerAccount(page.request, { data: { email, password: "correcthorse1", acceptTerms: true } });
   expect(resp.status()).toBe(201);
   await page.goto("/");
   await expect(page.getByTestId("text-user-email")).toBeVisible({ timeout: T });

@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // M3.1 Steps 4-5 — seed a synthetic cohort on the ISOLATED measurement env.
 //
-// Registers N distinct users through the real POST /api/auth/register (never one
+// Registers N distinct users through the real register endpoint (never one
 // shared account — auth/session cost is part of the load), then creates and
 // PERSISTS real solvable scenarios per user through POST /api/scenarios (a cohort
 // with no scenarios cannot submit anything — MP-R5). Records scenario IDs in a
@@ -94,9 +94,13 @@ async function post(pathname, body, cookie) {
   return res;
 }
 
+async function registerAccount(post, email, pw) {
+  return post("/api/auth/register", { email, password: pw, acceptTerms: true });
+}
+
 // Register (or, if the email already exists on a re-run, log in) and return a cookie.
 async function ensureSession(email, pw) {
-  let res = await post("/api/auth/register", { email, password: pw, acceptTerms: true });
+  let res = await registerAccount(post, email, pw);
   if (res.status === 429) return { retry: true };
   if (res.ok) return { cookie: cookieHeaderFrom(res), created: true };
   if (res.status === 409) {

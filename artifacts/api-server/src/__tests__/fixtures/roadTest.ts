@@ -3,13 +3,14 @@ import request from "supertest";
 import { pool } from "@workspace/db";
 import app from "../../app.js";
 import { pairKey } from "../../services/roadPairKey.js";
+import { registerAccount } from "./registerAccount.js";
 
 // ROAD test helpers. The hosted ORS is NEVER called from a test: every fetch goes through an injected stub, and every
 // cache row a test caused is deleted by EXACT key (never LIKE, never a table-wide delete): nos_dev is shared.
 
 export async function registerUser(): Promise<{ id: string; cookie: string }> {
   const email = `road-${Date.now()}-${Math.random().toString(36).slice(2)}@example.test`;
-  const res = await request(app).post("/api/auth/register").send({ email, password: "correct horse battery", acceptTerms: true });
+  const res = await registerAccount({ email, password: "correct horse battery", acceptTerms: true });
   expect(res.status).toBe(201);
   return { id: res.body.user.id as string, cookie: (res.headers["set-cookie"] as unknown as string[])[0]!.split(";")[0]! };
 }

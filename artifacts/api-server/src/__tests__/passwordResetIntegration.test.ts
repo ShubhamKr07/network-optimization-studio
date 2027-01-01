@@ -7,6 +7,7 @@
 import { describe, it, expect, afterAll, beforeEach, vi } from "vitest";
 import request from "supertest";
 import { eq, sql } from "drizzle-orm";
+import { registerAccount } from "./fixtures/registerAccount.js";
 
 // The ONLY mock in this file, and it is not the database: a real Resend call
 // from a test suite is unacceptable, and `vi.doMock` cannot help here because
@@ -36,7 +37,7 @@ beforeEach(() => {
 
 async function registerFreshUser(): Promise<{ id: string; email: string }> {
   const email = `pwr-${Date.now()}-${Math.random().toString(36).slice(2)}@example.test`;
-  const res = await request(app).post("/api/auth/register").send({ email, password: "correcthorse1", acceptTerms: true });
+  const res = await registerAccount({ email, password: "correcthorse1", acceptTerms: true });
   expect(res.status).toBe(201);
   const id = res.body.user.id as string;
   createdUserIds.push(id);
@@ -62,7 +63,7 @@ describe("password reset against a real database", () => {
   // issued before that reset must stop working, while the reset's own session works.
   it("a completed reset revokes every session issued before it", async () => {
     const email = `pwr-hijack-${Date.now()}-${Math.random().toString(36).slice(2)}@example.test`;
-    const reg = await request(app).post("/api/auth/register").send({ email, password: "squatterpass1", acceptTerms: true });
+    const reg = await registerAccount({ email, password: "squatterpass1", acceptTerms: true });
     expect(reg.status).toBe(201);
     createdUserIds.push(reg.body.user.id);
     const squatter = (reg.headers["set-cookie"] as unknown as string[])[0].split(";")[0];

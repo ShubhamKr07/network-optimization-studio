@@ -8,6 +8,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { test, expect, type Page } from "./fixtures";
+import { registerAccount } from "./helpers/registerAccount";
 import { seedSolvedResult } from "./helpers/seedSolvedResult";
 import { SOLVED_MODEL_INPUTS } from "./helpers/solvedModelInputs";
 
@@ -17,7 +18,7 @@ const fixture = (modelId: string) => JSON.parse(fs.readFileSync(path.join(here, 
 
 async function setup(page: Page, tag: string, modelId = "p-median-us", seeded = true): Promise<string> {
   const email = `e2e-${tag}-${Date.now()}-${Math.random().toString(36).slice(2)}@test.com`;
-  const reg = await page.request.post("/api/auth/register", { data: { email, password: "correcthorse1", acceptTerms: true } });
+  const reg = await registerAccount(page.request, { data: { email, password: "correcthorse1", acceptTerms: true } });
   expect(reg.status()).toBe(201);
   const create = await page.request.post("/api/scenarios", { data: { name: `E2E ${tag}`, modelId, inputs: SOLVED_MODEL_INPUTS[modelId] } });
   expect(create.status(), await create.text()).toBe(201);

@@ -16,6 +16,7 @@ import app from "../app.js";
 import { resetLoginRateLimiterForTests } from "../routes/auth.js";
 import { deleteAccountData } from "../services/deleteAccount.js";
 import { enqueueScenarioSolve, setAfterScenarioLockForTests, setDraining } from "../solver/jobRunner.js";
+import { registerAccount } from "./fixtures/registerAccount.js";
 
 const PASSWORD = "correcthorse1";
 const createdUserIds: string[] = [];
@@ -35,7 +36,7 @@ beforeEach(() => resetLoginRateLimiterForTests());
 
 async function registerUser(tag: string) {
   const email = `wqfb-del-${tag}-${Date.now()}-${Math.random().toString(36).slice(2)}@example.test`;
-  const res = await request(app).post("/api/auth/register").send({ email, password: PASSWORD, acceptTerms: true });
+  const res = await registerAccount({ email, password: PASSWORD, acceptTerms: true });
   expect(res.status).toBe(201);
   createdUserIds.push(res.body.user.id);
   return { id: res.body.user.id as string, email, cookie: (res.headers["set-cookie"] as unknown as string[])[0]!.split(";")[0]! };

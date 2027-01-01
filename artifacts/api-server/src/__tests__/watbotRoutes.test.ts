@@ -18,6 +18,7 @@ import { NO_CONTEXT, REPAIR_LABELS } from "../watbot/prompt.js";
 import { CLAIM_REMOVED_NOTICE, FAILED_NOTICE, STOPPED_NOTICE, setTransientBackoffForTests } from "../watbot/engine.js";
 import { logger } from "../lib/logger.js";
 import { SUPER_DEFAULT_INPUTS } from "../validation/inputs/superInputs.js";
+import { registerAccount } from "./fixtures/registerAccount.js";
 
 const userIds: string[] = [];
 afterAll(async () => {
@@ -30,7 +31,7 @@ beforeEach(() => { resetWatBotLimitsForTests(); resetLoginRateLimiterForTests();
 
 async function registerAndGetCookie(): Promise<string> {
   const email = `watbot-${Date.now()}-${Math.random().toString(36).slice(2)}@test.com`;
-  const res = await request(app).post("/api/auth/register").send({ email, password: "correct horse battery", acceptTerms: true });
+  const res = await registerAccount({ email, password: "correct horse battery", acceptTerms: true });
   expect(res.status).toBe(201);
   userIds.push(res.body.user.id);
   return (res.headers["set-cookie"] as unknown as string[])[0]!.split(";")[0]!;

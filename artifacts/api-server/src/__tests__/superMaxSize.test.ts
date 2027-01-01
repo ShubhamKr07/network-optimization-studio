@@ -5,6 +5,7 @@ import { db, usersTable, scenariosTable } from "@workspace/db";
 import { SUPER_NETWORK_MAX_BYTES } from "@workspace/import-schema";
 import app from "../app.js";
 import { SUPER_CAPS, SUPER_DEFAULT_INPUTS, superInputsSchema } from "../validation/inputs/superInputs.js";
+import { registerAccount } from "./fixtures/registerAccount.js";
 
 
 const registeredUserIds: string[] = [];
@@ -18,7 +19,7 @@ afterAll(async () => {
 
 async function registerAndGetCookie(): Promise<string> {
   const email = `sm2-3-${Date.now()}-${Math.random().toString(36).slice(2)}@example.test`;
-  const res = await request(app).post("/api/auth/register").send({ email, password: "correct horse battery", acceptTerms: true });
+  const res = await registerAccount({ email, password: "correct horse battery", acceptTerms: true });
   expect(res.status).toBe(201);
   registeredUserIds.push(res.body.user.id);
   return (res.headers["set-cookie"] as unknown as string[])[0]!.split(";")[0]!;

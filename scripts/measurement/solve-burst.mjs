@@ -29,8 +29,11 @@ function cookieFrom(res) {
   return s.map((c) => c.split(";")[0]).join("; ");
 }
 
+async function registerAccount(post, email, pw) {
+  return post("/api/auth/register", { email, password: pw, acceptTerms: true });
+}
 async function session() {
-  let r = await post("/api/auth/register", { email: EMAIL, password: PW, acceptTerms: true });
+  let r = await registerAccount(post, EMAIL, PW);
   if (r.ok) return cookieFrom(r);
   const l = await post("/api/auth/login", { email: EMAIL, password: PW, acceptTerms: true });
   if (l.ok) return cookieFrom(l);

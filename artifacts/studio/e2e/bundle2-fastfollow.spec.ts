@@ -19,6 +19,7 @@
  * — see CLAUDE.md's "labs.spec.ts is stale" gotcha for the run recipe.
  */
 import { test, expect, type Page, type Locator } from "./fixtures";
+import { registerAccount } from "./helpers/registerAccount";
 import { readSolvedAt } from "./helpers/solvedAt";
 import { waitForAutosave } from "./helpers/autosave";
 
@@ -27,7 +28,7 @@ const SOLVE_TIMEOUT = 60_000;
 
 async function registerAndGoHome(page: Page, tag: string): Promise<void> {
   const email = `e2e-b2-${tag}-${Date.now()}-${Math.random().toString(36).slice(2)}@test.com`;
-  const resp = await page.request.post("/api/auth/register", {
+  const resp = await registerAccount(page.request, {
     data: { email, password: "correcthorse1", acceptTerms: true },
   });
   expect(resp.status()).toBe(201);

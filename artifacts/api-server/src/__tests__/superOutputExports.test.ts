@@ -11,6 +11,7 @@ import { ExportScenarioResponse } from "@workspace/api-zod";
 import app from "../app.js";
 import { SUPER_DEFAULT_INPUTS } from "../validation/inputs/superInputs.js";
 import { JADE_EXPORT_TEMPLATE_VERSION, SERVICE_STATS_TEMPLATE_VERSION } from "../services/templates.js";
+import { registerAccount } from "./fixtures/registerAccount.js";
 
 // distanceOverrides omitted for the same reasons as superCostSummaryExport.test.ts.
 const { distanceOverrides: _omit, ...sample } = JSON.parse(
@@ -28,7 +29,7 @@ afterAll(async () => {
 describe("super-model assignments / flows / serviceStats exports (real solve)", () => {
   it("returns populated rows matching the result the Super tabs read", async () => {
     const email = `mpr-8b-${Date.now()}-${Math.random().toString(36).slice(2)}@example.test`;
-    const reg = await request(app).post("/api/auth/register").send({ email, password: "correct horse battery", acceptTerms: true });
+    const reg = await registerAccount({ email, password: "correct horse battery", acceptTerms: true });
     expect(reg.status).toBe(201);
     userIds.push(reg.body.user.id);
     const cookie = (reg.headers["set-cookie"] as unknown as string[])[0]!.split(";")[0]!;

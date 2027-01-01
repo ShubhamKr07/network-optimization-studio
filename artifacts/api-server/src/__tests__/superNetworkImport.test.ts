@@ -7,6 +7,7 @@ import type { AddressInfo } from "node:net";
 import { db, usersTable, scenariosTable } from "@workspace/db";
 import app from "../app.js";
 import { SUPER_DEFAULT_INPUTS, superInputsSchema } from "../validation/inputs/superInputs.js";
+import { registerAccount } from "./fixtures/registerAccount.js";
 
 const sample = JSON.parse(readFileSync(new URL("../../../studio/public/samples/super-model-sample.json", import.meta.url), "utf8"));
 const registeredUserIds: string[] = [];
@@ -20,7 +21,7 @@ afterAll(async () => {
 
 async function registerAndGetCookie(): Promise<string> {
   const email = `sm-6-${Date.now()}-${Math.random().toString(36).slice(2)}@example.test`;
-  const res = await request(app).post("/api/auth/register").send({ email, password: "correct horse battery", acceptTerms: true });
+  const res = await registerAccount({ email, password: "correct horse battery", acceptTerms: true });
   expect(res.status).toBe(201);
   registeredUserIds.push(res.body.user.id);
   return (res.headers["set-cookie"] as unknown as string[])[0]!.split(";")[0]!;

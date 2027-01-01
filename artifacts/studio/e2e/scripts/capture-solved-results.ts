@@ -40,10 +40,14 @@ async function api(method: string, p: string, body?: unknown): Promise<{ status:
   return { status: res.status, json: text ? JSON.parse(text) : null };
 }
 
+async function registerAccount(email: string) {
+  return api("POST", "/auth/register", { email, password: "correcthorse1", acceptTerms: true });
+}
+
 async function main() {
   fs.mkdirSync(OUT_DIR, { recursive: true });
   const email = `e2e-capture-${Date.now()}-${Math.random().toString(36).slice(2)}@test.com`;
-  const reg = await api("POST", "/auth/register", { email, password: "correcthorse1", acceptTerms: true });
+  const reg = await registerAccount(email);
   if (reg.status !== 201) throw new Error(`register failed: ${reg.status} ${JSON.stringify(reg.json)}`);
 
   for (const modelId of Object.keys(INPUTS)) {

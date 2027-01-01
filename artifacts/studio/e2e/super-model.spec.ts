@@ -24,6 +24,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { unzipSync } from "fflate";
 import { test, expect, type Page } from "./fixtures";
+import { registerAccount } from "./helpers/registerAccount";
 import { readSolvedAt } from "./helpers/solvedAt";
 import { waitForAutosave } from "./helpers/autosave";
 
@@ -36,7 +37,7 @@ const sample = JSON.parse(fs.readFileSync(SAMPLE_PATH, "utf8"));
 
 async function registerAndGoHome(page: Page): Promise<void> {
   const email = `e2e-super-${Date.now()}-${Math.random().toString(36).slice(2)}@test.com`;
-  const resp = await page.request.post("/api/auth/register", {
+  const resp = await registerAccount(page.request, {
     data: { email, password: "correcthorse1", acceptTerms: true },
   });
   expect(resp.status()).toBe(201);

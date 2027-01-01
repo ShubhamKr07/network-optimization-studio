@@ -19,7 +19,7 @@ removed in Phase 1 (A1.1, `db7b9db`), so it 401'd on the very first request
 and never reached any solver/scenario code (see CLAUDE.md's e2e_journey.py
 gotcha). Rewritten onto the current contract:
 
-  - Auth: `POST /auth/register` + `POST /auth/login` (argon2), session cookie,
+  - Auth: register + `POST /auth/login` (argon2), session cookie,
     `GET /auth/user`, `POST /auth/logout` — the real Phase-1 auth surface.
   - Scenarios: `{name, modelId, inputs}` (post-D0 opaque-inputs shape), not
     the pre-D0 flat `{problemType, pValue, warehouseStatuses, ...}` fields.
@@ -133,6 +133,10 @@ def PATCH(path: str, body: dict | None = None, **kw): return _request("PATCH", p
 def DELETE(path: str, **kw): return _request("DELETE", path, **kw)
 
 
+def register_account(email: str, password: str):
+    return POST("/auth/register", {"email": email, "password": password, "acceptTerms": True})
+
+
 # ── Helpers ───────────────────────────────────────────────────────────────────
 def _solve_and_wait(scenario_id: int, poll_timeout: int = 180) -> dict:
     """POST the async solve route, poll the job to a terminal state, then read
@@ -199,9 +203,9 @@ def journey_auth() -> None:
     _check("Health body has status=ok",    b.get("status") == "ok", str(body)[:100])
 
     _step(f"Register {TEST_EMAIL!r}")
-    status, body = POST("/auth/register", {"email": TEST_EMAIL, "password": TEST_PASSWORD, "acceptTerms": True})
+    status, body = register_account(TEST_EMAIL, TEST_PASSWORD)
     b = _d(body)
-    _check("POST /api/auth/register → 201", status == 201, f"HTTP {status} {b}")
+    _check("register account → 201", status == 201, f"HTTP {status} {b}")
     _check("Register returns user.email",  _d(b.get("user")).get("email") == TEST_EMAIL)
     _check("Register returns user.role",   _d(b.get("user")).get("role") == "student")
     _check("Session cookie is set",        _session_cookie is not None)
@@ -214,11 +218,11 @@ def journey_auth() -> None:
            _d(b.get("user")).get("email") == TEST_EMAIL)
 
     _step("Register validation — password too short")
-    status, _ = POST("/auth/register", {"email": f"short_{_run_id}@example.test", "password": "x", "acceptTerms": True})
+    status, _ = register_account(f"short_{_run_id}@example.test", "x")
     _check("Short password → 400",         status == 400, f"HTTP {status}")
 
     _step("Register validation — duplicate email")
-    status, _ = POST("/auth/register", {"email": TEST_EMAIL, "password": TEST_PASSWORD, "acceptTerms": True})
+    status, _ = register_account(TEST_EMAIL, TEST_PASSWORD)
     _check("Duplicate email → 409",        status == 409, f"HTTP {status}")
 
     _step("Logout")
@@ -777,7 +781,7 @@ def journey_super() -> None:
         _check("Owner scenario has updatedAt before the attempt", st == 200 and before_updated is not None, f"HTTP {st}")
         _session_cookie = None
         other_email = f"journey_super_other_{_run_id}@example.test"
-        st, _ = POST("/auth/register", {"email": other_email, "password": TEST_PASSWORD, "acceptTerms": True})
+        st, _ = register_account(other_email, TEST_PASSWORD)
         _check("Register second user → 201", st == 201, f"HTTP {st}")
         if not _check("Second user session cookie is set", _session_cookie is not None):
             return

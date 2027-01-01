@@ -5,6 +5,7 @@
  * Target: E2E_BASE_URL (never without it — e2e/CLAUDE.md).
  */
 import { test, expect, type Page } from "./fixtures";
+import { registerAccount } from "./helpers/registerAccount";
 import { seedSolvedResult } from "./helpers/seedSolvedResult";
 import { SOLVED_MODEL_INPUTS } from "./helpers/solvedModelInputs";
 
@@ -12,7 +13,7 @@ const T = 10_000;
 
 async function register(page: Page, tag: string): Promise<void> {
   const email = `e2e-${tag}-${Date.now()}-${Math.random().toString(36).slice(2)}@test.com`;
-  const reg = await page.request.post("/api/auth/register", { data: { email, password: "correcthorse1", acceptTerms: true } });
+  const reg = await registerAccount(page.request, { data: { email, password: "correcthorse1", acceptTerms: true } });
   expect(reg.status()).toBe(201);
 }
 

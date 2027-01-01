@@ -31,12 +31,16 @@ const KEY_INPUT_OVERRIDES: Record<string, Record<string, unknown>> = { "max-cove
 const appModels = () => listModels().filter((m) => m.tutor);
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
+async function registerAccount(baseUrl: string, email: string, password: string): Promise<Response> {
+  return fetch(`${baseUrl}/api/auth/register`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email, password, acceptTerms: true }) });
+}
+
 // ---- keys: the app's own solve path, over HTTP (no solver code duplicated here) ----
 async function keys(baseUrl: string): Promise<number> {
   const defaults = loadEvalJson("defaultInputs.json") as Record<string, unknown>;
   defaults["super-model"] = JSON.parse(readFileSync(path.resolve(process.cwd(), "../studio/src/lib/superDefaults.json"), "utf8"));
   const email = `watbot-eval-${Date.now()}@test.com`; // test-user pattern, removed by the usual test-user purge
-  const reg = await fetch(`${baseUrl}/api/auth/register`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email, password: randomUUID(), acceptTerms: true }) });
+  const reg = await registerAccount(baseUrl, email, randomUUID());
   if (reg.status !== 201) { console.error(`register failed: HTTP ${reg.status}`); return 1; }
   const cookie = reg.headers.get("set-cookie")!.split(";")[0]!;
   const api = (p: string, init: RequestInit = {}) =>
