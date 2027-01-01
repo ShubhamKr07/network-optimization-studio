@@ -1226,17 +1226,66 @@ export const UpdateInboundDistanceBandsResponse = zod.object({
 
 
 /**
- * @summary Register a new student/instructor account
+ * No account exists until the code is confirmed (POST /auth/register/confirm). Sets the signed cookie `nos_code` that binds the code to this browser. A resend from the same browser reuses the pending row; a different browser is refused with 429 while the code is live. Instructor sign-up (`wantsInstructor`) repeats the server's email check and needs `facultyUrl`, `firstName` and `lastName`.
+ * @summary Start creating an account; a 6-digit code is emailed
  */
 export const registerUserBodyPasswordMin = 8;
 export const registerUserBodyPasswordMax = 128;
+
+export const registerUserBodyFirstNameMax = 80;
+
+export const registerUserBodyLastNameMax = 80;
+
+export const registerUserBodyFacultyUrlMax = 2048;
+
+export const registerUserBodyJoinLinkCodeMax = 64;
 
 
 
 export const RegisterUserBody = zod.object({
   "email": zod.string().email().describe('Normalized (trimmed + lowercased) by the server before validation, lookup, and insert — `Foo@X.com` and `foo@x.com` are one account.'),
   "password": zod.string().min(registerUserBodyPasswordMin).max(registerUserBodyPasswordMax).describe('The upper bound is a cost guard, not a policy preference: argon2 is deliberately CPU-expensive and the API runs on a 0.5-CPU instance, so an unbounded password lets one request starve every other student\'s.'),
-  "acceptTerms": zod.boolean().optional().describe('Must be true (the student ticked the terms box); otherwise the server answers 400. The server records the current terms version and time on the new account.')
+  "acceptTerms": zod.boolean().optional().describe('Must be true (the student ticked the terms box); otherwise the server answers 400. The server records the current terms version and time on the new account.'),
+  "firstName": zod.string().max(registerUserBodyFirstNameMax).optional(),
+  "lastName": zod.string().max(registerUserBodyLastNameMax).optional(),
+  "wantsInstructor": zod.boolean().optional(),
+  "facultyUrl": zod.string().max(registerUserBodyFacultyUrlMax).optional().describe('Required with wantsInstructor; must start with http:\/\/ or https:\/\/.'),
+  "joinLinkCode": zod.string().max(registerUserBodyJoinLinkCodeMax).optional().describe('The class link code from the join link; checked here and again at confirm.')
+})
+
+
+/**
+ * @summary Confirm the emailed code, create the account and sign in
+ */
+export const confirmRegistrationBodyCodeRegExp = new RegExp('^\\d{6}$');
+
+
+export const ConfirmRegistrationBody = zod.object({
+  "email": zod.string().email(),
+  "code": zod.string().regex(confirmRegistrationBodyCodeRegExp)
+})
+
+
+/**
+ * @summary Ask for instructor access from an existing student account; a 6-digit code is emailed to the account address
+ */
+export const startInstructorRequestBodyFacultyUrlMax = 2048;
+
+
+
+export const StartInstructorRequestBody = zod.object({
+  "facultyUrl": zod.string().max(startInstructorRequestBodyFacultyUrlMax).describe('Must start with http:\/\/ or https:\/\/')
+})
+
+
+/**
+ * @summary Confirm the emailed code and file the request
+ */
+export const confirmInstructorRequestBodyCodeRegExp = new RegExp('^\\d{6}$');
+
+
+export const ConfirmInstructorRequestBody = zod.object({
+  "code": zod.string().regex(confirmInstructorRequestBodyCodeRegExp)
 })
 
 
@@ -1257,7 +1306,12 @@ export const LoginUserResponse = zod.object({
   "user": zod.union([zod.object({
   "id": zod.string(),
   "email": zod.string().email(),
-  "role": zod.enum(['student', 'instructor', 'admin'])
+  "role": zod.enum(['student', 'instructor', 'admin']),
+  "labsOff": zod.array(zod.string()).optional().describe('Lab model ids the user\'s class turned off. Empty for a student with no class, and for instructors and admins.'),
+  "cohort": zod.object({
+  "id": zod.number(),
+  "name": zod.string()
+}).nullish().describe('The student\'s open class, if any.')
 }),zod.null()])
 })
 
@@ -1277,7 +1331,12 @@ export const GetCurrentAuthUserResponse = zod.object({
   "user": zod.union([zod.object({
   "id": zod.string(),
   "email": zod.string().email(),
-  "role": zod.enum(['student', 'instructor', 'admin'])
+  "role": zod.enum(['student', 'instructor', 'admin']),
+  "labsOff": zod.array(zod.string()).optional().describe('Lab model ids the user\'s class turned off. Empty for a student with no class, and for instructors and admins.'),
+  "cohort": zod.object({
+  "id": zod.number(),
+  "name": zod.string()
+}).nullish().describe('The student\'s open class, if any.')
 }),zod.null()])
 })
 
@@ -1327,8 +1386,31 @@ export const ResetPasswordResponse = zod.object({
   "user": zod.union([zod.object({
   "id": zod.string(),
   "email": zod.string().email(),
-  "role": zod.enum(['student', 'instructor', 'admin'])
+  "role": zod.enum(['student', 'instructor', 'admin']),
+  "labsOff": zod.array(zod.string()).optional().describe('Lab model ids the user\'s class turned off. Empty for a student with no class, and for instructors and admins.'),
+  "cohort": zod.object({
+  "id": zod.number(),
+  "name": zod.string()
+}).nullish().describe('The student\'s open class, if any.')
 }),zod.null()])
+})
+
+
+/**
+ * Used by the instructor sign-up form and the account page. A student sign-up never calls it. The rules live on the server only. `message` is set only when the result is `stop`; for `flag` the reason is kept for the admin and never sent back. Limited to 30 a minute per client.
+ * @summary Check whether an address looks like a university staff address
+ */
+export const checkInstructorEmailBodyEmailMax = 320;
+
+
+
+export const CheckInstructorEmailBody = zod.object({
+  "email": zod.string().max(checkInstructorEmailBodyEmailMax)
+})
+
+export const CheckInstructorEmailResponse = zod.object({
+  "result": zod.enum(['pass', 'flag', 'stop', 'invalid']),
+  "message": zod.string().optional().describe('Set only for `stop`.')
 })
 
 
@@ -1545,6 +1627,633 @@ export const GetAdminRoadUsageResponse = zod.object({
   "haltReason": zod.string().nullable(),
   "nextAttemptAt": zod.coerce.date().nullable().describe('Set only while the worker is paused.')
 })
+})
+
+
+/**
+ * Admin only. Every non-admin caller, signed out or not, gets 404. The flag reason is shown here and nowhere else.
+ * @summary Instructor requests in three groups (waiting, approved, declined)
+ */
+export const GetAdminInstructorRequestsResponse = zod.object({
+  "waiting": zod.array(zod.object({
+  "id": zod.number(),
+  "email": zod.string(),
+  "firstName": zod.string().nullable(),
+  "lastName": zod.string().nullable(),
+  "facultyUrl": zod.string(),
+  "checkResult": zod.enum(['pass', 'flag']),
+  "flagReason": zod.string().nullable(),
+  "status": zod.enum(['waiting', 'approved', 'declined']),
+  "decidedBy": zod.string().nullable().describe('The deciding admin\'s email.'),
+  "decidedAt": zod.coerce.date().nullable(),
+  "createdAt": zod.coerce.date()
+})),
+  "approved": zod.array(zod.object({
+  "id": zod.number(),
+  "email": zod.string(),
+  "firstName": zod.string().nullable(),
+  "lastName": zod.string().nullable(),
+  "facultyUrl": zod.string(),
+  "checkResult": zod.enum(['pass', 'flag']),
+  "flagReason": zod.string().nullable(),
+  "status": zod.enum(['waiting', 'approved', 'declined']),
+  "decidedBy": zod.string().nullable().describe('The deciding admin\'s email.'),
+  "decidedAt": zod.coerce.date().nullable(),
+  "createdAt": zod.coerce.date()
+})),
+  "declined": zod.array(zod.object({
+  "id": zod.number(),
+  "email": zod.string(),
+  "firstName": zod.string().nullable(),
+  "lastName": zod.string().nullable(),
+  "facultyUrl": zod.string(),
+  "checkResult": zod.enum(['pass', 'flag']),
+  "flagReason": zod.string().nullable(),
+  "status": zod.enum(['waiting', 'approved', 'declined']),
+  "decidedBy": zod.string().nullable().describe('The deciding admin\'s email.'),
+  "decidedAt": zod.coerce.date().nullable(),
+  "createdAt": zod.coerce.date()
+}))
+})
+
+
+/**
+ * approve sets the requester's role to instructor only when it is student (an admin is never demoted). undo of an approval returns the role to student and the request to waiting, and is refused 409 has_cohorts while the instructor owns a cohort. undo of a decline returns the request to waiting. No email is sent.
+ * @summary Approve, decline or undo a request
+ */
+export const decideInstructorRequestPathIdMax = 2147483647;
+
+
+
+export const DecideInstructorRequestParams = zod.object({
+  "id": zod.coerce.number().min(1).max(decideInstructorRequestPathIdMax)
+})
+
+export const DecideInstructorRequestBody = zod.object({
+  "decision": zod.enum(['approve', 'decline', 'undo'])
+})
+
+export const DecideInstructorRequestResponse = zod.object({
+  "id": zod.number(),
+  "email": zod.string(),
+  "firstName": zod.string().nullable(),
+  "lastName": zod.string().nullable(),
+  "facultyUrl": zod.string(),
+  "checkResult": zod.enum(['pass', 'flag']),
+  "flagReason": zod.string().nullable(),
+  "status": zod.enum(['waiting', 'approved', 'declined']),
+  "decidedBy": zod.string().nullable().describe('The deciding admin\'s email.'),
+  "decidedAt": zod.coerce.date().nullable(),
+  "createdAt": zod.coerce.date()
+})
+
+
+/**
+ * Instructor only. Every other caller, signed out or not, gets 404.
+ * @summary This instructor's cohorts, newest first
+ */
+export const ListCohortsResponse = zod.object({
+  "items": zod.array(zod.object({
+  "id": zod.number(),
+  "deletesOn": zod.coerce.date().nullable().describe('When an idle cohort will be deleted; null unless a fresh 7-day warning has been sent.'),
+  "linkUrl": zod.string().describe('The class link students open to join.'),
+  "linkOn": zod.boolean(),
+  "modelsOff": zod.array(zod.string()).describe('Lab model ids this class has turned off.'),
+  "name": zod.string(),
+  "term": zod.string().nullable(),
+  "studentDomain": zod.string().nullable(),
+  "joinedCount": zod.number().describe('Members who have joined and not left.'),
+  "createdAt": zod.coerce.date()
+}))
+})
+
+
+/**
+ * @summary Create a cohort
+ */
+export const createCohortBodyNameMax = 400;
+
+export const createCohortBodyTermMax = 400;
+
+export const createCohortBodyStudentDomainMax = 253;
+
+
+
+export const CreateCohortBody = zod.object({
+  "name": zod.string().max(createCohortBodyNameMax),
+  "term": zod.string().max(createCohortBodyTermMax).nullish(),
+  "studentDomain": zod.string().max(createCohortBodyStudentDomainMax).nullish()
+})
+
+
+/**
+ * @summary One cohort. Another instructor's cohort and an unknown id are both 404.
+ */
+export const getCohortPathIdMax = 2147483647;
+
+
+
+export const GetCohortParams = zod.object({
+  "id": zod.coerce.number().min(1).max(getCohortPathIdMax)
+})
+
+export const GetCohortResponse = zod.object({
+  "id": zod.number(),
+  "deletesOn": zod.coerce.date().nullable().describe('When an idle cohort will be deleted; null unless a fresh 7-day warning has been sent.'),
+  "linkUrl": zod.string().describe('The class link students open to join.'),
+  "linkOn": zod.boolean(),
+  "modelsOff": zod.array(zod.string()).describe('Lab model ids this class has turned off.'),
+  "name": zod.string(),
+  "term": zod.string().nullable(),
+  "studentDomain": zod.string().nullable(),
+  "joinedCount": zod.number().describe('Members who have joined and not left.'),
+  "createdAt": zod.coerce.date()
+})
+
+
+/**
+ * @summary Rename a cohort or change its term or student domain
+ */
+export const updateCohortPathIdMax = 2147483647;
+
+
+
+export const UpdateCohortParams = zod.object({
+  "id": zod.coerce.number().min(1).max(updateCohortPathIdMax)
+})
+
+export const updateCohortBodyNameMax = 400;
+
+export const updateCohortBodyTermMax = 400;
+
+export const updateCohortBodyStudentDomainMax = 253;
+
+
+
+export const UpdateCohortBody = zod.object({
+  "name": zod.string().max(updateCohortBodyNameMax).optional(),
+  "term": zod.string().max(updateCohortBodyTermMax).nullish(),
+  "studentDomain": zod.string().max(updateCohortBodyStudentDomainMax).nullish()
+})
+
+export const UpdateCohortResponse = zod.object({
+  "id": zod.number(),
+  "deletesOn": zod.coerce.date().nullable().describe('When an idle cohort will be deleted; null unless a fresh 7-day warning has been sent.'),
+  "linkUrl": zod.string().describe('The class link students open to join.'),
+  "linkOn": zod.boolean(),
+  "modelsOff": zod.array(zod.string()).describe('Lab model ids this class has turned off.'),
+  "name": zod.string(),
+  "term": zod.string().nullable(),
+  "studentDomain": zod.string().nullable(),
+  "joinedCount": zod.number().describe('Members who have joined and not left.'),
+  "createdAt": zod.coerce.date()
+})
+
+
+/**
+ * @summary Delete a cohort and its memberships (the cohort name must be typed exactly)
+ */
+export const deleteCohortPathIdMax = 2147483647;
+
+
+
+export const DeleteCohortParams = zod.object({
+  "id": zod.coerce.number().min(1).max(deleteCohortPathIdMax)
+})
+
+export const deleteCohortBodyConfirmNameMax = 400;
+
+
+
+export const DeleteCohortBody = zod.object({
+  "confirmName": zod.string().max(deleteCohortBodyConfirmNameMax)
+})
+
+
+/**
+ * @summary Turn the class link on or off
+ */
+export const setCohortLinkPathIdMax = 2147483647;
+
+
+
+export const SetCohortLinkParams = zod.object({
+  "id": zod.coerce.number().min(1).max(setCohortLinkPathIdMax)
+})
+
+export const SetCohortLinkBody = zod.object({
+  "on": zod.boolean()
+})
+
+export const SetCohortLinkResponse = zod.object({
+  "id": zod.number(),
+  "deletesOn": zod.coerce.date().nullable().describe('When an idle cohort will be deleted; null unless a fresh 7-day warning has been sent.'),
+  "linkUrl": zod.string().describe('The class link students open to join.'),
+  "linkOn": zod.boolean(),
+  "modelsOff": zod.array(zod.string()).describe('Lab model ids this class has turned off.'),
+  "name": zod.string(),
+  "term": zod.string().nullable(),
+  "studentDomain": zod.string().nullable(),
+  "joinedCount": zod.number().describe('Members who have joined and not left.'),
+  "createdAt": zod.coerce.date()
+})
+
+
+/**
+ * @summary Choose which labs are turned off for the class
+ */
+export const setCohortModelsPathIdMax = 2147483647;
+
+
+
+export const SetCohortModelsParams = zod.object({
+  "id": zod.coerce.number().min(1).max(setCohortModelsPathIdMax)
+})
+
+export const SetCohortModelsBody = zod.object({
+  "modelsOff": zod.array(zod.string())
+})
+
+export const SetCohortModelsResponse = zod.object({
+  "id": zod.number(),
+  "deletesOn": zod.coerce.date().nullable().describe('When an idle cohort will be deleted; null unless a fresh 7-day warning has been sent.'),
+  "linkUrl": zod.string().describe('The class link students open to join.'),
+  "linkOn": zod.boolean(),
+  "modelsOff": zod.array(zod.string()).describe('Lab model ids this class has turned off.'),
+  "name": zod.string(),
+  "term": zod.string().nullable(),
+  "studentDomain": zod.string().nullable(),
+  "joinedCount": zod.number().describe('Members who have joined and not left.'),
+  "createdAt": zod.coerce.date()
+})
+
+
+/**
+ * @summary Distinct students per lab over the last 7 days (counts only)
+ */
+export const getCohortActivityPathIdMax = 2147483647;
+
+
+
+export const GetCohortActivityParams = zod.object({
+  "id": zod.coerce.number().min(1).max(getCohortActivityPathIdMax)
+})
+
+export const GetCohortActivityResponse = zod.object({
+  "windowDays": zod.literal(7),
+  "joined": zod.number(),
+  "labs": zod.array(zod.object({
+  "modelId": zod.string(),
+  "active": zod.number(),
+  "solved": zod.number(),
+  "stuck": zod.number()
+}))
+})
+
+
+/**
+ * @summary Keep an idle cohort; restarts the 90 days and clears the deletion warning
+ */
+export const keepCohortPathIdMax = 2147483647;
+
+
+
+export const KeepCohortParams = zod.object({
+  "id": zod.coerce.number().min(1).max(keepCohortPathIdMax)
+})
+
+export const KeepCohortResponse = zod.object({
+  "id": zod.number(),
+  "deletesOn": zod.coerce.date().nullable().describe('When an idle cohort will be deleted; null unless a fresh 7-day warning has been sent.'),
+  "linkUrl": zod.string().describe('The class link students open to join.'),
+  "linkOn": zod.boolean(),
+  "modelsOff": zod.array(zod.string()).describe('Lab model ids this class has turned off.'),
+  "name": zod.string(),
+  "term": zod.string().nullable(),
+  "studentDomain": zod.string().nullable(),
+  "joinedCount": zod.number().describe('Members who have joined and not left.'),
+  "createdAt": zod.coerce.date()
+})
+
+
+/**
+ * @summary Replace the class link; the old link stops working immediately
+ */
+export const replaceCohortLinkPathIdMax = 2147483647;
+
+
+
+export const ReplaceCohortLinkParams = zod.object({
+  "id": zod.coerce.number().min(1).max(replaceCohortLinkPathIdMax)
+})
+
+export const ReplaceCohortLinkResponse = zod.object({
+  "id": zod.number(),
+  "deletesOn": zod.coerce.date().nullable().describe('When an idle cohort will be deleted; null unless a fresh 7-day warning has been sent.'),
+  "linkUrl": zod.string().describe('The class link students open to join.'),
+  "linkOn": zod.boolean(),
+  "modelsOff": zod.array(zod.string()).describe('Lab model ids this class has turned off.'),
+  "name": zod.string(),
+  "term": zod.string().nullable(),
+  "studentDomain": zod.string().nullable(),
+  "joinedCount": zod.number().describe('Members who have joined and not left.'),
+  "createdAt": zod.coerce.date()
+})
+
+
+/**
+ * @summary The roster (email, derived status, dates) and per-status counts
+ */
+export const listCohortMembersPathIdMax = 2147483647;
+
+
+
+export const ListCohortMembersParams = zod.object({
+  "id": zod.coerce.number().min(1).max(listCohortMembersPathIdMax)
+})
+
+export const ListCohortMembersResponse = zod.object({
+  "items": zod.array(zod.object({
+  "id": zod.number(),
+  "email": zod.string(),
+  "status": zod.enum(['not_sent', 'invited', 'link_ended', 'joined', 'left']),
+  "inviteSentAt": zod.coerce.date().nullable(),
+  "inviteEndsAt": zod.coerce.date().nullable(),
+  "joinedAt": zod.coerce.date().nullable(),
+  "leftAt": zod.coerce.date().nullable()
+})),
+  "counts": zod.object({
+  "not_sent": zod.number(),
+  "invited": zod.number(),
+  "link_ended": zod.number(),
+  "joined": zod.number(),
+  "left": zod.number()
+})
+})
+
+
+/**
+ * @summary Add students by email address and send their invitations (at most 200 a time, 500 emails a day)
+ */
+export const addCohortInvitesPathIdMax = 2147483647;
+
+
+
+export const AddCohortInvitesParams = zod.object({
+  "id": zod.coerce.number().min(1).max(addCohortInvitesPathIdMax)
+})
+
+export const addCohortInvitesBodyEmailsItemMax = 320;
+
+export const addCohortInvitesBodyEmailsMax = 1000;
+
+
+
+export const AddCohortInvitesBody = zod.object({
+  "emails": zod.array(zod.string().max(addCohortInvitesBodyEmailsItemMax)).max(addCohortInvitesBodyEmailsMax).describe('Generous on purpose; the route owns the 200-at-a-time sentence.')
+})
+
+export const AddCohortInvitesResponse = zod.object({
+  "added": zod.number(),
+  "invalid": zod.array(zod.string()),
+  "alreadyInClass": zod.number(),
+  "sent": zod.number(),
+  "failed": zod.number(),
+  "limited": zod.boolean().describe('The 500-a-day cap was reached; the rest are saved as Not sent.')
+})
+
+
+/**
+ * @summary Send or resend one invitation (a fresh token replaces the old one)
+ */
+export const sendCohortInvitePathIdMax = 2147483647;
+
+export const sendCohortInvitePathMemberIdMax = 2147483647;
+
+
+
+export const SendCohortInviteParams = zod.object({
+  "id": zod.coerce.number().min(1).max(sendCohortInvitePathIdMax),
+  "memberId": zod.coerce.number().min(1).max(sendCohortInvitePathMemberIdMax)
+})
+
+export const SendCohortInviteResponse = zod.object({
+  "status": zod.enum(['sent', 'failed', 'cancelled', 'removed'])
+})
+
+
+/**
+ * @summary Cancel an invitation that has not been accepted
+ */
+export const cancelCohortMemberPathIdMax = 2147483647;
+
+export const cancelCohortMemberPathMemberIdMax = 2147483647;
+
+
+
+export const CancelCohortMemberParams = zod.object({
+  "id": zod.coerce.number().min(1).max(cancelCohortMemberPathIdMax),
+  "memberId": zod.coerce.number().min(1).max(cancelCohortMemberPathMemberIdMax)
+})
+
+export const CancelCohortMemberResponse = zod.object({
+  "status": zod.enum(['sent', 'failed', 'cancelled', 'removed'])
+})
+
+
+/**
+ * @summary Remove a student who has joined
+ */
+export const removeCohortMemberPathIdMax = 2147483647;
+
+export const removeCohortMemberPathMemberIdMax = 2147483647;
+
+
+
+export const RemoveCohortMemberParams = zod.object({
+  "id": zod.coerce.number().min(1).max(removeCohortMemberPathIdMax),
+  "memberId": zod.coerce.number().min(1).max(removeCohortMemberPathMemberIdMax)
+})
+
+export const RemoveCohortMemberResponse = zod.object({
+  "status": zod.enum(['sent', 'failed', 'cancelled', 'removed'])
+})
+
+
+/**
+ * @summary Public. The class name, the instructor's name and whether a school domain is required
+ */
+export const getJoinLinkInfoPathCodeMax = 64;
+
+
+
+export const GetJoinLinkInfoParams = zod.object({
+  "code": zod.coerce.string().max(getJoinLinkInfoPathCodeMax)
+})
+
+export const GetJoinLinkInfoResponse = zod.object({
+  "cohortName": zod.string(),
+  "instructorName": zod.string(),
+  "domainRequired": zod.boolean()
+})
+
+
+/**
+ * @summary A signed-in student joins the class (one open class per student)
+ */
+export const joinCohortByLinkPathCodeMax = 64;
+
+
+
+export const JoinCohortByLinkParams = zod.object({
+  "code": zod.coerce.string().max(joinCohortByLinkPathCodeMax)
+})
+
+export const JoinCohortByLinkResponse = zod.object({
+  "cohort": zod.object({
+  "id": zod.number(),
+  "name": zod.string()
+})
+})
+
+
+/**
+ * @summary Public. What an invitation token is for
+ */
+export const previewInviteBodyTokenMax = 128;
+
+
+
+export const PreviewInviteBody = zod.object({
+  "token": zod.string().max(previewInviteBodyTokenMax)
+})
+
+export const PreviewInviteResponse = zod.object({
+  "email": zod.string(),
+  "cohortName": zod.string(),
+  "instructorName": zod.string()
+})
+
+
+/**
+ * @summary A signed-in student accepts an invitation sent to their address
+ */
+export const acceptInviteBodyTokenMax = 128;
+
+
+
+export const AcceptInviteBody = zod.object({
+  "token": zod.string().max(acceptInviteBodyTokenMax)
+})
+
+export const AcceptInviteResponse = zod.object({
+  "joined": zod.literal(true)
+})
+
+
+/**
+ * @summary Create a student account from an invitation (no code step) and sign in
+ */
+export const registerWithInviteBodyTokenMax = 128;
+
+export const registerWithInviteBodyPasswordMin = 8;
+export const registerWithInviteBodyPasswordMax = 128;
+
+export const registerWithInviteBodyFirstNameMax = 80;
+
+export const registerWithInviteBodyLastNameMax = 80;
+
+
+
+export const RegisterWithInviteBody = zod.object({
+  "token": zod.string().max(registerWithInviteBodyTokenMax),
+  "password": zod.string().min(registerWithInviteBodyPasswordMin).max(registerWithInviteBodyPasswordMax),
+  "acceptTerms": zod.boolean(),
+  "firstName": zod.string().max(registerWithInviteBodyFirstNameMax).optional(),
+  "lastName": zod.string().max(registerWithInviteBodyLastNameMax).optional()
+})
+
+
+/**
+ * Admin only. Every non-admin caller, signed out or not, gets 404.
+ * @summary Every admin-editable setting with its value, source and bounds
+ */
+export const GetAdminSettingsResponse = zod.object({
+  "items": zod.array(zod.object({
+  "key": zod.string(),
+  "label": zod.string(),
+  "description": zod.string(),
+  "kind": zod.enum(['number', 'domains']),
+  "value": zod.union([zod.number(),zod.array(zod.string())]),
+  "source": zod.enum(['db', 'env', 'default']),
+  "default": zod.union([zod.number(),zod.array(zod.string())]),
+  "bounds": zod.object({
+  "min": zod.number(),
+  "max": zod.number().describe('For a domain list this is the maximum number of entries.')
+}),
+  "updatedBy": zod.string().nullable().describe('The admin\'s email, only while the value comes from the database.'),
+  "updatedAt": zod.coerce.date().nullable()
+}))
+})
+
+
+/**
+ * @summary Set one setting (validated against its bounds)
+ */
+export const putAdminSettingPathKeyMax = 80;
+
+
+
+export const PutAdminSettingParams = zod.object({
+  "key": zod.coerce.string().max(putAdminSettingPathKeyMax)
+})
+
+export const PutAdminSettingBody = zod.object({
+  "value": zod.union([zod.number(),zod.array(zod.string())])
+})
+
+export const PutAdminSettingResponse = zod.object({
+  "key": zod.string(),
+  "label": zod.string(),
+  "description": zod.string(),
+  "kind": zod.enum(['number', 'domains']),
+  "value": zod.union([zod.number(),zod.array(zod.string())]),
+  "source": zod.enum(['db', 'env', 'default']),
+  "default": zod.union([zod.number(),zod.array(zod.string())]),
+  "bounds": zod.object({
+  "min": zod.number(),
+  "max": zod.number().describe('For a domain list this is the maximum number of entries.')
+}),
+  "updatedBy": zod.string().nullable().describe('The admin\'s email, only while the value comes from the database.'),
+  "updatedAt": zod.coerce.date().nullable()
+})
+
+
+/**
+ * @summary Reset one setting (delete its database row; the value falls back to env or the default)
+ */
+export const resetAdminSettingPathKeyMax = 80;
+
+
+
+export const ResetAdminSettingParams = zod.object({
+  "key": zod.coerce.string().max(resetAdminSettingPathKeyMax)
+})
+
+export const ResetAdminSettingResponse = zod.object({
+  "key": zod.string(),
+  "label": zod.string(),
+  "description": zod.string(),
+  "kind": zod.enum(['number', 'domains']),
+  "value": zod.union([zod.number(),zod.array(zod.string())]),
+  "source": zod.enum(['db', 'env', 'default']),
+  "default": zod.union([zod.number(),zod.array(zod.string())]),
+  "bounds": zod.object({
+  "min": zod.number(),
+  "max": zod.number().describe('For a domain list this is the maximum number of entries.')
+}),
+  "updatedBy": zod.string().nullable().describe('The admin\'s email, only while the value comes from the database.'),
+  "updatedAt": zod.coerce.date().nullable()
 })
 
 

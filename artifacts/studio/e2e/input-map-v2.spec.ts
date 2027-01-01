@@ -15,6 +15,7 @@
  * API_PROXY_TARGET) — see CLAUDE.md.
  */
 import { test, expect, holdToasts, type Page, type Locator } from "./fixtures";
+import { registerAccount } from "./helpers/registerAccount";
 import { closePopover, fillTableFilter } from "./helpers/inputTable";
 import { waitForAutosave } from "./helpers/autosave";
 
@@ -29,7 +30,7 @@ const SOLVE_TIMEOUT = 90_000;
 
 async function registerAndGoHome(page: Page): Promise<void> {
   const email = `e2e-inputmapv2-${Date.now()}-${Math.random().toString(36).slice(2)}@test.com`;
-  const resp = await page.request.post("/api/auth/register", {
+  const resp = await registerAccount(page.request, {
     data: { email, password: "correcthorse1", acceptTerms: true },
   });
   expect(resp.status()).toBe(201);

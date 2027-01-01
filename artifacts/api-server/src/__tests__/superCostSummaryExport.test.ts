@@ -12,6 +12,7 @@ import { ExportScenarioResponse } from "@workspace/api-zod";
 import app from "../app.js";
 import { SUPER_DEFAULT_INPUTS } from "../validation/inputs/superInputs.js";
 import { COST_SUMMARY_TEMPLATE_VERSION } from "../services/templates.js";
+import { registerAccount } from "./fixtures/registerAccount.js";
 
 // distanceOverrides are omitted on purpose: the committed sample's 2600 rows
 // (~230 KB) exceed express.json()'s 100 KB default (-> 500 via the error
@@ -32,7 +33,7 @@ afterAll(async () => {
 describe("super-model costSummary export (real solve)", () => {
   it("exports v-constant envelope with the six two-echelon columns (JSON + CSV)", async () => {
     const email = `sm-4-${Date.now()}-${Math.random().toString(36).slice(2)}@example.test`;
-    const reg = await request(app).post("/api/auth/register").send({ email, password: "correct horse battery", acceptTerms: true });
+    const reg = await registerAccount({ email, password: "correct horse battery", acceptTerms: true });
     expect(reg.status).toBe(201);
     userIds.push(reg.body.user.id);
     const cookie = (reg.headers["set-cookie"] as unknown as string[])[0]!.split(";")[0]!;

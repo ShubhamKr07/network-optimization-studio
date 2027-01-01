@@ -1,7 +1,10 @@
 import { Router, type IRouter } from "express";
 import { and, desc, gte, lt } from "drizzle-orm";
 import { db, feedbackTable } from "@workspace/db";
-import { GetAdminFeedbackResponse, GetAdminWatBotMetricsResponse, GetAdminWatBotFlaggedResponse, GetAdminWatBotQuestionsResponse, GetAdminRoadUsageResponse } from "@workspace/api-zod";
+import { GetAdminFeedbackResponse, GetAdminWatBotMetricsResponse, GetAdminWatBotFlaggedResponse, GetAdminWatBotQuestionsResponse, GetAdminRoadUsageResponse, GetAdminSettingsResponse, PutAdminSettingBody, GetAdminInstructorRequestsResponse, DecideInstructorRequestBody, DecideInstructorRequestResponse, PutAdminSettingResponse, ResetAdminSettingResponse } from "@workspace/api-zod";
+import { isSettingKey, listSettings, putSetting, resetSetting } from "../services/settings.js";
+import { listAdminRequests, decideRequest } from "../services/instructorRequests.js";
+import { clearProjectCapFlag } from "../watbot/limits.js";
 import { logger } from "../lib/logger.js";
 import { requireAdmin } from "../middlewares/auth.js";
 import { parseAdminRange, chicagoStart, chicagoEnd } from "../services/adminRange.js";
@@ -72,6 +75,56 @@ admin.get("/road/usage", async (req, res) => {
   catch {
     logger.error({ step: "admin-road-usage" }, "admin road usage query failed");
     res.status(500).json({ error: "Could not load road usage." }); }
+});
+
+admin.get("/settings", async (_req, res) => {
+  try { res.json(GetAdminSettingsResponse.parse({ items: await listSettings() })); }
+  catch {
+    logger.error({ step: "admin-settings-list" }, "admin settings list failed");
+    res.status(500).json({ error: "Could not load settings." }); }
+});
+
+admin.put("/settings/:key", async (req, res) => {
+  const key = req.params.key;
+  if (!isSettingKey(key)) { res.status(404).json({ error: "Not found" }); return; }
+  const body = PutAdminSettingBody.safeParse(req.body);
+  if (!body.success) { res.status(422).json({ error: "Send the new value." }); return; }
+  try {
+    const out = await putSetting(key, body.data.value, req.userId!);
+    if (!out.ok) { res.status(422).json({ error: out.error }); return; }
+    if (key === "watbot.monthlyCapUsd") clearProjectCapFlag(); // raising the cap re-opens WatBot at once (spec §8)
+    res.json(PutAdminSettingResponse.parse(out.entry));
+  } catch {
+    logger.error({ step: "admin-settings-put" }, "admin settings write failed");
+    res.status(500).json({ error: "Could not save the setting." }); }
+});
+
+admin.delete("/settings/:key", async (req, res) => {
+  const key = req.params.key;
+  if (!isSettingKey(key)) { res.status(404).json({ error: "Not found" }); return; }
+  try {
+    const entry = await resetSetting(key);
+    if (key === "watbot.monthlyCapUsd") clearProjectCapFlag();
+    res.json(ResetAdminSettingResponse.parse(entry));
+  } catch {
+    logger.error({ step: "admin-settings-reset" }, "admin settings reset failed");
+    res.status(500).json({ error: "Could not reset the setting." }); }
+});
+
+admin.get("/instructor-requests", async (_req, res) => {
+  try { res.json(GetAdminInstructorRequestsResponse.parse(await listAdminRequests())); }
+  catch { logger.error({ step: "admin-instructor-requests" }, "admin instructor requests failed"); res.status(500).json({ error: "Could not load the requests." }); }
+});
+admin.post("/instructor-requests/:id/decision", async (req, res) => {
+  const id = Number(req.params.id);
+  const body = DecideInstructorRequestBody.safeParse(req.body);
+  if (!body.success) { res.status(422).json({ error: "Choose approve, decline or undo." }); return; }
+  if (!Number.isInteger(id) || id < 1 || id > 2147483647) { res.status(404).json({ error: "Not found" }); return; }
+  try {
+    const out = await decideRequest(id, body.data.decision, req.userId!);
+    if (!out.ok) { res.status(out.status).json({ error: out.error }); return; }
+    res.json(DecideInstructorRequestResponse.parse(out.row));
+  } catch { logger.error({ step: "admin-instructor-decision" }, "instructor decision failed"); res.status(500).json({ error: "Could not save the decision." }); }
 });
 
 export default router;

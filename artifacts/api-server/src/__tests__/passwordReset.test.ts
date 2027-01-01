@@ -18,6 +18,7 @@ vi.mock("@workspace/db", () => ({
     resetTokenHash: "reset_token_hash",
     resetTokenExpiresAt: "reset_token_expires_at",
   },
+  cohortsTable: {}, cohortMembersTable: {}, // authUserPayload reads a student's open class
 }));
 
 // The handler uses and()/gt() for the conditional UPDATE's WHERE, which
@@ -26,6 +27,7 @@ vi.mock("drizzle-orm", () => ({
   eq: vi.fn((col: unknown, val: unknown) => ({ op: "eq", col, val })),
   gt: vi.fn((col: unknown, val: unknown) => ({ op: "gt", col, val })),
   and: vi.fn((...parts: unknown[]) => ({ op: "and", parts })),
+  isNotNull: vi.fn(), isNull: vi.fn(),
   sql: vi.fn((strings: TemplateStringsArray, ...values: unknown[]) => ({ strings, values })),
 }));
 
@@ -50,9 +52,11 @@ type Chain = Record<string, ReturnType<typeof vi.fn>>;
 
 function makeChain(returnValue: unknown): Chain {
   const chain: Record<string, unknown> = {};
-  ["select", "from", "where", "update", "set", "returning"].forEach((m) => {
+  ["select", "from", "where", "update", "set", "returning", "limit"].forEach((m) => {
     chain[m] = vi.fn(() => chain);
   });
+  // authUserPayload's class lookup is the only innerJoin on these routes: a student in these tests has no class.
+  chain.innerJoin = vi.fn(() => makeChain([]));
   (chain as { then: unknown }).then = (resolve: (v: unknown) => void) =>
     Promise.resolve(returnValue).then(resolve);
   return chain as Chain;
@@ -263,7 +267,7 @@ describe("POST /api/auth/reset-password", () => {
     const res = await request(app).post("/api/auth/reset-password").send({ token: "raw-token", password: "correcthorse1" });
 
     expect(res.status).toBe(200);
-    expect(res.body.user).toEqual({ id: "u1", email: "student@example.test", role: "student" });
+    expect(res.body.user).toEqual({ id: "u1", email: "student@example.test", role: "student", labsOff: [], cohort: null });
     expect(res.headers["set-cookie"]?.[0]).toMatch(/nos_session=/);
 
     const written = updateChain.set.mock.calls[0]![0] as Record<string, unknown>;
@@ -277,7 +281,7 @@ describe("POST /api/auth/reset-password", () => {
     mockDb.update.mockReturnValue(makeChain([{ ...USER, termsVersion: null }]));
     const res = await request(app).post("/api/auth/reset-password").send({ token: "raw-token", password: "correcthorse1" });
     expect(res.status).toBe(200);
-    expect(res.body.user).toEqual({ id: "u1", email: "student@example.test", role: "student" }); // contract unchanged
+    expect(res.body.user).toEqual({ id: "u1", email: "student@example.test", role: "student", labsOff: [], cohort: null }); // contract unchanged
     expect(res.headers["set-cookie"]).toBeUndefined();
   });
 
@@ -291,8 +295,10 @@ describe("POST /api/auth/reset-password", () => {
     expect(where).not.toContain("raw-token");
     // Expiry is enforced inside the UPDATE's WHERE, not in JS after a fetch.
     expect(where).toMatch(/"op":"gt"[^}]*reset_token_expires_at|reset_token_expires_at[^}]*"op":"gt"/);
-    // Structural witness: the confirm path never SELECTs before updating.
-    expect(mockDb.select).not.toHaveBeenCalled();
+    // Structural witness: the confirm path never SELECTs before updating. (IPD1.11: the auth payload's class lookup
+    // SELECTs AFTER the update, so the assertion is on order, not on the select never being called.)
+    const firstUpdate = Math.min(...mockDb.update.mock.invocationCallOrder);
+    expect(mockDb.select.mock.invocationCallOrder.filter((n) => n < firstUpdate)).toEqual([]);
   });
 
   it("returns the generic 400 when no row matches", async () => {

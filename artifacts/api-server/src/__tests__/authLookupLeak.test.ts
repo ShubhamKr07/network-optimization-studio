@@ -3,11 +3,12 @@ import request from "supertest";
 import { createHmac } from "node:crypto";
 import { logger } from "../lib/logger.js";
 
-const mockDb = vi.hoisted(() => ({ select: vi.fn(), insert: vi.fn() }));
+const mockDb = vi.hoisted(() => ({ select: vi.fn(), insert: vi.fn(), transaction: vi.fn() }));
 vi.mock("@workspace/db", () => ({
   db: mockDb,
   WATBOT_MESSAGE_TYPES: [], coursePassagesTable: {}, // routes/index.ts now loads the WatBot router, which reads these at import
   usersTable: { id: "id", email: "email" },
+  emailCodesTable: {}, instructorRequestsTable: {},
 }));
 vi.mock("drizzle-orm", () => ({
   eq: vi.fn((col: unknown, val: unknown) => ({ col, val })),
@@ -94,7 +95,7 @@ describe("a failed user lookup never carries its params into an error sink", () 
   });
 });
 
-describe("a failed register insert never carries its params into an error sink", () => {
+describe("a failed sign-up code write never carries its params into an error sink", () => {
   it("/auth/register answers 500 and neither the email nor the password hash reaches any sink", async () => {
     const hash = "$argon2id$v=19$m=65536,t=3,p=4$c29tZXNhbHQ$aGFzaGhhc2hoYXNo";
     // existence check finds no account
@@ -102,19 +103,16 @@ describe("a failed register insert never carries its params into an error sink",
     ["select", "from", "where"].forEach((m) => (empty[m] = vi.fn(() => empty)));
     (empty as { then: unknown }).then = (ok: (v: unknown[]) => void) => Promise.resolve([]).then(ok);
     mockDb.select.mockReturnValue(empty);
-    const err = () =>
-      new Error(`Failed query: insert into "users" ("id", "email", "password_hash", "role") values (default, $1, $2, $3)\nparams: victim@example.com,${hash},student`);
-    const ins: Record<string, unknown> = {};
-    ["values", "returning"].forEach((m) => (ins[m] = vi.fn(() => ins)));
-    (ins as { then: unknown }).then = (_ok: unknown, fail: (e: Error) => void) => Promise.reject(err()).catch(fail);
-    mockDb.insert.mockReturnValue(ins);
+    mockDb.transaction.mockRejectedValue(
+      new Error(`Failed query: insert into "email_codes" ("id", "email", "payload") values ($1, $2, $3)\nparams: victim@example.com,${hash},student`),
+    );
     const logSpy = vi.spyOn(logger, "error");
 
     const res = await request(app).post("/api/auth/register").send({ email: "victim@example.com", password: "a-long-enough-pw", acceptTerms: true });
 
     expect(res.status).toBe(500);
     expect(res.body).toEqual({ error: "Could not create your account." });
-    expect(logSpy).toHaveBeenCalledWith({ step: "register-insert" }, "user insert failed");
+    expect(logSpy).toHaveBeenCalledWith({ step: "register-code-issue" }, "sign-up code could not be stored");
     const sinks = dump([res.body, logSpy.mock.calls, mockCaptureException.mock.calls]);
     expect(sinks).not.toContain("victim@example.com");
     expect(sinks).not.toContain("argon2id");

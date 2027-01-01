@@ -41,6 +41,7 @@
  * convention (see max-coverage.spec.ts / chen-bands-units-qa.spec.ts).
  */
 import { test, expect, type Page } from "./fixtures";
+import { registerAccount } from "./helpers/registerAccount";
 
 const HEADER_TIMEOUT = 10_000;
 const SOLVE_TIMEOUT = 200_000;
@@ -56,7 +57,7 @@ interface ScenarioResult {
 
 async function registerAndGoHome(page: Page): Promise<void> {
   const email = `e2e-truthfulstatus-${Date.now()}-${Math.random().toString(36).slice(2)}@test.com`;
-  const resp = await page.request.post("/api/auth/register", {
+  const resp = await registerAccount(page.request, {
     data: { email, password: "correcthorse1", acceptTerms: true },
   });
   expect(resp.status()).toBe(201);

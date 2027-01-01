@@ -103,3 +103,17 @@ export async function requireAdmin(req: Request, res: Response, next: NextFuncti
   req.userId = user.id;
   next();
 }
+
+/** IPD1 -- instructor gate. EVERY failure answers 404 (signed out, stale terms, deleted account, student, admin, failed lookup). */
+export async function requireInstructor(req: Request, res: Response, next: NextFunction) {
+  let user: Awaited<ReturnType<typeof sessionUser>>;
+  try { user = await sessionUser(req); } catch {
+    logger.error({ step: "instructor-session-lookup" }, "instructor session lookup failed");
+    res.status(404).json({ error: "Not found" });
+    return;
+  }
+  // Exact raw value, not parseRole: an unknown role must never pass this gate, and admins do not get the panel.
+  if (!user || user.role !== "instructor") { res.status(404).json({ error: "Not found" }); return; }
+  req.userId = user.id;
+  next();
+}

@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // M3.1 Steps 4-5 — seed a synthetic cohort on the ISOLATED measurement env.
 //
-// Registers N distinct users through the real POST /api/auth/register (never one
+// Registers N distinct users through the real register endpoint (never one
 // shared account — auth/session cost is part of the load), then creates and
 // PERSISTS real solvable scenarios per user through POST /api/scenarios (a cohort
 // with no scenarios cannot submit anything — MP-R5). Records scenario IDs in a
@@ -9,13 +9,14 @@
 // NEVER commits credentials.
 //
 // Env:
-//   MEASURE_BASE_URL  (default https://nos-measure-api.onrender.com)
+//   MEASURE_BASE_URL  (default http://localhost:3001; MUST be loopback -- sign-up plants a code in the local DB, a remote target cannot work)
 //   COHORT_USERS      (default 50)
 //   SCEN_PER_USER     (default 3)
 //   MEASURE_OUT       (default <repo>/.measurement)
 //   REGISTER_SPACING_MS (default 1500 — pace under the login/register rate limiter)
 //
 // Run: node scripts/measurement/seed-cohort.mjs
+import { registerAccount, requireLoopbackBase } from "./plantCode.mjs"; // register -> plant code -> confirm; needs a LOCAL DATABASE_URL and the API on EMAIL_DRY_RUN=1
 import { readFileSync, writeFileSync, mkdirSync, chmodSync } from "node:fs";
 import { createHash } from "node:crypto";
 import path from "node:path";
@@ -23,7 +24,7 @@ import { fileURLToPath } from "node:url";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const REPO = path.resolve(__dirname, "..", "..");
-const BASE = process.env.MEASURE_BASE_URL || "https://nos-measure-api.onrender.com";
+const BASE = requireLoopbackBase(process.env.MEASURE_BASE_URL || "http://localhost:3001"); // loopback only: sign-up plants a code in the LOCAL database
 const N_USERS = Number(process.env.COHORT_USERS || 50);
 const SCEN_PER_USER = Number(process.env.SCEN_PER_USER || 3);
 const OUT_DIR = process.env.MEASURE_OUT || path.join(REPO, ".measurement");
@@ -94,9 +95,10 @@ async function post(pathname, body, cookie) {
   return res;
 }
 
+
 // Register (or, if the email already exists on a re-run, log in) and return a cookie.
 async function ensureSession(email, pw) {
-  let res = await post("/api/auth/register", { email, password: pw, acceptTerms: true });
+  let res = await registerAccount(post, email, pw);
   if (res.status === 429) return { retry: true };
   if (res.ok) return { cookie: cookieHeaderFrom(res), created: true };
   if (res.status === 409) {

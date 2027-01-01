@@ -1,6 +1,6 @@
 import { fileURLToPath } from "node:url";
 import { and, inArray, notInArray, or, sql } from "drizzle-orm";
-import { db, pool, usersTable, scenariosTable, solveJobsTable } from "@workspace/db";
+import { db, pool, usersTable, scenariosTable, solveJobsTable, cohortsTable } from "@workspace/db";
 
 // HND-A — delete the accounts e2e runs leave behind.
 //
@@ -49,52 +49,27 @@ export const TEST_LOCAL_PREFIXES = [
 export const TEST_DOMAINS = ["test.com", "example.com", "example.test"];
 
 /**
+ * Exact (prefix, domain) pairs that are test residue although the domain is not in TEST_DOMAINS. IPD1.14's Playwright actors are
+ * `ipd-<name>-<stamp>@example.edu`. A pair matches ONLY its own prefix on its own domain: `diag-x@example.edu` and
+ * `ipd-x@realschool.edu` are both left alone. Do not "simplify" this into TEST_LOCAL_PREFIXES x TEST_DOMAINS.
+ */
+export const TEST_ADDRESS_PAIRS: ReadonlyArray<{ prefix: string; domain: string }> = [
+  { prefix: "ipd-", domain: "example.edu" },
+  // e2e-adjacent harnesses that sign up through the real register flow (IPD1.7), each on its own domain:
+  { prefix: "journey_", domain: "example.test" },        // e2e_journey.py
+  { prefix: "rrt6-", domain: "test.com" },               // studio/e2e/support/road-qa-lib.mjs
+  { prefix: "watbot-eval-", domain: "test.com" },        // migrations/watbotTestSet.ts
+  { prefix: "m1-", domain: "measure.local" },            // scripts/measurement/*
+];
+
+/**
  * Addresses that must NEVER be deleted regardless of shape. `seed@local` is
  * the seeded demo account every local database is expected to have.
  */
 export const PROTECTED_EMAILS = ["seed@local"];
 
-/**
- * Hosts this script may delete from. **An ALLOWLIST, deliberately — the first
- * version was a denylist of hosting providers and it did not match this repo's
- * own production database.**
- *
- * `render.yaml:41-42` records that `nos-api`'s `DATABASE_URL` was set in the
- * Dashboard to Render's **INTERNAL** connection string, whose host is the bare
- * instance id with no domain suffix (`…@dpg-xxxxxxxxxxxxxxxxxxxx-a/nos_postgres`).
- * A `/render\.com|…/` denylist refuses the *external* URL and sails straight
- * past the internal one that production actually uses. The same denylist also
- * missed Supabase's `…pooler.supabase.com` (it only listed `.co`) and Neon's
- * `.build` hosts — a provider denylist loses this race permanently, because it
- * has to enumerate every hostname anyone might ever deploy to.
- *
- * `PURGE_ALLOW_HOST` is the escape hatch for a non-local test database (a
- * throwaway container on another host, say). It is opt-in per invocation and
- * never defaulted.
- */
-export const ALLOWED_HOSTS = ["localhost", "127.0.0.1", "::1", "[::1]"];
-
-export function assertPurgeableDatabase(databaseUrl: string | undefined): void {
-  if (!databaseUrl) {
-    throw new Error("Refusing to purge: DATABASE_URL is not set.");
-  }
-  let host: string;
-  try {
-    host = new URL(databaseUrl).hostname;
-  } catch {
-    throw new Error("Refusing to purge: DATABASE_URL is not a parseable URL.");
-  }
-  const allowed = [...ALLOWED_HOSTS];
-  if (process.env.PURGE_ALLOW_HOST) allowed.push(process.env.PURGE_ALLOW_HOST);
-  if (!allowed.includes(host)) {
-    throw new Error(
-      `Refusing to purge: database host ${JSON.stringify(host)} is not in the allowlist ` +
-      `(${allowed.join(", ")}). This script deletes rows unattended after every e2e run and is ` +
-      `for local/CI test databases only. If this really is a throwaway database, set ` +
-      `PURGE_ALLOW_HOST=${host} for that invocation.`,
-    );
-  }
-}
+import { ALLOWED_HOSTS, assertPurgeableDatabase } from "./lib/assertLocalDatabase.js";
+export { ALLOWED_HOSTS, assertPurgeableDatabase };
 
 type Db = typeof db;
 
@@ -145,7 +120,16 @@ export async function countTestUsers(database: Db = db): Promise<TestUserCounts>
   const rows = await database
     .select({ id: usersTable.id })
     .from(usersTable)
-    .where(and(matchesPrefix, matchesDomain, notProtected));
+    .where(and(
+      or(
+        and(matchesPrefix, matchesDomain),
+        ...TEST_ADDRESS_PAIRS.map((p) => and(
+          sql`${lowerEmail} LIKE ${`${esc(p.prefix.toLowerCase())}%`}`,
+          sql`${lowerEmail} LIKE ${`%@${esc(p.domain.toLowerCase())}`}`,
+        )),
+      ),
+      notProtected,
+    ));
   const userIds = rows.map((r) => r.id);
 
   if (userIds.length === 0) {
@@ -171,7 +155,8 @@ export interface PurgeResult {
 }
 
 /**
- * Deletes in FK order — solve_jobs, then scenarios, then users. Both FKs to
+ * Deletes in FK order — solve_jobs, then scenarios, then the users' cohorts
+ * (cohorts.instructor_id is RESTRICT; members cascade), then users. Both FKs to
  * `users` are NO ACTION (verified 2026-10-01), so a wrong order fails loudly
  * instead of cascading silently; the order here is what makes it succeed, not
  * a formality.
@@ -180,10 +165,14 @@ export interface PurgeResult {
  * population that changed since the caller looked cannot be deleted against a
  * stale confirmation. Same guard as migrate-delete-chens-scenarios.ts.
  */
-export async function purgeTestUsers(database: Db = db): Promise<PurgeResult> {
+export async function purgeTestUsers(database: Db = db, opts: { onlyIds?: readonly string[] } = {}): Promise<PurgeResult> {
   // Enforced here, not only in the CLI, so an importer cannot bypass it.
   assertPurgeableDatabase(process.env.DATABASE_URL);
-  const fresh = await countTestUsers(database);
+  const counted = await countTestUsers(database);
+  // Root Gotcha: a test must never run this destructive function wide. `onlyIds` (tests pass their own fixture ids) narrows
+  // the match set; the CLI and the teardown pass nothing, so their behaviour is unchanged.
+  const only = opts.onlyIds ? new Set(opts.onlyIds) : null;
+  const fresh = { ...counted, userIds: only ? counted.userIds.filter((id) => only.has(id)) : counted.userIds };
   if (fresh.userIds.length === 0) {
     return { userCount: 0, scenarioCount: 0, jobCount: 0 };
   }
@@ -254,6 +243,7 @@ export async function purgeTestUsers(database: Db = db): Promise<PurgeResult> {
     const scenarios = await tx.delete(scenariosTable)
       .where(inArray(scenariosTable.userId, fresh.userIds))
       .returning({ id: scenariosTable.id });
+    await tx.delete(cohortsTable).where(inArray(cohortsTable.instructorId, fresh.userIds));
     const users = await tx.delete(usersTable)
       .where(inArray(usersTable.id, fresh.userIds))
       .returning({ id: usersTable.id });

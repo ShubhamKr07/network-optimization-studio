@@ -14,6 +14,7 @@
  * API_PROXY_TARGET) so the browser sees one origin — see CLAUDE.md.
  */
 import { test, expect, type Page } from "./fixtures";
+import { registerAccount } from "./helpers/registerAccount";
 import { expectCsvJsonDownload } from "./helpers/download";
 import { readSolvedAt } from "./helpers/solvedAt";
 
@@ -21,7 +22,7 @@ const HEADER_TIMEOUT = 10_000;
 
 async function registerAndGoHome(page: Page, tag: string): Promise<void> {
   const email = `e2e-r1r9-${tag}-${Date.now()}-${Math.random().toString(36).slice(2)}@test.com`;
-  const resp = await page.request.post("/api/auth/register", {
+  const resp = await registerAccount(page.request, {
     data: { email, password: "correcthorse1", acceptTerms: true },
   });
   expect(resp.status()).toBe(201);

@@ -2,6 +2,7 @@ import { Link } from "wouter";
 import { formatDistanceDisplay } from "@/lib/formatDistanceDisplay";
 import { ArrowRight, Lock } from "lucide-react";
 import { CHAPTERS, chapterPathForModelId, chapterForModelId } from "@/lib/chapters";
+import { isChapterLocked, lockReason, LOCK_COPY } from "@/lib/chapterLock";
 import { useGetSolveHistory, useGetLandingSummary } from "@workspace/api-client-react";
 import { formatRelativeTime } from "@/lib/relativeTime";
 import { formatChenObjective, formatObjective as formatObjectiveShared } from "@/lib/formatObjective";
@@ -61,7 +62,7 @@ function formatHistoryDistance(h: { weightedAvgDistance: number; distanceUnit: s
   return `${formatDistanceDisplay(h.weightedAvgDistance)} ${h.distanceUnit}`;
 }
 
-export function Landing() {
+export function Landing({ labsOff = [] }: { labsOff?: string[] } = {}) {
   const unit = useDisplayUnit();
   const { data: history } = useGetSolveHistory({ limit: 5 });
   const { data: summary, isPending, isError } = useGetLandingSummary();
@@ -109,7 +110,7 @@ export function Landing() {
           // but reads as a closed door: greyed, no hover affordance, and NOT
           // wrapped in a <Link>, so the whole card is genuinely inert rather
           // than a link styled to look disabled.
-          const locked = c.locked === true;
+          const locked = isChapterLocked(c, labsOff);
           const numeral = chapterNumeral(c.chapter);
           const entry = byModel.get(c.modelId);
           const status = locked
@@ -146,7 +147,7 @@ export function Landing() {
           return (
             <li key={c.path}>
               {locked ? (
-                <div data-testid={`locked-${c.path}`} title="This chapter is locked.">{card}</div>
+                <div data-testid={`locked-${c.path}`} title={LOCK_COPY[lockReason(c, labsOff) ?? "site"]}>{card}</div>
               ) : (
                 <Link href={c.path} data-testid={`link-${c.path}`}>{card}</Link>
               )}
@@ -206,7 +207,8 @@ export function Landing() {
               // no lock at all: the rule would look arbitrary rather than
               // absent. The row still RENDERS (the solve happened; hiding it
               // would misreport their own history), just inert.
-              const rowLocked = chapterForModelId(h.modelId)?.locked === true;
+              const rowChapter = chapterForModelId(h.modelId);
+              const rowLocked = !!rowChapter && isChapterLocked(rowChapter, labsOff);
               // DU-3.F2 — the ⓘ is a SIBLING of the link (a <button> inside an <a> is
               // invalid HTML and an a11y trap), so it needs no preventDefault.
               const info = unverified ? <div className="pr-3 flex-shrink-0"><UnverifiedInfo /></div> : null;
@@ -216,7 +218,7 @@ export function Landing() {
                   {info}
                 </li>
               ) : (
-                <li key={h.id} data-locked={rowLocked ? "true" : undefined} data-testid={rowLocked ? `locked-solve-history-${h.id}` : undefined} title={rowLocked ? "This chapter is locked." : undefined}>
+                <li key={h.id} data-locked={rowLocked ? "true" : undefined} data-testid={rowLocked ? `locked-solve-history-${h.id}` : undefined} title={rowChapter && rowLocked ? LOCK_COPY[lockReason(rowChapter, labsOff) ?? "site"] : undefined}>
                   <div className="row-link">{row}</div>
                   {info}
                 </li>

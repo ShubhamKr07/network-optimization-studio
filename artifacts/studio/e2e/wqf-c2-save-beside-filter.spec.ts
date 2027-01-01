@@ -8,6 +8,7 @@
  */
 import fs from "node:fs";
 import { test, expect, type Page, type Locator } from "./fixtures";
+import { registerAccount } from "./helpers/registerAccount";
 import { SOLVED_MODEL_INPUTS, SUPER_SAMPLE_PATH } from "./helpers/solvedModelInputs";
 import { CHAPTERS } from "../src/lib/chapters";
 
@@ -17,7 +18,7 @@ const box = async (l: Locator) => (await l.boundingBox())!;
 
 async function register(page: Page): Promise<void> {
   const email = `e2e-wqfc2-${Date.now()}-${Math.random().toString(36).slice(2)}@test.com`;
-  const resp = await page.request.post("/api/auth/register", { data: { email, password: "correcthorse1", acceptTerms: true } });
+  const resp = await registerAccount(page.request, { data: { email, password: "correcthorse1", acceptTerms: true } });
   expect(resp.status()).toBe(201);
   await page.goto("/");
   await expect(page.getByTestId("text-user-email")).toBeVisible({ timeout: T });

@@ -85,6 +85,7 @@ const mockUpdateScenario = { mutate: vi.fn(), mutateAsync: vi.fn(), isPending: f
 const mockSolveScenario = { mutate: vi.fn(), mutateAsync: vi.fn(), isPending: false };
 
 vi.mock("@workspace/api-client-react", () => ({
+  useGetCurrentAuthUser: vi.fn(() => ({ data: { user: null } })), // IPD1.11: WatBotPanel mounts CohortPrivacyBanner
   useListScenarios: vi.fn(),
   useGetScenario: vi.fn(),
   useGetDataset: vi.fn(() => ({ data: dataset })),

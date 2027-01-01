@@ -24,6 +24,7 @@ import type { ResultEnvelope } from "../resultEnvelope.js";
 import type { SolveInput } from "../pmedian.js";
 import app from "../../app.js";
 import { noOverlay } from "../../__tests__/fixtures/noOverlay.js";
+import { registerAccount } from "../../__tests__/fixtures/registerAccount.js";
 
 // This whole file drives markSucceeded DIRECTLY, with its own manually
 // chosen (jobId, generation, revision) arguments — it must never race
@@ -334,7 +335,7 @@ describe("A7 — lost lease while the scenario CAS would still have matched", ()
 
 async function registerAndGetCookie(): Promise<{ cookie: string; userId: string }> {
   const email = `a7-writer-${Date.now()}-${Math.random().toString(36).slice(2)}@example.test`;
-  const res = await request(app).post("/api/auth/register").send({ email, password: "correct horse battery", acceptTerms: true });
+  const res = await registerAccount({ email, password: "correct horse battery", acceptTerms: true });
   registeredUserIds.push(res.body.user.id);
   const setCookie = res.headers["set-cookie"] as unknown as string[];
   return { cookie: setCookie[0]!.split(";")[0]!, userId: res.body.user.id as string };

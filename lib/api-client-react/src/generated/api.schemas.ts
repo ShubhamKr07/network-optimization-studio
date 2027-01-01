@@ -5,6 +5,27 @@
  * Network Optimization Studio API
  * OpenAPI spec version: 0.1.0
  */
+export interface EmailCheckRequest {
+  /** @maxLength 320 */
+  email: string;
+}
+
+export type EmailCheckResponseResult = typeof EmailCheckResponseResult[keyof typeof EmailCheckResponseResult];
+
+
+export const EmailCheckResponseResult = {
+  pass: 'pass',
+  flag: 'flag',
+  stop: 'stop',
+  invalid: 'invalid',
+} as const;
+
+export interface EmailCheckResponse {
+  result: EmailCheckResponseResult;
+  /** Set only for `stop`. */
+  message?: string;
+}
+
 export interface WatBotCitation {
   passageId: number;
   label: string;
@@ -204,10 +225,22 @@ export const AuthUserRole = {
   admin: 'admin',
 } as const;
 
+/**
+ * The student's open class, if any.
+ */
+export type AuthUserCohort = {
+  id: number;
+  name: string;
+} | null;
+
 export interface AuthUser {
   id: string;
   email: string;
   role: AuthUserRole;
+  /** Lab model ids the user's class turned off. Empty for a student with no class, and for instructors and admins. */
+  labsOff?: string[];
+  /** The student's open class, if any. */
+  cohort?: AuthUserCohort;
 }
 
 export interface AuthUserEnvelope {
@@ -225,6 +258,134 @@ export interface RegisterRequest {
   password: string;
   /** Must be true (the student ticked the terms box); otherwise the server answers 400. The server records the current terms version and time on the new account. */
   acceptTerms?: boolean;
+  /** @maxLength 80 */
+  firstName?: string;
+  /** @maxLength 80 */
+  lastName?: string;
+  wantsInstructor?: boolean;
+  /**
+     * Required with wantsInstructor; must start with http:// or https://.
+     * @maxLength 2048
+     */
+  facultyUrl?: string;
+  /**
+     * The class link code from the join link; checked here and again at confirm.
+     * @maxLength 64
+     */
+  joinLinkCode?: string;
+}
+
+export interface RegisterPending {
+  pending: true;
+}
+
+export interface ConfirmRegistrationRequest {
+  email: string;
+  /** @pattern ^\d{6}$ */
+  code: string;
+}
+
+export type RegistrationCodeErrorError = typeof RegistrationCodeErrorError[keyof typeof RegistrationCodeErrorError];
+
+
+export const RegistrationCodeErrorError = {
+  code_invalid: 'code_invalid',
+} as const;
+
+export interface RegistrationCodeError {
+  error: RegistrationCodeErrorError;
+}
+
+export type EmailUnavailableErrorError = typeof EmailUnavailableErrorError[keyof typeof EmailUnavailableErrorError];
+
+
+export const EmailUnavailableErrorError = {
+  email_unavailable: 'email_unavailable',
+} as const;
+
+export interface EmailUnavailableError {
+  error: EmailUnavailableErrorError;
+}
+
+export interface InstructorAccessStartRequest {
+  /**
+     * Must start with http:// or https://
+     * @maxLength 2048
+     */
+  facultyUrl: string;
+}
+
+export interface InstructorAccessConfirmRequest {
+  /** @pattern ^\d{6}$ */
+  code: string;
+}
+
+export type InstructorRequestFiledStatus = typeof InstructorRequestFiledStatus[keyof typeof InstructorRequestFiledStatus];
+
+
+export const InstructorRequestFiledStatus = {
+  waiting: 'waiting',
+} as const;
+
+export interface InstructorRequestFiled {
+  status: InstructorRequestFiledStatus;
+}
+
+export type InstructorDecisionRequestDecision = typeof InstructorDecisionRequestDecision[keyof typeof InstructorDecisionRequestDecision];
+
+
+export const InstructorDecisionRequestDecision = {
+  approve: 'approve',
+  decline: 'decline',
+  undo: 'undo',
+} as const;
+
+export interface InstructorDecisionRequest {
+  decision: InstructorDecisionRequestDecision;
+}
+
+export type AdminInstructorRequestCheckResult = typeof AdminInstructorRequestCheckResult[keyof typeof AdminInstructorRequestCheckResult];
+
+
+export const AdminInstructorRequestCheckResult = {
+  pass: 'pass',
+  flag: 'flag',
+} as const;
+
+export type AdminInstructorRequestStatus = typeof AdminInstructorRequestStatus[keyof typeof AdminInstructorRequestStatus];
+
+
+export const AdminInstructorRequestStatus = {
+  waiting: 'waiting',
+  approved: 'approved',
+  declined: 'declined',
+} as const;
+
+export interface AdminInstructorRequest {
+  id: number;
+  email: string;
+  firstName: string | null;
+  lastName: string | null;
+  facultyUrl: string;
+  checkResult: AdminInstructorRequestCheckResult;
+  flagReason: string | null;
+  status: AdminInstructorRequestStatus;
+  /** The deciding admin's email. */
+  decidedBy: string | null;
+  decidedAt: string | null;
+  createdAt: string;
+}
+
+export interface AdminInstructorRequests {
+  waiting: AdminInstructorRequest[];
+  approved: AdminInstructorRequest[];
+  declined: AdminInstructorRequest[];
+}
+
+export interface RateLimitedEnvelope {
+  error: string;
+  /** @minimum 1 */
+  retryAfterSec?: number;
 }
 
 export interface LoginRequest {
@@ -286,6 +447,53 @@ export const LogoutSuccessValue = {
   success: true,
 } as const;
 export type LogoutSuccess = typeof LogoutSuccessValue;
+
+export type AdminSettingValue = number | string[];
+
+export interface AdminSettingWrite {
+  value: AdminSettingValue;
+}
+
+export type AdminSettingKind = typeof AdminSettingKind[keyof typeof AdminSettingKind];
+
+
+export const AdminSettingKind = {
+  number: 'number',
+  domains: 'domains',
+} as const;
+
+export type AdminSettingSource = typeof AdminSettingSource[keyof typeof AdminSettingSource];
+
+
+export const AdminSettingSource = {
+  db: 'db',
+  env: 'env',
+  default: 'default',
+} as const;
+
+export type AdminSettingBounds = {
+  min: number;
+  /** For a domain list this is the maximum number of entries. */
+  max: number;
+};
+
+export interface AdminSetting {
+  key: string;
+  label: string;
+  description: string;
+  kind: AdminSettingKind;
+  value: AdminSettingValue;
+  source: AdminSettingSource;
+  default: AdminSettingValue;
+  bounds: AdminSettingBounds;
+  /** The admin's email, only while the value comes from the database. */
+  updatedBy: string | null;
+  updatedAt: string | null;
+}
+
+export interface AdminSettingsList {
+  items: AdminSetting[];
+}
 
 export type AdminRoadUsageDaysItem = {
   /** @pattern ^\d{4}-\d{2}-\d{2}$ */
@@ -548,8 +756,243 @@ export interface AdminSiteFeedback {
   items: AdminSiteFeedbackItemsItem[];
 }
 
+export interface Cohort {
+  id: number;
+  /** When an idle cohort will be deleted; null unless a fresh 7-day warning has been sent. */
+  deletesOn: string | null;
+  /** The class link students open to join. */
+  linkUrl: string;
+  linkOn: boolean;
+  /** Lab model ids this class has turned off. */
+  modelsOff: string[];
+  name: string;
+  term: string | null;
+  studentDomain: string | null;
+  /** Members who have joined and not left. */
+  joinedCount: number;
+  createdAt: string;
+}
+
+export interface CohortModelsRequest {
+  modelsOff: string[];
+}
+
+export interface CohortLinkRequest {
+  on: boolean;
+}
+
+export type CohortMemberStatus = typeof CohortMemberStatus[keyof typeof CohortMemberStatus];
+
+
+export const CohortMemberStatus = {
+  not_sent: 'not_sent',
+  invited: 'invited',
+  link_ended: 'link_ended',
+  joined: 'joined',
+  left: 'left',
+} as const;
+
+export interface CohortMember {
+  id: number;
+  email: string;
+  status: CohortMemberStatus;
+  inviteSentAt: string | null;
+  inviteEndsAt: string | null;
+  joinedAt: string | null;
+  leftAt: string | null;
+}
+
+export interface CohortMemberCounts {
+  not_sent: number;
+  invited: number;
+  link_ended: number;
+  joined: number;
+  left: number;
+}
+
+export interface CohortLabActivity {
+  modelId: string;
+  active: number;
+  solved: number;
+  stuck: number;
+}
+
+export type CohortActivityWindowDays = typeof CohortActivityWindowDays[keyof typeof CohortActivityWindowDays];
+
+
+export const CohortActivityWindowDays = {
+  NUMBER_7: 7,
+} as const;
+
+export interface CohortActivity {
+  windowDays: CohortActivityWindowDays;
+  joined: number;
+  labs: CohortLabActivity[];
+}
+
+export interface CohortMemberList {
+  items: CohortMember[];
+  counts: CohortMemberCounts;
+}
+
+export interface CohortInvitesRequest {
+  /**
+     * Generous on purpose; the route owns the 200-at-a-time sentence.
+     * @maxItems 1000
+     */
+  emails: string[];
+}
+
+export interface CohortInvitesResult {
+  added: number;
+  invalid: string[];
+  alreadyInClass: number;
+  sent: number;
+  failed: number;
+  /** The 500-a-day cap was reached; the rest are saved as Not sent. */
+  limited: boolean;
+}
+
+export type CohortMemberActionResultStatus = typeof CohortMemberActionResultStatus[keyof typeof CohortMemberActionResultStatus];
+
+
+export const CohortMemberActionResultStatus = {
+  sent: 'sent',
+  failed: 'failed',
+  cancelled: 'cancelled',
+  removed: 'removed',
+} as const;
+
+export interface CohortMemberActionResult {
+  status: CohortMemberActionResultStatus;
+}
+
+export interface JoinLinkInfo {
+  cohortName: string;
+  instructorName: string;
+  domainRequired: boolean;
+}
+
+export type JoinResultCohort = {
+  id: number;
+  name: string;
+};
+
+export interface JoinResult {
+  cohort: JoinResultCohort;
+}
+
+export type JoinErrorError = typeof JoinErrorError[keyof typeof JoinErrorError];
+
+
+export const JoinErrorError = {
+  domain: 'domain',
+  not_student: 'not_student',
+  needs_invite: 'needs_invite',
+  wrong_email: 'wrong_email',
+} as const;
+
+export interface JoinError {
+  error: JoinErrorError;
+}
+
+export interface InviteTokenRequest {
+  /** @maxLength 128 */
+  token: string;
+}
+
+export interface InvitePreview {
+  email: string;
+  cohortName: string;
+  instructorName: string;
+}
+
+export interface InviteAccepted {
+  joined: true;
+}
+
+export interface RegisterInviteRequest {
+  /** @maxLength 128 */
+  token: string;
+  /**
+     * @minLength 8
+     * @maxLength 128
+     */
+  password: string;
+  acceptTerms: boolean;
+  /** @maxLength 80 */
+  firstName?: string;
+  /** @maxLength 80 */
+  lastName?: string;
+}
+
+export interface CohortList {
+  items: Cohort[];
+}
+
+export interface CohortCreateRequest {
+  /** @maxLength 400 */
+  name: string;
+  /** @maxLength 400 */
+  term?: string | null;
+  /** @maxLength 253 */
+  studentDomain?: string | null;
+}
+
+export interface CohortUpdateRequest {
+  /** @maxLength 400 */
+  name?: string;
+  /** @maxLength 400 */
+  term?: string | null;
+  /** @maxLength 253 */
+  studentDomain?: string | null;
+}
+
+export interface CohortDeleteRequest {
+  /** @maxLength 400 */
+  confirmName: string;
+}
+
+/**
+ * Present only when the account owns a cohort.
+ */
+export type DeleteAccountConflictCode = typeof DeleteAccountConflictCode[keyof typeof DeleteAccountConflictCode];
+
+
+export const DeleteAccountConflictCode = {
+  has_cohorts: 'has_cohorts',
+} as const;
+
+export interface DeleteAccountConflict {
+  error: string;
+  /** Present only when the account owns a cohort. */
+  code?: DeleteAccountConflictCode;
+}
+
 export interface ErrorEnvelope {
   error: string;
+}
+
+export type JoinUnavailableErrorError = typeof JoinUnavailableErrorError[keyof typeof JoinUnavailableErrorError];
+
+
+export const JoinUnavailableErrorError = {
+  join_unavailable: 'join_unavailable',
+} as const;
+
+export interface JoinUnavailableError {
+  error: JoinUnavailableErrorError;
+}
+
+export type HasCohortsErrorError = typeof HasCohortsErrorError[keyof typeof HasCohortsErrorError];
+
+
+export const HasCohortsErrorError = {
+  has_cohorts: 'has_cohorts',
+} as const;
+
+export interface HasCohortsError {
+  error: HasCohortsErrorError;
 }
 
 export type TermsRequiredErrorError = typeof TermsRequiredErrorError[keyof typeof TermsRequiredErrorError];

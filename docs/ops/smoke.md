@@ -26,7 +26,7 @@ a documented default, not immutable project state.
 |-------|--------|---------|
 | `free_tier_wakeup` | Starter-tier cold start | health responds; **warns** (not fails) if > 10s |
 | `cors_preflight` | R0.2 open-CORS / cross-site block | OPTIONS from the studio origin echoes that exact origin + `allow-credentials: true` |
-| `cookie_attributes` | R0.3 cross-site cookie | register sets a cookie with `Secure; SameSite=None` in production |
+| `cookie_attributes` | R0.3 cross-site cookie | login sets a cookie with `Secure; SameSite=None` in production |
 | `fetch_credentials` | R0.4 credentialed fetch | the captured cookie authenticates `GET /api/auth/user` → 200 |
 | `postgres_tls` | R0.1 managed-PG TLS / schema-never-pushed | `/api/healthz` reports `db:"ok"` (a real `SELECT 1`) |
 | `vite_env_baked` | R0.6 build-time env | the studio JS bundle contains the real API host, not the `VITE_API_BASE_URL` placeholder |
@@ -37,6 +37,12 @@ objective matches the textbook — exact accuracy is `e2e_accuracy.py`'s job (it
 
 ## Notes
 
-- The run registers a disposable `smoke+…@example.com` account and deletes the scenario it creates;
-  the account itself is not deletable via the API and is harmless.
+- The run logs in with the provisioned smoke account (`SMOKE_EMAIL`, `SMOKE_PASSWORD`; see below) and deletes the scenario it creates.
 - A `warn` (e.g. slow cold start) does not fail the run or the service rollup.
+
+## Provisioning the smoke account
+
+Sign-up needs an emailed code, so the smoke cannot register a throwaway account. One student account is created
+through the real sign-up with a mailbox the owner controls. Export its credentials as `SMOKE_EMAIL` and
+`SMOKE_PASSWORD` in the operator's shell before running the smoke. The password is kept outside the repo and the
+smoke never prints it. Without both variables `cookie_attributes` fails and says so.

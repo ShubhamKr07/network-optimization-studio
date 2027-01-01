@@ -7,6 +7,7 @@ import { db, usersTable, roadFetchLogTable } from "@workspace/db";
 import { logRoadFetch, type RoadFetchOutcome } from "../services/roadFetchLog.js";
 import { GetAdminRoadUsageResponse } from "@workspace/api-zod";
 import app from "../app.js";
+import { registerAccount } from "./fixtures/registerAccount.js";
 
 const Q = "?from=2026-01-10&to=2026-01-12";
 const userIds: string[] = [];
@@ -15,7 +16,7 @@ let admin = "", asStudent = "";
 
 async function register(role: string) {
   const email = `road5-${role}-${Math.random().toString(36).slice(2)}@test.com`;
-  const res = await request(app).post("/api/auth/register").send({ email, password: "correct horse battery", acceptTerms: true });
+  const res = await registerAccount({ email, password: "correct horse battery", acceptTerms: true });
   expect(res.status).toBe(201);
   const id = res.body.user.id as string;
   userIds.push(id);

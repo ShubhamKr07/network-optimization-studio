@@ -1,5 +1,6 @@
 // artifacts/api-server/src/__tests__/watbotRoutes.test.ts
 import { describe, it, expect, beforeEach, afterAll, vi } from "vitest";
+import { invalidateSettingsCache } from "../services/settings.js";
 import { setLockedModelsForTests } from "../middlewares/lockedModel.js";
 import request from "supertest";
 import type { AddressInfo } from "node:net";
@@ -18,6 +19,7 @@ import { NO_CONTEXT, REPAIR_LABELS } from "../watbot/prompt.js";
 import { CLAIM_REMOVED_NOTICE, FAILED_NOTICE, STOPPED_NOTICE, setTransientBackoffForTests } from "../watbot/engine.js";
 import { logger } from "../lib/logger.js";
 import { SUPER_DEFAULT_INPUTS } from "../validation/inputs/superInputs.js";
+import { registerAccount } from "./fixtures/registerAccount.js";
 
 const userIds: string[] = [];
 afterAll(async () => {
@@ -30,7 +32,7 @@ beforeEach(() => { resetWatBotLimitsForTests(); resetLoginRateLimiterForTests();
 
 async function registerAndGetCookie(): Promise<string> {
   const email = `watbot-${Date.now()}-${Math.random().toString(36).slice(2)}@test.com`;
-  const res = await request(app).post("/api/auth/register").send({ email, password: "correct horse battery", acceptTerms: true });
+  const res = await registerAccount({ email, password: "correct horse battery", acceptTerms: true });
   expect(res.status).toBe(201);
   userIds.push(res.body.user.id);
   return (res.headers["set-cookie"] as unknown as string[])[0]!.split(";")[0]!;
@@ -593,15 +595,18 @@ describe("watbot routes", () => {
     try {
       // Stored spend is under the cap, but stored + the worst-case reservation is not.
       process.env.WATBOT_MONTHLY_USD = String((await monthlySpendUsd()) + 0.001);
+      invalidateSettingsCache(); // the cap is cached 30 s (IPD1.4)
       expect((await request(app).get("/api/watbot/status").set("Cookie", cookie)).body.projectCapReached).toBe(true);
       useClient(scriptedClient("Short."));
       const id = await newConversation(cookie);
       const res = await request(app).post(`/api/watbot/conversations/${id}/messages`).set("Cookie", cookie).send({ question: "q", context: null });
       expect(res.status).toBe(429);
       process.env.WATBOT_MONTHLY_USD = String((await monthlySpendUsd()) + 100);
+      invalidateSettingsCache();
       expect((await request(app).get("/api/watbot/status").set("Cookie", cookie)).body.projectCapReached).toBe(false);
     } finally {
       if (prev === undefined) delete process.env.WATBOT_MONTHLY_USD; else process.env.WATBOT_MONTHLY_USD = prev;
+      invalidateSettingsCache();
     }
   });
 

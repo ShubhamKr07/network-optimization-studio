@@ -6,6 +6,7 @@ import { eq, inArray } from "drizzle-orm";
 import { db, usersTable, watbotConversationsTable, watbotMessagesTable, watbotFeedbackTable, watbotReportsTable } from "@workspace/db";
 import app from "../app.js";
 import { STOPPED_NOTICE } from "../watbot/engine.js";
+import { registerAccount } from "./fixtures/registerAccount.js";
 
 const SECRET = "adm-flag-secret";
 const userIds: string[] = [];
@@ -31,7 +32,7 @@ async function msg(conversationId: number, userId: string, role: "student" | "tu
 const get = (qs = "from=2026-01-20&to=2026-01-20") => request(app).get(`/api/admin/watbot/flagged?${qs}`).set("Cookie", adminCookie);
 
 beforeAll(async () => {
-  const reg = await request(app).post("/api/auth/register").send({ email: `${SECRET}-caller-${Date.now()}@test.com`, password: "correct horse battery", acceptTerms: true });
+  const reg = await registerAccount({ email: `${SECRET}-caller-${Date.now()}@test.com`, password: "correct horse battery", acceptTerms: true });
   userIds.push(reg.body.user.id);
   await db.update(usersTable).set({ role: "admin" }).where(eq(usersTable.id, reg.body.user.id));
   adminCookie = (reg.headers["set-cookie"] as unknown as string[])[0]!.split(";")[0]!;

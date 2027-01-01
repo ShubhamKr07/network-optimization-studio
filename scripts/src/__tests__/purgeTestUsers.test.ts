@@ -14,6 +14,7 @@
 // failed assertion cannot leave residue for the very script under test to
 // collect on the next run.
 import { describe, it, expect, afterEach } from "vitest";
+import { readFileSync } from "node:fs";
 import { inArray, like } from "drizzle-orm";
 import { db, pool, usersTable } from "@workspace/db";
 import {
@@ -21,6 +22,8 @@ import {
   PROTECTED_EMAILS,
   assertPurgeableDatabase,
   countTestUsers,
+  purgeTestUsers,
+  TEST_ADDRESS_PAIRS,
 } from "../purge-test-users.js";
 
 async function insertUsers(rows: Array<{ id: string; email: string }>): Promise<void> {
@@ -124,5 +127,72 @@ describe("countTestUsers — both halves of the conjunction are load-bearing", (
     // what it says.
     await insertUsers([{ id: "pt-7", email: "journeyXtestY-1@test.com" }]);
     expect((await countTestUsers()).userIds).not.toContain("pt-7");
+  });
+});
+
+describe("IPD1.15 e2e-adjacent harness accounts are in the purge namespace (exact prefix + domain only)", () => {
+  afterEach(async () => { await db.delete(usersTable).where(like(usersTable.id, "pt-%")); });
+  it("collects journey_/rrt6-/watbot-eval-/m1- residue and leaves a real address or the wrong domain", async () => {
+    await insertUsers([
+      { id: "pt-aj", email: "journey_super_other_1@example.test" },
+      { id: "pt-ar", email: "rrt6-a-1-xyz@test.com" },
+      { id: "pt-aw", email: "watbot-eval-1@test.com" },
+      { id: "pt-am", email: "m1-u3@measure.local" },
+      { id: "pt-kd", email: "m1-u3@realschool.edu" },      // prefix on a non-test domain
+      { id: "pt-kp", email: "person@measure.local" },      // domain without the prefix
+    ]);
+    const ids = (await countTestUsers()).userIds;
+    for (const k of ["pt-aj", "pt-ar", "pt-aw", "pt-am"]) expect(ids, k).toContain(k);
+    for (const k of ["pt-kd", "pt-kp"]) expect(ids, k).not.toContain(k);
+  });
+});
+
+describe("IPD1.14 e2e actors: every one, and every cohort they own, is collected (and nothing broader)", () => {
+  const SPEC = new URL("../../../artifacts/studio/e2e/instructor-panel.spec.ts", import.meta.url);
+  const ACTORS = ["ipd-admin", "ipd-signup", "ipd-instr", "ipd-teach", "ipd-s1", "ipd-s2", "ipd-set", "ipd-exp", "ipd-nf", "ipd-nf2"];
+  const actor = (n: string) => ({ id: `pt-${n}`, email: `${n}-1767225600000-a1b2c3@example.edu` });
+  const KEEP = [
+    { id: "pt-keep-domain", email: "ipd-keep@realschool.edu" },   // the prefix on another domain
+    { id: "pt-keep-prefix", email: "person@example.edu" },        // the domain with no test prefix
+    { id: "pt-keep-other", email: "diag-keep@example.edu" },      // a listed prefix on example.edu: example.edu is NOT a general test domain
+  ];
+  afterEach(async () => {
+    await pool.query("delete from cohorts where instructor_id like 'pt-%'");   // RESTRICT: cohorts first, or a failed assertion leaks users
+    await db.delete(usersTable).where(like(usersTable.id, "pt-%"));
+  });
+
+  // The spec exists (IPD1.14); this case always runs, so a missing spec fails here rather than skipping.
+  it("the spec's actor names are all in the purge namespace (a new actor that forgets the prefix fails here)", () => {
+    const src = readFileSync(SPEC, "utf8");
+    const named = [...src.matchAll(/actor\(browser, "(?:student|instructor|admin)", "([a-z0-9-]+)"\)/g)].map((m) => m[1]!);
+    const direct = [...src.matchAll(/`([a-z0-9-]+)-\$\{stamp\(\)\}@example\.edu`/g)].map((m) => m[1]!);
+    expect(named.length + direct.length, "non-vacuous: the scan found the spec's actors").toBeGreaterThanOrEqual(8);
+    for (const local of [...named, ...direct]) expect(TEST_ADDRESS_PAIRS.some((p) => local.startsWith(p.prefix) && p.domain === "example.edu"), local).toBe(true);
+    for (const m of src.matchAll(/`([^`]*)@example\.edu`/g)) expect(m[1]!.startsWith("${local}") || m[1]!.startsWith("ipd-"), m[1]).toBe(true);
+  });
+
+  it("removes each actor, the cohorts the instructors own, their members, requests and pending codes, and leaves the look-alikes", async () => {
+    const actors = ACTORS.map(actor);
+    await insertUsers([...actors, ...KEEP]);
+    const id = (n: string) => `pt-${n}`;
+    await pool.query("insert into cohorts (instructor_id, name, link_code) values ($1, 'E2E class', 'pt-lc-1'), ($2, 'Idle class', 'pt-lc-2')", [id("ipd-teach"), id("ipd-exp")]);
+    await pool.query("insert into cohort_members (cohort_id, user_id, email, joined_at) select c.id, $1, 'a@example.edu', now() from cohorts c where c.link_code = 'pt-lc-1'", [id("ipd-s1")]);
+    await pool.query("insert into cohort_members (cohort_id, email, invite_sent_at) select c.id, 'b@example.edu', now() from cohorts c where c.link_code = 'pt-lc-1'");
+    await pool.query("insert into instructor_requests (user_id, faculty_url, check_result) values ($1, 'https://faculty.example.edu/a', 'pass')", [id("ipd-signup")]);
+    await pool.query("insert into email_codes (purpose, email, user_id, payload, code_hash, browser_hash, code_ends_at) values ('instructor_request', 'n@example.edu', $1, '{}', 'x', 'y', now())", [id("ipd-nf")]);
+    expect((await pool.query("select count(*)::int as n from cohorts where link_code like 'pt-lc-%'")).rows[0].n).toBe(2); // non-vacuous
+
+    const counted = (await countTestUsers()).userIds;
+    for (const a of actors) expect(counted, a.email).toContain(a.id);
+    for (const k of KEEP) expect(counted, k.email).not.toContain(k.id);
+
+    const result = await purgeTestUsers(db, { onlyIds: [...actors, ...KEEP].map((u) => u.id) });
+    expect(result.userCount).toBe(actors.length);
+    const left = (await db.select({ id: usersTable.id }).from(usersTable).where(like(usersTable.id, "pt-%"))).map((r) => r.id).sort();
+    expect(left).toEqual(KEEP.map((k) => k.id).sort());
+    expect((await pool.query("select count(*)::int as n from cohorts where link_code like 'pt-lc-%'")).rows[0].n).toBe(0);
+    expect((await pool.query("select count(*)::int as n from cohort_members where email in ('a@example.edu','b@example.edu')")).rows[0].n).toBe(0);
+    expect((await pool.query("select count(*)::int as n from instructor_requests where user_id = $1", [id("ipd-signup")])).rows[0].n).toBe(0);
+    expect((await pool.query("select count(*)::int as n from email_codes where email = 'n@example.edu'")).rows[0].n).toBe(0);
   });
 });

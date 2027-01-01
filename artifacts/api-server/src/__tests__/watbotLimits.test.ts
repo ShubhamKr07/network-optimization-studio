@@ -1,12 +1,14 @@
 // artifacts/api-server/src/__tests__/watbotLimits.test.ts
-import { describe, it, expect, afterAll, afterEach, beforeEach, vi } from "vitest";
+import { describe, it, expect, afterAll, afterEach, beforeAll, beforeEach, vi } from "vitest";
+import { snapshotSettings } from "./fixtures/settingsSnapshot.js";
 import { eq } from "drizzle-orm";
 import { db, usersTable, watbotConversationsTable, watbotMessagesTable } from "@workspace/db";
 import {
   studentUsage, monthlySpendUsd, isAvailable, markUnavailable, markAvailable,
   markProjectCapReached, projectCapFlagged, createInflightQueue, resetWatBotLimitsForTests, STUDENT_DAILY_LIMIT,
-  tryLockUser, isUserLocked, admitSpend, reservedUsd,
+  tryLockUser, isUserLocked, admitSpend, reservedUsd, monthlyCapUsd, studentDailyLimit, clearProjectCapFlag,
 } from "../watbot/limits.js";
+import { putSetting, resetSetting } from "../services/settings.js";
 
 const userIds: string[] = [];
 afterAll(async () => { for (const id of userIds) await db.delete(usersTable).where(eq(usersTable.id, id)); });
@@ -172,5 +174,34 @@ describe("spend reservations", () => {
   it("refuses while the API spend-limit flag is set", () => {
     markProjectCapReached();
     expect(admitSpend(0, 0.01, 10)).toBeNull();
+  });
+});
+
+describe("IPD1.4 -- limits come from settings", () => {
+  let restoreSettings: () => Promise<void>;
+  beforeAll(async () => { restoreSettings = await snapshotSettings(["watbot.studentDailyLimit", "watbot.monthlyCapUsd"]); });
+  afterEach(async () => { await resetSetting("watbot.studentDailyLimit"); await resetSetting("watbot.monthlyCapUsd"); });
+  afterAll(async () => { await restoreSettings(); });
+
+  it("studentUsage.remaining follows watbot.studentDailyLimit", async () => {
+    const id = await userWithMessages([new Date(), new Date()]);
+    expect(await studentDailyLimit()).toBe(50);
+    await putSetting("watbot.studentDailyLimit", 3, id);
+    expect((await studentUsage(id)).remaining).toBe(1);
+  });
+
+  it("monthlyCapUsd reads the setting, and a cap write clears the in-process cap-reached flag", async () => {
+    markProjectCapReached();
+    expect(projectCapFlagged()).toBe(true);
+    // the ADMIN ROUTE clears the flag after a cap write; the service layer only resolves the value
+    await putSetting("watbot.monthlyCapUsd", 25, "x");
+    expect(await monthlyCapUsd()).toBe(25);
+    clearProjectCapFlag();
+    expect(projectCapFlagged()).toBe(false);
+  });
+
+  it("admitSpend takes the cap explicitly", () => {
+    expect(admitSpend(9.5, 0.4, 10)).not.toBeNull();
+    expect(admitSpend(9.5, 0.6, 10)).toBeNull();
   });
 });

@@ -10,3 +10,4 @@ export * from "./road_fetch_log.js";
 export * from "./road_route_cache.js";
 export * from "./road_route_pending.js";
 export * from "./road_route_state.js";
+export * from "./instructor.js";

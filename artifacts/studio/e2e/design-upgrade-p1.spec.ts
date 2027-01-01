@@ -23,6 +23,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { assignBandOrOverflow, OVERFLOW_BAND } from "@workspace/units";
 import { test, expect, type Page } from "./fixtures";
+import { registerAccount } from "./helpers/registerAccount";
 import { seedSolvedResult } from "./helpers/seedSolvedResult";
 import { SOLVED_MODEL_INPUTS, SUPER_SAMPLE_PATH } from "./helpers/solvedModelInputs";
 import { CHAPTERS } from "../src/lib/chapters";
@@ -61,7 +62,7 @@ const BAND_HEX = ["#7F9224", "#207E2F", "#185F59", "#1B3D6C", "#2B134D"]; // MPR
 
 async function registerAndGoHome(page: Page): Promise<void> {
   const email = `e2e-du1-${Date.now()}-${Math.random().toString(36).slice(2)}@test.com`;
-  const resp = await page.request.post("/api/auth/register", { data: { email, password: "correcthorse1", acceptTerms: true } });
+  const resp = await registerAccount(page.request, { data: { email, password: "correcthorse1", acceptTerms: true } });
   expect(resp.status()).toBe(201);
   await page.goto("/");
   await expect(page.getByTestId("text-user-email")).toBeVisible({ timeout: 8_000 });

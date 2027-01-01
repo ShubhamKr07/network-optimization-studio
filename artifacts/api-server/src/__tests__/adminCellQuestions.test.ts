@@ -5,6 +5,7 @@ import request from "supertest";
 import { eq, inArray } from "drizzle-orm";
 import { db, usersTable, watbotConversationsTable, watbotMessagesTable, watbotFeedbackTable } from "@workspace/db";
 import app from "../app.js";
+import { registerAccount } from "./fixtures/registerAccount.js";
 
 const SECRET = "adm-cell-secret";
 const userIds: string[] = [];
@@ -32,7 +33,7 @@ const get = (qs = "from=2026-01-18&to=2026-01-18&modelId=p-median-us&messageType
 const texts = (r: { body: { items: { question: string }[] } }) => r.body.items.map(i => i.question);
 
 async function register(role?: string) {
-  const reg = await request(app).post("/api/auth/register").send({ email: `${SECRET}-caller-${Date.now()}-${Math.random().toString(36).slice(2)}@test.com`, password: "correct horse battery", acceptTerms: true });
+  const reg = await registerAccount({ email: `${SECRET}-caller-${Date.now()}-${Math.random().toString(36).slice(2)}@test.com`, password: "correct horse battery", acceptTerms: true });
   userIds.push(reg.body.user.id);
   if (role) await db.update(usersTable).set({ role }).where(eq(usersTable.id, reg.body.user.id));
   return (reg.headers["set-cookie"] as unknown as string[])[0]!.split(";")[0]!;

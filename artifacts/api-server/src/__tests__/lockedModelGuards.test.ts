@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -14,7 +14,7 @@ import { fileURLToPath } from "node:url";
 // route source and asserts every `:scenarioId` handler contains a lock check.
 //
 // If this fails for a route you just added: add
-//   `if (isModelLocked(<row>.modelId)) { respondLocked(res); return; }`
+//   `if (await lockedFor(req, <row>.modelId)) { respondLocked(res); return; }`
 // positioned AFTER the ownership-scoped 404 (so a non-owner still gets 404,
 // never a 403 that would confirm the row exists — hard rule #5) and BEFORE
 // any write.
@@ -53,7 +53,7 @@ describe("locked-model guards are present on every scenario-scoped route", () =>
 
   it("guards every :scenarioId handler", () => {
     const unguarded = handlers
-      .filter(h => !h.body.includes("isModelLocked("))
+      .filter(h => !h.body.includes("lockedFor("))
       .map(h => `${h.file}:${h.line} ${h.method.toUpperCase()} ${h.path}`);
     expect(unguarded).toEqual([]);
   });
@@ -64,7 +64,7 @@ describe("locked-model guards are present on every scenario-scoped route", () =>
     // first lock check in a mutating handler comes before the first write.
     const offenders: string[] = [];
     for (const h of handlers) {
-      const guard = h.body.indexOf("isModelLocked(");
+      const guard = h.body.indexOf("lockedFor(");
       const write = Math.min(
         ...["db.update(", "db.delete(", "db.insert(", "db.transaction("]
           .map(t => { const i = h.body.indexOf(t); return i === -1 ? Number.POSITIVE_INFINITY : i; }),
@@ -82,7 +82,26 @@ describe("locked-model guards are present on every scenario-scoped route", () =>
     const src = readFileSync(join(ROUTES, "scenarios.ts"), "utf8");
     const create = src.slice(src.indexOf('router.post("/scenarios"'), src.indexOf('router.get("/scenarios/:scenarioId"'));
     const list = src.slice(src.indexOf('router.get("/scenarios"'), src.indexOf('router.post("/scenarios"'));
-    expect(create).toContain("isModelLocked(");
-    expect(list).toContain("isModelLocked(");
+    expect(create).toContain("lockedFor(");
+    expect(list).toMatch(/modelsOffFor\(|lockedFor\(/);
+  });
+});
+
+describe("no route reaches the manifest-only lock directly (IPD1.11)", () => {
+  // A route that calls isModelLocked(...) directly silently ignores a class's turned-off labs. The allow-list is empty on purpose.
+  const ALLOWED: string[] = [];
+  const strip = (s: string) => s.split("\n").filter((l) => !l.trim().startsWith("//")).join("\n");
+  // Walk the whole routes/ tree, not a named list: a route file added later is covered without anyone remembering to add it.
+  const files = readdirSync(ROUTES).filter((f) => f.endsWith(".ts"));
+  it("walks the routes tree at all (non-vacuity)", () => {
+    expect(files.length).toBeGreaterThanOrEqual(15);
+  });
+  it("calls isModelLocked( nowhere under routes/ (comments excluded)", () => {
+    const offenders = files.filter((f) => !ALLOWED.includes(f) && strip(readFileSync(join(ROUTES, f), "utf8")).includes("isModelLocked("));
+    expect(offenders).toEqual([]);
+  });
+  it("lockedFor( appears at least 20 times across the guarded files (non-vacuity)", () => {
+    const n = ["scenarios.ts", "watbot.ts", "superNetwork.ts", "distanceBands.ts"].reduce((a, f) => a + (readFileSync(join(ROUTES, f), "utf8").match(/lockedFor\(/g) ?? []).length, 0);
+    expect(n).toBeGreaterThanOrEqual(20);
   });
 });

@@ -66,6 +66,25 @@ vi.mock("drizzle-orm", () => ({
   sql: vi.fn((strings: TemplateStringsArray, ...values: unknown[]) => ({ strings, values })),
 }));
 
+// IPD1.11 — the real lockedFor adds one cohort-membership SELECT per request, which would consume this file's ordered
+// mockReturnValueOnce select queue. The class lock is proven against real Postgres in lockedFor.test.ts; here the caller is
+// a student with no class, so lockedFor is exactly the manifest lock (isModelLocked, still controlled by setLockedModelsForTests).
+vi.mock("../middlewares/lockedModel.js", async () => {
+  const actual = await vi.importActual<typeof import("../middlewares/lockedModel.js")>("../middlewares/lockedModel.js");
+  return {
+    ...actual,
+    modelsOffFor: async () => [] as readonly string[],
+    lockedFor: async (_req: unknown, modelId: string | null | undefined) => actual.isModelLocked(modelId),
+  };
+});
+
+// IPD1.15-fix-api: login builds the auth payload (authUserPayload -> openCohortFor) before it sets the cookie, and the mocked db.select
+// queue has no row for that query, so the real lookup answered 500 on every loginAs. The caller here is a student with no class.
+vi.mock("../services/cohorts.js", async () => {
+  const actual = await vi.importActual<typeof import("../services/cohorts.js")>("../services/cohorts.js");
+  return { ...actual, openCohortFor: async () => null };
+});
+
 // A5 — derivePublicFailure is a PURE function (no DB/process access) that
 // routes/scenarios.ts and routes/solveHistory.ts both call directly; pull
 // the REAL implementation through so these routes' error-shape tests
@@ -1685,6 +1704,8 @@ describe("B3 — result envelope truthful status", () => {
 describe("DELETE /api/scenarios/:id", () => {
   it("returns 204 on successful delete", async () => {
     const cookie = await loginAs(OWNER);
+    // IPD1.15-fix-api: the delete transaction locks the owned scenario row first (1st select: the locked-model check, 2nd: that lock).
+    mockDb.select.mockReturnValueOnce(makeChain([pmedianRow])).mockReturnValueOnce(makeChain([{ id: 1 }]));
     mockDb.delete.mockReturnValue(makeChain([pmedianRow]));
     const res = await request(app).delete("/api/scenarios/1").set("Cookie", cookie);
     expect(res.status).toBe(204);
@@ -1697,23 +1718,27 @@ describe("DELETE /api/scenarios/:id", () => {
   // scenarioId AND userId.
   it("returns 204 (not 500) when deleting a solved scenario that owns solve_jobs rows, and deletes the jobs first", async () => {
     const cookie = await loginAs(OWNER);
+    // IPD1.15-fix-api: the delete transaction locks the owned scenario row first (1st select: the locked-model check, 2nd: that lock).
+    mockDb.select.mockReturnValueOnce(makeChain([pmedianRow])).mockReturnValueOnce(makeChain([{ id: 1 }]));
     // Sequence the deletes so the FIRST db.delete call (the solve_jobs
     // cleanup, scoped by scenarioId + userId) resolves cleanly, and the
     // SECOND (the scenario itself) returns the deleted scenario row.
     mockDb.delete
-      .mockReturnValueOnce(makeChain([{ count: 1 }])) // solve_jobs delete
+      .mockReturnValueOnce(makeChain([{ count: 1 }])) // solve_jobs delete (before the scenario lock)
+      .mockReturnValueOnce(makeChain([])) // solve_jobs delete again (after the scenario lock)
       .mockReturnValueOnce(makeChain([pmedianRow])); // scenario delete
 
     const res = await request(app).delete("/api/scenarios/1").set("Cookie", cookie);
 
     expect(res.status).toBe(204);
-    expect(mockDb.delete).toHaveBeenCalledTimes(2);
+    expect(mockDb.delete).toHaveBeenCalledTimes(3);
     expect(mockDb.transaction).toHaveBeenCalledTimes(1);
     // Both deletes happened inside the transaction's callback (tx.delete),
     // not against the top-level db directly.
     const deleteCalls = (mockDb.delete as ReturnType<typeof vi.fn>).mock.calls;
     expect(deleteCalls[0][0]).toBe(solveJobsTable);
-    expect(deleteCalls[1][0]).toBe(scenariosTable);
+    expect(deleteCalls[1][0]).toBe(solveJobsTable);
+    expect(deleteCalls[2][0]).toBe(scenariosTable);
   });
 
   // T2 regression (scenarios.result_run_id FK, ON DELETE SET NULL): the
@@ -1727,8 +1752,11 @@ describe("DELETE /api/scenarios/:id", () => {
   // scenario would.
   it("204s a solved scenario delete, then 404s a refetch, with the new resultRunId FK in place", async () => {
     const cookie = await loginAs(OWNER);
+    // IPD1.15-fix-api: the delete transaction locks the owned scenario row first (1st select: the locked-model check, 2nd: that lock).
+    mockDb.select.mockReturnValueOnce(makeChain([pmedianRow])).mockReturnValueOnce(makeChain([{ id: 1 }]));
     mockDb.delete
-      .mockReturnValueOnce(makeChain([{ count: 1 }])) // solve_jobs delete
+      .mockReturnValueOnce(makeChain([{ count: 1 }])) // solve_jobs delete (before the scenario lock)
+      .mockReturnValueOnce(makeChain([])) // solve_jobs delete again (after the scenario lock)
       .mockReturnValueOnce(makeChain([pmedianRow])); // scenario delete
 
     const deleteRes = await request(app).delete("/api/scenarios/1").set("Cookie", cookie);

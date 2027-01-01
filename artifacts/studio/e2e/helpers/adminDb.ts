@@ -3,15 +3,7 @@
  * itself (`:'name'` variables on stdin), same pattern as termsDb.ts. Needs
  * DATABASE_URL (local e2e gate only).
  */
-import { execFileSync } from "node:child_process";
-
-function psql(sql: string, vars: Record<string, string>): string {
-  const url = process.env.DATABASE_URL;
-  if (!url) throw new Error("DATABASE_URL is required (local e2e gate only)");
-  const args = [url, "-X", "-q", "-At", "-v", "ON_ERROR_STOP=1"];
-  for (const [k, v] of Object.entries(vars)) args.push("-v", `${k}=${v}`);
-  return execFileSync("psql", args, { input: sql, encoding: "utf8", timeout: 15_000 }).trim().split("\n")[0] ?? "";
-}
+import { psqlLocal as psql } from "./psqlLocal";
 
 export function setRole(email: string, role: "student" | "instructor" | "admin"): void {
   const id = psql("UPDATE users SET role = :'role' WHERE email = :'email' RETURNING id;\n", { email, role });

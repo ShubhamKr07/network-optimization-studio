@@ -172,6 +172,6 @@ export async function getAdminMetrics(range: AdminRange, now = new Date()) {
     period: cur, prior,
     sessionsByWeek: weeks.map(w => ({ weekStart: w.week, sessions: num(w.sessions), medianMinutes: num(w.mm), medianQuestions: num(w.mq) })),
     // Unfiltered by design: the cap is enforced on all spend, in a UTC month (spec §4.1).
-    monthToDate: { spendUsd, capUsd: monthlyCapUsd(), month: now.toISOString().slice(0, 7) },
+    monthToDate: { spendUsd, capUsd: await monthlyCapUsd(), month: now.toISOString().slice(0, 7) },
   };
 }

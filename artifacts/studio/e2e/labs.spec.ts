@@ -9,6 +9,7 @@
  * Run locally with: pnpm test:e2e
  */
 import { test, expect, type Page } from "./fixtures";
+import { registerAccount } from "./helpers/registerAccount";
 
 const HEADER_TIMEOUT = 10_000;
 
@@ -22,7 +23,7 @@ const HEADER_TIMEOUT = 10_000;
  */
 async function registerAndGoHome(page: Page): Promise<string> {
   const email = `e2e-${Date.now()}-${Math.random().toString(36).slice(2)}@test.com`;
-  const resp = await page.request.post("/api/auth/register", {
+  const resp = await registerAccount(page.request, {
     data: { email, password: "correcthorse1" },
   });
   expect(resp.status()).toBe(201);

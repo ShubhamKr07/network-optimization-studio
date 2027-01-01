@@ -2,9 +2,12 @@
 import { and, eq, gte, min, sql } from "drizzle-orm";
 import { db as defaultDb, watbotMessagesTable } from "@workspace/db";
 import { parsePositiveIntEnv } from "../solver/jobRunner.js";
+import { getSetting, SETTING_DEFS } from "../services/settings.js";
 
 type Db = typeof defaultDb;
-export const STUDENT_DAILY_LIMIT = 50;
+// The default, not the live value (tests import this name); the live limit is studentDailyLimit().
+export const STUDENT_DAILY_LIMIT = SETTING_DEFS["watbot.studentDailyLimit"].default;
+export const studentDailyLimit = () => getSetting("watbot.studentDailyLimit");
 const DAY_MS = 24 * 60 * 60 * 1000;
 const UNAVAILABLE_MS = 60_000;
 // FR-35 / D22: a question counts only when it reached the model. Positive match on
@@ -20,10 +23,11 @@ export async function studentUsage(userId: string, now = new Date(), database: D
       eq(watbotMessagesTable.status, COUNTED_STATUS), gte(watbotMessagesTable.createdAt, since),
     ));
   const used = row?.used ?? 0;
+  const limit = await studentDailyLimit();
   const first = row?.first ?? null;
   return {
     used,
-    remaining: Math.max(0, STUDENT_DAILY_LIMIT - used),
+    remaining: Math.max(0, limit - used),
     resetAt: used && first ? new Date(first.getTime() + DAY_MS) : null,
   };
 }
@@ -37,10 +41,7 @@ export async function monthlySpendUsd(now = new Date(), database: Db = defaultDb
   return Number(row?.total ?? 0);
 }
 
-export function monthlyCapUsd(): number {
-  const v = Number(process.env.WATBOT_MONTHLY_USD);
-  return Number.isFinite(v) && v > 0 ? v : 10;
-}
+export const monthlyCapUsd = () => getSetting("watbot.monthlyCapUsd");
 
 // ponytail: in-process flags, queue, per-user locks and spend reservations assume a
 // single nos-api instance; move to Postgres advisory locks if the API is scaled out.
@@ -51,6 +52,7 @@ export function markUnavailable(now = new Date()) { unavailableUntil = now.getTi
 export function markAvailable() { unavailableUntil = 0; }
 export function isAvailable(now = new Date()) { return now.getTime() >= unavailableUntil; }
 export function markProjectCapReached(now = new Date()) { capMonth = monthKey(now); }
+export function clearProjectCapFlag() { capMonth = null; }
 export function projectCapFlagged(now = new Date()) { return capMonth === monthKey(now); }
 
 // D21 — one question in flight per user. The route holds this across the 24 h
@@ -74,7 +76,7 @@ export function reservedUsd(): number {
 }
 // Synchronous on purpose: nothing can interleave between reading the
 // reservations and adding this one, so two admissions cannot both fit the gap.
-export function admitSpend(storedUsd: number, reservationUsd: number, cap = monthlyCapUsd()): (() => void) | null {
+export function admitSpend(storedUsd: number, reservationUsd: number, cap: number): (() => void) | null {
   if (projectCapFlagged() || storedUsd + reservedUsd() + reservationUsd >= cap) return null;
   const id = nextReservation++;
   reservations.set(id, reservationUsd);

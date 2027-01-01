@@ -3,9 +3,11 @@ import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 const mockNavigate = vi.fn();
+let routeOn = "";
 vi.mock("wouter", () => ({
   useLocation: () => ["/", mockNavigate],
-  useRoute: () => [false],
+  useRoute: (p: string) => [p === routeOn],
+  Link: ({ children, href, ...rest }: { children: React.ReactNode; href?: string } & Record<string, unknown>) => <a href={href} {...rest}>{children}</a>,
 }));
 
 const mockSetQueryData = vi.fn();
@@ -49,6 +51,7 @@ function renderShell(ui: React.ReactElement) {
 beforeEach(() => {
   vi.clearAllMocks();
   pendingLogout = false;
+  routeOn = "";
 });
 
 describe("AppShell logout", () => {
@@ -316,5 +319,31 @@ describe("AppShell layout", () => {
     unmount();
     renderShell(<AppShell userEmail="s@example.test"><div /></AppShell>);
     expect(screen.queryByTestId("account-links")).toBeNull();
+  });
+});
+
+describe("AppShell: the Instructor panel link (IPD1.9)", () => {
+  it.each([["default header", {}], ["hero header", { hero: true, heroTitle: "Network Design Labs" }]] as const)("an instructor sees link-instructor pointing at /instructor in the %s", (_n, extra) => {
+    renderShell(<AppShell userEmail="t@example.edu" isInstructor {...extra}><div>c</div></AppShell>);
+    expect(screen.getByTestId("link-instructor")).toHaveAttribute("href", "/instructor");
+    expect(screen.getByTestId("link-instructor")).toHaveTextContent("Instructor Panel");
+  });
+  it("a student (or anyone without isInstructor) sees no link", () => {
+    renderShell(<AppShell userEmail="s@example.edu" isStudent><div>c</div></AppShell>);
+    expect(screen.queryByTestId("link-instructor")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("link-back-to-labs-instructor")).not.toBeInTheDocument();
+  });
+  it("on /instructor the link becomes Back to Labs, pointing home", () => {
+    routeOn = "/instructor";
+    renderShell(<AppShell userEmail="t@example.edu" isInstructor><div>c</div></AppShell>);
+    expect(screen.queryByTestId("link-instructor")).not.toBeInTheDocument();
+    const back = screen.getByTestId("link-back-to-labs-instructor");
+    expect(back).toHaveAttribute("href", "/");
+    expect(back).toHaveTextContent("Back to Labs");
+  });
+  it("an admin sees the Admin link and not the instructor link (the two roles are exclusive)", () => {
+    renderShell(<AppShell userEmail="a@example.edu" isAdmin><div>c</div></AppShell>);
+    expect(screen.getByTestId("link-admin")).toBeInTheDocument();
+    expect(screen.queryByTestId("link-instructor")).not.toBeInTheDocument();
   });
 });

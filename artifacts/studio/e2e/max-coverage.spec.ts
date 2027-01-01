@@ -44,6 +44,7 @@
  * "To run e2e locally" recipe and vite.config.ts.
  */
 import { test, expect, type Page } from "./fixtures";
+import { registerAccount } from "./helpers/registerAccount";
 import { expectCsvJsonDownload } from "./helpers/download";
 import { readSolvedAt } from "./helpers/solvedAt";
 import { chooseMenuItem, closePopover, fillTableFilter, readGroupedNumber } from "./helpers/inputTable";
@@ -68,7 +69,7 @@ interface MaxCoverageResult {
 
 async function registerAndGoHome(page: Page): Promise<void> {
   const email = `e2e-maxcov-${Date.now()}-${Math.random().toString(36).slice(2)}@test.com`;
-  const resp = await page.request.post("/api/auth/register", {
+  const resp = await registerAccount(page.request, {
     data: { email, password: "correcthorse1", acceptTerms: true },
   });
   expect(resp.status()).toBe(201);

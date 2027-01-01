@@ -16,6 +16,10 @@ tags:
     description: Scenario management and optimization
   - name: Auth
     description: Browser and mobile authentication endpoints.
+  - name: Instructor
+    description: Instructor-only cohort management. Every failure answers 404.
+  - name: Join
+    description: Class link and invitation endpoints for students.
 
 paths:
   /healthz:
@@ -985,7 +989,12 @@ paths:
     post:
       tags: [Auth]
       operationId: registerUser
-      summary: Register a new student/instructor account
+      summary: Start creating an account; a 6-digit code is emailed
+      description: >-
+        No account exists until the code is confirmed (POST /auth/register/confirm). Sets the signed cookie `nos_code`
+        that binds the code to this browser. A resend from the same browser reuses the pending row; a different
+        browser is refused with 429 while the code is live. Instructor sign-up (`wantsInstructor`) repeats the server's
+        email check and needs `facultyUrl`, `firstName` and `lastName`.
       requestBody:
         required: true
         content:
@@ -993,16 +1002,26 @@ paths:
             schema:
               $ref: '#/components/schemas/RegisterRequest'
       responses:
-        '201':
-          description: Account created; caller is logged in.
+        '202':
+          description: A code was emailed (or an earlier one is still live for this browser).
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/AuthUserEnvelope'
+                $ref: '#/components/schemas/RegisterPending'
         '400':
-          description: >-
-            Email or password invalid, or acceptTerms is not true (the student
-            did not tick the terms box).
+          description: Email, password, terms box or instructor fields invalid.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '403':
+          description: The class link the sign-up carries is for a school domain this address is not in (`error` is `domain`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/JoinError'
+        '404':
+          description: The class link the sign-up carries is unknown or switched off.
           content:
             application/json:
               schema:
@@ -1013,6 +1032,98 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorEnvelope'
+        '422':
+          description: Instructor sign-up with an address the email check refuses; the body is the user-facing sentence.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '429':
+          description: Too many requests from this client, too many sends for this address, or another browser holds a live code.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RateLimitedEnvelope'
+        '503':
+          description: The code email could not be sent (the mailer failed or is not configured). No cookie is set and no pending row is kept; the same request can be retried.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EmailUnavailableError'
+  /auth/register/confirm:
+    post:
+      tags: [Auth]
+      operationId: confirmRegistration
+      summary: Confirm the emailed code, create the account and sign in
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ConfirmRegistrationRequest'
+      responses:
+        '201':
+          description: Account created; caller is logged in.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthUserEnvelope'
+        '400':
+          description: The code is not valid. One answer for every reason (wrong code, expired, wrong browser, no pending sign-up).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RegistrationCodeError'
+        '409':
+          description: >-
+            The address was registered while the code was pending (`ErrorEnvelope`), or the class link the sign-up carried is
+            no longer available (`error` is `join_unavailable`); either way the pending row is deleted and no account exists.
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: '#/components/schemas/ErrorEnvelope'
+                  - $ref: '#/components/schemas/JoinUnavailableError'
+        '429':
+          description: Too many attempts from this client.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RateLimitedEnvelope'
+  /instructor-requests/start:
+    post:
+      tags: [Auth]
+      operationId: startInstructorRequest
+      summary: Ask for instructor access from an existing student account; a 6-digit code is emailed to the account address
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/InstructorAccessStartRequest' }
+      responses:
+        '202': { description: A code was emailed., content: { application/json: { schema: { $ref: '#/components/schemas/RegisterPending' } } } }
+        '400': { description: Bad web address., content: { application/json: { schema: { $ref: '#/components/schemas/ErrorEnvelope' } } } }
+        '401': { description: Not authenticated. }
+        '409': { description: 'A request is already waiting, or the account already has instructor access.', content: { application/json: { schema: { $ref: '#/components/schemas/ErrorEnvelope' } } } }
+        '422': { description: The email check refuses the account address; the body is the user-facing sentence., content: { application/json: { schema: { $ref: '#/components/schemas/ErrorEnvelope' } } } }
+        '429': { description: 'Too many requests or sends.', content: { application/json: { schema: { $ref: '#/components/schemas/RateLimitedEnvelope' } } } }
+        '503': { description: 'The code email could not be sent; nothing was stored. Retry.', content: { application/json: { schema: { $ref: '#/components/schemas/EmailUnavailableError' } } } }
+  /instructor-requests/confirm:
+    post:
+      tags: [Auth]
+      operationId: confirmInstructorRequest
+      summary: Confirm the emailed code and file the request
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/InstructorAccessConfirmRequest' }
+      responses:
+        '201': { description: The request is waiting for an admin., content: { application/json: { schema: { $ref: '#/components/schemas/InstructorRequestFiled' } } } }
+        '400': { description: The code is not valid (one answer for every reason)., content: { application/json: { schema: { $ref: '#/components/schemas/RegistrationCodeError' } } } }
+        '401': { description: Not authenticated. }
+        '409': { description: A request is already waiting., content: { application/json: { schema: { $ref: '#/components/schemas/ErrorEnvelope' } } } }
+        '429': { description: Too many attempts., content: { application/json: { schema: { $ref: '#/components/schemas/RateLimitedEnvelope' } } } }
   /auth/login:
     post:
       tags: [Auth]
@@ -1112,11 +1223,11 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorEnvelope'
         '409':
-          description: A solve job is queued or running. Nothing was deleted.
+          description: A solve job is queued or running, or the account owns a cohort (code has_cohorts). Nothing was deleted.
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/ErrorEnvelope'
+                $ref: '#/components/schemas/DeleteAccountConflict'
         '429':
           description: Shares the log-in attempt limit (per client IP).
           content:
@@ -1202,6 +1313,40 @@ paths:
             CPU on an unauthenticated endpoint; checked before any hashing or
             body parsing, so a 429 costs no CPU. Not per-IP: behind the proxy
             every caller shares one address.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+  /auth/email-check:
+    post:
+      tags: [Auth]
+      operationId: checkInstructorEmail
+      summary: Check whether an address looks like a university staff address
+      description: >-
+        Used by the instructor sign-up form and the account page. A student sign-up never calls it. The rules live on
+        the server only. `message` is set only when the result is `stop`; for `flag` the reason is kept for the admin
+        and never sent back. Limited to 30 a minute per client.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EmailCheckRequest'
+      responses:
+        '200':
+          description: The verdict.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EmailCheckResponse'
+        '400':
+          description: No email in the body.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '429':
+          description: Too many checks from this client.
           content:
             application/json:
               schema:
@@ -1339,6 +1484,328 @@ paths:
                 $ref: '#/components/schemas/ErrorEnvelope'
         '422':
           description: Invalid date range.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+  /admin/instructor-requests:
+    get:
+      tags: [Admin]
+      operationId: getAdminInstructorRequests
+      summary: Instructor requests in three groups (waiting, approved, declined)
+      description: Admin only. Every non-admin caller, signed out or not, gets 404. The flag reason is shown here and nowhere else.
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/AdminInstructorRequests' } } } }
+        '404': { description: Not found., content: { application/json: { schema: { $ref: '#/components/schemas/ErrorEnvelope' } } } }
+  /admin/instructor-requests/{id}/decision:
+    post:
+      tags: [Admin]
+      operationId: decideInstructorRequest
+      summary: Approve, decline or undo a request
+      description: >-
+        approve sets the requester's role to instructor only when it is student (an admin is never demoted). undo of an
+        approval returns the role to student and the request to waiting, and is refused 409 has_cohorts while the
+        instructor owns a cohort. undo of a decline returns the request to waiting. No email is sent.
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer, minimum: 1, maximum: 2147483647 } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/InstructorDecisionRequest' }
+      responses:
+        '200': { description: Decided., content: { application/json: { schema: { $ref: '#/components/schemas/AdminInstructorRequest' } } } }
+        '404': { description: Not found (also for every non-admin caller)., content: { application/json: { schema: { $ref: '#/components/schemas/ErrorEnvelope' } } } }
+        '409': { description: 'Already decided or another request is waiting (`error` is a sentence), or the instructor owns a cohort (`error` is `has_cohorts`).', content: { application/json: { schema: { oneOf: [{ $ref: '#/components/schemas/ErrorEnvelope' }, { $ref: '#/components/schemas/HasCohortsError' }] } } } }
+        '422': { description: Unknown decision., content: { application/json: { schema: { $ref: '#/components/schemas/ErrorEnvelope' } } } }
+  /instructor/cohorts:
+    get:
+      tags: [Instructor]
+      operationId: listCohorts
+      summary: This instructor's cohorts, newest first
+      description: Instructor only. Every other caller, signed out or not, gets 404.
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/CohortList' } } } }
+        '404': { description: Not found (also for every non-instructor caller)., content: { application/json: { schema: { $ref: '#/components/schemas/ErrorEnvelope' } } } }
+    post:
+      tags: [Instructor]
+      operationId: createCohort
+      summary: Create a cohort
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/CohortCreateRequest' } } } }
+      responses:
+        '201': { description: Created., content: { application/json: { schema: { $ref: '#/components/schemas/Cohort' } } } }
+        '404': { description: Not found., content: { application/json: { schema: { $ref: '#/components/schemas/ErrorEnvelope' } } } }
+        '422': { description: One plain sentence., content: { application/json: { schema: { $ref: '#/components/schemas/ErrorEnvelope' } } } }
+  /instructor/cohorts/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: integer, minimum: 1, maximum: 2147483647 } }
+    get:
+      tags: [Instructor]
+      operationId: getCohort
+      summary: One cohort. Another instructor's cohort and an unknown id are both 404.
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/Cohort' } } } }
+        '404': { description: Not found., content: { application/json: { schema: { $ref: '#/components/schemas/ErrorEnvelope' } } } }
+    patch:
+      tags: [Instructor]
+      operationId: updateCohort
+      summary: Rename a cohort or change its term or student domain
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/CohortUpdateRequest' } } } }
+      responses:
+        '200': { description: Saved., content: { application/json: { schema: { $ref: '#/components/schemas/Cohort' } } } }
+        '404': { description: Not found., content: { application/json: { schema: { $ref: '#/components/schemas/ErrorEnvelope' } } } }
+        '422': { description: One plain sentence., content: { application/json: { schema: { $ref: '#/components/schemas/ErrorEnvelope' } } } }
+    delete:
+      tags: [Instructor]
+      operationId: deleteCohort
+      summary: Delete a cohort and its memberships (the cohort name must be typed exactly)
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/CohortDeleteRequest' } } } }
+      responses:
+        '204': { description: Deleted. }
+        '404': { description: Not found., content: { application/json: { schema: { $ref: '#/components/schemas/ErrorEnvelope' } } } }
+        '422': { description: The typed name does not match., content: { application/json: { schema: { $ref: '#/components/schemas/ErrorEnvelope' } } } }
+  /instructor/cohorts/{id}/link:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: integer, minimum: 1, maximum: 2147483647 } }
+    patch:
+      tags: [Instructor]
+      operationId: setCohortLink
+      summary: Turn the class link on or off
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/CohortLinkRequest' } } } }
+      responses:
+        '200': { description: Saved., content: { application/json: { schema: { $ref: '#/components/schemas/Cohort' } } } }
+        '404': { description: Not found., content: { application/json: { schema: { $ref: '#/components/schemas/ErrorEnvelope' } } } }
+        '422': { description: Choose on or off., content: { application/json: { schema: { $ref: '#/components/schemas/ErrorEnvelope' } } } }
+  /instructor/cohorts/{id}/models:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: integer, minimum: 1, maximum: 2147483647 } }
+    patch:
+      tags: [Instructor]
+      operationId: setCohortModels
+      summary: Choose which labs are turned off for the class
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/CohortModelsRequest' } } } }
+      responses:
+        '200': { description: Saved., content: { application/json: { schema: { $ref: '#/components/schemas/Cohort' } } } }
+        '404': { description: Not found., content: { application/json: { schema: { $ref: '#/components/schemas/ErrorEnvelope' } } } }
+        '422': { description: Unknown lab or bad list., content: { application/json: { schema: { $ref: '#/components/schemas/ErrorEnvelope' } } } }
+  /instructor/cohorts/{id}/activity:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: integer, minimum: 1, maximum: 2147483647 } }
+    get:
+      tags: [Instructor]
+      operationId: getCohortActivity
+      summary: Distinct students per lab over the last 7 days (counts only)
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/CohortActivity' } } } }
+        '404': { description: Not found., content: { application/json: { schema: { $ref: '#/components/schemas/ErrorEnvelope' } } } }
+  /instructor/cohorts/{id}/keep:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: integer, minimum: 1, maximum: 2147483647 } }
+    post:
+      tags: [Instructor]
+      operationId: keepCohort
+      summary: Keep an idle cohort; restarts the 90 days and clears the deletion warning
+      responses:
+        '200': { description: Kept., content: { application/json: { schema: { $ref: '#/components/schemas/Cohort' } } } }
+        '404': { description: Not found., content: { application/json: { schema: { $ref: '#/components/schemas/ErrorEnvelope' } } } }
+  /instructor/cohorts/{id}/link/replace:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: integer, minimum: 1, maximum: 2147483647 } }
+    post:
+      tags: [Instructor]
+      operationId: replaceCohortLink
+      summary: Replace the class link; the old link stops working immediately
+      responses:
+        '200': { description: Replaced., content: { application/json: { schema: { $ref: '#/components/schemas/Cohort' } } } }
+        '404': { description: Not found., content: { application/json: { schema: { $ref: '#/components/schemas/ErrorEnvelope' } } } }
+  /instructor/cohorts/{id}/members:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: integer, minimum: 1, maximum: 2147483647 } }
+    get:
+      tags: [Instructor]
+      operationId: listCohortMembers
+      summary: The roster (email, derived status, dates) and per-status counts
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/CohortMemberList' } } } }
+        '404': { description: Not found., content: { application/json: { schema: { $ref: '#/components/schemas/ErrorEnvelope' } } } }
+  /instructor/cohorts/{id}/invites:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: integer, minimum: 1, maximum: 2147483647 } }
+    post:
+      tags: [Instructor]
+      operationId: addCohortInvites
+      summary: Add students by email address and send their invitations (at most 200 a time, 500 emails a day)
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/CohortInvitesRequest' } } } }
+      responses:
+        '200': { description: Counts only., content: { application/json: { schema: { $ref: '#/components/schemas/CohortInvitesResult' } } } }
+        '404': { description: Not found., content: { application/json: { schema: { $ref: '#/components/schemas/ErrorEnvelope' } } } }
+        '422': { description: One plain sentence., content: { application/json: { schema: { $ref: '#/components/schemas/ErrorEnvelope' } } } }
+  /instructor/cohorts/{id}/members/{memberId}/send:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: integer, minimum: 1, maximum: 2147483647 } }
+      - { name: memberId, in: path, required: true, schema: { type: integer, minimum: 1, maximum: 2147483647 } }
+    post:
+      tags: [Instructor]
+      operationId: sendCohortInvite
+      summary: Send or resend one invitation (a fresh token replaces the old one)
+      responses:
+        '200': { description: Done., content: { application/json: { schema: { $ref: '#/components/schemas/CohortMemberActionResult' } } } }
+        '404': { description: Not found (also for a member of another instructors cohort)., content: { application/json: { schema: { $ref: '#/components/schemas/ErrorEnvelope' } } } }
+        '409': { description: The member is not in a state this action applies to., content: { application/json: { schema: { $ref: '#/components/schemas/ErrorEnvelope' } } } }
+        '429': { description: Daily invitation limit reached., content: { application/json: { schema: { $ref: '#/components/schemas/ErrorEnvelope' } } } }
+  /instructor/cohorts/{id}/members/{memberId}/cancel:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: integer, minimum: 1, maximum: 2147483647 } }
+      - { name: memberId, in: path, required: true, schema: { type: integer, minimum: 1, maximum: 2147483647 } }
+    post:
+      tags: [Instructor]
+      operationId: cancelCohortMember
+      summary: Cancel an invitation that has not been accepted
+      responses:
+        '200': { description: Done., content: { application/json: { schema: { $ref: '#/components/schemas/CohortMemberActionResult' } } } }
+        '404': { description: Not found (also for a member of another instructors cohort)., content: { application/json: { schema: { $ref: '#/components/schemas/ErrorEnvelope' } } } }
+        '409': { description: The member is not in a state this action applies to., content: { application/json: { schema: { $ref: '#/components/schemas/ErrorEnvelope' } } } }
+  /instructor/cohorts/{id}/members/{memberId}/remove:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: integer, minimum: 1, maximum: 2147483647 } }
+      - { name: memberId, in: path, required: true, schema: { type: integer, minimum: 1, maximum: 2147483647 } }
+    post:
+      tags: [Instructor]
+      operationId: removeCohortMember
+      summary: Remove a student who has joined
+      responses:
+        '200': { description: Done., content: { application/json: { schema: { $ref: '#/components/schemas/CohortMemberActionResult' } } } }
+        '404': { description: Not found (also for a member of another instructors cohort)., content: { application/json: { schema: { $ref: '#/components/schemas/ErrorEnvelope' } } } }
+        '409': { description: The member is not in a state this action applies to., content: { application/json: { schema: { $ref: '#/components/schemas/ErrorEnvelope' } } } }
+  /join/{code}/info:
+    parameters:
+      - { name: code, in: path, required: true, schema: { type: string, maxLength: 64 } }
+    get:
+      tags: [Join]
+      operationId: getJoinLinkInfo
+      summary: Public. The class name, the instructor's name and whether a school domain is required
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/JoinLinkInfo' } } } }
+        '404': { description: "Unknown code, or the link is off.", content: { application/json: { schema: { $ref: '#/components/schemas/ErrorEnvelope' } } } }
+        '429': { description: Too many requests., content: { application/json: { schema: { $ref: '#/components/schemas/ErrorEnvelope' } } } }
+  /join/{code}:
+    parameters:
+      - { name: code, in: path, required: true, schema: { type: string, maxLength: 64 } }
+    post:
+      tags: [Join]
+      operationId: joinCohortByLink
+      summary: A signed-in student joins the class (one open class per student)
+      responses:
+        '200': { description: Joined., content: { application/json: { schema: { $ref: '#/components/schemas/JoinResult' } } } }
+        '401': { description: Not authenticated. }
+        '403': { description: "Address outside the class domain, or not a student account.", content: { application/json: { schema: { $ref: '#/components/schemas/JoinError' } } } }
+        '404': { description: "Unknown code, or the link is off.", content: { application/json: { schema: { $ref: '#/components/schemas/ErrorEnvelope' } } } }
+        '409': { description: The student left this class earlier and needs a new invitation., content: { application/json: { schema: { $ref: '#/components/schemas/JoinError' } } } }
+  /invite/preview:
+    post:
+      tags: [Join]
+      operationId: previewInvite
+      summary: Public. What an invitation token is for
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/InviteTokenRequest' } } } }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/InvitePreview' } } } }
+        '404': { description: "Unknown, expired, cancelled or used token.", content: { application/json: { schema: { $ref: '#/components/schemas/ErrorEnvelope' } } } }
+        '429': { description: Too many requests., content: { application/json: { schema: { $ref: '#/components/schemas/ErrorEnvelope' } } } }
+  /invite/accept:
+    post:
+      tags: [Join]
+      operationId: acceptInvite
+      summary: A signed-in student accepts an invitation sent to their address
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/InviteTokenRequest' } } } }
+      responses:
+        '200': { description: Joined., content: { application/json: { schema: { $ref: '#/components/schemas/InviteAccepted' } } } }
+        '401': { description: Not authenticated. }
+        '403': { description: "The invitation is for another address (wrong_email), or the account is not a student (not_student).", content: { application/json: { schema: { $ref: '#/components/schemas/JoinError' } } } }
+        '404': { description: "Unknown, expired, cancelled or used token.", content: { application/json: { schema: { $ref: '#/components/schemas/ErrorEnvelope' } } } }
+  /auth/register/invite:
+    post:
+      tags: [Auth]
+      operationId: registerWithInvite
+      summary: Create a student account from an invitation (no code step) and sign in
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/RegisterInviteRequest' } } } }
+      responses:
+        '201': { description: Account created and joined; caller is logged in., content: { application/json: { schema: { $ref: '#/components/schemas/AuthUserEnvelope' } } } }
+        '400': { description: Password or terms box invalid., content: { application/json: { schema: { $ref: '#/components/schemas/ErrorEnvelope' } } } }
+        '404': { description: "Unknown, expired, cancelled or used token.", content: { application/json: { schema: { $ref: '#/components/schemas/ErrorEnvelope' } } } }
+        '409': { description: An account with this address already exists., content: { application/json: { schema: { $ref: '#/components/schemas/ErrorEnvelope' } } } }
+        '429': { description: Too many requests., content: { application/json: { schema: { $ref: '#/components/schemas/RateLimitedEnvelope' } } } }
+  /admin/settings:
+    get:
+      tags: [Admin]
+      operationId: getAdminSettings
+      summary: Every admin-editable setting with its value, source and bounds
+      description: Admin only. Every non-admin caller, signed out or not, gets 404.
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminSettingsList'
+        '404':
+          description: Not found (also returned to every non-admin caller).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+  /admin/settings/{key}:
+    put:
+      tags: [Admin]
+      operationId: putAdminSetting
+      summary: Set one setting (validated against its bounds)
+      parameters:
+        - name: key
+          in: path
+          required: true
+          schema: { type: string, maxLength: 80 }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AdminSettingWrite'
+      responses:
+        '200':
+          description: The new entry.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminSetting'
+        '404':
+          description: Unknown key, or not an admin.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '422':
+          description: The value is outside the setting's bounds. The body is one plain sentence.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+    delete:
+      tags: [Admin]
+      operationId: resetAdminSetting
+      summary: Reset one setting (delete its database row; the value falls back to env or the default)
+      parameters:
+        - name: key
+          in: path
+          required: true
+          schema: { type: string, maxLength: 80 }
+      responses:
+        '200':
+          description: The entry after the reset.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminSetting'
+        '404':
+          description: Unknown key, or not an admin.
           content:
             application/json:
               schema:
@@ -1807,6 +2274,17 @@ paths:
 
 components:
   schemas:
+    EmailCheckRequest:
+      type: object
+      required: [email]
+      properties:
+        email: { type: string, maxLength: 320 }
+    EmailCheckResponse:
+      type: object
+      required: [result]
+      properties:
+        result: { type: string, enum: [pass, flag, stop, invalid] }
+        message: { type: string, description: Set only for `stop`. }
     WatBotCitation:
       type: object
       required: [passageId, label, citedText]
@@ -1922,6 +2400,8 @@ components:
         role:
           type: string
           enum: [student, instructor, admin]
+        labsOff: { type: array, items: { type: string }, description: "Lab model ids the user's class turned off. Empty for a student with no class, and for instructors and admins." }
+        cohort: { type: object, nullable: true, required: [id, name], properties: { id: { type: integer }, name: { type: string } }, description: "The student's open class, if any." }
     AuthUserEnvelope:
       type: object
       required: [user]
@@ -1955,6 +2435,80 @@ components:
             Must be true (the student ticked the terms box); otherwise the
             server answers 400. The server records the current terms version
             and time on the new account.
+        firstName: { type: string, maxLength: 80 }
+        lastName: { type: string, maxLength: 80 }
+        wantsInstructor: { type: boolean }
+        facultyUrl: { type: string, maxLength: 2048, description: 'Required with wantsInstructor; must start with http:// or https://.' }
+        joinLinkCode: { type: string, maxLength: 64, description: "The class link code from the join link; checked here and again at confirm." }
+    RegisterPending:
+      type: object
+      required: [pending]
+      properties:
+        pending: { type: boolean, enum: [true] }
+    ConfirmRegistrationRequest:
+      type: object
+      required: [email, code]
+      properties:
+        email: { type: string, format: email }
+        code: { type: string, pattern: '^\d{6}$' }
+    RegistrationCodeError:
+      type: object
+      required: [error]
+      properties:
+        error: { type: string, enum: [code_invalid] }
+    EmailUnavailableError:
+      type: object
+      required: [error]
+      properties:
+        error: { type: string, enum: [email_unavailable] }
+    InstructorAccessStartRequest:
+      type: object
+      required: [facultyUrl]
+      properties:
+        facultyUrl: { type: string, maxLength: 2048, description: Must start with http:// or https:// }
+    InstructorAccessConfirmRequest:
+      type: object
+      required: [code]
+      properties:
+        code: { type: string, pattern: '^\d{6}$' }
+    InstructorRequestFiled:
+      type: object
+      required: [status]
+      properties:
+        status: { type: string, enum: [waiting] }
+    InstructorDecisionRequest:
+      type: object
+      required: [decision]
+      properties:
+        decision: { type: string, enum: [approve, decline, undo] }
+    AdminInstructorRequest:
+      type: object
+      required: [id, email, firstName, lastName, facultyUrl, checkResult, flagReason, status, decidedBy, decidedAt, createdAt]
+      properties:
+        id: { type: integer }
+        email: { type: string }
+        firstName: { type: string, nullable: true }
+        lastName: { type: string, nullable: true }
+        facultyUrl: { type: string }
+        checkResult: { type: string, enum: [pass, flag] }
+        flagReason: { type: string, nullable: true }
+        status: { type: string, enum: [waiting, approved, declined] }
+        decidedBy: { type: string, nullable: true, description: The deciding admin's email. }
+        decidedAt: { type: string, format: date-time, nullable: true }
+        createdAt: { type: string, format: date-time }
+    AdminInstructorRequests:
+      type: object
+      required: [waiting, approved, declined]
+      properties:
+        waiting: { type: array, items: { $ref: '#/components/schemas/AdminInstructorRequest' } }
+        approved: { type: array, items: { $ref: '#/components/schemas/AdminInstructorRequest' } }
+        declined: { type: array, items: { $ref: '#/components/schemas/AdminInstructorRequest' } }
+    RateLimitedEnvelope:
+      type: object
+      required: [error]
+      properties:
+        error: { type: string }
+        retryAfterSec: { type: integer, minimum: 1 }
     LoginRequest:
       type: object
       required: [email, password]
@@ -2045,6 +2599,42 @@ components:
         success:
           type: boolean
           const: true
+    AdminSettingValue:
+      oneOf:
+        - { type: number }
+        - { type: array, items: { type: string } }
+    AdminSettingWrite:
+      type: object
+      required: [value]
+      properties:
+        value:
+          $ref: '#/components/schemas/AdminSettingValue'
+    AdminSetting:
+      type: object
+      required: [key, label, description, kind, value, source, default, bounds, updatedBy, updatedAt]
+      properties:
+        key: { type: string }
+        label: { type: string }
+        description: { type: string }
+        kind: { type: string, enum: [number, domains] }
+        value: { $ref: '#/components/schemas/AdminSettingValue' }
+        source: { type: string, enum: [db, env, default] }
+        default: { $ref: '#/components/schemas/AdminSettingValue' }
+        bounds:
+          type: object
+          required: [min, max]
+          properties:
+            min: { type: number }
+            max: { type: number, description: For a domain list this is the maximum number of entries. }
+        updatedBy: { type: string, nullable: true, description: "The admin's email, only while the value comes from the database." }
+        updatedAt: { type: string, format: date-time, nullable: true }
+    AdminSettingsList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/AdminSetting' }
     AdminRoadUsage:
       type: object
       required: [dailyLimit, reviewThreshold, days, totals, topStudents, directionsDailyLimit, routeCache, queue, worker]
@@ -2246,12 +2836,191 @@ components:
               id: { type: integer }
               body: { type: string }
               createdAt: { type: string, format: date-time }
+    Cohort:
+      type: object
+      required: [id, name, term, studentDomain, joinedCount, createdAt, linkUrl, linkOn, modelsOff, deletesOn]
+      properties:
+        id: { type: integer }
+        deletesOn: { type: string, format: date-time, nullable: true, description: When an idle cohort will be deleted; null unless a fresh 7-day warning has been sent. }
+        linkUrl: { type: string, description: The class link students open to join. }
+        linkOn: { type: boolean }
+        modelsOff: { type: array, items: { type: string }, description: Lab model ids this class has turned off. }
+        name: { type: string }
+        term: { type: string, nullable: true }
+        studentDomain: { type: string, nullable: true }
+        joinedCount: { type: integer, description: Members who have joined and not left. }
+        createdAt: { type: string, format: date-time }
+    CohortModelsRequest:
+      type: object
+      required: [modelsOff]
+      properties:
+        modelsOff: { type: array, items: { type: string } }
+    CohortLinkRequest:
+      type: object
+      required: [on]
+      properties:
+        on: { type: boolean }
+    CohortMemberStatus:
+      type: string
+      enum: [not_sent, invited, link_ended, joined, left]
+    CohortMember:
+      type: object
+      required: [id, email, status, inviteSentAt, inviteEndsAt, joinedAt, leftAt]
+      properties:
+        id: { type: integer }
+        email: { type: string }
+        status: { $ref: '#/components/schemas/CohortMemberStatus' }
+        inviteSentAt: { type: string, format: date-time, nullable: true }
+        inviteEndsAt: { type: string, format: date-time, nullable: true }
+        joinedAt: { type: string, format: date-time, nullable: true }
+        leftAt: { type: string, format: date-time, nullable: true }
+    CohortMemberCounts:
+      type: object
+      required: [not_sent, invited, link_ended, joined, left]
+      properties:
+        not_sent: { type: integer }
+        invited: { type: integer }
+        link_ended: { type: integer }
+        joined: { type: integer }
+        left: { type: integer }
+    CohortLabActivity:
+      type: object
+      required: [modelId, active, solved, stuck]
+      properties:
+        modelId: { type: string }
+        active: { type: integer }
+        solved: { type: integer }
+        stuck: { type: integer }
+    CohortActivity:
+      type: object
+      required: [windowDays, joined, labs]
+      properties:
+        windowDays: { type: integer, enum: [7] }
+        joined: { type: integer }
+        labs: { type: array, items: { $ref: '#/components/schemas/CohortLabActivity' } }
+    CohortMemberList:
+      type: object
+      required: [items, counts]
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/CohortMember' } }
+        counts: { $ref: '#/components/schemas/CohortMemberCounts' }
+    CohortInvitesRequest:
+      type: object
+      required: [emails]
+      properties:
+        emails:
+          type: array
+          maxItems: 1000
+          description: Generous on purpose; the route owns the 200-at-a-time sentence.
+          items: { type: string, maxLength: 320 }
+    CohortInvitesResult:
+      type: object
+      required: [added, invalid, alreadyInClass, sent, failed, limited]
+      properties:
+        added: { type: integer }
+        invalid: { type: array, items: { type: string } }
+        alreadyInClass: { type: integer }
+        sent: { type: integer }
+        failed: { type: integer }
+        limited: { type: boolean, description: The 500-a-day cap was reached; the rest are saved as Not sent. }
+    CohortMemberActionResult:
+      type: object
+      required: [status]
+      properties:
+        status: { type: string, enum: [sent, failed, cancelled, removed] }
+    JoinLinkInfo:
+      type: object
+      required: [cohortName, instructorName, domainRequired]
+      properties:
+        cohortName: { type: string }
+        instructorName: { type: string }
+        domainRequired: { type: boolean }
+    JoinResult:
+      type: object
+      required: [cohort]
+      properties:
+        cohort:
+          type: object
+          required: [id, name]
+          properties:
+            id: { type: integer }
+            name: { type: string }
+    JoinError:
+      type: object
+      required: [error]
+      properties:
+        error: { type: string, enum: [domain, not_student, needs_invite, wrong_email] }
+    InviteTokenRequest:
+      type: object
+      required: [token]
+      properties:
+        token: { type: string, maxLength: 128 }
+    InvitePreview:
+      type: object
+      required: [email, cohortName, instructorName]
+      properties:
+        email: { type: string }
+        cohortName: { type: string }
+        instructorName: { type: string }
+    InviteAccepted:
+      type: object
+      required: [joined]
+      properties:
+        joined: { type: boolean, enum: [true] }
+    RegisterInviteRequest:
+      type: object
+      required: [token, password, acceptTerms]
+      properties:
+        token: { type: string, maxLength: 128 }
+        password: { type: string, minLength: 8, maxLength: 128 }
+        acceptTerms: { type: boolean }
+        firstName: { type: string, maxLength: 80 }
+        lastName: { type: string, maxLength: 80 }
+    CohortList:
+      type: object
+      required: [items]
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/Cohort' } }
+    CohortCreateRequest:
+      type: object
+      required: [name]
+      properties:
+        name: { type: string, maxLength: 400 }
+        term: { type: string, nullable: true, maxLength: 400 }
+        studentDomain: { type: string, nullable: true, maxLength: 253 }
+    CohortUpdateRequest:
+      type: object
+      properties:
+        name: { type: string, maxLength: 400 }
+        term: { type: string, nullable: true, maxLength: 400 }
+        studentDomain: { type: string, nullable: true, maxLength: 253 }
+    CohortDeleteRequest:
+      type: object
+      required: [confirmName]
+      properties:
+        confirmName: { type: string, maxLength: 400 }
+    DeleteAccountConflict:
+      type: object
+      required: [error]
+      properties:
+        error: { type: string }
+        code: { type: string, enum: [has_cohorts], description: Present only when the account owns a cohort. }
     ErrorEnvelope:
       type: object
       required: [error]
       properties:
         error:
           type: string
+    JoinUnavailableError:
+      type: object
+      required: [error]
+      properties:
+        error: { type: string, enum: [join_unavailable] }
+    HasCohortsError:
+      type: object
+      required: [error]
+      properties:
+        error: { type: string, enum: [has_cohorts] }
     TermsRequiredError:
       type: object
       required: [error]

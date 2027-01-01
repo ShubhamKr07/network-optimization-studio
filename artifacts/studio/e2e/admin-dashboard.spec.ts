@@ -6,6 +6,7 @@
  */
 import type { Browser } from "@playwright/test";
 import { test, expect, type Page } from "./fixtures";
+import { registerAccount } from "./helpers/registerAccount";
 import { clearAdminFixture, deleteUser, seedAdminFixture, setRole } from "./helpers/adminDb";
 
 const T = 15_000;
@@ -22,7 +23,7 @@ test.skip(!process.env.DATABASE_URL, "needs DATABASE_URL (local e2e gate only)")
 test.use({ storageState: undefined });
 
 async function register(page: Page, email: string) {
-  const res = await page.request.post("/api/auth/register", { data: { email, password: PASSWORD, acceptTerms: true } });
+  const res = await registerAccount(page.request, { data: { email, password: PASSWORD, acceptTerms: true } });
   expect(res.status()).toBe(201);
 }
 async function login(page: Page, email: string) {

@@ -6,15 +6,9 @@
  * returns the EXACT keys it inserted (rows that already existed are left alone and not returned), and
  * `deleteRoadKeys` removes only those.
  */
-import { execFileSync } from "node:child_process";
+import { psqlLocalLines } from "./psqlLocal";
 
-function psql(sql: string, vars: Record<string, string>): string[] {
-  const url = process.env.DATABASE_URL;
-  if (!url) throw new Error("DATABASE_URL is required (local e2e gate only)");
-  const args = [url, "-X", "-q", "-At", "-v", "ON_ERROR_STOP=1"];
-  for (const [k, v] of Object.entries(vars)) args.push("-v", `${k}=${v}`);
-  return execFileSync("psql", args, { input: sql, encoding: "utf8", timeout: 30_000 }).trim().split("\n").filter(Boolean);
-}
+const psql = (sql: string, vars: Record<string, string>): string[] => psqlLocalLines(sql, vars, 30_000);
 
 export interface Coord { lat: number; lng: number }
 // = services/roadPairKey.ts pairKey (kept inline: e2e does not import server code).

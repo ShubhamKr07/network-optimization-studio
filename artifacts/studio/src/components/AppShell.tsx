@@ -21,14 +21,17 @@ interface AppShellProps {
   heroTitle?: string;
   hero?: boolean;
   isAdmin?: boolean;
+  isStudent?: boolean;
+  isInstructor?: boolean;
 }
 
 // QFB-2 — white buttons on the dark band: ink-900 on white is ~17:1; the green ring + band-coloured offset stays visible on #181A15.
 const whiteBtn = "inline-flex h-8 items-center rounded-md border border-[color:var(--ink-300)] bg-white px-3 max-sm:px-2 text-sm max-sm:text-xs font-medium text-[color:var(--ink-900)] transition-colors hover:bg-[color:var(--green-400)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--green-400)] focus-visible:ring-offset-2 focus-visible:ring-offset-[color:var(--surface-band)] disabled:pointer-events-none disabled:opacity-60";
 
-export function AppShell({ userEmail, children, heroTitle, hero, isAdmin }: AppShellProps) {
+export function AppShell({ userEmail, children, heroTitle, hero, isAdmin, isStudent, isInstructor }: AppShellProps) {
   const [, navigate] = useLocation();
   const [onAdmin] = useRoute("/admin");
+  const [onInstructor] = useRoute("/instructor");
   const queryClient = useQueryClient();
   const logoutUser = useLogoutUser();
 
@@ -90,6 +93,7 @@ export function AppShell({ userEmail, children, heroTitle, hero, isAdmin }: AppS
             <div className="who">
               <span className="email" title={userEmail} data-testid="text-user-email">{userEmail}</span>
               {isAdmin && <Link href="/admin" data-testid="link-admin" className="btn-band">Admin</Link>}
+              {isInstructor && <Link href="/instructor" data-testid="link-instructor" className="btn-band">Instructor Panel</Link>}
               <button type="button" className="btn-band" onClick={handleLogout} disabled={logoutUser.isPending} data-testid="button-logout">
                 {logoutLabel}
               </button>
@@ -107,7 +111,7 @@ export function AppShell({ userEmail, children, heroTitle, hero, isAdmin }: AppS
               <FeedbackWidget />
               <div className="wrap">
                 <DeveloperCredit />
-                <AccountLinks />
+                <AccountLinks canRequestInstructor={isStudent} email={userEmail} />
               </div>
             </footer>
           </main>
@@ -129,6 +133,9 @@ export function AppShell({ userEmail, children, heroTitle, hero, isAdmin }: AppS
         {isAdmin && (onAdmin
           ? <Link href="/" data-testid="link-back-to-labs" className={whiteBtn}>Back to Labs</Link>
           : <Link href="/admin" data-testid="link-admin" className={whiteBtn}>Admin</Link>)}
+        {isInstructor && (onInstructor
+          ? <Link href="/" data-testid="link-back-to-labs-instructor" className={whiteBtn}>Back to Labs</Link>
+          : <Link href="/instructor" data-testid="link-instructor" className={whiteBtn}>Instructor Panel</Link>)}
         <button type="button" onClick={handleLogout} disabled={logoutUser.isPending} data-testid="button-logout" className={whiteBtn}>
           Log Out
         </button>

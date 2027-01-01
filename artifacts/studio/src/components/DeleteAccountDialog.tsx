@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useLocation } from "wouter";
+import { Link, useLocation } from "wouter";
 import { useQueryClient } from "@tanstack/react-query";
 import { useDeleteAccount, getGetCurrentAuthUserQueryKey } from "@workspace/api-client-react";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import { describeWriteError } from "@/lib/describeWriteError";
+import { describeWriteError, errorCode } from "@/lib/describeWriteError";
 import { resetUser } from "@/lib/analytics";
 import { clearErrorUser } from "@/lib/errorTracking";
 import { toast } from "@/hooks/use-toast";
@@ -17,6 +17,7 @@ export function DeleteAccountDialog({ open, onOpenChange }: { open: boolean; onO
   const queryClient = useQueryClient();
   const deleteAccount = useDeleteAccount();
   const [password, setPassword] = useState("");
+  const code = errorCode(deleteAccount.error);
 
   function handleOpenChange(next: boolean) {
     if (!next) { setPassword(""); deleteAccount.reset(); }
@@ -58,6 +59,9 @@ export function DeleteAccountDialog({ open, onOpenChange }: { open: boolean; onO
           {deleteAccount.isError && (
             <Alert variant="destructive" data-testid="alert-delete-error">
               <AlertDescription>{describeWriteError(deleteAccount.error, "Could not delete your account. Try again.")}</AlertDescription>
+              {code === "has_cohorts" && (
+                <Link href="/instructor" data-testid="link-delete-cohorts-first" className="text-sm underline" onClick={() => onOpenChange(false)}>Open the Instructor Panel</Link>
+              )}
             </Alert>
           )}
           <div className="flex flex-col gap-2">

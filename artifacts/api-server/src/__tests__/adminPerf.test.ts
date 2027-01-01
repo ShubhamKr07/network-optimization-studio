@@ -10,6 +10,7 @@ import { chicagoToday } from "../services/adminRange.js";
 import { daysQuery } from "../services/adminMetrics.js";
 import { flaggedQuery } from "../services/adminFlagged.js";
 import { cellQuery } from "../services/adminCellQuestions.js";
+import { registerAccount } from "./fixtures/registerAccount.js";
 
 const MARKER = "adm-perf-";
 const N = 200_000, USERS = 150, CONVS = 3000;
@@ -61,7 +62,7 @@ describe.skipIf(process.env.ADMIN_PERF !== "1")("admin endpoints at 10x volume",
     await db.execute(sql`ANALYZE watbot_messages`);
     await db.execute(sql`ANALYZE watbot_feedback`);
     await db.execute(sql`ANALYZE watbot_reports`);
-    const reg = await request(app).post("/api/auth/register").send({ email: `${MARKER}admin-${Date.now()}@test.com`, password: "correct horse battery", acceptTerms: true });
+    const reg = await registerAccount({ email: `${MARKER}admin-${Date.now()}@test.com`, password: "correct horse battery", acceptTerms: true });
     await db.update(usersTable).set({ role: "admin" }).where(eq(usersTable.id, reg.body.user.id));
     cookie = (reg.headers["set-cookie"] as unknown as string[])[0]!.split(";")[0]!;
   }, 1_800_000); // the seed takes about 10 min at 10x volume, and more under load

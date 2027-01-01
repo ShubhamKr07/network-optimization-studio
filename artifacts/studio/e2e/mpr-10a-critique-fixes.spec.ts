@@ -4,12 +4,13 @@
  * F1 input/header alignment, F2 Escape closes WatBot, F29 landmarks.
  */
 import { test, expect, type Page } from "./fixtures";
+import { registerAccount } from "./helpers/registerAccount";
 
 const T = 10_000;
 
 async function registerFreshAccount(page: Page, tag: string): Promise<void> {
   const email = `e2e-${tag}-${Date.now()}-${Math.random().toString(36).slice(2)}@test.com`;
-  const resp = await page.request.post("/api/auth/register", { data: { email, password: "correcthorse1", acceptTerms: true } });
+  const resp = await registerAccount(page.request, { data: { email, password: "correcthorse1", acceptTerms: true } });
   expect(resp.status()).toBe(201);
 }
 

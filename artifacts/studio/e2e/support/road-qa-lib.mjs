@@ -9,9 +9,11 @@
 // Optional: RRT6_DIR (scratch dir for shots/accounts/state, default <os.tmpdir()>/rrt6).
 import { chromium, request } from "@playwright/test";
 import { execFileSync } from "node:child_process";
+import { createHmac } from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { assertLocalDatabase, pgSafeEnv } from "../../../../scripts/measurement/plantCode.mjs";
 import { fileURLToPath } from "node:url";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -28,15 +30,14 @@ function scratchUrl() {
   const url = process.env.DATABASE_URL;
   let u;
   try { u = new URL(url ?? ""); } catch { throw new Error("DATABASE_URL must be set to the local scratch DB"); }
-  if (!["localhost", "127.0.0.1"].includes(u.hostname) || !/nos_rrt6_qa/.test(u.pathname)) {
-    throw new Error("DATABASE_URL must be a LOCAL scratch DB (host localhost/127.0.0.1, database name containing nos_rrt6_qa)");
-  }
+  assertLocalDatabase(url);   // shared with the measurement scripts: loopback host, no host/hostaddr/service param, no multi-host
+  if (!/nos_rrt6_qa/.test(u.pathname)) throw new Error("DATABASE_URL must be a scratch DB whose name contains nos_rrt6_qa");
   return url;
 }
 scratchUrl();   // fail at import, before any scenario is created
 // Every psql call in the harness goes through here so the scratch-DB guard cannot be bypassed.
 export function psqlRaw(input, { args = [], maxBuffer, timeout = 60_000 } = {}) {
-  return execFileSync("psql", [scratchUrl(), "-X", "-q", "-v", "ON_ERROR_STOP=1", ...args], { input, encoding: "utf8", timeout, ...(maxBuffer ? { maxBuffer } : {}) });
+  return execFileSync("psql", [scratchUrl(), "-X", "-q", "-v", "ON_ERROR_STOP=1", ...args], { input, encoding: "utf8", timeout, env: pgSafeEnv(), ...(maxBuffer ? { maxBuffer } : {}) });
 }
 export function psql(sql, vars = {}) {
   const args = ["-At"];
@@ -61,10 +62,21 @@ export const MODELS = {
 };
 const SUPER_SAMPLE = path.resolve(here, "../../public/samples/super-model-sample.json");
 
+// Register (202), plant a known code through the scratch-guarded psql above (the API must run with EMAIL_DRY_RUN=1), confirm.
+// The nos_code cookie rides in the context's jar.
+async function registerAccount(api, email) {
+  const reg = await api.post("/api/auth/register", { data: { email, password: "correcthorse1", acceptTerms: true } });
+  if (reg.status() !== 202) return reg;
+  const id = psql("SELECT id FROM email_codes WHERE email = :'email' AND purpose = 'signup'", { email });
+  const hash = createHmac("sha256", process.env.SESSION_SECRET || "arcadia-dev-secret").update(`${id}:123456`).digest("hex");
+  psql("UPDATE email_codes SET code_hash = :'hash' WHERE id = :'id'", { hash, id });
+  return api.post("/api/auth/register/confirm", { data: { email, code: "123456" } });
+}
+
 export async function newUser(tag) {
   const api = await request.newContext({ baseURL: BASE });
   const email = `rrt6-${tag}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}@test.com`;
-  const r = await api.post("/api/auth/register", { data: { email, password: "correcthorse1", acceptTerms: true } });
+  const r = await registerAccount(api, email);
   if (r.status() !== 201) throw new Error("register " + r.status());
   return { api, email };
 }
@@ -152,7 +164,7 @@ export async function accountFor(name) {
   if (fs.existsSync(f)) return loginAs(name);
   const api = await request.newContext({ baseURL: BASE });
   const email = `rrt6-${name}-${Date.now()}@test.com`;
-  const r = await api.post("/api/auth/register", { data: { email, password: "correcthorse1", acceptTerms: true } });
+  const r = await registerAccount(api, email);
   if (r.status() !== 201) throw new Error("register " + r.status());
   fs.writeFileSync(f, JSON.stringify({ email, password: "correcthorse1" }));
   return { api, email, password: "correcthorse1" };

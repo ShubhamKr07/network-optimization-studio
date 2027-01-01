@@ -18,15 +18,20 @@ import {
   resetPasswordBodyPasswordMin,
   resetPasswordBodyPasswordMax,
 } from "@workspace/api-zod";
-import { SESSION_COOKIE, SESSION_TTL_MS, clearSessionCookie, requireAuth, sessionCookieValue, sessionUser } from "../middlewares/auth.js";
+import { SESSION_COOKIE, clearSessionCookie, requireAuth, sessionUser } from "../middlewares/auth.js";
+import { setSessionCookie, authUserPayload } from "../services/authUser.js";
+import { runEmailCheck, domainAllowed } from "../services/emailCheck.js";
+import { issueCode, discardCode, registerIpLimiter, NOS_CODE_COOKIE, codeCookieOptions } from "../services/emailCodes.js";
+import { codeEmailHtml, codeEmailSubject } from "../lib/codeEmail.js";
 import { findUserById } from "../lib/sessionUser.js";
+import { loadJoinableCohort } from "../services/cohortJoin.js";
 import { deleteAccountData } from "../services/deleteAccount.js";
 import type { TermsRequiredError } from "@workspace/api-zod";
 import { CURRENT_TERMS_VERSION } from "../lib/terms.js";
 import { posthog } from "../lib/posthog.js";
 import { withNormalizedEmail } from "../lib/normalizeEmail.js";
 import { sendEmail } from "../lib/email.js";
-import { makeRateLimiter } from "../lib/rateLimit.js";
+import { clientKey, makeRateLimiter } from "../lib/rateLimit.js";
 import {
   RESET_TOKEN_TTL_MS,
   generateResetToken,
@@ -36,7 +41,6 @@ import {
 } from "../lib/resetTokens.js";
 import * as Sentry from "@sentry/node";
 import { logger } from "../lib/logger.js";
-import { parseRole } from "../lib/roles.js";
 
 const router: IRouter = Router();
 
@@ -100,80 +104,78 @@ export function loginLimiterSizeForTests(): number {
   return loginLimiter.size();
 }
 
-function setSessionCookie(res: Response, user: { id: string; passwordHash: string | null }) {
-  const crossOrigin = process.env.NODE_ENV === "production";
-  res.cookie(SESSION_COOKIE, sessionCookieValue(user), {
-    httpOnly: true,
-    signed: true,
-    sameSite: crossOrigin ? "none" : "lax",
-    secure: crossOrigin,
-    path: "/",
-    maxAge: SESSION_TTL_MS,
-  });
-}
-
-function toAuthUser(user: { id: string; email: string | null; role: string }) {
-  return { id: user.id, email: user.email ?? "", role: parseRole(user.role) };
-}
-
 router.post("/auth/register", async (req: Request, res: Response) => {
-  const parsed = RegisterUserBody.safeParse(withNormalizedEmail(req.body));
-  if (!parsed.success) {
-    res.status(400).json({
-      error: `email and password (${registerUserBodyPasswordMin}-${registerUserBodyPasswordMax} chars) are required`,
-    });
+  if (registerIpLimiter.check(clientKey(req.ip ?? "unknown"))) {
+    res.status(429).json({ error: "Too many sign-up attempts, try again shortly", retryAfterSec: 60 });
     return;
   }
-  const { email, password } = parsed.data;
-  // WQF-B3 — the box is the consent; no tick, no account. Checked before any
-  // lookup so a refused request costs nothing and reveals nothing.
+  const parsed = RegisterUserBody.safeParse(withNormalizedEmail(req.body));
+  if (!parsed.success) {
+    res.status(400).json({ error: `email and password (${registerUserBodyPasswordMin}-${registerUserBodyPasswordMax} chars) are required` });
+    return;
+  }
+  const { email, password, wantsInstructor, facultyUrl } = parsed.data;
+  // WQF-B3 -- the box is the consent; no tick, no account. Checked before any lookup so a refused request costs nothing.
   if (parsed.data.acceptTerms !== true) {
     res.status(400).json({ error: "Accept the Terms of Service and the Privacy Notice to create an account." });
     return;
   }
 
   let existing: Awaited<ReturnType<typeof findUserByEmail>>;
+  try { existing = await findUserByEmail(email); } catch { res.status(500).json({ error: "Could not create your account." }); return; }
+  if (existing) { res.status(409).json({ error: "An account with this email already exists" }); return; }
+
+  const firstName = parsed.data.firstName?.trim() ?? "";
+  const lastName = parsed.data.lastName?.trim() ?? "";
+  if (wantsInstructor) {
+    // Spec §11: every check the page makes is repeated here.
+    if (!facultyUrl || !/^https?:\/\//i.test(facultyUrl)) { res.status(400).json({ error: "Enter the web address of your faculty page, starting with http:// or https://." }); return; }
+    if (!firstName || !lastName) { res.status(400).json({ error: "Enter your first and last name." }); return; }
+    try {
+      const check = await runEmailCheck(email);
+      if (check.result === "stop") { res.status(422).json({ error: check.reason }); return; }
+    } catch { res.status(500).json({ error: "Could not create your account." }); return; }
+  }
+
+  // IPD1.10: a sign-up carrying a class link is refused before any row or email when the link is unknown/off or the address is outside
+  // the class domain. Confirm checks both again inside its transaction (the instructor can change either in between).
+  // An instructor sign-up never joins a class (only students can), so the code is dropped there.
+  const joinLinkCode = wantsInstructor ? undefined : parsed.data.joinLinkCode;
+  if (joinLinkCode) {
+    let cohort: Awaited<ReturnType<typeof loadJoinableCohort>>;
+    try { cohort = await loadJoinableCohort(joinLinkCode); } catch { res.status(500).json({ error: "Could not create your account." }); return; }
+    if (!cohort) { res.status(404).json({ error: "Not found" }); return; }
+    if (cohort.studentDomain && domainAllowed(email, cohort.studentDomain) !== "ok") { res.status(403).json({ error: "domain" }); return; }
+  }
+
+  // No error binding anywhere below: a failed drizzle statement's message carries the email and the argon2 hash.
+  let issued: Awaited<ReturnType<typeof issueCode>>;
   try {
-    existing = await findUserByEmail(email);
+    const passwordHash = await argon2.hash(password);
+    issued = await issueCode(
+      { purpose: "signup", email, payload: { passwordHash, wantsInstructor: wantsInstructor === true, ...(firstName && { firstName }), ...(lastName && { lastName }), ...(wantsInstructor && facultyUrl && { facultyUrl }), ...(joinLinkCode && { joinLinkCode }) } },
+      req.signedCookies?.[NOS_CODE_COOKIE] as string | undefined,
+    );
   } catch {
+    logger.error({ step: "register-code-issue" }, "sign-up code could not be stored");
     res.status(500).json({ error: "Could not create your account." });
     return;
   }
-  if (existing) {
-    res.status(409).json({ error: "An account with this email already exists" });
+  if (issued.kind === "limited") {
+    res.status(429).json({ error: "A code was already sent. Check your email, or try again shortly.", retryAfterSec: issued.retryAfterSec });
     return;
   }
-
-  const passwordHash = await argon2.hash(password);
-  // No error binding: a failed drizzle insert's message carries its params, i.e.
-  // the email AND the argon2 hash. See api-server/CLAUDE.md on DrizzleQueryError.
-  let user: typeof usersTable.$inferSelect;
-  try {
-    [user] = await db.insert(usersTable).values({
-      email,
-      passwordHash,
-      role: "student",
-      termsVersion: CURRENT_TERMS_VERSION,
-      termsAcceptedAt: sql`now()`,
-    }).returning();
-  } catch {
-    logger.error({ step: "register-insert" }, "user insert failed");
-    res.status(500).json({ error: "Could not create your account." });
+  // Spec §3.1: NEVER answer 202 unless a send succeeded. A throwing mailer (including RESEND_API_KEY unset) removes the row this
+  // attempt wrote (so it is not charged as a send and no older code stays half-valid), sets no cookie, and tells the client to retry.
+  try { await sendEmail(email, codeEmailSubject, codeEmailHtml(issued.code, "signup")); }
+  catch (err) {
+    logger.error({ err }, "sign-up code email failed"); Sentry.captureException(err);
+    await discardCode(issued.id);
+    res.status(503).json({ error: "email_unavailable" });
     return;
   }
-
-  setSessionCookie(res, user);
-
-  posthog?.capture({
-    distinctId: user.id,
-    event: "user registered",
-    properties: {
-      role: user.role,
-      $set: { email: user.email, role: user.role },
-    },
-  });
-
-  res.status(201).json(LoginUserResponse.parse({ user: toAuthUser(user) }));
+  res.cookie(NOS_CODE_COOKIE, issued.nonce, codeCookieOptions());
+  res.status(202).json({ pending: true });
 });
 
 router.post("/auth/login", async (req: Request, res: Response) => {
@@ -232,6 +234,8 @@ router.post("/auth/login", async (req: Request, res: Response) => {
     }
   }
 
+  // Before the cookie: a failing cohort lookup must not answer 500 to a browser that already holds a session.
+  const payload = await authUserPayload(user);
   setSessionCookie(res, user);
 
   posthog?.capture({
@@ -243,7 +247,7 @@ router.post("/auth/login", async (req: Request, res: Response) => {
     },
   });
 
-  res.json(LoginUserResponse.parse({ user: toAuthUser(user) }));
+  res.json(LoginUserResponse.parse({ user: payload }));
 });
 
 router.post("/auth/logout", (req: Request, res: Response) => {
@@ -274,7 +278,7 @@ router.get("/auth/user", async (req: Request, res: Response) => {
     return;
   }
   if (user === null) clearSessionCookie(res); // WQF-B6 (D11) — the deleted account's cookie, on page load too
-  res.json(GetCurrentAuthUserResponse.parse({ user: user ? toAuthUser(user) : null }));
+  res.json(GetCurrentAuthUserResponse.parse({ user: user ? await authUserPayload(user) : null }));
 });
 
 // WQF-B6 — in-app account deletion. The id is ALWAYS the session's own
@@ -326,6 +330,10 @@ router.delete("/auth/account", requireAuth, async (req: Request, res: Response) 
     res.status(409).json({ error: "A solve is still queued or running for your account. Wait for it to finish, then try again." });
     return;
   }
+  if (outcome === "has_cohorts") {
+    res.status(409).json({ error: "Delete your cohorts first.", code: "has_cohorts" });
+    return;
+  }
   clearSessionCookie(res);
   res.status(204).send();
 });
@@ -343,17 +351,6 @@ const forgotEmailLimiter = makeRateLimiter(3, 60 * 60 * 1000);
 // caller can neither spend the global ceiling (locking everyone else out) nor
 // rotate addresses to send ~120 mails a minute.
 const forgotIpLimiter = makeRateLimiter(10, 60 * 1000);
-// SEC-4 review — an IPv6 client is normally handed a whole /64, so a full
-// address is no caller identity there: key IPv6 by its /64 prefix. IPv4 and
-// IPv4-mapped (`::ffff:a.b.c.d`) addresses are keyed as they are.
-function clientKey(ip: string): string {
-  if (!ip.includes(":") || ip.toLowerCase().startsWith("::ffff:")) return ip;
-  const [head, tail] = ip.split("::");
-  const h = head ? head.split(":") : [];
-  const t = tail ? tail.split(":") : [];
-  const groups = tail === undefined ? h : [...h, ...Array(8 - h.length - t.length).fill("0"), ...t];
-  return `${groups.slice(0, 4).map((g) => g.toLowerCase().replace(/^0+(?=.)/, "")).join(":")}::/64`;
-}
 // SEC-4 — the per-address budget belongs to the MAILBOX: `a+1@x` and `a+2@x`
 // both land in `a@x`'s inbox, so they share one key. Rate-limit key only; the
 // lookup and the send still use the address as typed.
@@ -502,6 +499,7 @@ async function handleResetPassword(req: Request, res: Response): Promise<void> {
   // WQF-B2 — sign in only a user who has accepted the current terms; anyone
   // else gets the same 200 body with NO cookie and must log in, where the box
   // is. Setting a cookie here would hand out a session sessionUser rejects.
+  const payload = await authUserPayload(user);   // before the cookie, as in login
   if (user.termsVersion === CURRENT_TERMS_VERSION) setSessionCookie(res, user);
 
   posthog?.capture({
@@ -510,7 +508,7 @@ async function handleResetPassword(req: Request, res: Response): Promise<void> {
     properties: { role: user.role, $set: { email: user.email, role: user.role } },
   });
 
-  res.json(ResetPasswordResponse.parse({ user: toAuthUser(user) }));
+  res.json(ResetPasswordResponse.parse({ user: payload }));
 }
 
 export default router;

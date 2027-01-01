@@ -9,6 +9,7 @@ import {
   parsePositiveIntEnv,
 } from "./solver/jobRunner.js";
 import { startRoadRouteWorker, stopRoadRouteWorker } from "./services/roadRouteWorker.js";
+import { startNightly, stopNightly } from "./jobs/nightly.js";
 import { posthog } from "./lib/posthog.js";
 import { warnOnMissingEmailConfig } from "./lib/email.js";
 
@@ -69,6 +70,7 @@ const server = app.listen(port, (err) => {
   }
 
   logger.info({ port }, "Server listening");
+  startNightly();           // IPD1.13: housekeeping + cohort expiry, advisory-locked; never started by tests (they import app.ts)
   startRoadRouteWorker();   // RRT: a no-op unless ROAD_ROUTES_ENABLED is verify/1 and ORS_API_KEY is set
 });
 
@@ -98,6 +100,7 @@ async function shutdown(source: "sigterm" | "sigint"): Promise<void> {
   // renewing the lease throughout) or force-cancel via A3's supervisor.
   await Promise.all([
     drainForShutdown(source, { graceMs: DRAIN_GRACE_MS, forceGraceMs: FORCE_DRAIN_GRACE_MS }),
+    stopNightly(),           // waits for an in-flight tick; its finally releases the advisory lock
     stopRoadRouteWorker(),   // at most one in-flight Directions request (20 s); it releases the leader lock
   ]);
 

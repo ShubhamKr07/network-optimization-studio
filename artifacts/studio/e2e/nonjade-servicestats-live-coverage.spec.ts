@@ -56,6 +56,7 @@
  * excluded globally by playwright.config.ts.
  */
 import { test, expect, type Page } from "./fixtures";
+import { registerAccount } from "./helpers/registerAccount";
 // FU-8 — was a local `maxCoverageInputs()`, byte-identical to
 // `max-coverage.spec.ts`'s `coverageInputs()`. Note that
 // `chen-bands-units-qa.spec.ts`'s same-named local copy is a DIFFERENT
@@ -69,7 +70,7 @@ const SOLVE_TIMEOUT = 90_000;
 
 async function registerAndGoHome(page: Page, slug: string): Promise<void> {
   const email = `e2e-${slug}-${Date.now()}-${Math.random().toString(36).slice(2)}@test.com`;
-  const resp = await page.request.post("/api/auth/register", {
+  const resp = await registerAccount(page.request, {
     data: { email, password: "correcthorse1", acceptTerms: true },
   });
   expect(resp.status()).toBe(201);

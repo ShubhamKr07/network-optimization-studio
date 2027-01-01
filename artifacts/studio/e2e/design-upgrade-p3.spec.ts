@@ -24,6 +24,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { test, expect, type Page, type Locator } from "./fixtures";
+import { registerAccount } from "./helpers/registerAccount";
 import { seedSolvedResult } from "./helpers/seedSolvedResult";
 import { SOLVED_MODEL_INPUTS, SUPER_SAMPLE_PATH } from "./helpers/solvedModelInputs";
 import { makeReachable, reachableIndices, topmostMarker } from "./helpers/topmostMarker";
@@ -56,7 +57,7 @@ const KEEP_OUT_TOL = 0.75; // sub-pixel rounding of two boundingBox() reads
 // ── Page plumbing ───────────────────────────────────────────────────────────
 async function registerAndGoHome(page: Page): Promise<void> {
   const email = `e2e-du3-${Date.now()}-${Math.random().toString(36).slice(2)}@test.com`;
-  const resp = await page.request.post("/api/auth/register", { data: { email, password: "correcthorse1", acceptTerms: true } });
+  const resp = await registerAccount(page.request, { data: { email, password: "correcthorse1", acceptTerms: true } });
   expect(resp.status()).toBe(201);
   await page.goto("/");
   await expect(page.getByTestId("text-user-email")).toBeVisible({ timeout: 8_000 });

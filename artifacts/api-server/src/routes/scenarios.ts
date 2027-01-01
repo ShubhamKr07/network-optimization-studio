@@ -1,10 +1,10 @@
 import express, { Router, type Request, type Response, type NextFunction } from "express";
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 import { db, scenariosTable, solveJobsTable } from "@workspace/db";
 import { posthog } from "../lib/posthog.js";
 import { enqueueScenarioSolve, getQueueDepth, QUEUE_DEPTH_LIMIT, derivePublicFailure } from "../solver/jobRunner.js";
 import { requireAuth } from "../middlewares/auth.js";
-import { isModelLocked, respondLocked } from "../middlewares/lockedModel.js";
+import { lockedFor, modelsOffFor, isLockedWith, respondLocked } from "../middlewares/lockedModel.js";
 import { ResultEnvelopeSchema, StoredScenarioResultSchema, normalizeStoredResult } from "../solver/resultEnvelope.js";
 import type { ResultEnvelope } from "../solver/resultEnvelope.js";
 import { validateInputsForModel } from "../validation/inputs/index.js";
@@ -200,14 +200,15 @@ router.get("/scenarios", async (req, res) => {
   // an unscoped list silently drops locked rows rather than 403-ing the whole
   // request, since a student with a Chapter 3 scenario and an old Chapter 4
   // one must still get their Chapter 3 list.
-  if (modelId && isModelLocked(modelId)) { respondLocked(res); return; }
+  if (modelId && await lockedFor(req, modelId)) { respondLocked(res); return; }
   const where = modelId
     ? and(eq(scenariosTable.userId, req.userId!), eq(scenariosTable.modelId, modelId))
     : eq(scenariosTable.userId, req.userId!);
   const rows = await db.select().from(scenariosTable)
     .where(where)
     .orderBy(scenariosTable.createdAt);
-  const visibleRows = rows.filter(row => !isModelLocked(row.modelId));
+  const off = await modelsOffFor(req);
+  const visibleRows = rows.filter(row => !isLockedWith(off, row.modelId));
 
   res.json(visibleRows.map(row => toApiScenario(row)));
 });
@@ -221,7 +222,7 @@ router.post("/scenarios", async (req, res) => {
   // ch4-lock — no new scenarios in a locked chapter. Checked after the
   // validity check so an unknown id still reads as 422 (malformed), not 403
   // (exists but withheld).
-  if (isModelLocked(body.modelId)) { respondLocked(res); return; }
+  if (await lockedFor(req, body.modelId)) { respondLocked(res); return; }
   const validation = validateInputsForModel(body.modelId, body.inputs && typeof body.inputs === "object" ? dropClientOwnedInputs(body.modelId, body.inputs) : body.inputs);
   if (!validation.success) {
     res.status(422).json({ error: validation.error });
@@ -256,7 +257,7 @@ router.get("/scenarios/:scenarioId", async (req, res) => {
   const [row] = await db.select().from(scenariosTable)
     .where(and(eq(scenariosTable.id, id), eq(scenariosTable.userId, req.userId!)));
   if (!row) { res.status(404).json({ error: "Not found" }); return; }
-  if (isModelLocked(row.modelId)) { respondLocked(res); return; }
+  if (await lockedFor(req, row.modelId)) { respondLocked(res); return; }
 
   res.json(toApiScenario(row));
 });
@@ -300,7 +301,7 @@ router.patch("/scenarios/:scenarioId", async (req, res) => {
     // write transaction below cannot race with a concurrent modelId change —
     // there is no such change to race. Kept outside that transaction on
     // purpose: this file's own lockedModelGuards.test.ts reads route SOURCE
-    // TEXT and requires the first isModelLocked call to precede the first
+    // TEXT and requires the first lockedFor call to precede the first
     // write call textually, and it counts opening a transaction as a write
     // (everything inside one presumptively is) — nesting this check inside
     // the callback below would satisfy the RUNTIME guard-before-write
@@ -312,7 +313,7 @@ router.patch("/scenarios/:scenarioId", async (req, res) => {
     const [existing] = await db.select({ modelId: scenariosTable.modelId }).from(scenariosTable)
       .where(and(eq(scenariosTable.id, id), eq(scenariosTable.userId, req.userId!)));
     if (!existing) { res.status(404).json({ error: "Not found" }); return; }
-    if (isModelLocked(existing.modelId)) { respondLocked(res); return; }
+    if (await lockedFor(req, existing.modelId)) { respondLocked(res); return; }
 
     const outcome = await db.transaction(async (tx) => {
       // MUX-14 — the name lock goes BEFORE the row lock inside applyScenarioInputWrite (one order everywhere).
@@ -366,7 +367,7 @@ router.patch("/scenarios/:scenarioId", async (req, res) => {
   // would otherwise slip past unchecked.
   const [existing] = await db.select({ modelId: scenariosTable.modelId }).from(scenariosTable)
     .where(and(eq(scenariosTable.id, id), eq(scenariosTable.userId, req.userId!)));
-  if (existing && isModelLocked(existing.modelId)) { respondLocked(res); return; }
+  if (existing && await lockedFor(req, existing.modelId)) { respondLocked(res); return; }
 
   const [row] = await db.transaction(async (tx) => {
     if (existing && typeof body.name === "string") updateObj.name = await reserveName(tx, req.userId!, existing.modelId, body.name, id);
@@ -399,26 +400,28 @@ router.delete("/scenarios/:scenarioId", async (req, res) => {
   {
     const [locked] = await db.select({ modelId: scenariosTable.modelId }).from(scenariosTable)
       .where(and(eq(scenariosTable.id, id), eq(scenariosTable.userId, req.userId!)));
-    if (locked && isModelLocked(locked.modelId)) { respondLocked(res); return; }
+    if (locked && await lockedFor(req, locked.modelId)) { respondLocked(res); return; }
   }
-  // A solved scenario owns solve_jobs rows whose scenario_id FK points at it
-  // (no ON DELETE CASCADE). Deleting the scenario first trips that FK
-  // constraint and surfaces as a 500 to the caller. Fix: delete the child
-  // solve_jobs rows FIRST — scoped by both scenarioId AND userId so a row
-  // owned by a different user is never touched — then delete the scenario,
-  // all inside one transaction so a mid-way failure leaves no orphans.
-  //
-  // .returning() yields the deleted scenario row (or none). The
-  // userId-scoped WHERE on the scenario delete means a row owned by a
-  // different user — or a nonexistent id — both return nothing, and both
-  // must 404 (never 204 or 403, to avoid ID enumeration side-channels —
-  // same ownership-filtering rule GET/PATCH use).
-  const [row] = await db.transaction(async (tx) => {
-    await tx.delete(solveJobsTable)
-      .where(and(eq(solveJobsTable.scenarioId, id), eq(solveJobsTable.userId, req.userId!)));
-    return tx.delete(scenariosTable)
+  // IPD1.3 -- a deleted scenario's solves keep their metadata only (spec §4.5): this user's queued and running jobs are
+  // deleted (nothing may execute for a scenario that no longer exists), every other job loses its input snapshot,
+  // result and summary, and the scenario delete then sets scenario_id NULL through the FK. One transaction; every
+  // statement is scoped by userId, so another user's row is never touched and a non-owner still gets the 404 below.
+  const row = await db.transaction(async (tx) => {
+    // Lock order job -> scenario, the same as solve publication (jobRunner.ts), or the two deadlock (40P01). So the active jobs
+    // are deleted BEFORE the scenario lock, and again after it: enqueueScenarioSolve locks the scenario FOR UPDATE before
+    // inserting, so once we hold that lock no new job can appear; the second delete catches one committed in between.
+    const mine = and(eq(solveJobsTable.scenarioId, id), eq(solveJobsTable.userId, req.userId!));
+    const dropActive = () => tx.delete(solveJobsTable).where(and(mine, inArray(solveJobsTable.status, ["queued", "running"])));
+    await dropActive();
+    const [owned] = await tx.select({ id: scenariosTable.id }).from(scenariosTable)
+      .where(and(eq(scenariosTable.id, id), eq(scenariosTable.userId, req.userId!))).for("update");
+    if (!owned) return undefined;
+    await dropActive();
+    await tx.update(solveJobsTable).set({ inputSnapshot: null, result: null, resultSummary: null }).where(mine);
+    const [gone] = await tx.delete(scenariosTable)
       .where(and(eq(scenariosTable.id, id), eq(scenariosTable.userId, req.userId!)))
       .returning();
+    return gone;
   });
   if (!row) { res.status(404).json({ error: "Not found" }); return; }
 
@@ -503,7 +506,7 @@ router.post("/scenarios/:scenarioId/solve", async (req, res) => {
   const [scenario] = await db.select().from(scenariosTable)
     .where(and(eq(scenariosTable.id, id), eq(scenariosTable.userId, req.userId!)));
   if (!scenario) { res.status(404).json({ error: "Not found" }); return; }
-  if (isModelLocked(scenario.modelId)) { respondLocked(res); return; }
+  if (await lockedFor(req, scenario.modelId)) { respondLocked(res); return; }
 
   // A1 (SCND Correctness) — the enqueue AUTHORITY transaction. Locks the
   // scenario row, re-runs shape validation + the semantic precheck against
@@ -567,7 +570,7 @@ router.get("/scenarios/:scenarioId/solve-jobs/:jobId", async (req, res) => {
   {
     const [parent] = await db.select({ modelId: scenariosTable.modelId }).from(scenariosTable)
       .where(and(eq(scenariosTable.id, scenarioId), eq(scenariosTable.userId, req.userId!)));
-    if (parent && isModelLocked(parent.modelId)) { respondLocked(res); return; }
+    if (parent && await lockedFor(req, parent.modelId)) { respondLocked(res); return; }
   }
 
   // A5 — the permanent public failure shape. `failure` is derived ONLY from
@@ -603,7 +606,7 @@ router.get("/scenarios/:scenarioId/precheck", async (req, res) => {
   const [scenario] = await db.select().from(scenariosTable)
     .where(and(eq(scenariosTable.id, id), eq(scenariosTable.userId, req.userId!)));
   if (!scenario) { res.status(404).json({ error: "Not found" }); return; }
-  if (isModelLocked(scenario.modelId)) { respondLocked(res); return; }
+  if (await lockedFor(req, scenario.modelId)) { respondLocked(res); return; }
 
   const validation = validateInputsForModel(scenario.modelId, scenario.inputs);
   if (!validation.success) {
@@ -633,7 +636,7 @@ router.get("/scenarios/:scenarioId/distance-table", async (req, res) => {
   const [scenario] = await db.select().from(scenariosTable)
     .where(and(eq(scenariosTable.id, id), eq(scenariosTable.userId, req.userId!)));
   if (!scenario) { res.status(404).json({ error: "Not found" }); return; }
-  if (isModelLocked(scenario.modelId)) { respondLocked(res); return; }
+  if (await lockedFor(req, scenario.modelId)) { respondLocked(res); return; }
 
   const caps = getManifest(scenario.modelId)?.capabilities;
   const method = (req.query.method as string | undefined)
@@ -656,7 +659,7 @@ router.post("/scenarios/:scenarioId/road-distances", async (req, res) => {
   const [scenario] = await db.select().from(scenariosTable)
     .where(and(eq(scenariosTable.id, id), eq(scenariosTable.userId, req.userId!)));
   if (!scenario) { res.status(404).json({ error: "Not found" }); return; }
-  if (isModelLocked(scenario.modelId)) { respondLocked(res); return; }
+  if (await lockedFor(req, scenario.modelId)) { respondLocked(res); return; }
   if (!getManifest(scenario.modelId)?.capabilities.supportsRoadDistances) {
     res.status(422).json({ error: `Model ${scenario.modelId} does not support road distances` });
     return;
@@ -680,7 +683,7 @@ router.get("/scenarios/:scenarioId/road-routes", async (req, res) => {
   const [scenario] = await db.select().from(scenariosTable)
     .where(and(eq(scenariosTable.id, id), eq(scenariosTable.userId, req.userId!)));
   if (!scenario) { res.status(404).json({ error: "Not found" }); return; }
-  if (isModelLocked(scenario.modelId)) { respondLocked(res); return; }
+  if (await lockedFor(req, scenario.modelId)) { respondLocked(res); return; }
   const q = GetRoadRoutesQueryParams.safeParse(req.query);
   // The generated Zod owns the jobId range and the fingerprint pattern; it coerces, so an array and a fraction need these two checks.
   if (!q.success || (req.query.fingerprint !== undefined && typeof req.query.fingerprint !== "string") || (q.data.jobId !== undefined && !Number.isInteger(q.data.jobId)) || (q.data.cached !== undefined && !Number.isInteger(q.data.cached))) {
@@ -761,7 +764,7 @@ router.get("/scenarios/:scenarioId/export", async (req, res) => {
   const [scenario] = await db.select().from(scenariosTable)
     .where(and(eq(scenariosTable.id, id), eq(scenariosTable.userId, req.userId!)));
   if (!scenario) { res.status(404).json({ error: "Not found" }); return; }
-  if (isModelLocked(scenario.modelId)) { respondLocked(res); return; }
+  if (await lockedFor(req, scenario.modelId)) { respondLocked(res); return; }
 
   if (OUTPUT_ENTITIES.includes(entity as OutputEntity)) {
     // C6.1 — generalized from a hardcoded p-median-us-only check to reading
@@ -1750,7 +1753,7 @@ function importBodyErrors(err: unknown, _req: Request, res: Response, next: Next
 router.post("/scenarios/:scenarioId/import", loadOwnedImportScenario, importJsonBody, importBodyErrors, async (req: Request, res: Response) => {
   const scenario = res.locals.importScenario as typeof scenariosTable.$inferSelect;
   // Kept in the handler: lockedModelGuards.test.ts scans each :scenarioId handler's own text.
-  if (isModelLocked(scenario.modelId)) { respondLocked(res); return; }
+  if (await lockedFor(req, scenario.modelId)) { respondLocked(res); return; }
   // SCU-2.P2.2 (B2.6) — strict request contract (import-schema entity list, format default csv).
   const parsedRequest = readImportRequest(req.body, "preview");
   if (!parsedRequest.ok) { res.status(parsedRequest.status).json(parsedRequest.body); return; }
@@ -1825,7 +1828,7 @@ router.post("/scenarios/:scenarioId/import/apply", loadOwnedImportScenario, impo
   const id = Number(req.params.scenarioId);
   const scenario = res.locals.importScenario as typeof scenariosTable.$inferSelect;
   // Kept in the handler: lockedModelGuards.test.ts scans each :scenarioId handler's own text.
-  if (isModelLocked(scenario.modelId)) { respondLocked(res); return; }
+  if (await lockedFor(req, scenario.modelId)) { respondLocked(res); return; }
   // SCU-2.P2.2 (B2.6) — strict request contract (import-schema entity list, format default csv).
   const parsedRequest = readImportRequest(req.body, "apply");
   if (!parsedRequest.ok) { res.status(parsedRequest.status).json(parsedRequest.body); return; }
@@ -2107,7 +2110,7 @@ router.post("/scenarios/:scenarioId/clone", async (req, res) => {
   const [scenario] = await db.select().from(scenariosTable)
     .where(and(eq(scenariosTable.id, id), eq(scenariosTable.userId, req.userId!)));
   if (!scenario) { res.status(404).json({ error: "Not found" }); return; }
-  if (isModelLocked(scenario.modelId)) { respondLocked(res); return; }
+  if (await lockedFor(req, scenario.modelId)) { respondLocked(res); return; }
 
   // Clone is the fourth write path and was the only unvalidated one, so a
   // kilometre-era row could be duplicated into a fresh row that can never be

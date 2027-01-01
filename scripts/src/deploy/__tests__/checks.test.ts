@@ -81,22 +81,68 @@ describe("postgresTls check with injected fetch", () => {
 
 describe("cookieAttributes check with injected fetch", () => {
   const ctx = (impl: typeof fetch): SmokeCtx => ({ fetch: impl, cookieJar: { value: null }, createdAccounts: [] });
-  const registerWith = (setCookie: string) =>
-    (async () => new Response("{}", { status: 201, headers: { "set-cookie": setCookie } })) as unknown as typeof fetch;
+  const loginWith = (setCookie: string, status = 200) =>
+    (async () => new Response("{}", { status, headers: { "set-cookie": setCookie } })) as unknown as typeof fetch;
+  const withCreds = async (fn: () => Promise<void>) => {
+    const prev = [process.env.SMOKE_EMAIL, process.env.SMOKE_PASSWORD];
+    process.env.SMOKE_EMAIL = "smoke@example.test"; process.env.SMOKE_PASSWORD = "smoke-password-123";
+    try { await fn(); } finally {
+      if (prev[0] === undefined) delete process.env.SMOKE_EMAIL; else process.env.SMOKE_EMAIL = prev[0];
+      if (prev[1] === undefined) delete process.env.SMOKE_PASSWORD; else process.env.SMOKE_PASSWORD = prev[1];
+    }
+  };
 
   // Production is identified by https, not by an onrender.com host: the API moved to a custom domain
   // (api.networkdesignbook.com) and a host-name test silently dropped the Secure/SameSite=None assertion.
-  it("requires Secure + SameSite=None on an https custom-domain API", async () => {
+  it("requires Secure + SameSite=None on an https custom-domain API", () => withCreds(async () => {
     const env = { apiBase: "https://api.networkdesignbook.com", studioBase: "https://app.networkdesignbook.com" };
-    const bare = await cookieAttributes(env, ctx(registerWith("sid=abc; Path=/; HttpOnly")));
+    const bare = await cookieAttributes(env, ctx(loginWith("sid=abc; Path=/; HttpOnly")));
     expect(bare.pass).toBe(false);
-    const full = await cookieAttributes(env, ctx(registerWith("sid=abc; Path=/; HttpOnly; Secure; SameSite=None")));
+    const full = await cookieAttributes(env, ctx(loginWith("sid=abc; Path=/; HttpOnly; Secure; SameSite=None")));
     expect(full.pass).toBe(true);
+  }));
+
+  it("does not require Secure on local http", () => withCreds(async () => {
+    const env = { apiBase: "http://localhost:3001", studioBase: "http://localhost:5174" };
+    const r = await cookieAttributes(env, ctx(loginWith("sid=abc; Path=/; HttpOnly")));
+    expect(r.pass).toBe(true);
+  }));
+
+  it("captures the session cookie for the credentialed checks and records no account", () => withCreds(async () => {
+    const c = ctx(loginWith("sid=abc; Path=/; HttpOnly"));
+    await cookieAttributes({ apiBase: "http://localhost:3001", studioBase: "http://localhost:5174" }, c);
+    expect(c.cookieJar.value).toBe("sid=abc");
+    expect(c.createdAccounts).toEqual([]);
+  }));
+
+  it("logs in; it never registers", () => withCreds(async () => {
+    const urls: string[] = [];
+    const spy = (async (u: string | URL | Request) => { urls.push(String(u)); return new Response("{}", { status: 200, headers: { "set-cookie": "sid=abc" } }); }) as unknown as typeof fetch;
+    await cookieAttributes({ apiBase: "http://localhost:3001", studioBase: "http://localhost:5174" }, ctx(spy));
+    expect(urls).toEqual(["http://localhost:3001/api/auth/login"]);
+  }));
+
+  it("fails loudly, naming the missing variables, when the smoke account is not configured", async () => {
+    const prev = [process.env.SMOKE_EMAIL, process.env.SMOKE_PASSWORD];
+    delete process.env.SMOKE_EMAIL; delete process.env.SMOKE_PASSWORD;
+    try {
+      let called = false;
+      const spy = (async () => { called = true; return new Response("{}"); }) as unknown as typeof fetch;
+      const r = await cookieAttributes({ apiBase: "http://localhost:3001", studioBase: "http://localhost:5174" }, ctx(spy));
+      expect(r.pass).toBe(false);
+      expect(r.detail).toContain("SMOKE_EMAIL");
+      expect(r.detail).toContain("SMOKE_PASSWORD");
+      expect(called).toBe(false);
+    } finally {
+      if (prev[0] !== undefined) process.env.SMOKE_EMAIL = prev[0];
+      if (prev[1] !== undefined) process.env.SMOKE_PASSWORD = prev[1];
+    }
   });
 
-  it("does not require Secure on local http", async () => {
-    const env = { apiBase: "http://localhost:3001", studioBase: "http://localhost:5174" };
-    const r = await cookieAttributes(env, ctx(registerWith("sid=abc; Path=/; HttpOnly")));
-    expect(r.pass).toBe(true);
-  });
+  it("a wrong password is a failure with the status, and the password is never in the detail", () => withCreds(async () => {
+    const r = await cookieAttributes({ apiBase: "http://localhost:3001", studioBase: "http://localhost:5174" }, ctx(loginWith("sid=abc", 401)));
+    expect(r.pass).toBe(false);
+    expect(r.detail).toContain("401");
+    expect(r.detail).not.toContain("smoke-password-123");
+  }));
 });

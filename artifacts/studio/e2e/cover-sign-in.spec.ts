@@ -16,6 +16,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { test, expect, type Page } from "./fixtures";
 import { measureCoverContrast } from "./helpers/coverContrast";
+import { KNOWN_CODE, plantCode } from "./helpers/emailCodeDb";
 
 const T = 15_000;
 const PASSWORD = "correcthorse1";
@@ -93,6 +94,7 @@ test.describe("cover sign-in (signed out)", () => {
 
   // ── round trips through the real API ─────────────────────────────────────
   test("round trip from `/`: create an account, land on Landing, log out to /login, log back in from `/`", async ({ page }) => {
+    test.skip(!process.env.DATABASE_URL, "needs DATABASE_URL (plants the sign-up code; local e2e gate only)");
     const email = newEmail("trip");
     await page.goto("/");
     await page.getByTestId("mode-register").click();
@@ -101,6 +103,10 @@ test.describe("cover sign-in (signed out)", () => {
     await expect(page.getByTestId("button-register")).toBeDisabled();
     await page.getByTestId("checkbox-accept-terms").check({ timeout: T });
     await page.getByTestId("button-register").click({ timeout: T });
+    await expect(page.getByTestId("code-step")).toBeVisible({ timeout: T });
+    plantCode(email);
+    await page.getByTestId("input-code").fill(KNOWN_CODE);
+    await page.getByTestId("button-confirm-code").click({ timeout: T });
     await expect(page.getByTestId("text-user-email")).toHaveText(email, { timeout: T });
     await expect(page.getByTestId("cover-shell")).toHaveCount(0);
 

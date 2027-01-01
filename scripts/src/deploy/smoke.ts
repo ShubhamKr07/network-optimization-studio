@@ -135,11 +135,9 @@ async function main() {
     });
   }
 
-  // A smoke run against production registers a real account (cookie_attributes
-  // must see a real register response to assert Secure + SameSite=None) and the
-  // app has no account-deletion endpoint, so the run cannot tidy up after
-  // itself. Never let that residue pass silently — on 2026-09-21 a production
-  // run left `smoke+dercom-90367@example.com` behind unnoticed.
+  // The run no longer creates an account (cookie_attributes logs in with the provisioned
+  // SMOKE_EMAIL account). The block stays so a future check that does create one is still
+  // reported: there is no deletion endpoint to tidy up with.
   if (ctx.createdAccounts.length > 0) {
     const list = ctx.createdAccounts.map((e) => `'${e}'`).join(", ");
     process.stdout.write(

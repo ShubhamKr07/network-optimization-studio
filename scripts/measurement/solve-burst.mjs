@@ -5,10 +5,11 @@
 // synchronized burst. Reports enqueue latency, end-to-end time, and terminal
 // status spread. NOT an MP-1-gated authoritative run.
 //
-// Env: MEASURE_BASE_URL, BURST_N (default 50)
+// Env: MEASURE_BASE_URL (loopback only), BURST_N (default 50)
+import { registerAccount, requireLoopbackBase } from "./plantCode.mjs"; // register -> plant code -> confirm; needs a LOCAL DATABASE_URL and the API on EMAIL_DRY_RUN=1
 import { createHash } from "node:crypto";
 
-const BASE = process.env.MEASURE_BASE_URL || "https://nos-measure-api.onrender.com";
+const BASE = requireLoopbackBase(process.env.MEASURE_BASE_URL || "http://localhost:3001"); // loopback only: sign-up plants a code in the LOCAL database
 const N = Number(process.env.BURST_N || 50);
 const MODEL = "p-median-us";
 const COHORT_SECRET = process.env.COHORT_SECRET || "nos-measurement-cohort-v1";
@@ -30,7 +31,7 @@ function cookieFrom(res) {
 }
 
 async function session() {
-  let r = await post("/api/auth/register", { email: EMAIL, password: PW, acceptTerms: true });
+  let r = await registerAccount(post, EMAIL, PW);
   if (r.ok) return cookieFrom(r);
   const l = await post("/api/auth/login", { email: EMAIL, password: PW, acceptTerms: true });
   if (l.ok) return cookieFrom(l);

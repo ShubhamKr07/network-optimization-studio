@@ -35,6 +35,7 @@ import { eq, inArray, sql } from "drizzle-orm";
 import request from "supertest";
 import { db, usersTable, scenariosTable, solveJobsTable } from "@workspace/db";
 import app from "../app.js";
+import { registerAccount } from "./fixtures/registerAccount.js";
 
 const scenarioIds: number[] = [];
 const registeredUserIds: string[] = [];
@@ -78,7 +79,7 @@ const pMedianInputs = {
 
 async function registerAndGetCookie(): Promise<string> {
   const email = `hnd-b-${Date.now()}-${Math.random().toString(36).slice(2)}@example.test`;
-  const res = await request(app).post("/api/auth/register").send({ email, password: "correct horse battery", acceptTerms: true });
+  const res = await registerAccount({ email, password: "correct horse battery", acceptTerms: true });
   registeredUserIds.push(res.body.user.id);
   return (res.headers["set-cookie"] as unknown as string[])[0]!.split(";")[0]!;
 }
