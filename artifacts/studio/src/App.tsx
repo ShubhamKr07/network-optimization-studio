@@ -9,6 +9,7 @@ import NotFound from "@/pages/not-found";
 import { Landing } from "@/pages/Landing";
 import { Workspace } from "@/pages/Workspace";
 import { AdminDashboard } from "@/pages/admin/AdminDashboard";
+import { InstructorPanel } from "@/pages/instructor/InstructorPanel";
 import { LegalPage } from "@/pages/legal/LegalPage";
 import { TERMS_OF_SERVICE, PRIVACY_NOTICE } from "@/pages/legal/legalText";
 import { SignIn } from "@/pages/auth/SignIn";
@@ -55,7 +56,7 @@ export function Gate() {
   }
 
   function authedOnly(children: ReactNode, heroTitle?: string, hero?: boolean) {
-    return user ? <AppShell userEmail={user.email} isAdmin={user.role === "admin"} isStudent={user.role === "student"} heroTitle={heroTitle} hero={hero}>{children}</AppShell> : <Redirect to="/login" />;
+    return user ? <AppShell userEmail={user.email} isAdmin={user.role === "admin"} isStudent={user.role === "student"} isInstructor={user.role === "instructor"} heroTitle={heroTitle} hero={hero}>{children}</AppShell> : <Redirect to="/login" />;
   }
 
   return (
@@ -91,6 +92,7 @@ export function Gate() {
         </Route>
       ))}
       <Route path="/admin">{authedOnly(user?.role === "admin" ? <AdminDashboard /> : <NotFound />)}</Route>
+      <Route path="/instructor">{authedOnly(user?.role === "instructor" ? <InstructorPanel /> : <NotFound />)}</Route>
       <Route>{authedOnly(<NotFound />)}</Route>
     </Switch>
   );

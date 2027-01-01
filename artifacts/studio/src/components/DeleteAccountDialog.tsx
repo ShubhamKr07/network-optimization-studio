@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useLocation } from "wouter";
+import { Link, useLocation } from "wouter";
 import { useQueryClient } from "@tanstack/react-query";
 import { useDeleteAccount, getGetCurrentAuthUserQueryKey } from "@workspace/api-client-react";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -17,6 +17,7 @@ export function DeleteAccountDialog({ open, onOpenChange }: { open: boolean; onO
   const queryClient = useQueryClient();
   const deleteAccount = useDeleteAccount();
   const [password, setPassword] = useState("");
+  const code = (deleteAccount.error as { data?: { code?: string } } | null)?.data?.code;
 
   function handleOpenChange(next: boolean) {
     if (!next) { setPassword(""); deleteAccount.reset(); }
@@ -58,6 +59,9 @@ export function DeleteAccountDialog({ open, onOpenChange }: { open: boolean; onO
           {deleteAccount.isError && (
             <Alert variant="destructive" data-testid="alert-delete-error">
               <AlertDescription>{describeWriteError(deleteAccount.error, "Could not delete your account. Try again.")}</AlertDescription>
+              {code === "has_cohorts" && (
+                <Link href="/instructor" data-testid="link-delete-cohorts-first" className="text-sm underline" onClick={() => onOpenChange(false)}>Open the Instructor panel</Link>
+              )}
             </Alert>
           )}
           <div className="flex flex-col gap-2">

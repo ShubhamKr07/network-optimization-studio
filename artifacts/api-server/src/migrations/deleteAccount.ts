@@ -2,7 +2,7 @@
 // that arrive by email). Run via `pnpm delete-account --email <addr>` (preview
 // only) and add `--confirm <same addr>` to delete. Runbook: docs/ops/account-deletion-requests.md.
 // The deletion itself is services/deleteAccount.ts (the in-app path) — not re-implemented.
-// Exit codes: 0 deleted, 10 preview only, 20 busy (solve running), 30 not found, 2 usage/config.
+// Exit codes: 0 deleted, 10 preview only, 20 busy (solve running), 21 owns a cohort, 30 not found, 2 usage/config.
 import { count, eq, sql } from "drizzle-orm";
 import {
   db, pool, usersTable, scenariosTable, solveJobsTable,
@@ -12,7 +12,7 @@ import { deleteAccountData } from "../services/deleteAccount.js";
 
 export type DeleteByEmailResult =
   | { status: "not_found" }
-  | { status: "preview" | "deleted" | "busy"; userId: string; email: string; counts: Record<string, number> };
+  | { status: "preview" | "deleted" | "busy" | "has_cohorts"; userId: string; email: string; counts: Record<string, number> };
 
 const norm = (s: string) => s.trim().toLowerCase();
 
@@ -57,6 +57,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
       console.log(confirm === undefined ? "PREVIEW ONLY. Nothing deleted. Re-run with --confirm <same email> to delete."
         : "PREVIEW ONLY: --confirm did not match --email. Nothing deleted.");
     } else if (r.status === "busy") { code = 20; console.log("BUSY: a solve is queued or running. Nothing deleted. Try again later."); }
+    else if (r.status === "has_cohorts") { code = 21; console.log("HAS COHORTS: this instructor owns a cohort. Nothing deleted. Delete the cohorts first."); }
     else { code = 0; console.log("DELETED: account and all its data removed."); }
   }
   await pool.end();

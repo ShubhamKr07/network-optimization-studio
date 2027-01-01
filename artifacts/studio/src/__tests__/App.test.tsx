@@ -14,10 +14,11 @@ vi.mock("@/pages/auth/ResetPassword", () => ({ ResetPassword: () => <div>ResetPa
 vi.mock("@/pages/auth/ForgotPassword", () => ({ ForgotPassword: () => <div>ForgotPasswordPage</div> }));
 vi.mock("@/pages/legal/LegalPage", () => ({ LegalPage: ({ doc }: { doc: { slug: string } }) => <div>LegalPage:{doc.slug}</div> }));
 vi.mock("@/pages/Landing", () => ({ Landing: () => <div>LandingPage</div> }));
+vi.mock("@/pages/instructor/InstructorPanel", () => ({ InstructorPanel: () => <div>InstructorPanelPage</div> }));
 vi.mock("@/pages/Workspace", () => ({ Workspace: () => <div>WorkspacePage</div> }));
 vi.mock("@/components/AppShell", () => ({
-  AppShell: ({ children, heroTitle }: { children: React.ReactNode; heroTitle?: string }) => (
-    <div data-testid="app-shell">
+  AppShell: ({ children, heroTitle, isInstructor, isStudent }: { children: React.ReactNode; heroTitle?: string; isInstructor?: boolean; isStudent?: boolean }) => (
+    <div data-testid="app-shell" data-instructor={String(!!isInstructor)} data-student={String(!!isStudent)}>
       {heroTitle ? <div>{heroTitle}</div> : <div>fallback-wordmark</div>}
       {children}
     </div>
@@ -31,7 +32,7 @@ vi.mock("@workspace/api-client-react", () => ({
 
 import { Gate } from "@/App";
 
-function renderAt(path: string, user: { email: string; id?: string } | null) {
+function renderAt(path: string, user: { email: string; id?: string; role?: string; labsOff?: string[] } | null) {
   mockUseGetCurrentAuthUser.mockReturnValue({ data: { user }, isLoading: false });
   const { hook, history } = memoryLocation({ path, record: true });
   const queryClient = new QueryClient();
@@ -220,4 +221,34 @@ describe("Gate routing — WQF-B public legal pages", () => {
       expect(screen.getByText(`LegalPage:${slug}`)).toBeInTheDocument();
     });
   }
+});
+
+describe("Gate routing: /instructor (IPD1.9)", () => {
+  it("renders the panel for an instructor, inside AppShell", () => {
+    renderAt("/instructor", { email: "teacher@example.edu", role: "instructor" });
+    expect(screen.getByText("InstructorPanelPage")).toBeInTheDocument();
+    expect(screen.getByTestId("app-shell")).toBeInTheDocument();
+  });
+  it.each(["student", "admin"])("a %s gets NotFound, never the panel (admins do not get it)", (role) => {
+    renderAt("/instructor", { email: "x@example.edu", role });
+    expect(screen.queryByText("InstructorPanelPage")).not.toBeInTheDocument();
+    expect(screen.getByText("fallback-wordmark")).toBeInTheDocument();           // NotFound renders under the small wordmark, as in the existing unknown-path case
+  });
+  it("a signed-out visitor is redirected to /login", () => {
+    const { history } = renderAt("/instructor", null);
+    expect(screen.getByText("SignInPage:login")).toBeInTheDocument();
+    expect(screen.queryByText("InstructorPanelPage")).not.toBeInTheDocument();
+    expect(history.at(-1)).toBe("/login");
+  });
+});
+
+describe("Gate wiring: AppShell role props (IPD1.9)", () => {
+  it("passes isInstructor for an instructor and isStudent for a student", () => {
+    const a = renderAt("/", { email: "t@example.edu", role: "instructor" });
+    expect(screen.getByTestId("app-shell")).toHaveAttribute("data-instructor", "true");
+    a.unmount();
+    renderAt("/", { email: "s@example.edu", role: "student" });
+    expect(screen.getByTestId("app-shell")).toHaveAttribute("data-student", "true");
+    expect(screen.getByTestId("app-shell")).toHaveAttribute("data-instructor", "false");
+  });
 });

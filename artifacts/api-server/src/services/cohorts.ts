@@ -1,0 +1,75 @@
+import { randomBytes } from "node:crypto";
+import type { Request, Response } from "express";
+import { and, count, eq, isNotNull, isNull, sql } from "drizzle-orm";
+import { db, cohortsTable, cohortMembersTable, usersTable, type Cohort } from "@workspace/db";
+import { logger } from "../lib/logger.js";
+
+export const generateLinkCode = () => randomBytes(16).toString("base64url");
+
+/** The shape of a drizzle transaction handle, so helpers can take one without importing drizzle's generics. */
+export type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
+
+const notFound = (res: Response) => { res.status(404).json({ error: "Not found" }); };
+
+/**
+ * The ONLY query that reaches a cohort by id (hard rule 5): `WHERE id = $1 AND instructor_id = req.userId`. A miss is 404,
+ * never 403, and it is answered BEFORE any body is parsed. Returns null after it has answered.
+ */
+export async function loadOwnedCohort(req: Request, res: Response): Promise<Cohort | null> {
+  const id = Number(req.params.id);
+  if (!Number.isInteger(id) || id < 1 || id > 2147483647) { notFound(res); return null; }
+  try {
+    const [row] = await db.select().from(cohortsTable).where(and(eq(cohortsTable.id, id), eq(cohortsTable.instructorId, req.userId!)));
+    if (!row) { notFound(res); return null; }
+    return row;
+  } catch {
+    logger.error({ step: "cohort-load" }, "cohort lookup failed");
+    res.status(500).json({ error: "Could not load the cohort." });
+    return null;
+  }
+}
+
+/**
+ * Spec §3.3/§4.1: creation locks the creator's user row FOR SHARE and requires role 'instructor' IN THE SAME TRANSACTION as the
+ * insert. An approval undo locks that row FOR UPDATE before it checks for cohorts and demotes, so the two serialise: either the
+ * cohort commits first (undo then answers has_cohorts) or the undo commits first (this then sees 'student' and returns null,
+ * which the route answers 404 exactly like the gate). A student can never end up owning a cohort.
+ */
+export async function createCohortFor(
+  instructorId: string,
+  v: { name: string; term: string | null; studentDomain: string | null },
+): Promise<Cohort | null> {
+  return db.transaction(async (tx) => {
+    const [u] = await tx.select({ role: usersTable.role }).from(usersTable).where(eq(usersTable.id, instructorId)).for("share");
+    if (!u || u.role !== "instructor") return null;
+    const [row] = await tx.insert(cohortsTable).values({ instructorId, ...v, linkCode: generateLinkCode() }).returning();
+    return row!;
+  });
+}
+
+/** Every instructor write runs through here: the write and `touched_at = now()` commit together (spec §4.6). */
+export async function withTouch<T>(cohortId: number, fn: (tx: Tx) => Promise<T>): Promise<T> {
+  return db.transaction(async (tx) => {
+    const out = await fn(tx);
+    await tx.update(cohortsTable).set({ touchedAt: sql`now()` }).where(eq(cohortsTable.id, cohortId));
+    return out;
+  });
+}
+
+/** The one cohort delete (manual delete here, expiry in IPD1.13): members cascade through the FK. */
+export async function deleteCohortTx(tx: Tx, cohortId: number): Promise<void> {
+  await tx.delete(cohortsTable).where(eq(cohortsTable.id, cohortId));
+}
+
+/** Members who have joined and not left. */
+export async function joinedCount(cohortId: number): Promise<number> {
+  const [r] = await db.select({ n: count() }).from(cohortMembersTable)
+    .where(and(eq(cohortMembersTable.cohortId, cohortId), isNotNull(cohortMembersTable.joinedAt), isNull(cohortMembersTable.leftAt)));
+  return Number(r?.n ?? 0);
+}
+
+export const cohortJson = (c: Cohort, joined: number) => ({
+  id: c.id, name: c.name, term: c.term, studentDomain: c.studentDomain, joinedCount: joined, createdAt: c.createdAt.toISOString(),
+});
+
+export const DOMAIN = /^(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}$/;

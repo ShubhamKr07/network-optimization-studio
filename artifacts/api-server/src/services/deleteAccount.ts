@@ -1,7 +1,7 @@
 import { and, asc, eq, inArray } from "drizzle-orm";
-import { db, scenariosTable, solveJobsTable, usersTable } from "@workspace/db";
+import { db, cohortsTable, scenariosTable, solveJobsTable, usersTable } from "@workspace/db";
 
-export type DeleteAccountOutcome = "deleted" | "busy";
+export type DeleteAccountOutcome = "deleted" | "busy" | "has_cohorts";
 
 /**
  * WQF-B5 — deletes ONE user's own rows. Every statement is scoped by `userId`;
@@ -22,7 +22,7 @@ export type DeleteAccountOutcome = "deleted" | "busy";
  * first, the enqueue's SELECT ... FOR UPDATE finds no row once this commits
  * and answers not_found. While the users row is locked, no new scenario or
  * solve job can be inserted for this user (their FKs take FOR KEY SHARE on it).
- * Any database error rolls the whole transaction back, and the route answers
+ * An instructor who owns a cohort is refused ("has_cohorts") after the user-row lock. Any database error rolls the whole transaction back, and the route answers
  * "Nothing was deleted" (plan D9). If a concurrent delete of the same account
  * committed first, every statement here matches nothing: the account is gone
  * either way, so there is no separate outcome for it.
@@ -33,6 +33,12 @@ export async function deleteAccountData(userId: string): Promise<DeleteAccountOu
       .where(eq(scenariosTable.userId, userId)).orderBy(asc(scenariosTable.id)).for("update");
     await tx.select({ id: usersTable.id }).from(usersTable)
       .where(eq(usersTable.id, userId)).for("update");
+
+    // IPD1 / X1 -- the users row is locked, so a concurrent cohort insert (its FK takes FOR KEY SHARE on this row) either
+    // committed before this check, which sees it, or waits for this delete and then fails its FK. cohorts.instructor_id
+    // is ON DELETE RESTRICT, so the database refuses even if this check were missed.
+    const [owns] = await tx.select({ id: cohortsTable.id }).from(cohortsTable).where(eq(cohortsTable.instructorId, userId)).limit(1);
+    if (owns) return "has_cohorts" as const;
 
     const [active] = await tx.select({ id: solveJobsTable.id }).from(solveJobsTable)
       .where(and(eq(solveJobsTable.userId, userId), inArray(solveJobsTable.status, ["queued", "running"])))

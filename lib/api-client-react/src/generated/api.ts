@@ -32,9 +32,15 @@ import type {
   AdminWatBotMetrics,
   AskWatBotRequest,
   AuthUserEnvelope,
+  Cohort,
+  CohortCreateRequest,
+  CohortDeleteRequest,
+  CohortList,
+  CohortUpdateRequest,
   ConfirmRegistrationRequest,
   CreateWatBotConversationRequest,
   Dataset,
+  DeleteAccountConflict,
   DeleteAccountRequest,
   DistanceTable,
   EmailCheckRequest,
@@ -2698,7 +2704,7 @@ export const deleteAccount = async (deleteAccountRequest: DeleteAccountRequest, 
 
 
 
-export const getDeleteAccountMutationOptions = <TError = ErrorType<ErrorEnvelope | void>,
+export const getDeleteAccountMutationOptions = <TError = ErrorType<ErrorEnvelope | void | DeleteAccountConflict>,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteAccount>>, TError,{data: BodyType<DeleteAccountRequest>}, TContext>, request?: SecondParameter<typeof customFetch>}
 ): UseMutationOptions<Awaited<ReturnType<typeof deleteAccount>>, TError,{data: BodyType<DeleteAccountRequest>}, TContext> => {
 
@@ -2727,12 +2733,12 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
 
     export type DeleteAccountMutationResult = NonNullable<Awaited<ReturnType<typeof deleteAccount>>>
     export type DeleteAccountMutationBody = BodyType<DeleteAccountRequest>
-    export type DeleteAccountMutationError = ErrorType<ErrorEnvelope | void>
+    export type DeleteAccountMutationError = ErrorType<ErrorEnvelope | void | DeleteAccountConflict>
 
     /**
  * @summary Delete the signed-in user's account and the app's data about them
  */
-export const useDeleteAccount = <TError = ErrorType<ErrorEnvelope | void>,
+export const useDeleteAccount = <TError = ErrorType<ErrorEnvelope | void | DeleteAccountConflict>,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteAccount>>, TError,{data: BodyType<DeleteAccountRequest>}, TContext>, request?: SecondParameter<typeof customFetch>}
  ): UseMutationResult<
         Awaited<ReturnType<typeof deleteAccount>>,
@@ -3350,6 +3356,376 @@ export const useDecideInstructorRequest = <TError = ErrorType<ErrorEnvelope>,
         TContext
       > => {
       return useMutation(getDecideInstructorRequestMutationOptions(options));
+    }
+
+export const getListCohortsUrl = () => {
+
+
+
+
+  return `/api/instructor/cohorts`
+}
+
+/**
+ * Instructor only. Every other caller, signed out or not, gets 404.
+ * @summary This instructor's cohorts, newest first
+ */
+export const listCohorts = async ( options?: RequestInit): Promise<CohortList> => {
+
+  return customFetch<CohortList>(getListCohortsUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListCohortsQueryKey = () => {
+    return [
+    `/api/instructor/cohorts`
+    ] as const;
+    }
+
+
+export const getListCohortsQueryOptions = <TData = Awaited<ReturnType<typeof listCohorts>>, TError = ErrorType<ErrorEnvelope>>( options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof listCohorts>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListCohortsQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listCohorts>>> = ({ signal }) => listCohorts({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listCohorts>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type ListCohortsQueryResult = NonNullable<Awaited<ReturnType<typeof listCohorts>>>
+export type ListCohortsQueryError = ErrorType<ErrorEnvelope>
+
+
+/**
+ * @summary This instructor's cohorts, newest first
+ */
+
+export function useListCohorts<TData = Awaited<ReturnType<typeof listCohorts>>, TError = ErrorType<ErrorEnvelope>>(
+  options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof listCohorts>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getListCohortsQueryOptions(options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+
+
+
+
+
+
+export const getCreateCohortUrl = () => {
+
+
+
+
+  return `/api/instructor/cohorts`
+}
+
+/**
+ * @summary Create a cohort
+ */
+export const createCohort = async (cohortCreateRequest: CohortCreateRequest, options?: RequestInit): Promise<Cohort> => {
+
+  return customFetch<Cohort>(getCreateCohortUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(
+      cohortCreateRequest,)
+  }
+);}
+
+
+
+
+export const getCreateCohortMutationOptions = <TError = ErrorType<ErrorEnvelope>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createCohort>>, TError,{data: BodyType<CohortCreateRequest>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof createCohort>>, TError,{data: BodyType<CohortCreateRequest>}, TContext> => {
+
+const mutationKey = ['createCohort'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof createCohort>>, {data: BodyType<CohortCreateRequest>}> = (props) => {
+          const {data} = props ?? {};
+
+          return  createCohort(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CreateCohortMutationResult = NonNullable<Awaited<ReturnType<typeof createCohort>>>
+    export type CreateCohortMutationBody = BodyType<CohortCreateRequest>
+    export type CreateCohortMutationError = ErrorType<ErrorEnvelope>
+
+    /**
+ * @summary Create a cohort
+ */
+export const useCreateCohort = <TError = ErrorType<ErrorEnvelope>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createCohort>>, TError,{data: BodyType<CohortCreateRequest>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof createCohort>>,
+        TError,
+        {data: BodyType<CohortCreateRequest>},
+        TContext
+      > => {
+      return useMutation(getCreateCohortMutationOptions(options));
+    }
+
+export const getGetCohortUrl = (id: number,) => {
+
+
+
+
+  return `/api/instructor/cohorts/${id}`
+}
+
+/**
+ * @summary One cohort. Another instructor's cohort and an unknown id are both 404.
+ */
+export const getCohort = async (id: number, options?: RequestInit): Promise<Cohort> => {
+
+  return customFetch<Cohort>(getGetCohortUrl(id),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetCohortQueryKey = (id: number,) => {
+    return [
+    `/api/instructor/cohorts/${id}`
+    ] as const;
+    }
+
+
+export const getGetCohortQueryOptions = <TData = Awaited<ReturnType<typeof getCohort>>, TError = ErrorType<ErrorEnvelope>>(id: number, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getCohort>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetCohortQueryKey(id);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getCohort>>> = ({ signal }) => getCohort(id, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: !!(id), ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getCohort>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type GetCohortQueryResult = NonNullable<Awaited<ReturnType<typeof getCohort>>>
+export type GetCohortQueryError = ErrorType<ErrorEnvelope>
+
+
+/**
+ * @summary One cohort. Another instructor's cohort and an unknown id are both 404.
+ */
+
+export function useGetCohort<TData = Awaited<ReturnType<typeof getCohort>>, TError = ErrorType<ErrorEnvelope>>(
+ id: number, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getCohort>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getGetCohortQueryOptions(id,options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+
+
+
+
+
+
+export const getUpdateCohortUrl = (id: number,) => {
+
+
+
+
+  return `/api/instructor/cohorts/${id}`
+}
+
+/**
+ * @summary Rename a cohort or change its term or student domain
+ */
+export const updateCohort = async (id: number,
+    cohortUpdateRequest: CohortUpdateRequest, options?: RequestInit): Promise<Cohort> => {
+
+  return customFetch<Cohort>(getUpdateCohortUrl(id),
+  {
+    ...options,
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(
+      cohortUpdateRequest,)
+  }
+);}
+
+
+
+
+export const getUpdateCohortMutationOptions = <TError = ErrorType<ErrorEnvelope>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateCohort>>, TError,{id: number;data: BodyType<CohortUpdateRequest>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof updateCohort>>, TError,{id: number;data: BodyType<CohortUpdateRequest>}, TContext> => {
+
+const mutationKey = ['updateCohort'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof updateCohort>>, {id: number;data: BodyType<CohortUpdateRequest>}> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  updateCohort(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type UpdateCohortMutationResult = NonNullable<Awaited<ReturnType<typeof updateCohort>>>
+    export type UpdateCohortMutationBody = BodyType<CohortUpdateRequest>
+    export type UpdateCohortMutationError = ErrorType<ErrorEnvelope>
+
+    /**
+ * @summary Rename a cohort or change its term or student domain
+ */
+export const useUpdateCohort = <TError = ErrorType<ErrorEnvelope>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateCohort>>, TError,{id: number;data: BodyType<CohortUpdateRequest>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof updateCohort>>,
+        TError,
+        {id: number;data: BodyType<CohortUpdateRequest>},
+        TContext
+      > => {
+      return useMutation(getUpdateCohortMutationOptions(options));
+    }
+
+export const getDeleteCohortUrl = (id: number,) => {
+
+
+
+
+  return `/api/instructor/cohorts/${id}`
+}
+
+/**
+ * @summary Delete a cohort and its memberships (the cohort name must be typed exactly)
+ */
+export const deleteCohort = async (id: number,
+    cohortDeleteRequest: CohortDeleteRequest, options?: RequestInit): Promise<void> => {
+
+  return customFetch<void>(getDeleteCohortUrl(id),
+  {
+    ...options,
+    method: 'DELETE',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(
+      cohortDeleteRequest,)
+  }
+);}
+
+
+
+
+export const getDeleteCohortMutationOptions = <TError = ErrorType<ErrorEnvelope>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteCohort>>, TError,{id: number;data: BodyType<CohortDeleteRequest>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof deleteCohort>>, TError,{id: number;data: BodyType<CohortDeleteRequest>}, TContext> => {
+
+const mutationKey = ['deleteCohort'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof deleteCohort>>, {id: number;data: BodyType<CohortDeleteRequest>}> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  deleteCohort(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type DeleteCohortMutationResult = NonNullable<Awaited<ReturnType<typeof deleteCohort>>>
+    export type DeleteCohortMutationBody = BodyType<CohortDeleteRequest>
+    export type DeleteCohortMutationError = ErrorType<ErrorEnvelope>
+
+    /**
+ * @summary Delete a cohort and its memberships (the cohort name must be typed exactly)
+ */
+export const useDeleteCohort = <TError = ErrorType<ErrorEnvelope>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteCohort>>, TError,{id: number;data: BodyType<CohortDeleteRequest>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof deleteCohort>>,
+        TError,
+        {id: number;data: BodyType<CohortDeleteRequest>},
+        TContext
+      > => {
+      return useMutation(getDeleteCohortMutationOptions(options));
     }
 
 export const getGetAdminSettingsUrl = () => {

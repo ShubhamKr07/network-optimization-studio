@@ -739,6 +739,59 @@ export interface AdminSiteFeedback {
   items: AdminSiteFeedbackItemsItem[];
 }
 
+export interface Cohort {
+  id: number;
+  name: string;
+  term: string | null;
+  studentDomain: string | null;
+  /** Members who have joined and not left. */
+  joinedCount: number;
+  createdAt: string;
+}
+
+export interface CohortList {
+  items: Cohort[];
+}
+
+export interface CohortCreateRequest {
+  /** @maxLength 400 */
+  name: string;
+  /** @maxLength 400 */
+  term?: string | null;
+  /** @maxLength 400 */
+  studentDomain?: string | null;
+}
+
+export interface CohortUpdateRequest {
+  /** @maxLength 400 */
+  name?: string;
+  /** @maxLength 400 */
+  term?: string | null;
+  /** @maxLength 400 */
+  studentDomain?: string | null;
+}
+
+export interface CohortDeleteRequest {
+  /** @maxLength 400 */
+  confirmName: string;
+}
+
+/**
+ * Present only when the account owns a cohort.
+ */
+export type DeleteAccountConflictCode = typeof DeleteAccountConflictCode[keyof typeof DeleteAccountConflictCode];
+
+
+export const DeleteAccountConflictCode = {
+  has_cohorts: 'has_cohorts',
+} as const;
+
+export interface DeleteAccountConflict {
+  error: string;
+  /** Present only when the account owns a cohort. */
+  code?: DeleteAccountConflictCode;
+}
+
 export interface ErrorEnvelope {
   error: string;
 }

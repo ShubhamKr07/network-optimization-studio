@@ -1691,6 +1691,116 @@ export const DecideInstructorRequestResponse = zod.object({
 
 
 /**
+ * Instructor only. Every other caller, signed out or not, gets 404.
+ * @summary This instructor's cohorts, newest first
+ */
+export const ListCohortsResponse = zod.object({
+  "items": zod.array(zod.object({
+  "id": zod.number(),
+  "name": zod.string(),
+  "term": zod.string().nullable(),
+  "studentDomain": zod.string().nullable(),
+  "joinedCount": zod.number().describe('Members who have joined and not left.'),
+  "createdAt": zod.coerce.date()
+}))
+})
+
+
+/**
+ * @summary Create a cohort
+ */
+export const createCohortBodyNameMax = 400;
+
+export const createCohortBodyTermMax = 400;
+
+export const createCohortBodyStudentDomainMax = 400;
+
+
+
+export const CreateCohortBody = zod.object({
+  "name": zod.string().max(createCohortBodyNameMax),
+  "term": zod.string().max(createCohortBodyTermMax).nullish(),
+  "studentDomain": zod.string().max(createCohortBodyStudentDomainMax).nullish()
+})
+
+
+/**
+ * @summary One cohort. Another instructor's cohort and an unknown id are both 404.
+ */
+export const getCohortPathIdMax = 2147483647;
+
+
+
+export const GetCohortParams = zod.object({
+  "id": zod.coerce.number().min(1).max(getCohortPathIdMax)
+})
+
+export const GetCohortResponse = zod.object({
+  "id": zod.number(),
+  "name": zod.string(),
+  "term": zod.string().nullable(),
+  "studentDomain": zod.string().nullable(),
+  "joinedCount": zod.number().describe('Members who have joined and not left.'),
+  "createdAt": zod.coerce.date()
+})
+
+
+/**
+ * @summary Rename a cohort or change its term or student domain
+ */
+export const updateCohortPathIdMax = 2147483647;
+
+
+
+export const UpdateCohortParams = zod.object({
+  "id": zod.coerce.number().min(1).max(updateCohortPathIdMax)
+})
+
+export const updateCohortBodyNameMax = 400;
+
+export const updateCohortBodyTermMax = 400;
+
+export const updateCohortBodyStudentDomainMax = 400;
+
+
+
+export const UpdateCohortBody = zod.object({
+  "name": zod.string().max(updateCohortBodyNameMax).optional(),
+  "term": zod.string().max(updateCohortBodyTermMax).nullish(),
+  "studentDomain": zod.string().max(updateCohortBodyStudentDomainMax).nullish()
+})
+
+export const UpdateCohortResponse = zod.object({
+  "id": zod.number(),
+  "name": zod.string(),
+  "term": zod.string().nullable(),
+  "studentDomain": zod.string().nullable(),
+  "joinedCount": zod.number().describe('Members who have joined and not left.'),
+  "createdAt": zod.coerce.date()
+})
+
+
+/**
+ * @summary Delete a cohort and its memberships (the cohort name must be typed exactly)
+ */
+export const deleteCohortPathIdMax = 2147483647;
+
+
+
+export const DeleteCohortParams = zod.object({
+  "id": zod.coerce.number().min(1).max(deleteCohortPathIdMax)
+})
+
+export const deleteCohortBodyConfirmNameMax = 400;
+
+
+
+export const DeleteCohortBody = zod.object({
+  "confirmName": zod.string().max(deleteCohortBodyConfirmNameMax)
+})
+
+
+/**
  * Admin only. Every non-admin caller, signed out or not, gets 404.
  * @summary Every admin-editable setting with its value, source and bounds
  */

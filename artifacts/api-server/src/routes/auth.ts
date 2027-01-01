@@ -316,6 +316,10 @@ router.delete("/auth/account", requireAuth, async (req: Request, res: Response) 
     res.status(409).json({ error: "A solve is still queued or running for your account. Wait for it to finish, then try again." });
     return;
   }
+  if (outcome === "has_cohorts") {
+    res.status(409).json({ error: "Delete your cohorts first.", code: "has_cohorts" });
+    return;
+  }
   clearSessionCookie(res);
   res.status(204).send();
 });

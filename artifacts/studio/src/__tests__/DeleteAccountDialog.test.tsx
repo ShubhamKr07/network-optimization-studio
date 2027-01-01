@@ -3,7 +3,7 @@ import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 const mockNavigate = vi.fn();
-vi.mock("wouter", () => ({ useLocation: () => ["/", mockNavigate] }));
+vi.mock("wouter", () => ({ useLocation: () => ["/", mockNavigate], Link: ({ children, href, ...rest }: { children: React.ReactNode; href?: string } & Record<string, unknown>) => <a href={href} {...rest}>{children}</a> }));
 const mockSetQueryData = vi.fn();
 vi.mock("@tanstack/react-query", () => ({ useQueryClient: () => ({ setQueryData: mockSetQueryData }) }));
 const mockMutate = vi.fn();
@@ -65,5 +65,20 @@ describe("DeleteAccountDialog", () => {
     expect(onOpenChange).toHaveBeenCalledWith(false);
     expect(mockMutate).not.toHaveBeenCalled();
     expect(mockReset).toHaveBeenCalled();
+  });
+  it("has_cohorts shows the server's sentence and a link to the Instructor panel that also closes the dialog", async () => {
+    state = { isPending: false, isError: true, error: Object.assign(new Error("HTTP 409 Conflict"), { status: 409, data: { error: "Delete your cohorts first.", code: "has_cohorts" } }) };
+    const onOpenChange = vi.fn();
+    render(<DeleteAccountDialog open onOpenChange={onOpenChange} />);
+    expect(screen.getByTestId("alert-delete-error")).toHaveTextContent("Delete your cohorts first.");
+    const link = screen.getByTestId("link-delete-cohorts-first");
+    expect(link).toHaveAttribute("href", "/instructor");
+    await userEvent.click(link);
+    expect(onOpenChange).toHaveBeenCalledWith(false);
+  });
+  it("any other 409 shows no cohort link", () => {
+    state = { isPending: false, isError: true, error: Object.assign(new Error("x"), { status: 409, data: { error: "A solve is still queued or running for your account. Wait for it to finish, then try again." } }) };
+    render(<DeleteAccountDialog open onOpenChange={() => {}} />);
+    expect(screen.queryByTestId("link-delete-cohorts-first")).not.toBeInTheDocument();
   });
 });

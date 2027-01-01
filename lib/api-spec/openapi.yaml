@@ -16,6 +16,8 @@ tags:
     description: Scenario management and optimization
   - name: Auth
     description: Browser and mobile authentication endpoints.
+  - name: Instructor
+    description: Instructor-only cohort management. Every failure answers 404.
 
 paths:
   /healthz:
@@ -1203,11 +1205,11 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorEnvelope'
         '409':
-          description: A solve job is queued or running. Nothing was deleted.
+          description: A solve job is queued or running, or the account owns a cohort (code has_cohorts). Nothing was deleted.
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/ErrorEnvelope'
+                $ref: '#/components/schemas/DeleteAccountConflict'
         '429':
           description: Shares the log-in attempt limit (per client IP).
           content:
@@ -1498,6 +1500,52 @@ paths:
         '404': { description: Not found (also for every non-admin caller)., content: { application/json: { schema: { $ref: '#/components/schemas/ErrorEnvelope' } } } }
         '409': { description: 'Already decided, another request is waiting, or has_cohorts.', content: { application/json: { schema: { $ref: '#/components/schemas/ErrorEnvelope' } } } }
         '422': { description: Unknown decision., content: { application/json: { schema: { $ref: '#/components/schemas/ErrorEnvelope' } } } }
+  /instructor/cohorts:
+    get:
+      tags: [Instructor]
+      operationId: listCohorts
+      summary: This instructor's cohorts, newest first
+      description: Instructor only. Every other caller, signed out or not, gets 404.
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/CohortList' } } } }
+        '404': { description: Not found (also for every non-instructor caller)., content: { application/json: { schema: { $ref: '#/components/schemas/ErrorEnvelope' } } } }
+    post:
+      tags: [Instructor]
+      operationId: createCohort
+      summary: Create a cohort
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/CohortCreateRequest' } } } }
+      responses:
+        '201': { description: Created., content: { application/json: { schema: { $ref: '#/components/schemas/Cohort' } } } }
+        '404': { description: Not found., content: { application/json: { schema: { $ref: '#/components/schemas/ErrorEnvelope' } } } }
+        '422': { description: One plain sentence., content: { application/json: { schema: { $ref: '#/components/schemas/ErrorEnvelope' } } } }
+  /instructor/cohorts/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: integer, minimum: 1, maximum: 2147483647 } }
+    get:
+      tags: [Instructor]
+      operationId: getCohort
+      summary: One cohort. Another instructor's cohort and an unknown id are both 404.
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/Cohort' } } } }
+        '404': { description: Not found., content: { application/json: { schema: { $ref: '#/components/schemas/ErrorEnvelope' } } } }
+    patch:
+      tags: [Instructor]
+      operationId: updateCohort
+      summary: Rename a cohort or change its term or student domain
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/CohortUpdateRequest' } } } }
+      responses:
+        '200': { description: Saved., content: { application/json: { schema: { $ref: '#/components/schemas/Cohort' } } } }
+        '404': { description: Not found., content: { application/json: { schema: { $ref: '#/components/schemas/ErrorEnvelope' } } } }
+        '422': { description: One plain sentence., content: { application/json: { schema: { $ref: '#/components/schemas/ErrorEnvelope' } } } }
+    delete:
+      tags: [Instructor]
+      operationId: deleteCohort
+      summary: Delete a cohort and its memberships (the cohort name must be typed exactly)
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/CohortDeleteRequest' } } } }
+      responses:
+        '204': { description: Deleted. }
+        '404': { description: Not found., content: { application/json: { schema: { $ref: '#/components/schemas/ErrorEnvelope' } } } }
+        '422': { description: The typed name does not match., content: { application/json: { schema: { $ref: '#/components/schemas/ErrorEnvelope' } } } }
   /admin/settings:
     get:
       tags: [Admin]
@@ -2597,6 +2645,45 @@ components:
               id: { type: integer }
               body: { type: string }
               createdAt: { type: string, format: date-time }
+    Cohort:
+      type: object
+      required: [id, name, term, studentDomain, joinedCount, createdAt]
+      properties:
+        id: { type: integer }
+        name: { type: string }
+        term: { type: string, nullable: true }
+        studentDomain: { type: string, nullable: true }
+        joinedCount: { type: integer, description: Members who have joined and not left. }
+        createdAt: { type: string, format: date-time }
+    CohortList:
+      type: object
+      required: [items]
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/Cohort' } }
+    CohortCreateRequest:
+      type: object
+      required: [name]
+      properties:
+        name: { type: string, maxLength: 400 }
+        term: { type: string, nullable: true, maxLength: 400 }
+        studentDomain: { type: string, nullable: true, maxLength: 400 }
+    CohortUpdateRequest:
+      type: object
+      properties:
+        name: { type: string, maxLength: 400 }
+        term: { type: string, nullable: true, maxLength: 400 }
+        studentDomain: { type: string, nullable: true, maxLength: 400 }
+    CohortDeleteRequest:
+      type: object
+      required: [confirmName]
+      properties:
+        confirmName: { type: string, maxLength: 400 }
+    DeleteAccountConflict:
+      type: object
+      required: [error]
+      properties:
+        error: { type: string }
+        code: { type: string, enum: [has_cohorts], description: Present only when the account owns a cohort. }
     ErrorEnvelope:
       type: object
       required: [error]

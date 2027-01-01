@@ -1,6 +1,6 @@
 import { fileURLToPath } from "node:url";
 import { and, inArray, notInArray, or, sql } from "drizzle-orm";
-import { db, pool, usersTable, scenariosTable, solveJobsTable } from "@workspace/db";
+import { db, pool, usersTable, scenariosTable, solveJobsTable, cohortsTable } from "@workspace/db";
 
 // HND-A — delete the accounts e2e runs leave behind.
 //
@@ -47,6 +47,13 @@ export const TEST_LOCAL_PREFIXES = [
 
 /** Domains the suites use. A real address is never on one of these. */
 export const TEST_DOMAINS = ["test.com", "example.com", "example.test"];
+
+/**
+ * Exact (prefix, domain) pairs that are test residue although the domain is not in TEST_DOMAINS. IPD1.14's Playwright actors are
+ * `ipd-<name>-<stamp>@example.edu`. A pair matches ONLY its own prefix on its own domain: `diag-x@example.edu` and
+ * `ipd-x@realschool.edu` are both left alone. Do not "simplify" this into TEST_LOCAL_PREFIXES x TEST_DOMAINS.
+ */
+export const TEST_ADDRESS_PAIRS: ReadonlyArray<{ prefix: string; domain: string }> = [{ prefix: "ipd-", domain: "example.edu" }];
 
 /**
  * Addresses that must NEVER be deleted regardless of shape. `seed@local` is
@@ -106,7 +113,16 @@ export async function countTestUsers(database: Db = db): Promise<TestUserCounts>
   const rows = await database
     .select({ id: usersTable.id })
     .from(usersTable)
-    .where(and(matchesPrefix, matchesDomain, notProtected));
+    .where(and(
+      or(
+        and(matchesPrefix, matchesDomain),
+        ...TEST_ADDRESS_PAIRS.map((p) => and(
+          sql`${lowerEmail} LIKE ${`${esc(p.prefix.toLowerCase())}%`}`,
+          sql`${lowerEmail} LIKE ${`%@${esc(p.domain.toLowerCase())}`}`,
+        )),
+      ),
+      notProtected,
+    ));
   const userIds = rows.map((r) => r.id);
 
   if (userIds.length === 0) {
@@ -132,7 +148,8 @@ export interface PurgeResult {
 }
 
 /**
- * Deletes in FK order — solve_jobs, then scenarios, then users. Both FKs to
+ * Deletes in FK order — solve_jobs, then scenarios, then the users' cohorts
+ * (cohorts.instructor_id is RESTRICT; members cascade), then users. Both FKs to
  * `users` are NO ACTION (verified 2026-10-01), so a wrong order fails loudly
  * instead of cascading silently; the order here is what makes it succeed, not
  * a formality.
@@ -141,10 +158,14 @@ export interface PurgeResult {
  * population that changed since the caller looked cannot be deleted against a
  * stale confirmation. Same guard as migrate-delete-chens-scenarios.ts.
  */
-export async function purgeTestUsers(database: Db = db): Promise<PurgeResult> {
+export async function purgeTestUsers(database: Db = db, opts: { onlyIds?: readonly string[] } = {}): Promise<PurgeResult> {
   // Enforced here, not only in the CLI, so an importer cannot bypass it.
   assertPurgeableDatabase(process.env.DATABASE_URL);
-  const fresh = await countTestUsers(database);
+  const counted = await countTestUsers(database);
+  // Root Gotcha: a test must never run this destructive function wide. `onlyIds` (tests pass their own fixture ids) narrows
+  // the match set; the CLI and the teardown pass nothing, so their behaviour is unchanged.
+  const only = opts.onlyIds ? new Set(opts.onlyIds) : null;
+  const fresh = { ...counted, userIds: only ? counted.userIds.filter((id) => only.has(id)) : counted.userIds };
   if (fresh.userIds.length === 0) {
     return { userCount: 0, scenarioCount: 0, jobCount: 0 };
   }
@@ -215,6 +236,7 @@ export async function purgeTestUsers(database: Db = db): Promise<PurgeResult> {
     const scenarios = await tx.delete(scenariosTable)
       .where(inArray(scenariosTable.userId, fresh.userIds))
       .returning({ id: scenariosTable.id });
+    await tx.delete(cohortsTable).where(inArray(cohortsTable.instructorId, fresh.userIds));
     const users = await tx.delete(usersTable)
       .where(inArray(usersTable.id, fresh.userIds))
       .returning({ id: usersTable.id });
