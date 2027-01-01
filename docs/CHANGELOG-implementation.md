@@ -6793,3 +6793,9 @@ Road route shapes on the Result Map (PR #68, merge `b8e19f37`) and the follow-up
 - **Ported cases:** 38 prototype assertions (26 `checkEmail`: 11 stop + 8 flag + 7 pass; 1 rule assertion; 11 `linkEmail`: 3 ok + 3 outside + 5 invalid), counted from the live prototype. Spec §3.2/§12 say 38, not the earlier 90.
 - **Owner decision 3 applied:** the provider-name-times-any-ending pattern stays in code AND `emailCheck.personalDomains` is checked as extra literal domains; nothing the prototype stops can pass.
 - **Verification (measured):** `emailCheck.test.ts` 44 passed, `emailCheckRoute.test.ts` 6 passed; falsified once (dropping `gmail` from the provider pattern failed 1 test); `adminRouteGuards`, `passwordReset`, `loginRateLimitProxy` pass unchanged (82 passed across the five files).
+
+### IPD1.6: smoke logs in with a provisioned account
+
+- **What landed:** `cookie_attributes` now POSTs `/api/auth/login` with `SMOKE_EMAIL` / `SMOKE_PASSWORD` from the operator's shell instead of registering a throwaway account; missing variables fail the check naming them; the password never appears in a detail. `ctx.cookieJar` is set as before so `fetch_credentials` and `python_solver_present` are unchanged. The unused `disposableEmail` export was removed (no importer; `rg` confirmed). `docs/ops/smoke.md` updated with a provisioning paragraph.
+- **Local smoke (measured, local API on a free port, no production):** `cookie_attributes`, `fetch_credentials`, `python_solver_present` PASS; `viteEnvBaked` FAIL only because no studio was running locally (fetch failed); `rg -n "auth/register" scripts/src` returns nothing.
+- **Open owner action:** the production smoke student account is not created here; the lead creates it at IPD1.16 with owner approval (owner decision 1). Until then the production smoke's `cookie_attributes` fails by design.
