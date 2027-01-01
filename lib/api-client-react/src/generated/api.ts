@@ -23,6 +23,9 @@ import type {
   AdminCellQuestions,
   AdminFlaggedAnswers,
   AdminRoadUsage,
+  AdminSetting,
+  AdminSettingWrite,
+  AdminSettingsList,
   AdminSiteFeedback,
   AdminWatBotMetrics,
   AskWatBotRequest,
@@ -2898,6 +2901,226 @@ export function useGetAdminRoadUsage<TData = Awaited<ReturnType<typeof getAdminR
 
 
 
+
+export const getGetAdminSettingsUrl = () => {
+
+
+
+
+  return `/api/admin/settings`
+}
+
+/**
+ * Admin only. Every non-admin caller, signed out or not, gets 404.
+ * @summary Every admin-editable setting with its value, source and bounds
+ */
+export const getAdminSettings = async ( options?: RequestInit): Promise<AdminSettingsList> => {
+
+  return customFetch<AdminSettingsList>(getGetAdminSettingsUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetAdminSettingsQueryKey = () => {
+    return [
+    `/api/admin/settings`
+    ] as const;
+    }
+
+
+export const getGetAdminSettingsQueryOptions = <TData = Awaited<ReturnType<typeof getAdminSettings>>, TError = ErrorType<ErrorEnvelope>>( options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getAdminSettings>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetAdminSettingsQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getAdminSettings>>> = ({ signal }) => getAdminSettings({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getAdminSettings>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type GetAdminSettingsQueryResult = NonNullable<Awaited<ReturnType<typeof getAdminSettings>>>
+export type GetAdminSettingsQueryError = ErrorType<ErrorEnvelope>
+
+
+/**
+ * @summary Every admin-editable setting with its value, source and bounds
+ */
+
+export function useGetAdminSettings<TData = Awaited<ReturnType<typeof getAdminSettings>>, TError = ErrorType<ErrorEnvelope>>(
+  options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getAdminSettings>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getGetAdminSettingsQueryOptions(options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+
+
+
+
+
+
+export const getPutAdminSettingUrl = (key: string,) => {
+
+
+
+
+  return `/api/admin/settings/${key}`
+}
+
+/**
+ * @summary Set one setting (validated against its bounds)
+ */
+export const putAdminSetting = async (key: string,
+    adminSettingWrite: AdminSettingWrite, options?: RequestInit): Promise<AdminSetting> => {
+
+  return customFetch<AdminSetting>(getPutAdminSettingUrl(key),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(
+      adminSettingWrite,)
+  }
+);}
+
+
+
+
+export const getPutAdminSettingMutationOptions = <TError = ErrorType<ErrorEnvelope>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof putAdminSetting>>, TError,{key: string;data: BodyType<AdminSettingWrite>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof putAdminSetting>>, TError,{key: string;data: BodyType<AdminSettingWrite>}, TContext> => {
+
+const mutationKey = ['putAdminSetting'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof putAdminSetting>>, {key: string;data: BodyType<AdminSettingWrite>}> = (props) => {
+          const {key,data} = props ?? {};
+
+          return  putAdminSetting(key,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type PutAdminSettingMutationResult = NonNullable<Awaited<ReturnType<typeof putAdminSetting>>>
+    export type PutAdminSettingMutationBody = BodyType<AdminSettingWrite>
+    export type PutAdminSettingMutationError = ErrorType<ErrorEnvelope>
+
+    /**
+ * @summary Set one setting (validated against its bounds)
+ */
+export const usePutAdminSetting = <TError = ErrorType<ErrorEnvelope>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof putAdminSetting>>, TError,{key: string;data: BodyType<AdminSettingWrite>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof putAdminSetting>>,
+        TError,
+        {key: string;data: BodyType<AdminSettingWrite>},
+        TContext
+      > => {
+      return useMutation(getPutAdminSettingMutationOptions(options));
+    }
+
+export const getResetAdminSettingUrl = (key: string,) => {
+
+
+
+
+  return `/api/admin/settings/${key}`
+}
+
+/**
+ * @summary Reset one setting (delete its database row; the value falls back to env or the default)
+ */
+export const resetAdminSetting = async (key: string, options?: RequestInit): Promise<AdminSetting> => {
+
+  return customFetch<AdminSetting>(getResetAdminSettingUrl(key),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+);}
+
+
+
+
+export const getResetAdminSettingMutationOptions = <TError = ErrorType<ErrorEnvelope>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof resetAdminSetting>>, TError,{key: string}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof resetAdminSetting>>, TError,{key: string}, TContext> => {
+
+const mutationKey = ['resetAdminSetting'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof resetAdminSetting>>, {key: string}> = (props) => {
+          const {key} = props ?? {};
+
+          return  resetAdminSetting(key,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ResetAdminSettingMutationResult = NonNullable<Awaited<ReturnType<typeof resetAdminSetting>>>
+
+    export type ResetAdminSettingMutationError = ErrorType<ErrorEnvelope>
+
+    /**
+ * @summary Reset one setting (delete its database row; the value falls back to env or the default)
+ */
+export const useResetAdminSetting = <TError = ErrorType<ErrorEnvelope>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof resetAdminSetting>>, TError,{key: string}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof resetAdminSetting>>,
+        TError,
+        {key: string},
+        TContext
+      > => {
+      return useMutation(getResetAdminSettingMutationOptions(options));
+    }
 
 export const getGetAdminWatBotFlaggedUrl = (params: GetAdminWatBotFlaggedParams,) => {
   const normalizedParams = new URLSearchParams();

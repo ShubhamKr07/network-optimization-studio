@@ -1549,6 +1549,89 @@ export const GetAdminRoadUsageResponse = zod.object({
 
 
 /**
+ * Admin only. Every non-admin caller, signed out or not, gets 404.
+ * @summary Every admin-editable setting with its value, source and bounds
+ */
+export const GetAdminSettingsResponse = zod.object({
+  "items": zod.array(zod.object({
+  "key": zod.string(),
+  "label": zod.string(),
+  "description": zod.string(),
+  "kind": zod.enum(['number', 'domains']),
+  "value": zod.union([zod.number(),zod.array(zod.string())]),
+  "source": zod.enum(['db', 'env', 'default']),
+  "default": zod.union([zod.number(),zod.array(zod.string())]),
+  "bounds": zod.object({
+  "min": zod.number(),
+  "max": zod.number().describe('For a domain list this is the maximum number of entries.')
+}),
+  "updatedBy": zod.string().nullable().describe('The admin\'s email'),
+  "updatedAt": zod.coerce.date().nullable()
+}))
+})
+
+
+/**
+ * @summary Set one setting (validated against its bounds)
+ */
+export const putAdminSettingPathKeyMax = 80;
+
+
+
+export const PutAdminSettingParams = zod.object({
+  "key": zod.coerce.string().max(putAdminSettingPathKeyMax)
+})
+
+export const PutAdminSettingBody = zod.object({
+  "value": zod.union([zod.number(),zod.array(zod.string())])
+})
+
+export const PutAdminSettingResponse = zod.object({
+  "key": zod.string(),
+  "label": zod.string(),
+  "description": zod.string(),
+  "kind": zod.enum(['number', 'domains']),
+  "value": zod.union([zod.number(),zod.array(zod.string())]),
+  "source": zod.enum(['db', 'env', 'default']),
+  "default": zod.union([zod.number(),zod.array(zod.string())]),
+  "bounds": zod.object({
+  "min": zod.number(),
+  "max": zod.number().describe('For a domain list this is the maximum number of entries.')
+}),
+  "updatedBy": zod.string().nullable().describe('The admin\'s email'),
+  "updatedAt": zod.coerce.date().nullable()
+})
+
+
+/**
+ * @summary Reset one setting (delete its database row; the value falls back to env or the default)
+ */
+export const resetAdminSettingPathKeyMax = 80;
+
+
+
+export const ResetAdminSettingParams = zod.object({
+  "key": zod.coerce.string().max(resetAdminSettingPathKeyMax)
+})
+
+export const ResetAdminSettingResponse = zod.object({
+  "key": zod.string(),
+  "label": zod.string(),
+  "description": zod.string(),
+  "kind": zod.enum(['number', 'domains']),
+  "value": zod.union([zod.number(),zod.array(zod.string())]),
+  "source": zod.enum(['db', 'env', 'default']),
+  "default": zod.union([zod.number(),zod.array(zod.string())]),
+  "bounds": zod.object({
+  "min": zod.number(),
+  "max": zod.number().describe('For a domain list this is the maximum number of entries.')
+}),
+  "updatedBy": zod.string().nullable().describe('The admin\'s email'),
+  "updatedAt": zod.coerce.date().nullable()
+})
+
+
+/**
  * Admin only. Every non-admin caller, signed out or not, gets 404. Dates are America/Chicago calendar days, inclusive; at most 90 days, not in the future.
  * @summary Flagged WatBot answers
  */

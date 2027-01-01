@@ -50,7 +50,7 @@ async function ownedConversation(id: number, userId: string) {
 async function projectCapReached() {
   const model = watbotModel();
   const worst = reservationUsd(model, await maxBundleTokens(listModels().map((m) => getManifest(m.id)?.tutor?.readingList ?? [])));
-  return projectCapFlagged() || (await monthlySpendUsd()) + reservedUsd() + worst >= monthlyCapUsd();
+  return projectCapFlagged() || (await monthlySpendUsd()) + reservedUsd() + worst >= (await monthlyCapUsd());
 }
 
 type BuiltContext = { context: WatBotContext | null; shownFacts: string; contextScenarioInputs: unknown };
@@ -290,7 +290,7 @@ router.post("/watbot/conversations/:conversationId/messages", async (req, res) =
     // D21 — stored cost is read first; the check against in-memory reservations and
     // the new reservation then happen synchronously inside admitSpend.
     const storedUsd = await monthlySpendUsd();
-    releaseSpend = admitSpend(storedUsd, reservationUsd(model, bundleTokens(bundle)));
+    releaseSpend = admitSpend(storedUsd, reservationUsd(model, bundleTokens(bundle)), await monthlyCapUsd());
     if (!releaseSpend) { await turnAway("limit_reached", 429, "watbot_project_limit"); return; }
 
     // Inserted as "answered"; finalize() corrects it if the question never reached the model.

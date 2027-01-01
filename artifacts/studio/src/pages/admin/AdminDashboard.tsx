@@ -11,6 +11,7 @@ import { ChartCard, DataTable } from "@/components/admin/ChartCard";
 import type { CellRange } from "@/components/admin/CellQuestions";
 import { Heatmap } from "@/components/admin/Heatmap";
 import { LineCard } from "@/components/admin/LineCard";
+import { SettingsTab } from "@/pages/admin/SettingsTab";
 import { RoadQuotaTab } from "@/components/admin/RoadQuotaTab";
 import { Tiles } from "@/components/admin/Tiles";
 import { VoiceColumn, type VoiceTab } from "@/components/admin/VoiceColumn";
@@ -19,8 +20,8 @@ import {
 } from "@/lib/adminMetrics";
 
 type Preset = 7 | 30 | 90 | "custom";
-type Tab = "usage" | "quality" | "cost" | "reliability" | "road";
-const TABS: Array<[Tab, string]> = [["usage", "Usage"], ["quality", "Quality"], ["cost", "Cost"], ["reliability", "Reliability"], ["road", "Road quota"]];
+type Tab = "usage" | "quality" | "cost" | "reliability" | "road" | "settings";
+const TABS: Array<[Tab, string]> = [["usage", "Usage"], ["quality", "Quality"], ["cost", "Cost"], ["reliability", "Reliability"], ["road", "Road quota"], ["settings", "Settings"]];
 const KNOWN_TYPES = Object.keys(MESSAGE_TYPE_LABEL);
 const keep = { placeholderData: keepPreviousData };
 const seg = "rounded-md border border-input px-3 py-1 text-[13px] aria-pressed:border-primary aria-pressed:bg-secondary aria-pressed:font-semibold";
@@ -54,6 +55,7 @@ export function AdminDashboard() {
     </div>
   );
   const m = metrics.data;
+  const wide = tab === "road" || tab === "settings";
   // The three 7-day chips are anchored to the range end, [to-6, to] (Chicago dates).
   const weekAgo = valid ? addDays(to, -6) : "";
   const inWeek = (iso: string) => { const d = chicagoToday(new Date(iso)); return d >= weekAgo && d <= to; };
@@ -90,9 +92,11 @@ export function AdminDashboard() {
       </div>
       {!valid && <p className="px-7 pt-4 text-[13px]" role="alert">Pick a range of at most 90 days that ends today or earlier.</p>}
 
-      <div className={tab === "road" ? "" : "grid min-[1100px]:grid-cols-[minmax(0,1fr)_440px]"}>
+      <div className={wide ? "" : "grid min-[1100px]:grid-cols-[minmax(0,1fr)_440px]"}>
         <main className="min-w-0 px-7 pb-10 pt-4" style={{ opacity: metrics.isPlaceholderData ? 0.6 : 1 }} aria-busy={metrics.isPlaceholderData}>
-          {tab === "road" ? (
+          {tab === "settings" ? (
+            <>{tabBar}<div role="tabpanel" className="grid gap-3"><SettingsTab /></div></>
+          ) : tab === "road" ? (
             valid ? <>{tabBar}<div role="tabpanel" className="grid gap-3 md:grid-cols-2"><RoadQuotaTab from={from} to={to} includeAdmins={includeAdmins} /></div></> : null
           ) : metrics.isError ? (
             <div className="py-10 text-center text-sm">Couldn't load the dashboard. Try again. <button type="button" className="ml-1 underline" onClick={() => void metrics.refetch()}>Retry</button></div>
@@ -108,7 +112,7 @@ export function AdminDashboard() {
             </>
           )}
         </main>
-        {tab !== "road" && (
+        {!wide && (
           <VoiceColumn flagged={flagged.data} site={site.data} tab={vtab} onTab={setVtab} modelId={modelId} modelName={modelName} scope={scope}
             failed={flagged.isError || site.isError} onRetry={() => { void flagged.refetch(); void site.refetch(); }} />
         )}

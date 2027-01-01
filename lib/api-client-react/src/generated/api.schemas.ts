@@ -287,6 +287,53 @@ export const LogoutSuccessValue = {
 } as const;
 export type LogoutSuccess = typeof LogoutSuccessValue;
 
+export type AdminSettingValue = number | string[];
+
+export interface AdminSettingWrite {
+  value: AdminSettingValue;
+}
+
+export type AdminSettingKind = typeof AdminSettingKind[keyof typeof AdminSettingKind];
+
+
+export const AdminSettingKind = {
+  number: 'number',
+  domains: 'domains',
+} as const;
+
+export type AdminSettingSource = typeof AdminSettingSource[keyof typeof AdminSettingSource];
+
+
+export const AdminSettingSource = {
+  db: 'db',
+  env: 'env',
+  default: 'default',
+} as const;
+
+export type AdminSettingBounds = {
+  min: number;
+  /** For a domain list this is the maximum number of entries. */
+  max: number;
+};
+
+export interface AdminSetting {
+  key: string;
+  label: string;
+  description: string;
+  kind: AdminSettingKind;
+  value: AdminSettingValue;
+  source: AdminSettingSource;
+  default: AdminSettingValue;
+  bounds: AdminSettingBounds;
+  /** The admin's email */
+  updatedBy: string | null;
+  updatedAt: string | null;
+}
+
+export interface AdminSettingsList {
+  items: AdminSetting[];
+}
+
 export type AdminRoadUsageDaysItem = {
   /** @pattern ^\d{4}-\d{2}-\d{2}$ */
   date: string;

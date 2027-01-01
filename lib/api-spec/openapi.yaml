@@ -1343,6 +1343,82 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorEnvelope'
+  /admin/settings:
+    get:
+      tags: [Admin]
+      operationId: getAdminSettings
+      summary: Every admin-editable setting with its value, source and bounds
+      description: Admin only. Every non-admin caller, signed out or not, gets 404.
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminSettingsList'
+        '404':
+          description: Not found (also returned to every non-admin caller).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+  /admin/settings/{key}:
+    put:
+      tags: [Admin]
+      operationId: putAdminSetting
+      summary: Set one setting (validated against its bounds)
+      parameters:
+        - name: key
+          in: path
+          required: true
+          schema: { type: string, maxLength: 80 }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AdminSettingWrite'
+      responses:
+        '200':
+          description: The new entry.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminSetting'
+        '404':
+          description: Unknown key, or not an admin.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '422':
+          description: The value is outside the setting's bounds. The body is one plain sentence.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+    delete:
+      tags: [Admin]
+      operationId: resetAdminSetting
+      summary: Reset one setting (delete its database row; the value falls back to env or the default)
+      parameters:
+        - name: key
+          in: path
+          required: true
+          schema: { type: string, maxLength: 80 }
+      responses:
+        '200':
+          description: The entry after the reset.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminSetting'
+        '404':
+          description: Unknown key, or not an admin.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
   /admin/watbot/flagged:
     get:
       tags: [Admin]
@@ -2045,6 +2121,42 @@ components:
         success:
           type: boolean
           const: true
+    AdminSettingValue:
+      oneOf:
+        - { type: number }
+        - { type: array, items: { type: string } }
+    AdminSettingWrite:
+      type: object
+      required: [value]
+      properties:
+        value:
+          $ref: '#/components/schemas/AdminSettingValue'
+    AdminSetting:
+      type: object
+      required: [key, label, description, kind, value, source, default, bounds, updatedBy, updatedAt]
+      properties:
+        key: { type: string }
+        label: { type: string }
+        description: { type: string }
+        kind: { type: string, enum: [number, domains] }
+        value: { $ref: '#/components/schemas/AdminSettingValue' }
+        source: { type: string, enum: [db, env, default] }
+        default: { $ref: '#/components/schemas/AdminSettingValue' }
+        bounds:
+          type: object
+          required: [min, max]
+          properties:
+            min: { type: number }
+            max: { type: number, description: For a domain list this is the maximum number of entries. }
+        updatedBy: { type: string, nullable: true, description: The admin's email, only while the value comes from the database. }
+        updatedAt: { type: string, format: date-time, nullable: true }
+    AdminSettingsList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/AdminSetting' }
     AdminRoadUsage:
       type: object
       required: [dailyLimit, reviewThreshold, days, totals, topStudents, directionsDailyLimit, routeCache, queue, worker]
