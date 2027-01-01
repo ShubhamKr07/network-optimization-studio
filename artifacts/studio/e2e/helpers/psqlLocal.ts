@@ -10,7 +10,9 @@ export function psqlLocalLines(sql: string, vars: Record<string, string>, timeou
   assertPurgeableDatabase(url);   // throws BEFORE a psql process exists
   const args = [url, "-X", "-q", "-At", "-v", "ON_ERROR_STOP=1"];
   for (const [k, v] of Object.entries(vars)) args.push("-v", `${k}=${v}`);
-  return execFileSync("psql", args, { input: sql, encoding: "utf8", timeout }).trim().split("\n").filter(Boolean);
+  // libpq also reads PGHOST/PGHOSTADDR/PGSERVICE*, which can redirect a connection the URL check approved: strip them.
+  const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^(PGHOST|PGSERVICE)/.test(k)));
+  return execFileSync("psql", args, { input: sql, encoding: "utf8", timeout, env }).trim().split("\n").filter(Boolean);
 }
 
 /** First output line only ("" when there is none). */

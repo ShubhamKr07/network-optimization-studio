@@ -14,7 +14,7 @@
 // failed assertion cannot leave residue for the very script under test to
 // collect on the next run.
 import { describe, it, expect, afterEach } from "vitest";
-import { existsSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { inArray, like } from "drizzle-orm";
 import { db, pool, usersTable } from "@workspace/db";
 import {
@@ -144,8 +144,8 @@ describe("IPD1.14 e2e actors: every one, and every cohort they own, is collected
     await db.delete(usersTable).where(like(usersTable.id, "pt-%"));
   });
 
-  // The spec file lands in IPD1.14; until it exists this case skips itself and then runs unchanged.
-  it.skipIf(!existsSync(SPEC))("the spec's actor names are all in the purge namespace (a new actor that forgets the prefix fails here)", () => {
+  // The spec exists (IPD1.14); this case always runs, so a missing spec fails here rather than skipping.
+  it("the spec's actor names are all in the purge namespace (a new actor that forgets the prefix fails here)", () => {
     const src = readFileSync(SPEC, "utf8");
     const named = [...src.matchAll(/actor\(browser, "(?:student|instructor|admin)", "([a-z0-9-]+)"\)/g)].map((m) => m[1]!);
     const direct = [...src.matchAll(/`([a-z0-9-]+)-\$\{stamp\(\)\}@example\.edu`/g)].map((m) => m[1]!);

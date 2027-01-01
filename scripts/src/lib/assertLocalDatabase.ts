@@ -24,8 +24,19 @@ export function assertPurgeableDatabase(databaseUrl: string | undefined): void {
   }
   let host: string;
   try {
-    host = new URL(databaseUrl).hostname;
-  } catch {
+    const parsed = new URL(databaseUrl);
+    host = parsed.hostname;
+    // libpq lets a query parameter override the URL's host, so a localhost URL could still connect elsewhere.
+    for (const key of ["host", "hostaddr", "service"]) {
+      if (parsed.searchParams.has(key)) {
+        throw new Error(
+          `Refusing to purge: DATABASE_URL carries a "${key}" query parameter, which libpq honours over the URL host, ` +
+          `so the host check cannot be trusted. Remove it; a throwaway remote database is named with PURGE_ALLOW_HOST instead.`,
+        );
+      }
+    }
+  } catch (e) {
+    if (e instanceof Error && e.message.startsWith("Refusing to purge: DATABASE_URL carries")) throw e;
     throw new Error("Refusing to purge: DATABASE_URL is not a parseable URL.");
   }
   const allowed = [...ALLOWED_HOSTS];

@@ -14,6 +14,14 @@ describe("the Playwright psql helper refuses a non-local database before it star
     vi.stubEnv("DATABASE_URL", url); vi.stubEnv("PURGE_ALLOW_HOST", "");
     expect(() => psqlLocal("select 1;\n", {})).toThrow(/Refusing to purge: database host/);
   });
+  it.each([
+    ["postgresql://u@localhost/db?host=db.example.test", "host"],
+    ["postgresql://u@localhost/db?hostaddr=203.0.113.5", "hostaddr"],
+    ["postgresql://u@localhost/db?service=prod", "service"],
+  ])("a localhost URL that libpq would redirect is refused: %s", (url, key) => {
+    vi.stubEnv("DATABASE_URL", url); vi.stubEnv("PURGE_ALLOW_HOST", "");
+    expect(() => psqlLocal("select 1;\n", {})).toThrow(new RegExp(`carries a "${key}" query parameter`));
+  });
   it("an unset DATABASE_URL is the clear prerequisite error", () => {
     vi.stubEnv("DATABASE_URL", "");
     expect(() => psqlLocal("select 1;\n", {})).toThrow(/DATABASE_URL is required/);
@@ -30,7 +38,7 @@ describe("no e2e helper can bypass the guard", () => {
   const files = readdirSync(HELPERS).filter((f) => f.endsWith(".ts"));
   it("only psqlLocal.ts spawns psql; every other helper that touches the database imports it", () => {
     const users = files.filter((f) => /\bpsql(Local)?\b/.test(readFileSync(new URL(f, HELPERS), "utf8")) && f !== "psqlLocal.ts");
-    expect(users.length, "non-vacuous: the scan found the helpers that use it").toBeGreaterThanOrEqual(4);   // adminDb, termsDb, emailCodeDb, roadCache (IPD1.14 adds instructorDb: raise to 5)
+    expect(users.length, "non-vacuous: the scan found the helpers that use it").toBeGreaterThanOrEqual(5);   // adminDb, termsDb, emailCodeDb, roadCache, instructorDb
     for (const f of users) {
       const src = readFileSync(new URL(f, HELPERS), "utf8");
       expect(src, f).toMatch(/from "\.\/psqlLocal"/);

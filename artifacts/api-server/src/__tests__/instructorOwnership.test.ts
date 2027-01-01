@@ -23,7 +23,7 @@ function handlers() {
 
 describe("source scan", () => {
   const hs = handlers();
-  it("finds the cohort-scoped handlers (not vacuous)", () => expect(hs.length).toBeGreaterThanOrEqual(3));
+  it("finds the cohort-scoped handlers (not vacuous)", () => expect(hs.length).toBe(13));
   it("every /cohorts/:id handler calls loadOwnedCohort BEFORE it parses a body", () => {
     for (const h of hs) {
       const own = h.body.indexOf("loadOwnedCohort(");
@@ -75,7 +75,7 @@ describe("behaviour: another instructor's cohort and an unknown id are 404 on EV
   it("walks the real router stack", async () => {
     const stack = instructorRoutesForTests.stack as { route?: { path: string; methods: Record<string, boolean> } }[];
     const routes = stack.flatMap((l) => (l.route && l.route.path.startsWith("/cohorts/:id") ? [l.route] : []));
-    expect(routes.length).toBeGreaterThanOrEqual(3);
+    expect(routes.length).toBe(13);
     const owner = await instr(); const intruder = await instr();
     const created = await request(app).post("/api/instructor/cohorts").set("Cookie", owner).send({ name: "Mine" });
     const mine = created.body.id as number;
