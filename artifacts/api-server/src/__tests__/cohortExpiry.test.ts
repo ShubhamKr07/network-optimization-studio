@@ -281,10 +281,15 @@ describe("the banner: deletesOn = greatest(warned + 7 days, activity + 90 days) 
 describe("housekeeping", () => {
   it("deletes email_codes rows older than 24 hours and only those", async () => {
     const mk = (email: string, hoursAgo: number) => pool.query("insert into email_codes (purpose, email, payload, code_hash, browser_hash, code_ends_at, created_at) values ('signup', $1, '{}', 'x', 'y', now(), now() - ($2 || ' hours')::interval)", [email, String(hoursAgo)]);
-    await mk("ipd113-old@example.edu", 25); await mk("ipd113-new@example.edu", 23);
-    expect(await deleteOldEmailCodes(new Date(), ["ipd113-old@example.edu", "ipd113-new@example.edu"])).toBeGreaterThanOrEqual(1);
-    const left = (await db.select().from(emailCodesTable)).map((r) => r.email);
-    expect(left).toContain("ipd113-new@example.edu"); expect(left).not.toContain("ipd113-old@example.edu");
-    await pool.query("delete from email_codes where email = 'ipd113-new@example.edu'");
+    const mine = ["ipd113-old@example.edu", "ipd113-new@example.edu"];
+    const wipe = () => pool.query("delete from email_codes where email = any($1)", [mine]); // UQ(purpose,email): a leftover row would make the insert throw
+    await wipe();
+    try {
+      await mk(mine[0], 25); await mk(mine[1], 23);
+      // No count assertion: issueCode() sweeps every >24h row on any signup request, so a concurrent test file or dev server can delete the old row first.
+      await deleteOldEmailCodes(new Date(), mine);
+      const left = (await db.select().from(emailCodesTable)).map((r) => r.email);
+      expect(left).toContain(mine[1]); expect(left).not.toContain(mine[0]);
+    } finally { await wipe(); }
   });
 });
