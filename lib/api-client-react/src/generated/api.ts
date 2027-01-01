@@ -22,6 +22,8 @@ import type {
 import type {
   AdminCellQuestions,
   AdminFlaggedAnswers,
+  AdminInstructorRequest,
+  AdminInstructorRequests,
   AdminRoadUsage,
   AdminSetting,
   AdminSettingWrite,
@@ -66,6 +68,10 @@ import type {
   ImportScenarioNetwork200,
   ImportScenarioNetworkBody,
   ImportScenarioNetworkParams,
+  InstructorAccessConfirmRequest,
+  InstructorAccessStartRequest,
+  InstructorDecisionRequest,
+  InstructorRequestFiled,
   LandingSummary,
   LegacyResultExportRejection,
   ListScenariosParams,
@@ -2305,6 +2311,148 @@ export const useConfirmRegistration = <TError = ErrorType<RegistrationCodeError 
       return useMutation(getConfirmRegistrationMutationOptions(options));
     }
 
+export const getStartInstructorRequestUrl = () => {
+
+
+
+
+  return `/api/instructor-requests/start`
+}
+
+/**
+ * @summary Ask for instructor access from an existing student account; a 6-digit code is emailed to the account address
+ */
+export const startInstructorRequest = async (instructorAccessStartRequest: InstructorAccessStartRequest, options?: RequestInit): Promise<RegisterPending> => {
+
+  return customFetch<RegisterPending>(getStartInstructorRequestUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(
+      instructorAccessStartRequest,)
+  }
+);}
+
+
+
+
+export const getStartInstructorRequestMutationOptions = <TError = ErrorType<ErrorEnvelope | void | RateLimitedEnvelope | EmailUnavailableError>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof startInstructorRequest>>, TError,{data: BodyType<InstructorAccessStartRequest>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof startInstructorRequest>>, TError,{data: BodyType<InstructorAccessStartRequest>}, TContext> => {
+
+const mutationKey = ['startInstructorRequest'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof startInstructorRequest>>, {data: BodyType<InstructorAccessStartRequest>}> = (props) => {
+          const {data} = props ?? {};
+
+          return  startInstructorRequest(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type StartInstructorRequestMutationResult = NonNullable<Awaited<ReturnType<typeof startInstructorRequest>>>
+    export type StartInstructorRequestMutationBody = BodyType<InstructorAccessStartRequest>
+    export type StartInstructorRequestMutationError = ErrorType<ErrorEnvelope | void | RateLimitedEnvelope | EmailUnavailableError>
+
+    /**
+ * @summary Ask for instructor access from an existing student account; a 6-digit code is emailed to the account address
+ */
+export const useStartInstructorRequest = <TError = ErrorType<ErrorEnvelope | void | RateLimitedEnvelope | EmailUnavailableError>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof startInstructorRequest>>, TError,{data: BodyType<InstructorAccessStartRequest>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof startInstructorRequest>>,
+        TError,
+        {data: BodyType<InstructorAccessStartRequest>},
+        TContext
+      > => {
+      return useMutation(getStartInstructorRequestMutationOptions(options));
+    }
+
+export const getConfirmInstructorRequestUrl = () => {
+
+
+
+
+  return `/api/instructor-requests/confirm`
+}
+
+/**
+ * @summary Confirm the emailed code and file the request
+ */
+export const confirmInstructorRequest = async (instructorAccessConfirmRequest: InstructorAccessConfirmRequest, options?: RequestInit): Promise<InstructorRequestFiled> => {
+
+  return customFetch<InstructorRequestFiled>(getConfirmInstructorRequestUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(
+      instructorAccessConfirmRequest,)
+  }
+);}
+
+
+
+
+export const getConfirmInstructorRequestMutationOptions = <TError = ErrorType<RegistrationCodeError | void | ErrorEnvelope | RateLimitedEnvelope>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof confirmInstructorRequest>>, TError,{data: BodyType<InstructorAccessConfirmRequest>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof confirmInstructorRequest>>, TError,{data: BodyType<InstructorAccessConfirmRequest>}, TContext> => {
+
+const mutationKey = ['confirmInstructorRequest'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof confirmInstructorRequest>>, {data: BodyType<InstructorAccessConfirmRequest>}> = (props) => {
+          const {data} = props ?? {};
+
+          return  confirmInstructorRequest(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ConfirmInstructorRequestMutationResult = NonNullable<Awaited<ReturnType<typeof confirmInstructorRequest>>>
+    export type ConfirmInstructorRequestMutationBody = BodyType<InstructorAccessConfirmRequest>
+    export type ConfirmInstructorRequestMutationError = ErrorType<RegistrationCodeError | void | ErrorEnvelope | RateLimitedEnvelope>
+
+    /**
+ * @summary Confirm the emailed code and file the request
+ */
+export const useConfirmInstructorRequest = <TError = ErrorType<RegistrationCodeError | void | ErrorEnvelope | RateLimitedEnvelope>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof confirmInstructorRequest>>, TError,{data: BodyType<InstructorAccessConfirmRequest>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof confirmInstructorRequest>>,
+        TError,
+        {data: BodyType<InstructorAccessConfirmRequest>},
+        TContext
+      > => {
+      return useMutation(getConfirmInstructorRequestMutationOptions(options));
+    }
+
 export const getLoginUserUrl = () => {
 
 
@@ -3052,6 +3200,157 @@ export function useGetAdminRoadUsage<TData = Awaited<ReturnType<typeof getAdminR
 
 
 
+
+export const getGetAdminInstructorRequestsUrl = () => {
+
+
+
+
+  return `/api/admin/instructor-requests`
+}
+
+/**
+ * Admin only. Every non-admin caller, signed out or not, gets 404. The flag reason is shown here and nowhere else.
+ * @summary Instructor requests in three groups (waiting, approved, declined)
+ */
+export const getAdminInstructorRequests = async ( options?: RequestInit): Promise<AdminInstructorRequests> => {
+
+  return customFetch<AdminInstructorRequests>(getGetAdminInstructorRequestsUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetAdminInstructorRequestsQueryKey = () => {
+    return [
+    `/api/admin/instructor-requests`
+    ] as const;
+    }
+
+
+export const getGetAdminInstructorRequestsQueryOptions = <TData = Awaited<ReturnType<typeof getAdminInstructorRequests>>, TError = ErrorType<ErrorEnvelope>>( options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getAdminInstructorRequests>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetAdminInstructorRequestsQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getAdminInstructorRequests>>> = ({ signal }) => getAdminInstructorRequests({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getAdminInstructorRequests>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type GetAdminInstructorRequestsQueryResult = NonNullable<Awaited<ReturnType<typeof getAdminInstructorRequests>>>
+export type GetAdminInstructorRequestsQueryError = ErrorType<ErrorEnvelope>
+
+
+/**
+ * @summary Instructor requests in three groups (waiting, approved, declined)
+ */
+
+export function useGetAdminInstructorRequests<TData = Awaited<ReturnType<typeof getAdminInstructorRequests>>, TError = ErrorType<ErrorEnvelope>>(
+  options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getAdminInstructorRequests>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getGetAdminInstructorRequestsQueryOptions(options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+
+
+
+
+
+
+export const getDecideInstructorRequestUrl = (id: number,) => {
+
+
+
+
+  return `/api/admin/instructor-requests/${id}/decision`
+}
+
+/**
+ * approve sets the requester's role to instructor only when it is student (an admin is never demoted). undo of an approval returns the role to student and the request to waiting, and is refused 409 has_cohorts while the instructor owns a cohort. undo of a decline returns the request to waiting. No email is sent.
+ * @summary Approve, decline or undo a request
+ */
+export const decideInstructorRequest = async (id: number,
+    instructorDecisionRequest: InstructorDecisionRequest, options?: RequestInit): Promise<AdminInstructorRequest> => {
+
+  return customFetch<AdminInstructorRequest>(getDecideInstructorRequestUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(
+      instructorDecisionRequest,)
+  }
+);}
+
+
+
+
+export const getDecideInstructorRequestMutationOptions = <TError = ErrorType<ErrorEnvelope>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof decideInstructorRequest>>, TError,{id: number;data: BodyType<InstructorDecisionRequest>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof decideInstructorRequest>>, TError,{id: number;data: BodyType<InstructorDecisionRequest>}, TContext> => {
+
+const mutationKey = ['decideInstructorRequest'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof decideInstructorRequest>>, {id: number;data: BodyType<InstructorDecisionRequest>}> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  decideInstructorRequest(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type DecideInstructorRequestMutationResult = NonNullable<Awaited<ReturnType<typeof decideInstructorRequest>>>
+    export type DecideInstructorRequestMutationBody = BodyType<InstructorDecisionRequest>
+    export type DecideInstructorRequestMutationError = ErrorType<ErrorEnvelope>
+
+    /**
+ * @summary Approve, decline or undo a request
+ */
+export const useDecideInstructorRequest = <TError = ErrorType<ErrorEnvelope>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof decideInstructorRequest>>, TError,{id: number;data: BodyType<InstructorDecisionRequest>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof decideInstructorRequest>>,
+        TError,
+        {id: number;data: BodyType<InstructorDecisionRequest>},
+        TContext
+      > => {
+      return useMutation(getDecideInstructorRequestMutationOptions(options));
+    }
 
 export const getGetAdminSettingsUrl = () => {
 

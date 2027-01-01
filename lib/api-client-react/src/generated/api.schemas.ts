@@ -290,6 +290,81 @@ export interface EmailUnavailableError {
   error: EmailUnavailableErrorError;
 }
 
+export interface InstructorAccessStartRequest {
+  /**
+     * Must start with http:// or https://
+     * @maxLength 2048
+     */
+  facultyUrl: string;
+}
+
+export interface InstructorAccessConfirmRequest {
+  /** @pattern ^\d{6}$ */
+  code: string;
+}
+
+export type InstructorRequestFiledStatus = typeof InstructorRequestFiledStatus[keyof typeof InstructorRequestFiledStatus];
+
+
+export const InstructorRequestFiledStatus = {
+  waiting: 'waiting',
+} as const;
+
+export interface InstructorRequestFiled {
+  status: InstructorRequestFiledStatus;
+}
+
+export type InstructorDecisionRequestDecision = typeof InstructorDecisionRequestDecision[keyof typeof InstructorDecisionRequestDecision];
+
+
+export const InstructorDecisionRequestDecision = {
+  approve: 'approve',
+  decline: 'decline',
+  undo: 'undo',
+} as const;
+
+export interface InstructorDecisionRequest {
+  decision: InstructorDecisionRequestDecision;
+}
+
+export type AdminInstructorRequestCheckResult = typeof AdminInstructorRequestCheckResult[keyof typeof AdminInstructorRequestCheckResult];
+
+
+export const AdminInstructorRequestCheckResult = {
+  pass: 'pass',
+  flag: 'flag',
+} as const;
+
+export type AdminInstructorRequestStatus = typeof AdminInstructorRequestStatus[keyof typeof AdminInstructorRequestStatus];
+
+
+export const AdminInstructorRequestStatus = {
+  waiting: 'waiting',
+  approved: 'approved',
+  declined: 'declined',
+} as const;
+
+export interface AdminInstructorRequest {
+  id: number;
+  email: string;
+  firstName: string | null;
+  lastName: string | null;
+  facultyUrl: string;
+  checkResult: AdminInstructorRequestCheckResult;
+  flagReason: string | null;
+  status: AdminInstructorRequestStatus;
+  /** The deciding admin's email. */
+  decidedBy: string | null;
+  decidedAt: string | null;
+  createdAt: string;
+}
+
+export interface AdminInstructorRequests {
+  waiting: AdminInstructorRequest[];
+  approved: AdminInstructorRequest[];
+  declined: AdminInstructorRequest[];
+}
+
 export interface RateLimitedEnvelope {
   error: string;
   /** @minimum 1 */

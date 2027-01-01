@@ -11,6 +11,7 @@ import { ChartCard, DataTable } from "@/components/admin/ChartCard";
 import type { CellRange } from "@/components/admin/CellQuestions";
 import { Heatmap } from "@/components/admin/Heatmap";
 import { LineCard } from "@/components/admin/LineCard";
+import { InstructorRequestsTab } from "@/pages/admin/InstructorRequestsTab";
 import { SettingsTab } from "@/pages/admin/SettingsTab";
 import { RoadQuotaTab } from "@/components/admin/RoadQuotaTab";
 import { Tiles } from "@/components/admin/Tiles";
@@ -20,8 +21,8 @@ import {
 } from "@/lib/adminMetrics";
 
 type Preset = 7 | 30 | 90 | "custom";
-type Tab = "usage" | "quality" | "cost" | "reliability" | "road" | "settings";
-const TABS: Array<[Tab, string]> = [["usage", "Usage"], ["quality", "Quality"], ["cost", "Cost"], ["reliability", "Reliability"], ["road", "Road quota"], ["settings", "Settings"]];
+type Tab = "usage" | "quality" | "cost" | "reliability" | "road" | "settings" | "requests";
+const TABS: Array<[Tab, string]> = [["usage", "Usage"], ["quality", "Quality"], ["cost", "Cost"], ["reliability", "Reliability"], ["road", "Road quota"], ["settings", "Settings"], ["requests", "Instructor requests"]];
 const KNOWN_TYPES = Object.keys(MESSAGE_TYPE_LABEL);
 const keep = { placeholderData: keepPreviousData };
 const seg = "rounded-md border border-input px-3 py-1 text-[13px] aria-pressed:border-primary aria-pressed:bg-secondary aria-pressed:font-semibold";
@@ -55,7 +56,7 @@ export function AdminDashboard() {
     </div>
   );
   const m = metrics.data;
-  const wide = tab === "road" || tab === "settings";
+  const wide = tab === "road" || tab === "settings" || tab === "requests";
   // The three 7-day chips are anchored to the range end, [to-6, to] (Chicago dates).
   const weekAgo = valid ? addDays(to, -6) : "";
   const inWeek = (iso: string) => { const d = chicagoToday(new Date(iso)); return d >= weekAgo && d <= to; };
@@ -94,7 +95,9 @@ export function AdminDashboard() {
 
       <div className={wide ? "" : "grid min-[1100px]:grid-cols-[minmax(0,1fr)_440px]"}>
         <main className="min-w-0 px-7 pb-10 pt-4" style={{ opacity: metrics.isPlaceholderData ? 0.6 : 1 }} aria-busy={metrics.isPlaceholderData}>
-          {tab === "settings" ? (
+          {tab === "requests" ? (
+            <>{tabBar}<div role="tabpanel" className="grid gap-3"><InstructorRequestsTab /></div></>
+          ) : tab === "settings" ? (
             <>{tabBar}<div role="tabpanel" className="grid gap-3"><SettingsTab /></div></>
           ) : tab === "road" ? (
             valid ? <>{tabBar}<div role="tabpanel" className="grid gap-3 md:grid-cols-2"><RoadQuotaTab from={from} to={to} includeAdmins={includeAdmins} /></div></> : null

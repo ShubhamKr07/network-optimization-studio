@@ -1,8 +1,9 @@
 import { Router, type IRouter } from "express";
 import { and, desc, gte, lt } from "drizzle-orm";
 import { db, feedbackTable } from "@workspace/db";
-import { GetAdminFeedbackResponse, GetAdminWatBotMetricsResponse, GetAdminWatBotFlaggedResponse, GetAdminWatBotQuestionsResponse, GetAdminRoadUsageResponse, GetAdminSettingsResponse, PutAdminSettingBody, PutAdminSettingResponse, ResetAdminSettingResponse } from "@workspace/api-zod";
+import { GetAdminFeedbackResponse, GetAdminWatBotMetricsResponse, GetAdminWatBotFlaggedResponse, GetAdminWatBotQuestionsResponse, GetAdminRoadUsageResponse, GetAdminSettingsResponse, PutAdminSettingBody, GetAdminInstructorRequestsResponse, DecideInstructorRequestBody, DecideInstructorRequestResponse, PutAdminSettingResponse, ResetAdminSettingResponse } from "@workspace/api-zod";
 import { isSettingKey, listSettings, putSetting, resetSetting } from "../services/settings.js";
+import { listAdminRequests, decideRequest } from "../services/instructorRequests.js";
 import { clearProjectCapFlag } from "../watbot/limits.js";
 import { logger } from "../lib/logger.js";
 import { requireAdmin } from "../middlewares/auth.js";
@@ -108,6 +109,22 @@ admin.delete("/settings/:key", async (req, res) => {
   } catch {
     logger.error({ step: "admin-settings-reset" }, "admin settings reset failed");
     res.status(500).json({ error: "Could not reset the setting." }); }
+});
+
+admin.get("/instructor-requests", async (_req, res) => {
+  try { res.json(GetAdminInstructorRequestsResponse.parse(await listAdminRequests())); }
+  catch { logger.error({ step: "admin-instructor-requests" }, "admin instructor requests failed"); res.status(500).json({ error: "Could not load the requests." }); }
+});
+admin.post("/instructor-requests/:id/decision", async (req, res) => {
+  const id = Number(req.params.id);
+  const body = DecideInstructorRequestBody.safeParse(req.body);
+  if (!body.success) { res.status(422).json({ error: "Choose approve, decline or undo." }); return; }
+  if (!Number.isInteger(id) || id < 1 || id > 2147483647) { res.status(404).json({ error: "Not found" }); return; }
+  try {
+    const out = await decideRequest(id, body.data.decision, req.userId!);
+    if (!out.ok) { res.status(out.status).json({ error: out.error }); return; }
+    res.json(DecideInstructorRequestResponse.parse(out.row));
+  } catch { logger.error({ step: "admin-instructor-decision" }, "instructor decision failed"); res.status(500).json({ error: "Could not save the decision." }); }
 });
 
 export default router;

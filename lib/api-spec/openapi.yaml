@@ -1070,6 +1070,40 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/RateLimitedEnvelope'
+  /instructor-requests/start:
+    post:
+      tags: [Auth]
+      operationId: startInstructorRequest
+      summary: Ask for instructor access from an existing student account; a 6-digit code is emailed to the account address
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/InstructorAccessStartRequest' }
+      responses:
+        '202': { description: A code was emailed., content: { application/json: { schema: { $ref: '#/components/schemas/RegisterPending' } } } }
+        '400': { description: Bad web address., content: { application/json: { schema: { $ref: '#/components/schemas/ErrorEnvelope' } } } }
+        '401': { description: Not authenticated. }
+        '409': { description: 'A request is already waiting, or the account already has instructor access.', content: { application/json: { schema: { $ref: '#/components/schemas/ErrorEnvelope' } } } }
+        '422': { description: The email check refuses the account address; the body is the user-facing sentence., content: { application/json: { schema: { $ref: '#/components/schemas/ErrorEnvelope' } } } }
+        '429': { description: 'Too many requests or sends.', content: { application/json: { schema: { $ref: '#/components/schemas/RateLimitedEnvelope' } } } }
+        '503': { description: 'The code email could not be sent; nothing was stored. Retry.', content: { application/json: { schema: { $ref: '#/components/schemas/EmailUnavailableError' } } } }
+  /instructor-requests/confirm:
+    post:
+      tags: [Auth]
+      operationId: confirmInstructorRequest
+      summary: Confirm the emailed code and file the request
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/InstructorAccessConfirmRequest' }
+      responses:
+        '201': { description: The request is waiting for an admin., content: { application/json: { schema: { $ref: '#/components/schemas/InstructorRequestFiled' } } } }
+        '400': { description: The code is not valid (one answer for every reason)., content: { application/json: { schema: { $ref: '#/components/schemas/RegistrationCodeError' } } } }
+        '401': { description: Not authenticated. }
+        '409': { description: A request is already waiting., content: { application/json: { schema: { $ref: '#/components/schemas/ErrorEnvelope' } } } }
+        '429': { description: Too many attempts., content: { application/json: { schema: { $ref: '#/components/schemas/RateLimitedEnvelope' } } } }
   /auth/login:
     post:
       tags: [Auth]
@@ -1434,6 +1468,36 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorEnvelope'
+  /admin/instructor-requests:
+    get:
+      tags: [Admin]
+      operationId: getAdminInstructorRequests
+      summary: Instructor requests in three groups (waiting, approved, declined)
+      description: Admin only. Every non-admin caller, signed out or not, gets 404. The flag reason is shown here and nowhere else.
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/AdminInstructorRequests' } } } }
+        '404': { description: Not found., content: { application/json: { schema: { $ref: '#/components/schemas/ErrorEnvelope' } } } }
+  /admin/instructor-requests/{id}/decision:
+    post:
+      tags: [Admin]
+      operationId: decideInstructorRequest
+      summary: Approve, decline or undo a request
+      description: >-
+        approve sets the requester's role to instructor only when it is student (an admin is never demoted). undo of an
+        approval returns the role to student and the request to waiting, and is refused 409 has_cohorts while the
+        instructor owns a cohort. undo of a decline returns the request to waiting. No email is sent.
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer, minimum: 1, maximum: 2147483647 } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/InstructorDecisionRequest' }
+      responses:
+        '200': { description: Decided., content: { application/json: { schema: { $ref: '#/components/schemas/AdminInstructorRequest' } } } }
+        '404': { description: Not found (also for every non-admin caller)., content: { application/json: { schema: { $ref: '#/components/schemas/ErrorEnvelope' } } } }
+        '409': { description: 'Already decided, another request is waiting, or has_cohorts.', content: { application/json: { schema: { $ref: '#/components/schemas/ErrorEnvelope' } } } }
+        '422': { description: Unknown decision., content: { application/json: { schema: { $ref: '#/components/schemas/ErrorEnvelope' } } } }
   /admin/settings:
     get:
       tags: [Admin]
@@ -2158,6 +2222,48 @@ components:
       required: [error]
       properties:
         error: { type: string, enum: [email_unavailable] }
+    InstructorAccessStartRequest:
+      type: object
+      required: [facultyUrl]
+      properties:
+        facultyUrl: { type: string, maxLength: 2048, description: Must start with http:// or https:// }
+    InstructorAccessConfirmRequest:
+      type: object
+      required: [code]
+      properties:
+        code: { type: string, pattern: '^\d{6}$' }
+    InstructorRequestFiled:
+      type: object
+      required: [status]
+      properties:
+        status: { type: string, enum: [waiting] }
+    InstructorDecisionRequest:
+      type: object
+      required: [decision]
+      properties:
+        decision: { type: string, enum: [approve, decline, undo] }
+    AdminInstructorRequest:
+      type: object
+      required: [id, email, firstName, lastName, facultyUrl, checkResult, flagReason, status, decidedBy, decidedAt, createdAt]
+      properties:
+        id: { type: integer }
+        email: { type: string }
+        firstName: { type: string, nullable: true }
+        lastName: { type: string, nullable: true }
+        facultyUrl: { type: string }
+        checkResult: { type: string, enum: [pass, flag] }
+        flagReason: { type: string, nullable: true }
+        status: { type: string, enum: [waiting, approved, declined] }
+        decidedBy: { type: string, nullable: true, description: The deciding admin's email. }
+        decidedAt: { type: string, format: date-time, nullable: true }
+        createdAt: { type: string, format: date-time }
+    AdminInstructorRequests:
+      type: object
+      required: [waiting, approved, declined]
+      properties:
+        waiting: { type: array, items: { $ref: '#/components/schemas/AdminInstructorRequest' } }
+        approved: { type: array, items: { $ref: '#/components/schemas/AdminInstructorRequest' } }
+        declined: { type: array, items: { $ref: '#/components/schemas/AdminInstructorRequest' } }
     RateLimitedEnvelope:
       type: object
       required: [error]

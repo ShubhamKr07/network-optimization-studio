@@ -166,10 +166,10 @@ test.describe("delete my account (B5)", () => {
     const footer = page.getByTestId("homepage-credit-footer");
     await expect(footer.getByTestId("link-delete-account")).toBeVisible({ timeout: T });
     await expect(page.locator("header").getByTestId("link-delete-account")).toHaveCount(0);
-    // HCV H7 — the "·" separators are gone: the three actions are separate controls,
-    // in this order (Delete is a real button, H2).
+    // HCV H7 — the "·" separators are gone: the actions are separate controls, in this order
+    // (Delete is a real button, H2). IPD1.8: a student also sees "Ask For Instructor Access".
     const accountLinks = footer.getByTestId("account-links");
-    await expect(accountLinks.locator("a, button")).toHaveText(["Terms", "Privacy", "Delete my account"]);
+    await expect(accountLinks.locator("a, button")).toHaveText(["Terms", "Privacy", "Ask For Instructor Access", "Delete my account"]);
     await expect(accountLinks).not.toContainText("·");
 
     await footer.getByTestId("link-delete-account").click({ timeout: T });

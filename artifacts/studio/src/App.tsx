@@ -55,7 +55,7 @@ export function Gate() {
   }
 
   function authedOnly(children: ReactNode, heroTitle?: string, hero?: boolean) {
-    return user ? <AppShell userEmail={user.email} isAdmin={user.role === "admin"} heroTitle={heroTitle} hero={hero}>{children}</AppShell> : <Redirect to="/login" />;
+    return user ? <AppShell userEmail={user.email} isAdmin={user.role === "admin"} isStudent={user.role === "student"} heroTitle={heroTitle} hero={hero}>{children}</AppShell> : <Redirect to="/login" />;
   }
 
   return (

@@ -21,12 +21,13 @@ interface AppShellProps {
   heroTitle?: string;
   hero?: boolean;
   isAdmin?: boolean;
+  isStudent?: boolean;
 }
 
 // QFB-2 — white buttons on the dark band: ink-900 on white is ~17:1; the green ring + band-coloured offset stays visible on #181A15.
 const whiteBtn = "inline-flex h-8 items-center rounded-md border border-[color:var(--ink-300)] bg-white px-3 max-sm:px-2 text-sm max-sm:text-xs font-medium text-[color:var(--ink-900)] transition-colors hover:bg-[color:var(--green-400)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--green-400)] focus-visible:ring-offset-2 focus-visible:ring-offset-[color:var(--surface-band)] disabled:pointer-events-none disabled:opacity-60";
 
-export function AppShell({ userEmail, children, heroTitle, hero, isAdmin }: AppShellProps) {
+export function AppShell({ userEmail, children, heroTitle, hero, isAdmin, isStudent }: AppShellProps) {
   const [, navigate] = useLocation();
   const [onAdmin] = useRoute("/admin");
   const queryClient = useQueryClient();
@@ -107,7 +108,7 @@ export function AppShell({ userEmail, children, heroTitle, hero, isAdmin }: AppS
               <FeedbackWidget />
               <div className="wrap">
                 <DeveloperCredit />
-                <AccountLinks />
+                <AccountLinks canRequestInstructor={isStudent} email={userEmail} />
               </div>
             </footer>
           </main>

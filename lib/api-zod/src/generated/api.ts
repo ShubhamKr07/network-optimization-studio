@@ -1264,6 +1264,29 @@ export const ConfirmRegistrationBody = zod.object({
 
 
 /**
+ * @summary Ask for instructor access from an existing student account; a 6-digit code is emailed to the account address
+ */
+export const startInstructorRequestBodyFacultyUrlMax = 2048;
+
+
+
+export const StartInstructorRequestBody = zod.object({
+  "facultyUrl": zod.string().max(startInstructorRequestBodyFacultyUrlMax).describe('Must start with http:\/\/ or https:\/\/')
+})
+
+
+/**
+ * @summary Confirm the emailed code and file the request
+ */
+export const confirmInstructorRequestBodyCodeRegExp = new RegExp('^\\d{6}$');
+
+
+export const ConfirmInstructorRequestBody = zod.object({
+  "code": zod.string().regex(confirmInstructorRequestBodyCodeRegExp)
+})
+
+
+/**
  * @summary Log in with email and password
  */
 export const loginUserBodyPasswordMax = 128;
@@ -1586,6 +1609,84 @@ export const GetAdminRoadUsageResponse = zod.object({
   "haltReason": zod.string().nullable(),
   "nextAttemptAt": zod.coerce.date().nullable().describe('Set only while the worker is paused.')
 })
+})
+
+
+/**
+ * Admin only. Every non-admin caller, signed out or not, gets 404. The flag reason is shown here and nowhere else.
+ * @summary Instructor requests in three groups (waiting, approved, declined)
+ */
+export const GetAdminInstructorRequestsResponse = zod.object({
+  "waiting": zod.array(zod.object({
+  "id": zod.number(),
+  "email": zod.string(),
+  "firstName": zod.string().nullable(),
+  "lastName": zod.string().nullable(),
+  "facultyUrl": zod.string(),
+  "checkResult": zod.enum(['pass', 'flag']),
+  "flagReason": zod.string().nullable(),
+  "status": zod.enum(['waiting', 'approved', 'declined']),
+  "decidedBy": zod.string().nullable().describe('The deciding admin\'s email.'),
+  "decidedAt": zod.coerce.date().nullable(),
+  "createdAt": zod.coerce.date()
+})),
+  "approved": zod.array(zod.object({
+  "id": zod.number(),
+  "email": zod.string(),
+  "firstName": zod.string().nullable(),
+  "lastName": zod.string().nullable(),
+  "facultyUrl": zod.string(),
+  "checkResult": zod.enum(['pass', 'flag']),
+  "flagReason": zod.string().nullable(),
+  "status": zod.enum(['waiting', 'approved', 'declined']),
+  "decidedBy": zod.string().nullable().describe('The deciding admin\'s email.'),
+  "decidedAt": zod.coerce.date().nullable(),
+  "createdAt": zod.coerce.date()
+})),
+  "declined": zod.array(zod.object({
+  "id": zod.number(),
+  "email": zod.string(),
+  "firstName": zod.string().nullable(),
+  "lastName": zod.string().nullable(),
+  "facultyUrl": zod.string(),
+  "checkResult": zod.enum(['pass', 'flag']),
+  "flagReason": zod.string().nullable(),
+  "status": zod.enum(['waiting', 'approved', 'declined']),
+  "decidedBy": zod.string().nullable().describe('The deciding admin\'s email.'),
+  "decidedAt": zod.coerce.date().nullable(),
+  "createdAt": zod.coerce.date()
+}))
+})
+
+
+/**
+ * approve sets the requester's role to instructor only when it is student (an admin is never demoted). undo of an approval returns the role to student and the request to waiting, and is refused 409 has_cohorts while the instructor owns a cohort. undo of a decline returns the request to waiting. No email is sent.
+ * @summary Approve, decline or undo a request
+ */
+export const decideInstructorRequestPathIdMax = 2147483647;
+
+
+
+export const DecideInstructorRequestParams = zod.object({
+  "id": zod.coerce.number().min(1).max(decideInstructorRequestPathIdMax)
+})
+
+export const DecideInstructorRequestBody = zod.object({
+  "decision": zod.enum(['approve', 'decline', 'undo'])
+})
+
+export const DecideInstructorRequestResponse = zod.object({
+  "id": zod.number(),
+  "email": zod.string(),
+  "firstName": zod.string().nullable(),
+  "lastName": zod.string().nullable(),
+  "facultyUrl": zod.string(),
+  "checkResult": zod.enum(['pass', 'flag']),
+  "flagReason": zod.string().nullable(),
+  "status": zod.enum(['waiting', 'approved', 'declined']),
+  "decidedBy": zod.string().nullable().describe('The deciding admin\'s email.'),
+  "decidedAt": zod.coerce.date().nullable(),
+  "createdAt": zod.coerce.date()
 })
 
 
