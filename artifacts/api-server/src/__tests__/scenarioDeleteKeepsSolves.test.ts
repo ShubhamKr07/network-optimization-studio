@@ -136,3 +136,25 @@ describe("the schema allows what the delete does (no CHECK reads the nulled colu
     expect(rows[0]).toEqual({ is_nullable: "YES", del: "n" }); // 'n' = SET NULL
   });
 });
+
+describe("delete vs solve publication lock order (job row, then scenario row)", () => {
+  it("a delete racing a publication that holds the job row and then updates the scenario neither deadlocks nor errors", async () => {
+    const u = await newUser("lk");
+    const s = await newScenario(u.id);
+    const [job] = await db.insert(solveJobsTable).values({ userId: u.id, scenarioId: s.id, modelId: "p-median-us", inputsHash: "h", status: "running", inputSnapshot: { x: 1 } }).returning();
+    const b = await pool.connect();
+    try {
+      await b.query("begin");
+      await b.query("set local lock_timeout = '8s'"); // a regression fails fast instead of hanging
+      await b.query("update solve_jobs set status = 'running' where id = $1", [job!.id]); // publication: job row first
+      const del = request(app).delete(`/api/scenarios/${s.id}`).set("Cookie", u.cookie).then((r) => r);
+      await new Promise((r) => setTimeout(r, 500)); // the delete is now waiting on a row lock
+      await b.query("update scenarios set name = 'published' where id = $1", [s.id]); // ...then the scenario row
+      await b.query("commit");
+      const res = await del;
+      expect(res.status).toBe(204);
+    } catch (e) { await b.query("rollback").catch(() => {}); throw e; } finally { b.release(); }
+    expect((await db.select().from(scenariosTable).where(eq(scenariosTable.id, s.id))).length).toBe(0);
+    expect((await db.select().from(solveJobsTable).where(eq(solveJobsTable.id, job!.id))).length).toBe(0);
+  }, 30_000);
+});

@@ -71,9 +71,11 @@ export async function linkInfo(code: string): Promise<{ cohortName: string; inst
  * checked against the row a concurrent link-off, replace or domain change would have to wait for (spec §4.2, §3.1 item 2).
  */
 export async function joinByLink(userId: string, email: string, code: string): Promise<"joined" | "needs_invite" | "domain" | "not_found" | "not_student"> {
-  const [u] = await db.select({ role: usersTable.role }).from(usersTable).where(eq(usersTable.id, userId));
-  if (u?.role !== "student") return "not_student";
   return retryOnce(() => db.transaction(async (tx) => {
+    // First statement: lock order user -> member rows, same as approve (instructorRequests.ts). A role change to instructor
+    // that committed before this sees the new role; one that commits after waits for this FOR SHARE.
+    const [u] = await tx.select({ role: usersTable.role }).from(usersTable).where(eq(usersTable.id, userId)).for("share");
+    if (u?.role !== "student") return "not_student" as const;
     const [cohort] = await tx.select().from(cohortsTable).where(and(eq(cohortsTable.linkCode, code), eq(cohortsTable.linkOn, true))).for("share");
     if (!cohort) return "not_found" as const;
     if (cohort.studentDomain && domainAllowed(email, cohort.studentDomain) !== "ok") return "domain" as const;
@@ -98,13 +100,15 @@ export async function previewInvite(token: string): Promise<{ email: string; coh
 }
 
 export async function joinByInvite(userId: string, email: string, token: string): Promise<"joined" | "wrong_email" | "not_found" | "not_student"> {
-  const [u] = await db.select({ role: usersTable.role }).from(usersTable).where(eq(usersTable.id, userId));
-  if (u?.role !== "student") return "not_student";
   const [row] = await db.select({ email: cohortMembersTable.email }).from(cohortMembersTable).where(openInvite(token));
   if (!row) return "not_found";
   if (row.email !== email.toLowerCase()) return "wrong_email";
   // Re-read FOR UPDATE inside the transaction: an instructor can cancel or re-send between the read above and here.
   return retryOnce(() => db.transaction(async (tx) => {
+    // First statement: lock order user -> member rows, same as approve (instructorRequests.ts). A role change to instructor
+    // that committed before this sees the new role; one that commits after waits for this FOR SHARE.
+    const [u] = await tx.select({ role: usersTable.role }).from(usersTable).where(eq(usersTable.id, userId)).for("share");
+    if (u?.role !== "student") return "not_student" as const;
     const [locked] = await tx.select({ cohortId: cohortMembersTable.cohortId }).from(cohortMembersTable).where(openInvite(token)).for("update");
     if (!locked) return "not_found" as const;
     await joinTx(tx, { cohortId: locked.cohortId, userId, email: row.email, viaLink: false });

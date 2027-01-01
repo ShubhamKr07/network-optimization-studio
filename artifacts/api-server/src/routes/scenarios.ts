@@ -407,13 +407,16 @@ router.delete("/scenarios/:scenarioId", async (req, res) => {
   // result and summary, and the scenario delete then sets scenario_id NULL through the FK. One transaction; every
   // statement is scoped by userId, so another user's row is never touched and a non-owner still gets the 404 below.
   const row = await db.transaction(async (tx) => {
-    // Lock the (owned) scenario row first, the same lock enqueueScenarioSolve takes: a concurrent enqueue either commits its job
-    // before this sees the scenario (and the job is deleted below) or waits for this delete and then finds no scenario.
+    // Lock order job -> scenario, the same as solve publication (jobRunner.ts), or the two deadlock (40P01). So the active jobs
+    // are deleted BEFORE the scenario lock, and again after it: enqueueScenarioSolve locks the scenario FOR UPDATE before
+    // inserting, so once we hold that lock no new job can appear; the second delete catches one committed in between.
+    const mine = and(eq(solveJobsTable.scenarioId, id), eq(solveJobsTable.userId, req.userId!));
+    const dropActive = () => tx.delete(solveJobsTable).where(and(mine, inArray(solveJobsTable.status, ["queued", "running"])));
+    await dropActive();
     const [owned] = await tx.select({ id: scenariosTable.id }).from(scenariosTable)
       .where(and(eq(scenariosTable.id, id), eq(scenariosTable.userId, req.userId!))).for("update");
     if (!owned) return undefined;
-    const mine = and(eq(solveJobsTable.scenarioId, id), eq(solveJobsTable.userId, req.userId!));
-    await tx.delete(solveJobsTable).where(and(mine, inArray(solveJobsTable.status, ["queued", "running"])));
+    await dropActive();
     await tx.update(solveJobsTable).set({ inputSnapshot: null, result: null, resultSummary: null }).where(mine);
     const [gone] = await tx.delete(scenariosTable)
       .where(and(eq(scenariosTable.id, id), eq(scenariosTable.userId, req.userId!)))

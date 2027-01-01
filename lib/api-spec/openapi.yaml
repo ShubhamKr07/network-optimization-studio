@@ -1720,7 +1720,7 @@ paths:
       responses:
         '200': { description: Joined., content: { application/json: { schema: { $ref: '#/components/schemas/InviteAccepted' } } } }
         '401': { description: Not authenticated. }
-        '403': { description: The invitation is for another address., content: { application/json: { schema: { $ref: '#/components/schemas/JoinError' } } } }
+        '403': { description: "The invitation is for another address (wrong_email), or the account is not a student (not_student).", content: { application/json: { schema: { $ref: '#/components/schemas/JoinError' } } } }
         '404': { description: "Unknown, expired, cancelled or used token.", content: { application/json: { schema: { $ref: '#/components/schemas/ErrorEnvelope' } } } }
   /auth/register/invite:
     post:

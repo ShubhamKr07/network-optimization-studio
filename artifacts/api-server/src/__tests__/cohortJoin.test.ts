@@ -59,6 +59,20 @@ describe("POST /join/:code (spec §4.2)", () => {
     const i = await acct("instructor"); const c = await cohortFor(i);
     for (const who of [await acct("instructor"), await acct("admin")]) { const r = await join(c.code, who.cookie); expect(r.status).toBe(403); expect(r.body).toEqual({ error: "not_student" }); }
   });
+  it("a role change to instructor that commits AFTER the join began (as approve does) is seen: 403 not_student, no member row", async () => {
+    const i = await acct("instructor"); const c = await cohortFor(i); const s = await acct();
+    const b = await pool.connect();
+    try {
+      await b.query("begin");
+      await b.query("update users set role = 'instructor' where id = $1", [s.id]); // uncommitted: the old outside read still saw 'student'
+      const pending = join(c.code, s.cookie).then((r) => r);
+      await new Promise((r) => setTimeout(r, 400)); // the join is now parked on the user row lock
+      await b.query("commit");
+      const r = await pending;
+      expect(r.status).toBe(403); expect(r.body).toEqual({ error: "not_student" });
+      expect(await open(s.id)).toEqual([]);
+    } finally { b.release(); }
+  });
   it("a student who was removed cannot rejoin by the link (409 needs_invite) and no row is written", async () => {
     const i = await acct("instructor"); const c = await cohortFor(i); const s = await acct();
     await join(c.code, s.cookie).expect(200);

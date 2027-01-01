@@ -1724,19 +1724,21 @@ describe("DELETE /api/scenarios/:id", () => {
     // cleanup, scoped by scenarioId + userId) resolves cleanly, and the
     // SECOND (the scenario itself) returns the deleted scenario row.
     mockDb.delete
-      .mockReturnValueOnce(makeChain([{ count: 1 }])) // solve_jobs delete
+      .mockReturnValueOnce(makeChain([{ count: 1 }])) // solve_jobs delete (before the scenario lock)
+      .mockReturnValueOnce(makeChain([])) // solve_jobs delete again (after the scenario lock)
       .mockReturnValueOnce(makeChain([pmedianRow])); // scenario delete
 
     const res = await request(app).delete("/api/scenarios/1").set("Cookie", cookie);
 
     expect(res.status).toBe(204);
-    expect(mockDb.delete).toHaveBeenCalledTimes(2);
+    expect(mockDb.delete).toHaveBeenCalledTimes(3);
     expect(mockDb.transaction).toHaveBeenCalledTimes(1);
     // Both deletes happened inside the transaction's callback (tx.delete),
     // not against the top-level db directly.
     const deleteCalls = (mockDb.delete as ReturnType<typeof vi.fn>).mock.calls;
     expect(deleteCalls[0][0]).toBe(solveJobsTable);
-    expect(deleteCalls[1][0]).toBe(scenariosTable);
+    expect(deleteCalls[1][0]).toBe(solveJobsTable);
+    expect(deleteCalls[2][0]).toBe(scenariosTable);
   });
 
   // T2 regression (scenarios.result_run_id FK, ON DELETE SET NULL): the
@@ -1753,7 +1755,8 @@ describe("DELETE /api/scenarios/:id", () => {
     // IPD1.15-fix-api: the delete transaction locks the owned scenario row first (1st select: the locked-model check, 2nd: that lock).
     mockDb.select.mockReturnValueOnce(makeChain([pmedianRow])).mockReturnValueOnce(makeChain([{ id: 1 }]));
     mockDb.delete
-      .mockReturnValueOnce(makeChain([{ count: 1 }])) // solve_jobs delete
+      .mockReturnValueOnce(makeChain([{ count: 1 }])) // solve_jobs delete (before the scenario lock)
+      .mockReturnValueOnce(makeChain([])) // solve_jobs delete again (after the scenario lock)
       .mockReturnValueOnce(makeChain([pmedianRow])); // scenario delete
 
     const deleteRes = await request(app).delete("/api/scenarios/1").set("Cookie", cookie);
