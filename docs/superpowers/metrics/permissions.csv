@@ -58,3 +58,4 @@ recorded_at,task_id,allow_total,allow_new,deny_total,denials_in_window,top_denie
 2026-12-30T05:58:19.607Z,MQF,870,0,0,0,,101,0,
 2026-12-30T21:40:58.971Z,ROAD,870,0,0,0,,101,0,
 2026-12-31T18:34:44.938Z,RRT,870,0,0,0,,101,0,
+2027-01-01T14:34:28.373Z,IPD1,870,0,0,5,AskUserQuestion,101,0,"gate: recurring denial: ""AskUserQuestion"" denied again (also flagged in a prior audit)"
