@@ -34,6 +34,8 @@ import type {
   Dataset,
   DeleteAccountRequest,
   DistanceTable,
+  EmailCheckRequest,
+  EmailCheckResponse,
   ErrorEnvelope,
   ExportEnvelope,
   ExportScenarioNetwork200,
@@ -2658,6 +2660,78 @@ export const useResetPassword = <TError = ErrorType<ErrorEnvelope>,
         TContext
       > => {
       return useMutation(getResetPasswordMutationOptions(options));
+    }
+
+export const getCheckInstructorEmailUrl = () => {
+
+
+
+
+  return `/api/auth/email-check`
+}
+
+/**
+ * Used by the instructor sign-up form and the account page. A student sign-up never calls it. The rules live on the server only. `message` is set only when the result is `stop`; for `flag` the reason is kept for the admin and never sent back. Limited to 30 a minute per client.
+ * @summary Check whether an address looks like a university staff address
+ */
+export const checkInstructorEmail = async (emailCheckRequest: EmailCheckRequest, options?: RequestInit): Promise<EmailCheckResponse> => {
+
+  return customFetch<EmailCheckResponse>(getCheckInstructorEmailUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(
+      emailCheckRequest,)
+  }
+);}
+
+
+
+
+export const getCheckInstructorEmailMutationOptions = <TError = ErrorType<ErrorEnvelope>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof checkInstructorEmail>>, TError,{data: BodyType<EmailCheckRequest>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof checkInstructorEmail>>, TError,{data: BodyType<EmailCheckRequest>}, TContext> => {
+
+const mutationKey = ['checkInstructorEmail'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof checkInstructorEmail>>, {data: BodyType<EmailCheckRequest>}> = (props) => {
+          const {data} = props ?? {};
+
+          return  checkInstructorEmail(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CheckInstructorEmailMutationResult = NonNullable<Awaited<ReturnType<typeof checkInstructorEmail>>>
+    export type CheckInstructorEmailMutationBody = BodyType<EmailCheckRequest>
+    export type CheckInstructorEmailMutationError = ErrorType<ErrorEnvelope>
+
+    /**
+ * @summary Check whether an address looks like a university staff address
+ */
+export const useCheckInstructorEmail = <TError = ErrorType<ErrorEnvelope>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof checkInstructorEmail>>, TError,{data: BodyType<EmailCheckRequest>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof checkInstructorEmail>>,
+        TError,
+        {data: BodyType<EmailCheckRequest>},
+        TContext
+      > => {
+      return useMutation(getCheckInstructorEmailMutationOptions(options));
     }
 
 export const getSubmitFeedbackUrl = () => {

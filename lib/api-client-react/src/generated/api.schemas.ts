@@ -5,6 +5,27 @@
  * Network Optimization Studio API
  * OpenAPI spec version: 0.1.0
  */
+export interface EmailCheckRequest {
+  /** @maxLength 320 */
+  email: string;
+}
+
+export type EmailCheckResponseResult = typeof EmailCheckResponseResult[keyof typeof EmailCheckResponseResult];
+
+
+export const EmailCheckResponseResult = {
+  pass: 'pass',
+  flag: 'flag',
+  stop: 'stop',
+  invalid: 'invalid',
+} as const;
+
+export interface EmailCheckResponse {
+  result: EmailCheckResponseResult;
+  /** Set only for `stop`. */
+  message?: string;
+}
+
 export interface WatBotCitation {
   passageId: number;
   label: string;

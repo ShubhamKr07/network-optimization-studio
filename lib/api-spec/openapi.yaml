@@ -1206,6 +1206,40 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorEnvelope'
+  /auth/email-check:
+    post:
+      tags: [Auth]
+      operationId: checkInstructorEmail
+      summary: Check whether an address looks like a university staff address
+      description: >-
+        Used by the instructor sign-up form and the account page. A student sign-up never calls it. The rules live on
+        the server only. `message` is set only when the result is `stop`; for `flag` the reason is kept for the admin
+        and never sent back. Limited to 30 a minute per client.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EmailCheckRequest'
+      responses:
+        '200':
+          description: The verdict.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EmailCheckResponse'
+        '400':
+          description: No email in the body.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '429':
+          description: Too many checks from this client.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
   /feedback:
     post:
       tags: [Feedback]
@@ -1883,6 +1917,17 @@ paths:
 
 components:
   schemas:
+    EmailCheckRequest:
+      type: object
+      required: [email]
+      properties:
+        email: { type: string, maxLength: 320 }
+    EmailCheckResponse:
+      type: object
+      required: [result]
+      properties:
+        result: { type: string, enum: [pass, flag, stop, invalid] }
+        message: { type: string, description: Set only for `stop`. }
     WatBotCitation:
       type: object
       required: [passageId, label, citedText]

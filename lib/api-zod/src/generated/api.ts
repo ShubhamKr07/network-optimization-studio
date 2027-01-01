@@ -1333,6 +1333,24 @@ export const ResetPasswordResponse = zod.object({
 
 
 /**
+ * Used by the instructor sign-up form and the account page. A student sign-up never calls it. The rules live on the server only. `message` is set only when the result is `stop`; for `flag` the reason is kept for the admin and never sent back. Limited to 30 a minute per client.
+ * @summary Check whether an address looks like a university staff address
+ */
+export const checkInstructorEmailBodyEmailMax = 320;
+
+
+
+export const CheckInstructorEmailBody = zod.object({
+  "email": zod.string().max(checkInstructorEmailBodyEmailMax)
+})
+
+export const CheckInstructorEmailResponse = zod.object({
+  "result": zod.enum(['pass', 'flag', 'stop', 'invalid']),
+  "message": zod.string().optional().describe('Set only for `stop`.')
+})
+
+
+/**
  * Requires a session, which is used only to rate-limit the caller. No account identifier, session identifier, or client IP is persisted with the row — the stored record is body + timestamp and nothing else.
  * @summary Submit anonymous product feedback
  */

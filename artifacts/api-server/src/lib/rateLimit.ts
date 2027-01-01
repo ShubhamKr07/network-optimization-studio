@@ -38,3 +38,15 @@ export function makeRateLimiter(limit: number, windowMs: number) {
     },
   };
 }
+
+// SEC-4 review — an IPv6 client is normally handed a whole /64, so a full
+// address is no caller identity there: key IPv6 by its /64 prefix. IPv4 and
+// IPv4-mapped (`::ffff:a.b.c.d`) addresses are keyed as they are.
+export function clientKey(ip: string): string {
+  if (!ip.includes(":") || ip.toLowerCase().startsWith("::ffff:")) return ip;
+  const [head, tail] = ip.split("::");
+  const h = head ? head.split(":") : [];
+  const t = tail ? tail.split(":") : [];
+  const groups = tail === undefined ? h : [...h, ...Array(8 - h.length - t.length).fill("0"), ...t];
+  return `${groups.slice(0, 4).map((g) => g.toLowerCase().replace(/^0+(?=.)/, "")).join(":")}::/64`;
+}
