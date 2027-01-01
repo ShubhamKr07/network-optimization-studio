@@ -1715,6 +1715,7 @@ export const DecideInstructorRequestResponse = zod.object({
 export const ListCohortsResponse = zod.object({
   "items": zod.array(zod.object({
   "id": zod.number(),
+  "deletesOn": zod.coerce.date().nullable().describe('When an idle cohort will be deleted; null unless a fresh 7-day warning has been sent.'),
   "linkUrl": zod.string().describe('The class link students open to join.'),
   "linkOn": zod.boolean(),
   "modelsOff": zod.array(zod.string()).describe('Lab model ids this class has turned off.'),
@@ -1758,6 +1759,7 @@ export const GetCohortParams = zod.object({
 
 export const GetCohortResponse = zod.object({
   "id": zod.number(),
+  "deletesOn": zod.coerce.date().nullable().describe('When an idle cohort will be deleted; null unless a fresh 7-day warning has been sent.'),
   "linkUrl": zod.string().describe('The class link students open to join.'),
   "linkOn": zod.boolean(),
   "modelsOff": zod.array(zod.string()).describe('Lab model ids this class has turned off.'),
@@ -1796,6 +1798,7 @@ export const UpdateCohortBody = zod.object({
 
 export const UpdateCohortResponse = zod.object({
   "id": zod.number(),
+  "deletesOn": zod.coerce.date().nullable().describe('When an idle cohort will be deleted; null unless a fresh 7-day warning has been sent.'),
   "linkUrl": zod.string().describe('The class link students open to join.'),
   "linkOn": zod.boolean(),
   "modelsOff": zod.array(zod.string()).describe('Lab model ids this class has turned off.'),
@@ -1844,6 +1847,7 @@ export const SetCohortLinkBody = zod.object({
 
 export const SetCohortLinkResponse = zod.object({
   "id": zod.number(),
+  "deletesOn": zod.coerce.date().nullable().describe('When an idle cohort will be deleted; null unless a fresh 7-day warning has been sent.'),
   "linkUrl": zod.string().describe('The class link students open to join.'),
   "linkOn": zod.boolean(),
   "modelsOff": zod.array(zod.string()).describe('Lab model ids this class has turned off.'),
@@ -1872,6 +1876,7 @@ export const SetCohortModelsBody = zod.object({
 
 export const SetCohortModelsResponse = zod.object({
   "id": zod.number(),
+  "deletesOn": zod.coerce.date().nullable().describe('When an idle cohort will be deleted; null unless a fresh 7-day warning has been sent.'),
   "linkUrl": zod.string().describe('The class link students open to join.'),
   "linkOn": zod.boolean(),
   "modelsOff": zod.array(zod.string()).describe('Lab model ids this class has turned off.'),
@@ -1907,6 +1912,31 @@ export const GetCohortActivityResponse = zod.object({
 
 
 /**
+ * @summary Keep an idle cohort; restarts the 90 days and clears the deletion warning
+ */
+export const keepCohortPathIdMax = 2147483647;
+
+
+
+export const KeepCohortParams = zod.object({
+  "id": zod.coerce.number().min(1).max(keepCohortPathIdMax)
+})
+
+export const KeepCohortResponse = zod.object({
+  "id": zod.number(),
+  "deletesOn": zod.coerce.date().nullable().describe('When an idle cohort will be deleted; null unless a fresh 7-day warning has been sent.'),
+  "linkUrl": zod.string().describe('The class link students open to join.'),
+  "linkOn": zod.boolean(),
+  "modelsOff": zod.array(zod.string()).describe('Lab model ids this class has turned off.'),
+  "name": zod.string(),
+  "term": zod.string().nullable(),
+  "studentDomain": zod.string().nullable(),
+  "joinedCount": zod.number().describe('Members who have joined and not left.'),
+  "createdAt": zod.coerce.date()
+})
+
+
+/**
  * @summary Replace the class link; the old link stops working immediately
  */
 export const replaceCohortLinkPathIdMax = 2147483647;
@@ -1919,6 +1949,7 @@ export const ReplaceCohortLinkParams = zod.object({
 
 export const ReplaceCohortLinkResponse = zod.object({
   "id": zod.number(),
+  "deletesOn": zod.coerce.date().nullable().describe('When an idle cohort will be deleted; null unless a fresh 7-day warning has been sent.'),
   "linkUrl": zod.string().describe('The class link students open to join.'),
   "linkOn": zod.boolean(),
   "modelsOff": zod.array(zod.string()).describe('Lab model ids this class has turned off.'),

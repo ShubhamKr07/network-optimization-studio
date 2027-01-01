@@ -7,6 +7,7 @@ import { PrepareForClass } from "./PrepareForClass";
 import { ActivityCard } from "./ActivityCard";
 import { StudentsTab } from "./StudentsTab";
 import { ModelsTab } from "./ModelsTab";
+import { ExpiryBanner } from "./ExpiryBanner";
 
 // Tabs are appended by later tasks as their content lands; each entry is [key, label, component].
 const TABS: Array<[string, string, (p: { cohort: Cohort }) => ReactElement]> = [
@@ -60,6 +61,7 @@ export function InstructorPanel() {
       ) : (
         <>
           <div className="mt-4"><h2 data-testid="cohort-title" className="text-lg font-semibold">{cohort.name}</h2>{cohort.term && <p className="text-[13px] text-muted-foreground">{cohort.term}</p>}</div>
+          <ExpiryBanner cohortId={cohort.id} deletesOn={cohort.deletesOn} />
           <div role="tablist" aria-label="Cohort sections" className="mb-3.5 mt-4 flex gap-0.5 border-b border-border">
             {TABS.map(([k, label]) => <button key={k} role="tab" type="button" aria-selected={tab === k} onClick={() => setTab(k)} className={`-mb-px border-b-2 px-3.5 py-2 text-sm ${tab === k ? "border-primary font-semibold" : "border-transparent text-muted-foreground"}`}>{label}</button>)}
           </div>

@@ -1584,6 +1584,16 @@ paths:
       responses:
         '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/CohortActivity' } } } }
         '404': { description: Not found., content: { application/json: { schema: { $ref: '#/components/schemas/ErrorEnvelope' } } } }
+  /instructor/cohorts/{id}/keep:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: integer, minimum: 1, maximum: 2147483647 } }
+    post:
+      tags: [Instructor]
+      operationId: keepCohort
+      summary: Keep an idle cohort; restarts the 90 days and clears the deletion warning
+      responses:
+        '200': { description: Kept., content: { application/json: { schema: { $ref: '#/components/schemas/Cohort' } } } }
+        '404': { description: Not found., content: { application/json: { schema: { $ref: '#/components/schemas/ErrorEnvelope' } } } }
   /instructor/cohorts/{id}/link/replace:
     parameters:
       - { name: id, in: path, required: true, schema: { type: integer, minimum: 1, maximum: 2147483647 } }
@@ -2814,9 +2824,10 @@ components:
               createdAt: { type: string, format: date-time }
     Cohort:
       type: object
-      required: [id, name, term, studentDomain, joinedCount, createdAt, linkUrl, linkOn, modelsOff]
+      required: [id, name, term, studentDomain, joinedCount, createdAt, linkUrl, linkOn, modelsOff, deletesOn]
       properties:
         id: { type: integer }
+        deletesOn: { type: string, format: date-time, nullable: true, description: When an idle cohort will be deleted; null unless a fresh 7-day warning has been sent. }
         linkUrl: { type: string, description: The class link students open to join. }
         linkOn: { type: boolean }
         modelsOff: { type: array, items: { type: string }, description: Lab model ids this class has turned off. }

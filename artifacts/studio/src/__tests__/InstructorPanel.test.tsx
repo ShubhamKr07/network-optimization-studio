@@ -11,6 +11,7 @@ vi.mock("@workspace/api-client-react", () => ({
   useUpdateCohort: () => ({ mutate: vi.fn(), isPending: false, reset: vi.fn() }),
   useDeleteCohort: () => ({ mutate: vi.fn(), isPending: false, reset: vi.fn() }),
   getListCohortsQueryKey: () => ["cohorts"],
+  useKeepCohort: () => ({ mutate: vi.fn(), isPending: false }),
   useSetCohortLink: () => ({ mutate: vi.fn(), isPending: false }),
   useReplaceCohortLink: () => ({ mutate: vi.fn(), isPending: false }),
   useListCohortMembers: () => ({ refetch: vi.fn(), data: { items: [], counts: { joined: 0, invited: 0, not_sent: 0, link_ended: 0, left: 0 } } }),
@@ -22,7 +23,7 @@ vi.mock("@workspace/api-client-react", () => ({
   getListCohortMembersQueryKey: (id: number) => ["members", id],
 }));
 import { InstructorPanel } from "@/pages/instructor/InstructorPanel";
-const c = (o: object) => ({ id: 1, name: "Logistics 101", term: "Spring 2027", studentDomain: "example.edu", joinedCount: 3, linkUrl: "https://app.example.test/join/abc", linkOn: true, createdAt: "2027-01-02T00:00:00.000Z", ...o });
+const c = (o: object) => ({ id: 1, name: "Logistics 101", term: "Spring 2027", studentDomain: "example.edu", joinedCount: 3, linkUrl: "https://app.example.test/join/abc", linkOn: true, createdAt: "2027-01-02T00:00:00.000Z", deletesOn: null, ...o });
 beforeEach(() => { vi.clearAllMocks(); window.history.replaceState(null, "", "/instructor"); list = { data: { items: [c({}), c({ id: 2, name: "Supply Chains" })] } }; });
 
 describe("InstructorPanel", () => {
@@ -31,6 +32,11 @@ describe("InstructorPanel", () => {
     expect(screen.getByTestId("input-class-link")).toHaveValue("https://app.example.test/join/abc");
     await userEvent.click(screen.getByRole("tab", { name: "Students" }));
     expect(screen.getByTestId("text-no-members")).toBeInTheDocument();
+  });
+  it("shows the expiry banner only for a cohort with a deletion date", () => {
+    list = { data: { items: [c({ deletesOn: "2027-03-03T12:00:00.000Z" })] } };
+    render(<InstructorPanel />);
+    expect(screen.getByTestId("expiry-banner")).toHaveTextContent("March 3, 2027");
   });
   it("shows the first cohort and a switcher listing every cohort", () => {
     render(<InstructorPanel />);

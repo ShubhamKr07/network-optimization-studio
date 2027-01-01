@@ -8,6 +8,8 @@
 
 export interface Cohort {
   id: number;
+  /** When an idle cohort will be deleted; null unless a fresh 7-day warning has been sent. */
+  deletesOn: Date | null;
   /** The class link students open to join. */
   linkUrl: string;
   linkOn: boolean;

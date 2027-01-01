@@ -3963,6 +3963,76 @@ export function useGetCohortActivity<TData = Awaited<ReturnType<typeof getCohort
 
 
 
+export const getKeepCohortUrl = (id: number,) => {
+
+
+
+
+  return `/api/instructor/cohorts/${id}/keep`
+}
+
+/**
+ * @summary Keep an idle cohort; restarts the 90 days and clears the deletion warning
+ */
+export const keepCohort = async (id: number, options?: RequestInit): Promise<Cohort> => {
+
+  return customFetch<Cohort>(getKeepCohortUrl(id),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+
+export const getKeepCohortMutationOptions = <TError = ErrorType<ErrorEnvelope>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof keepCohort>>, TError,{id: number}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof keepCohort>>, TError,{id: number}, TContext> => {
+
+const mutationKey = ['keepCohort'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof keepCohort>>, {id: number}> = (props) => {
+          const {id} = props ?? {};
+
+          return  keepCohort(id,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type KeepCohortMutationResult = NonNullable<Awaited<ReturnType<typeof keepCohort>>>
+
+    export type KeepCohortMutationError = ErrorType<ErrorEnvelope>
+
+    /**
+ * @summary Keep an idle cohort; restarts the 90 days and clears the deletion warning
+ */
+export const useKeepCohort = <TError = ErrorType<ErrorEnvelope>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof keepCohort>>, TError,{id: number}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof keepCohort>>,
+        TError,
+        {id: number},
+        TContext
+      > => {
+      return useMutation(getKeepCohortMutationOptions(options));
+    }
+
 export const getReplaceCohortLinkUrl = (id: number,) => {
 
 

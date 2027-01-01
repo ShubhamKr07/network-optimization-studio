@@ -3,14 +3,14 @@ import { and, asc, desc, eq, sql } from "drizzle-orm";
 import { db, cohortsTable, cohortMembersTable } from "@workspace/db";
 import {
   CreateCohortBody, UpdateCohortBody, DeleteCohortBody, ListCohortsResponse, GetCohortResponse, UpdateCohortResponse,
-  SetCohortLinkBody, SetCohortLinkResponse, SetCohortModelsBody, SetCohortModelsResponse, ReplaceCohortLinkResponse, ListCohortMembersResponse, AddCohortInvitesBody, AddCohortInvitesResponse, GetCohortActivityResponse,
+  SetCohortLinkBody, SetCohortLinkResponse, SetCohortModelsBody, SetCohortModelsResponse, ReplaceCohortLinkResponse, ListCohortMembersResponse, AddCohortInvitesBody, AddCohortInvitesResponse, GetCohortActivityResponse, KeepCohortResponse,
 } from "@workspace/api-zod";
 import { KNOWN_MODEL_IDS } from "../registry/modelRegistry.js";
 import { requireInstructor } from "../middlewares/auth.js";
 import { logger } from "../lib/logger.js";
 import { cohortActivity } from "../services/cohortActivity.js";
 import { addInvites, memberStatus, sendInvite } from "../services/cohortJoin.js";
-import { DOMAIN, cohortJson, generateLinkCode, createCohortFor, deleteCohortTx, joinedCount, loadOwnedCohort, withTouch } from "../services/cohorts.js";
+import { DOMAIN, cohortJson, cohortView, cohortViews, generateLinkCode, createCohortFor, deleteCohortTx, loadOwnedCohort, withTouch } from "../services/cohorts.js";
 
 // Every instructor endpoint lives on `instructor`, reachable ONLY through the gated mount below (same shape as routes/admin.ts).
 // A cohort-scoped handler calls loadOwnedCohort FIRST (instructorOwnership.test.ts scans for it).
@@ -34,7 +34,7 @@ function fieldError(d: { name?: string; term?: string | null; studentDomain?: st
 instructor.get("/cohorts", async (req, res) => {
   try {
     const rows = await db.select().from(cohortsTable).where(eq(cohortsTable.instructorId, req.userId!)).orderBy(desc(cohortsTable.createdAt), desc(cohortsTable.id));
-    const items = await Promise.all(rows.map(async (c) => cohortJson(c, await joinedCount(c.id))));
+    const items = await cohortViews(rows);
     res.json(ListCohortsResponse.parse({ items }));
   } catch { logger.error({ step: "cohort-list" }, "cohort list failed"); res.status(500).json({ error: "Could not load your cohorts." }); }
 });
@@ -54,7 +54,7 @@ instructor.post("/cohorts", async (req, res) => {
 instructor.get("/cohorts/:id", async (req, res) => {
   const cohort = await loadOwnedCohort(req, res);
   if (!cohort) return;
-  try { res.json(GetCohortResponse.parse(cohortJson(cohort, await joinedCount(cohort.id)))); }
+  try { res.json(GetCohortResponse.parse(await cohortView(cohort))); }
   catch { logger.error({ step: "cohort-get" }, "cohort get failed"); res.status(500).json({ error: "Could not load the cohort." }); }
 });
 
@@ -75,7 +75,7 @@ instructor.patch("/cohorts/:id", async (req, res) => {
       }).where(eq(cohortsTable.id, cohort.id)).returning();
       return r!;
     });
-    res.json(UpdateCohortResponse.parse(cohortJson(row, await joinedCount(row.id))));
+    res.json(UpdateCohortResponse.parse(await cohortView(row)));
   } catch { logger.error({ step: "cohort-update" }, "cohort update failed"); res.status(500).json({ error: "Could not save the cohort." }); }
 });
 
@@ -96,7 +96,7 @@ instructor.patch("/cohorts/:id/link", async (req, res) => {
   if (!body.success) { res.status(422).json({ error: "Choose on or off." }); return; }
   try {
     const row = await withTouch(cohort.id, async (tx) => (await tx.update(cohortsTable).set({ linkOn: body.data.on }).where(eq(cohortsTable.id, cohort.id)).returning())[0]!);
-    res.json(SetCohortLinkResponse.parse(cohortJson(row, await joinedCount(row.id))));
+    res.json(SetCohortLinkResponse.parse(await cohortView(row)));
   } catch { logger.error({ step: "cohort-link-set" }, "link change failed"); res.status(500).json({ error: "Could not save the link." }); }
 });
 
@@ -109,15 +109,24 @@ instructor.patch("/cohorts/:id/models", async (req, res) => {
   const modelsOff = [...new Set(body.data.modelsOff)];
   try {
     const row = await withTouch(cohort.id, async (tx) => (await tx.update(cohortsTable).set({ modelsOff }).where(eq(cohortsTable.id, cohort.id)).returning())[0]!);
-    res.json(SetCohortModelsResponse.parse(cohortJson(row, await joinedCount(row.id))));
+    res.json(SetCohortModelsResponse.parse(await cohortView(row)));
   } catch { logger.error({ step: "cohort-models" }, "models update failed"); res.status(500).json({ error: "Could not save the labs." }); }
+});
+
+instructor.post("/cohorts/:id/keep", async (req, res) => {
+  const cohort = await loadOwnedCohort(req, res); if (!cohort) return;
+  try {
+    // withTouch sets touched_at = now(); clearing expiry_warned_at in the same transaction is exactly spec §4.6's Keep.
+    const row = await withTouch(cohort.id, async (tx) => (await tx.update(cohortsTable).set({ expiryWarnedAt: null }).where(eq(cohortsTable.id, cohort.id)).returning())[0]!);
+    res.json(KeepCohortResponse.parse(await cohortView(row)));
+  } catch { logger.error({ step: "cohort-keep" }, "keep failed"); res.status(500).json({ error: "Could not keep the cohort." }); }
 });
 
 instructor.post("/cohorts/:id/link/replace", async (req, res) => {
   const cohort = await loadOwnedCohort(req, res); if (!cohort) return;
   try {
     const row = await withTouch(cohort.id, async (tx) => (await tx.update(cohortsTable).set({ linkCode: generateLinkCode() }).where(eq(cohortsTable.id, cohort.id)).returning())[0]!);
-    res.json(ReplaceCohortLinkResponse.parse(cohortJson(row, await joinedCount(row.id))));
+    res.json(ReplaceCohortLinkResponse.parse(await cohortView(row)));
   } catch { logger.error({ step: "cohort-link-replace" }, "link replace failed"); res.status(500).json({ error: "Could not replace the link." }); }
 });
 

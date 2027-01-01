@@ -3,6 +3,7 @@ import type { Request, Response } from "express";
 import { and, count, eq, isNotNull, isNull, sql } from "drizzle-orm";
 import { db, cohortsTable, cohortMembersTable, usersTable, type Cohort } from "@workspace/db";
 import { logger } from "../lib/logger.js";
+import { cohortActivityTimes, deletesOnFor } from "./cohortExpiry.js";
 
 export const generateLinkCode = () => randomBytes(16).toString("base64url");
 
@@ -71,6 +72,15 @@ export async function joinedCount(cohortId: number): Promise<number> {
 export const cohortJson = (c: Cohort, joined: number) => ({
   id: c.id, name: c.name, term: c.term, studentDomain: c.studentDomain, joinedCount: joined, createdAt: c.createdAt.toISOString(),
   linkUrl: `${process.env.APP_BASE_URL ?? "https://app.networkdesignbook.com"}/join/${c.linkCode}`, linkOn: c.linkOn, modelsOff: c.modelsOff,
+  deletesOn: null as string | null, // cohortView fills it; a brand-new cohort has no warning
 });
+export type CohortJson = ReturnType<typeof cohortJson>;
+
+/** The banner date (spec §4.6) needs the computed activity, so every cohort response goes through here. */
+export async function cohortViews(rows: Cohort[]): Promise<CohortJson[]> {
+  const act = await cohortActivityTimes(rows.map((r) => r.id));
+  return Promise.all(rows.map(async (c) => ({ ...cohortJson(c, await joinedCount(c.id)), deletesOn: deletesOnFor(act.get(c.id) ?? c.touchedAt, c.expiryWarnedAt)?.toISOString() ?? null })));
+}
+export const cohortView = async (c: Cohort) => (await cohortViews([c]))[0]!;
 
 export const DOMAIN = /^(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}$/;

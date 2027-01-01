@@ -12,3 +12,15 @@ export function inviteEmailHtml(p: { instructorName: string; cohortName: string;
     "<p>The link works for 14 days. If you did not expect this email, ignore it: nothing changes until you accept.</p>",
   ].join("\n");
 }
+
+export const expiryEmailSubject = (cohortName: string, date: string) => `Your cohort ${cohortName} will be deleted on ${date}`;
+
+/** A plain panel URL that needs the usual sign-in: never a one-click action token (spec §4.6). */
+export function expiryEmailHtml(p: { instructorName: string; cohortName: string; date: string; cohortId: number }): string {
+  const base = process.env.APP_BASE_URL ?? DEFAULT_BASE_URL;
+  return [
+    `<p>${esc(p.instructorName)}, your cohort <strong>${esc(p.cohortName)}</strong> has had no activity for 83 days.</p>`,
+    `<p>It will be deleted on <strong>${esc(p.date)}</strong>, together with its student list. Students' own accounts and work are not affected.</p>`,
+    `<p><a href="${base}/instructor?cohort=${p.cohortId}">Open the cohort</a> and choose Keep this cohort to restart the 90 days. Any change you make to the cohort also keeps it.</p>`,
+  ].join("\n");
+}
